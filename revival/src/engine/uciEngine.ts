@@ -77,11 +77,11 @@ export class UciEngine {
           }
         }, 20000);
       }).then(async (lines) => {
-        if (!lines.some((line) => /^option name UCI_Elo\s/.test(line))) {
-          throw new Error('The bundled engine does not provide the required UCI_Elo strength control.');
-        }
         if (!lines.some((line) => /^option name Skill Level\s/.test(line))) {
           throw new Error('The bundled engine does not provide the required Skill Level control.');
+        }
+        if (!lines.some((line) => /^option name UCI_LimitStrength\s/.test(line))) {
+          throw new Error('The bundled engine does not provide the required UCI_LimitStrength control.');
         }
         await this.ready();
         return lines;
@@ -97,23 +97,17 @@ export class UciEngine {
     return promise;
   }
 
-  async search(fen: string, targetUciElo: number, moveTimeMs: number, skillLevel = 20): Promise<string | null> {
+  async search(fen: string, moveTimeMs: number, skillLevel = 20): Promise<string | null> {
     if (this.searchPending) throw new Error('The local chess engine is already searching.');
     const sequence = this.cancelSequence;
     const lines = await this.initialize();
     if (sequence !== this.cancelSequence) return null;
-    const option = lines.find((line) => /^option name UCI_Elo\s/.test(line));
-    const range = option?.match(/\bmin (\d+) max (\d+)/);
-    if (!range || targetUciElo < Number(range[1]) || targetUciElo > Number(range[2])) {
-      throw new RangeError(`Configured UCI_Elo ${targetUciElo} is outside the engine's advertised range.`);
-    }
     const skillOption = lines.find((line) => /^option name Skill Level\s/.test(line));
     const skillRange = skillOption?.match(/\bmin (\d+) max (\d+)/);
     if (!skillRange || !Number.isInteger(skillLevel) || skillLevel < Number(skillRange[1]) || skillLevel > Number(skillRange[2])) {
       throw new RangeError(`Configured Skill Level ${skillLevel} is outside the engine's advertised range.`);
     }
-    this.send('setoption name UCI_LimitStrength value true');
-    this.send(`setoption name UCI_Elo value ${targetUciElo}`);
+    this.send('setoption name UCI_LimitStrength value false');
     this.send(`setoption name Skill Level value ${skillLevel}`);
     await this.ready();
     if (sequence !== this.cancelSequence) return null;

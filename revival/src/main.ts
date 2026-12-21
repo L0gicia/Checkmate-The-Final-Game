@@ -127,7 +127,7 @@ async function requestEngineMove() {
   engineMessage = `${config.tierName} · Skill Level ${config.skillLevel}/20 · thinking…`;
   update();
   try {
-    const uciMove = await localEngine.search(beforeFen, config.targetUciElo, config.moveTimeMs, config.skillLevel);
+    const uciMove = await localEngine.search(beforeFen, config.moveTimeMs, config.skillLevel);
     if (token !== soloEpoch || mode !== 'solo' || soloGame.fen() !== beforeFen || soloGame.turn() !== 'b' || !uciMove) return;
     const from = uciMove.slice(0, 2) as Square;
     const to = uciMove.slice(2, 4) as Square;
@@ -190,7 +190,7 @@ function renderSolo() {
   if (mode !== 'solo') return;
   const config = getAnteEngineConfig(run.ante);
   document.querySelector<HTMLElement>('#ante-heading')!.textContent = `Ante ${run.ante} of ${ANTE_ENGINE_CONFIGS.length}`;
-  document.querySelector<HTMLElement>('#engine-strength')!.textContent = `${config.tierName}: UCI Skill Level ${config.skillLevel}/20; UCI_Elo control ${config.targetUciElo} (engine setting, not a player rating).`;
+  document.querySelector<HTMLElement>('#engine-strength')!.textContent = `${config.tierName}: UCI Skill Level ${config.skillLevel}/20, UCI_LimitStrength off; bounded ${config.moveTimeMs} ms search (named, uncalibrated tier).`;
   document.querySelector<HTMLElement>('#engine-message')!.textContent = engineMessage;
   document.querySelector<HTMLElement>('#run-score')!.textContent = `Round score: ${run.score} / ${run.goal} chips · ${run.movesLeft} player moves left`;
   document.querySelector<HTMLElement>('#run-policy')!.textContent = overlapPolicyDescription;

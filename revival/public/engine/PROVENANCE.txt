@@ -12,8 +12,10 @@ f0b23385f49b2352ea2625324736d0feaa74857dba8d7d5cfcceccb3723c8e3e
 The full GPLv3 terms are in Stockfish-Copying.txt; Stockfish-README.md records
 the upstream engine choices and runtime requirements.
 
-The opponent uses Stockfish's actual UCI_LimitStrength and UCI_Elo controls.
-Ante 1 sends UCI_Elo 1320 and Ante 2 sends UCI_Elo 1500. These are configured
-engine targets in this build's advertised range, not a measurement or claim
-about the human player's rating. The Lite engine may not match full Stockfish
-calibration exactly. The project makes no human-Elo or win-rate claim.
+The app verifies and sets the UCI_LimitStrength option. It disables the
+UCI_Elo strength cap so that Stockfish's Skill Level controls move quality.
+The Opening Lessons tier uses Skill Level 0 with a 200 ms search; Rising Rival
+uses Skill Level 6 with a 500 ms search. These are named, uncalibrated engine
+tiers, not a measurement or claim about the human player's rating. The Lite
+engine may not match full Stockfish calibration exactly. The project makes no
+human-Elo or win-rate claim.

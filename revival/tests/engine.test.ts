@@ -11,7 +11,7 @@ class FakeWorker implements WorkerLike {
     this.commands.push(message);
     queueMicrotask(() => {
       if (message === 'uci') {
-        for (const line of ['id name Test Stockfish', 'option name UCI_Elo type spin default 1320 min 1320 max 3190', 'option name Skill Level type spin default 20 min 0 max 20', 'uciok']) this.onmessage?.({ data: line });
+        for (const line of ['id name Test Stockfish', 'option name UCI_Elo type spin default 1320 min 1320 max 3190', 'option name Skill Level type spin default 20 min 0 max 20', 'option name UCI_LimitStrength type check default false', 'uciok']) this.onmessage?.({ data: line });
       } else if (message === 'isready') this.onmessage?.({ data: 'readyok' });
       else if (message.startsWith('go ') && this.autoBestMove) this.onmessage?.({ data: 'bestmove e7e5' });
       else if (message === 'stop') this.onmessage?.({ data: 'bestmove e7e5' });
@@ -22,8 +22,8 @@ class FakeWorker implements WorkerLike {
 
 describe('local engine ante settings and UCI bridge', () => {
   it('increases the configured Stockfish target in Ante 2', () => {
-    expect(ANTE_ENGINE_CONFIGS.map((config) => config.targetUciElo)).toEqual([1320, 1500]);
     expect(ANTE_ENGINE_CONFIGS.map((config) => config.skillLevel)).toEqual([0, 6]);
+    expect(ANTE_ENGINE_CONFIGS.map((config) => config.moveTimeMs)).toEqual([200, 500]);
     expect(getAnteEngineConfig(2).skillLevel).toBeGreaterThan(getAnteEngineConfig(1).skillLevel);
     expect(() => getAnteEngineConfig(3)).toThrow(RangeError);
   });
@@ -31,11 +31,12 @@ describe('local engine ante settings and UCI bridge', () => {
   it('sends the configured strength and returns the engine UCI move', async () => {
     const worker = new FakeWorker();
     const engine = new UciEngine(worker);
-    const move = await engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 1500, 850, 6);
+    const move = await engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 850, 6);
     expect(move).toBe('e7e5');
-    expect(worker.commands).toContain('setoption name UCI_LimitStrength value true');
-    expect(worker.commands).toContain('setoption name UCI_Elo value 1500');
+    expect(worker.commands).toContain('setoption name UCI_LimitStrength value false');
+    expect(worker.commands).not.toContain('setoption name UCI_Elo value 1500');
     expect(worker.commands).toContain('setoption name Skill Level value 6');
+    expect(worker.commands.indexOf('setoption name UCI_LimitStrength value false')).toBeLessThan(worker.commands.indexOf('setoption name Skill Level value 6'));
     expect(worker.commands).toContain('go movetime 850');
   });
 
@@ -43,7 +44,7 @@ describe('local engine ante settings and UCI bridge', () => {
     const worker = new FakeWorker();
     worker.autoBestMove = false;
     const engine = new UciEngine(worker);
-    const pending = engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 1320, 700);
+    const pending = engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 700);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(worker.commands).toContain('go movetime 700');
     expect(await engine.stop()).toBeNull();
@@ -53,7 +54,7 @@ describe('local engine ante settings and UCI bridge', () => {
   it('rejects a Skill Level outside the engine-advertised range', async () => {
     const worker = new FakeWorker();
     const engine = new UciEngine(worker);
-    await expect(engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 1320, 300, 21)).rejects.toThrow(RangeError);
+    await expect(engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 300, 21)).rejects.toThrow(RangeError);
     expect(worker.commands.some((command) => command.startsWith('go '))).toBe(false);
   });
 });
