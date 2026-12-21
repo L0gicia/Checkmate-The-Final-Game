@@ -16,5 +16,7 @@ export function createGame(fen?: string) {
     isGameOver: () => chess.isGameOver(),
     outcome: () => chess.isCheckmate() ? 'checkmate' : chess.isStalemate() ? 'stalemate' : chess.isDraw() ? 'draw' : null,
     history: () => chess.history(),
+    pgn: () => chess.pgn(),
+    loadPgn: (pgn: string) => { if (pgn) chess.loadPgn(pgn); },
   };
 }

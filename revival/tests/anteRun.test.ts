@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASE_PAYOUTS, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_OFFER,
-  buyPack, buyVoucher, choosePackConsumable, continueCashOut, createAnteRun, leaveShop, pieceChipBonus, purchaseShopOffer,
+  beginEncounter, buyPack, buyVoucher, choosePackConsumable, continueCashOut, createAnteRun, leaveShop, pieceChipBonus, purchaseShopOffer,
   recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable,
   type Consumable,
 } from '../src/roguelike/anteRun';
 import { getAnteEngineConfig } from '../src/engine/anteStrength';
+import { encounterAt } from '../src/roguelike/progression';
 
 const directFen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
 const check = (levels: Readonly<Record<string, number>> = {}, rookBonus = 0, knightBonus = 0) => scorePlayerCheck(directFen, { from: 'a1', to: 'e1' }, levels, rookBonus, knightBonus)!;
-const engineReply = (state: ReturnType<typeof createAnteRun>, outcome: 'live'|'checkmate'|'draw' = 'live', id = `engine:${state.matchIndex}:${state.processedEventIds.length}`) => recordEngineOutcome({ ...state, turn: 'engine' }, outcome, id);
+const engineReply = (state: ReturnType<typeof createAnteRun>, outcome: 'live'|'checkmate'|'draw' = 'live', id = `engine:${state.encounterIndex}:${state.processedEventIds.length}`) => recordEngineOutcome({ ...state, turn: 'engine' }, outcome, id);
 const clearedSmall = (startingCash = 0, movesLeft = 40) => engineReply({ ...createAnteRun(), cash: startingCash, movesLeft, score: MATCH_GOALS[0] });
 const shopAfterSmall = (startingCash = 0, movesLeft = 40) => continueCashOut(clearedSmall(startingCash, movesLeft));
 
@@ -45,10 +46,21 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(rerolled.packOfferSold).toBe(false);
     expect(rerolled.message).toContain('Voucher and sealed pack stayed in place');
     expect(rerollShop(rerolled).cash).toBe(rerolled.cash - 3);
-    const nextMatch = leaveShop(voucher);
+    const nextMatch = beginEncounter(leaveShop(voucher));
     const cleared = engineReply({ ...nextMatch, cash: 20, score: MATCH_GOALS[1], movesLeft: 40 });
     expect(cleared.cashOutBreakdown).toMatchObject({ base: 7, unusedMoves: 4, interest: 4, prePayoutBankroll: 20, total: 15 });
     expect(continueCashOut(cleared).packOfferId).not.toBe(packId);
+  });
+
+  it('generates repeatable but seed-varying offers from an isolated shop stream', () => {
+    const fromSeed = (seed: string) => continueCashOut(engineReply({ ...createAnteRun(seed), score: MATCH_GOALS[0] }));
+    const alphaA = fromSeed('alpha');
+    const alphaB = fromSeed('alpha');
+    const beta = fromSeed('beta');
+    expect(alphaA.offers).toEqual(alphaB.offers);
+    expect(alphaA.randomCounters).toEqual({ shop: 3 });
+    expect(alphaA.offers.map((offer) => offer.name)).not.toEqual(beta.offers.map((offer) => offer.name));
+    expect(alphaA.randomCounters?.pack).toBeUndefined();
   });
 
   it('marks a stable pack instance sold at payment; skip and reroll cannot reopen or refund it', () => {
@@ -71,10 +83,11 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const drilled = useConsumable({ ...shop, consumables: ['Chaturanga: Knight Drill'] }, 0);
     expect(drilled.masterCards).toEqual([]);
     expect(pieceChipBonus(drilled, 'knight')).toBe(2);
-    const purchased = purchaseShopOffer(drilled, 'knight-drill');
+    const knightOffer = drilled.offers.find((offer) => offer.kind === 'piece-bonus' && offer.piece === 'knight')!;
+    const purchased = purchaseShopOffer(drilled, knightOffer.id);
     expect(purchased.masterCards).toEqual([{ id: 'knight-drill:0', cardId: 'knight-drill' }]);
     expect(pieceChipBonus(purchased, 'knight')).toBe(4);
-    expect(purchaseShopOffer(purchased, 'knight-drill')).toBe(purchased);
+    expect(purchaseShopOffer(purchased, knightOffer.id)).toBe(purchased);
   });
 
   it('guards player/engine phase, stable event IDs and explicit engine failure recovery', () => {
@@ -98,11 +111,12 @@ describe('Small → Big → Boss run and shop transactions', () => {
   it('holds and uses cards, including seeded pack choose or skip, without reopening the pack', () => {
     const shop = shopAfterSmall();
     expect(purchaseShopOffer(shop, 'unknown')).toBe(shop);
-    const bought = purchaseShopOffer(shop, 'rook-tempering');
+    const rookOffer = shop.offers.find((offer) => offer.kind === 'piece-bonus' && offer.piece === 'rook')!;
+    const bought = purchaseShopOffer(shop, rookOffer.id);
     expect(bought).toMatchObject({ cash: shop.cash - 5, masterCards: [{ id: 'rook-tempering:0', cardId: 'rook-tempering' }] });
-    expect(purchaseShopOffer(bought, 'rook-tempering')).toBe(bought);
+    expect(purchaseShopOffer(bought, rookOffer.id)).toBe(bought);
     const noFunds = { ...shop, cash: 0 };
-    expect(purchaseShopOffer(noFunds, 'rook-tempering')).toBe(noFunds);
+    expect(purchaseShopOffer(noFunds, rookOffer.id)).toBe(noFunds);
     const packed = buyPack(shop, shop.packOfferId);
     expect(packed.phase).toBe('pack');
     expect(packed.cash).toBe(shop.cash - PACK_OFFER.price);
@@ -117,16 +131,29 @@ describe('Small → Big → Boss run and shop transactions', () => {
 
   it('progresses only after shop, with fresh match and persistent upgrades', () => {
     const afterSmall = leaveShop(shopAfterSmall());
-    expect(afterSmall).toMatchObject({ phase: 'playing', turn: 'player', matchIndex: 1, match: MATCHES[1], goal: 90, score: 0, movesLeft: 50 });
+    expect(afterSmall).toMatchObject({ phase: 'prep', turn: 'done', ante: 1, encounterIndex: 1, match: MATCHES[1], goal: 90, score: 0, movesLeft: 50 });
+    const big = beginEncounter(afterSmall);
+    expect(big.phase).toBe('playing');
     expect(getAnteEngineConfig(2)).toMatchObject({ tierName: 'Rising Rival', skillLevel: 5 });
-    const afterBigShop = continueCashOut(engineReply({ ...afterSmall, turn: 'engine', score: 90 }));
-    const afterBig = leaveShop(afterBigShop);
-    expect(afterBig).toMatchObject({ phase: 'playing', matchIndex: 2, match: MATCHES[2], cash: afterBigShop.cash });
+    const afterBigShop = continueCashOut(engineReply({ ...big, turn: 'engine', score: 90 }));
+    const afterBig = beginEncounter(leaveShop(afterBigShop));
+    expect(afterBig).toMatchObject({ phase: 'playing', encounterIndex: 2, match: MATCHES[2], cash: afterBigShop.cash });
     expect(getAnteEngineConfig(3)).toMatchObject({ tierName: 'Boss Board', skillLevel: 8 });
     const bossCashOut = engineReply({ ...afterBig, turn: 'engine', score: 125 });
     expect(bossCashOut.phase).toBe('cashout');
     expect(leaveShop(bossCashOut)).toBe(bossCashOut);
-    expect(leaveShop(continueCashOut(bossCashOut))).toMatchObject({ phase: 'won', matchIndex: 2 });
+    let state = continueCashOut(bossCashOut);
+    state = leaveShop(state);
+    expect(state).toMatchObject({ phase: 'prep', ante: 2, encounterIndex: 3, goal: expect.any(Number) });
+    for (let index = 3; index < 24; index++) {
+      if (state.phase === 'prep') state = beginEncounter(state);
+      const definition = encounterAt(index);
+      state = engineReply({ ...state, turn: 'engine', score: definition.goal, goal: definition.goal });
+      expect(state.phase).toBe('cashout');
+      state = leaveShop(continueCashOut(state));
+      expect(state.phase).toBe(index === 23 ? 'won' : 'prep');
+    }
+    expect(state.ante).toBe(8);
   });
 
   it('preserves mate/draw precedence and checks quota after an engine reply', () => {

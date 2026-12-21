@@ -30,4 +30,12 @@ On a legal promotion destination in chess modes, a modal offers queen, rook, bis
 
 ## Scoring Lab challenge policy
 
-Each solo and practice check maps classifier tags to categories. Solo selects only the tagged category with the largest level-1 `baseChips × baseMultiplier`; it does not stack and does not let an upgrade change category selection. Category levels then affect the selected score. Piece chips, shop prices and payouts are provisional. Cross Check is excluded because its legacy meaning is unresolved. Purchased Chessvolution upgrades, Rook Tempering and Knight Drill persist across the three match boards. The Scoring Lab remains separate.
+Each solo and practice check maps classifier tags to categories. Solo selects only the tagged category with the largest level-1 `baseChips × baseMultiplier`; it does not stack and does not let an upgrade change category selection. Category levels then affect the selected score. Piece chips, shop prices and payouts are provisional. Cross Check is excluded because its legacy meaning is unresolved. Purchased Chessvolution upgrades, Rook Tempering and Knight Drill persist across encounters in the run. The Scoring Lab remains separate.
+
+## Stage 2 run state, seeds and saves
+
+`roguelike/progression.ts` defines three encounters per ante and a bounded 24-encounter/eight-ante campaign. `AnteRun.ante` and `AnteRun.encounterIndex` are distinct fields; the encounter index selects Small/Big/Boss and the final configured boss gates the win. The first ante goals (60/90/125) and first three engine settings (Skill 0/5/8 with 200/400/600 ms) are retained. Later goal and engine entries are labeled placeholders and are not balanced or Elo measurements.
+
+`roguelike/seeded.ts` provides purpose-keyed deterministic counters for shop, pack, boss, effects and opponent streams. Regular-offer and pack-reveal draws advance only their own stream. Shop offers have seed/encounter/reroll-specific instance IDs; voucher and pack instance IDs stay protected through rerolls.
+
+`roguelike/save.ts` serializes schema version, full run reducer state and chess PGN to one localStorage record after rendered committed UI boundaries. On load it validates phase, encounter identity, bankroll, counters, offer/pack invariants, PGN legality and board/turn consistency. Unsupported or corrupt records are preserved and shown with a restart path; restarting is an explicit user action. A saved pending Black turn is resumed with a new legal Stockfish search after the worker becomes ready. This records the eventual engine move in normal history; time-bounded UCI replies are not claimed to be deterministic.

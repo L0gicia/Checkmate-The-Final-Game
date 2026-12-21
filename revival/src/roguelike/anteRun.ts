@@ -1,10 +1,12 @@
 import { Chess, type Square } from 'chess.js';
 import { CHECK_CATEGORIES, scoreCheck, type CheckCategory, type CheckScoreBreakdown } from './checkScore';
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
+import { consumeSeed } from './seeded';
+import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
 
 export const MATCHES = ['Small Blind', 'Big Blind', 'Boss Blind'] as const;
 export type MatchName = typeof MATCHES[number];
-export type RunPhase = 'playing' | 'cashout' | 'shop' | 'pack' | 'won' | 'lost';
+export type RunPhase = 'prep' | 'playing' | 'cashout' | 'shop' | 'pack' | 'won' | 'lost';
 export type EngineOutcome = 'live' | 'checkmate' | 'draw';
 export type RunTurn = 'player' | 'engine' | 'engine-error' | 'done';
 export type Consumable = 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill';
@@ -16,8 +18,10 @@ export type ShopOffer =
 
 export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; prePayoutBankroll: number; total: number }
 export interface AnteRun {
-  ante: 1;
-  matchIndex: number;
+  ante: number;
+  seed: string;
+  randomCounters: import('./seeded').RandomCounters;
+  encounterIndex: number;
   match: MatchName;
   phase: RunPhase;
   turn: RunTurn;
@@ -98,17 +102,28 @@ export function pieceChipBonus(run: AnteRun, piece: 'rook' | 'knight'): number {
   return run.permanentPieceChipBonus[piece] + ownedCardBonus;
 }
 
-function offersForShop(rerolls: number): readonly ShopOffer[] {
-  const start = (rerolls * 2) % SHOP_OFFERS.length;
-  return [0, 1, 2].map((offset) => ({ ...SHOP_OFFERS[(start + offset) % SHOP_OFFERS.length] }));
+function offersForShop(run: AnteRun, rerolls: number): { offers: readonly ShopOffer[]; randomCounters: AnteRun['randomCounters'] } {
+  let counters = run.randomCounters;
+  const pool = [...SHOP_OFFERS];
+  const offers: ShopOffer[] = [];
+  while (offers.length < 3) {
+    const draw = consumeSeed(run.seed, counters, 'shop'); counters = draw.counters;
+    const index = Math.floor(draw.value * pool.length);
+    offers.push({ ...pool.splice(index, 1)[0], id: `${run.seed}:offer:${run.encounterIndex}:${rerolls}:${offers.length}:${index}` });
+  }
+  return { offers, randomCounters: counters };
 }
-function currentGoal(matchIndex: number): number { return MATCH_GOALS[matchIndex]; }
 
-export function createAnteRun(): AnteRun {
-  return { ante: 1, matchIndex: 0, match: MATCHES[0], phase: 'playing', turn: 'player', processedEventIds: [], score: 0, goal: currentGoal(0), movesLeft: MOVES_PER_ANTE,
+export function createAnteRun(seed = 'checkmate-default-seed', initialPhase: 'playing' | 'prep' = 'playing'): AnteRun {
+  const encounter = encounterAt(0);
+  return { ante: 1, seed, randomCounters: {}, encounterIndex: 0, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
     cash: 0, cashOut: 0, cashOutBreakdown: null, levels: {}, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false,
     masterCards: [], consumables: [], purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, lastScore: null,
-    message: 'Score checks to reach the Small Blind quota before the move allowance runs out.' };
+    message: 'Opening Match · Small Blind. Review the quota and opponent tier, then begin.' };
+}
+
+export function beginEncounter(run: AnteRun): AnteRun {
+  return run.phase === 'prep' ? { ...run, phase: 'playing', turn: 'player', message: `${run.match} begins. Score checks before the 50-move allowance runs out.` } : run;
 }
 
 function withEvent(run: AnteRun, eventId: string): AnteRun { return { ...run, processedEventIds: [...run.processedEventIds, eventId].slice(-128) }; }
@@ -140,7 +155,7 @@ export function resumeFailedEngineTurn(run: AnteRun): AnteRun {
 }
 
 function calculateCashOut(run: AnteRun): CashOutBreakdown {
-  const base = BASE_PAYOUTS[run.matchIndex];
+  const base = BASE_PAYOUTS[Math.min(run.encounterIndex, BASE_PAYOUTS.length - 1)];
   const unusedMoves = Math.min(UNUSED_MOVE_CAP, Math.floor(run.movesLeft / UNUSED_MOVE_DIVISOR));
   const prePayoutBankroll = run.cash;
   const interestCap = INTEREST_CAP + (run.voucherRedeemed ? VOUCHER_INTEREST_CAP_BONUS : 0);
@@ -149,14 +164,15 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
 }
 function clearMatch(run: AnteRun, message: string): AnteRun {
   const cashOutBreakdown = calculateCashOut(run);
-  return { ...run, phase: 'cashout', turn: 'done', packOfferId: `pack:${run.matchIndex}`, packOfferSold: false, cashOutBreakdown, cashOut: cashOutBreakdown.total, purchasedThisShop: [], offers: [], rerolls: 0,
+  return { ...run, phase: 'cashout', turn: 'done', packOfferId: `${run.seed}:pack:${run.encounterIndex}`, packOfferSold: false, cashOutBreakdown, cashOut: cashOutBreakdown.total, purchasedThisShop: [], offers: [], rerolls: 0,
     message: `${message} Cash-out is ready; continue to collect $${cashOutBreakdown.total}.` };
 }
 
 export function continueCashOut(run: AnteRun): AnteRun {
   if (run.phase !== 'cashout' || !run.cashOutBreakdown) return run;
   const cash = run.cash + run.cashOutBreakdown.total;
-  return { ...run, phase: 'shop', cash, offers: offersForShop(0), rerolls: 0,
+  const generated = offersForShop(run, 0);
+  return { ...run, phase: 'shop', cash, offers: generated.offers, randomCounters: generated.randomCounters, packOfferId: `${run.seed}:pack:${run.encounterIndex}`, packOfferSold: false, rerolls: 0,
     message: `${run.match} payout of $${run.cashOutBreakdown.total} collected. Shop is open with $${cash}.` };
 }
 
@@ -164,7 +180,8 @@ export function rerollShop(run: AnteRun): AnteRun {
   const cost = REROLL_START_COST + run.rerolls;
   if (run.phase !== 'shop' || run.cash < cost) return run;
   const rerolls = run.rerolls + 1;
-  return { ...run, cash: run.cash - cost, rerolls, offers: offersForShop(rerolls), purchasedThisShop: [],
+  const generated = offersForShop(run, rerolls);
+  return { ...run, cash: run.cash - cost, rerolls, offers: generated.offers, randomCounters: generated.randomCounters, purchasedThisShop: [],
     message: `Regular offers rerolled for $${cost}. Voucher and sealed pack stayed in place; next reroll costs $${cost + 1}.` };
 }
 
@@ -175,8 +192,9 @@ export function buyVoucher(run: AnteRun): AnteRun {
 
 export function buyPack(run: AnteRun, offerInstanceId: string): AnteRun {
   if (run.phase !== 'shop' || offerInstanceId !== run.packOfferId || run.packOfferSold || run.cash < PACK_OFFER.price || run.consumables.length >= 2) return run;
-  const reveal = PACK_REVEALS[run.matchIndex % PACK_REVEALS.length];
-  return { ...run, phase: 'pack', cash: run.cash - PACK_OFFER.price, packOfferSold: true, packOffers: reveal,
+  const draw = consumeSeed(run.seed, run.randomCounters, 'pack');
+  const reveal = PACK_REVEALS[Math.floor(draw.value * PACK_REVEALS.length)];
+  return { ...run, phase: 'pack', randomCounters: draw.counters, cash: run.cash - PACK_OFFER.price, packOfferSold: true, packOffers: reveal,
     message: 'Chaturanga pack purchased. Choose one study to hold or skip; this pack stays sold and is not refunded.' };
 }
 export function choosePackConsumable(run: AnteRun, offerInstanceId: string, consumable: Consumable | null): AnteRun {
@@ -216,15 +234,15 @@ export function purchaseShopOffer(run: AnteRun, offerId: string): AnteRun {
   if (offer.kind === 'consumable') return { ...run, cash: run.cash - offer.price, consumables: [...run.consumables, offer.consumable], purchasedThisShop,
     message: `${offer.name} purchased for $${offer.price} and added to held consumables.` };
   const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
-  return { ...run, cash: run.cash - offer.price, masterCards: [...run.masterCards, { id: `${cardId}:${run.matchIndex}`, cardId }], purchasedThisShop,
+  return { ...run, cash: run.cash - offer.price, masterCards: [...run.masterCards, { id: `${cardId}:${run.encounterIndex}`, cardId }], purchasedThisShop,
     message: `${offer.name} purchased for $${offer.price}. Checking ${offer.piece}s gain +${offer.bonus} provisional chips.` };
 }
 
 export function leaveShop(run: AnteRun): AnteRun {
   if (run.phase !== 'shop') return run;
-  if (run.matchIndex === MATCHES.length - 1) return { ...run, phase: 'won', message: `Run complete! Final cash: $${run.cash}. You cleared the Small, Big and Boss matches.` };
-  const nextIndex = run.matchIndex + 1;
-  return { ...run, matchIndex: nextIndex, match: MATCHES[nextIndex], phase: 'playing', turn: 'player', score: 0, goal: currentGoal(nextIndex), movesLeft: MOVES_PER_ANTE,
+  const next = nextEncounter(run.encounterIndex);
+  if (!next) return { ...run, phase: 'won', message: `Run complete! Final cash: $${run.cash}. You cleared all ${CONFIGURED_ENCOUNTER_COUNT} encounters.` };
+  return { ...run, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, goal: next.goal, movesLeft: MOVES_PER_ANTE,
     cashOut: 0, cashOutBreakdown: null, offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], lastScore: null,
-    message: `${MATCHES[nextIndex]} begins against the next configured Stockfish tier.` };
+    message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${next.goal} chips · ${next.tier} ladder. Begin when ready.` };
 }
