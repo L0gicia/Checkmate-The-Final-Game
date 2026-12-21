@@ -33,3 +33,6 @@ pyffish.egg-info
 .vscode
 .idea
 .DS_Store
+# Browser revival generated files
+revival/node_modules/
+revival/dist/

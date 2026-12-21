@@ -1,0 +1,18 @@
+{
+  "name": "checkmate-browser-revival",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "chess.js": "1.4.0"
+  },
+  "devDependencies": {
+    "vite": "6.2.2",
+    "vitest": "3.0.8"
+  }
+}
