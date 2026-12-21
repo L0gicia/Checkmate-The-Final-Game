@@ -1,7 +1,11 @@
 import { createGame } from './game';
+import { createScoringLab } from './roguelike/scoringLab';
 import './style.css';
 
-const game = createGame();
+let game = createGame();
+const ordinaryGame = game;
+let scoringLab: ReturnType<typeof createScoringLab> | null = null;
+let mode: 'ordinary' | 'lab' = 'ordinary';
 const boardEl = document.querySelector('#board');
 const statusEl = document.querySelector('#status');
 const historyEl = document.querySelector('#history');
@@ -18,7 +22,9 @@ function update() {
     const square = `${files[c]}${8-r}`;
     const button = document.createElement('button');
     button.className = `square ${(r+c)%2 ? 'dark':'light'}${square===selected?' selected':''}${targets.includes(square)?' target':''}`;
-    button.type = 'button'; button.setAttribute('aria-label', `${square}${piece ? ` ${piece.color==='w'?'White':'Black'} ${piece.type}`:''}`);
+    button.type = 'button';
+    if (mode === 'lab' && scoringLab?.breakdown) button.disabled = true;
+    button.setAttribute('aria-label', `${square}${piece ? ` ${piece.color==='w'?'White':'Black'} ${piece.type}`:''}`);
     button.dataset.square = square;
     if (piece) button.textContent = pieceGlyph[piece.color+piece.type];
     button.addEventListener('click', () => { focusedSquare = square; choose(square); });
@@ -27,13 +33,14 @@ function update() {
   const outcome = game.outcome();
   statusEl.textContent = outcome === 'checkmate' ? `${game.turn()==='w'?'Black':'White'} wins by checkmate` : outcome ? `Game drawn by ${outcome}` : `${game.turn()==='w'?'White':'Black'} to move${game.inCheck()?' — check':''}`;
   historyEl.textContent = game.history().join('  ') || 'Moves appear here';
-  document.querySelector<HTMLButtonElement>('#undo')!.disabled = game.history().length === 0;
+  document.querySelector<HTMLButtonElement>('#undo')!.disabled = game.history().length === 0 || mode === 'lab';
+  renderLab();
 }
 function choose(square) {
   if (selected) {
     const choices = game.promotionChoices(selected, square);
     if (choices.length) { pendingPromotion = { from: selected, to: square }; showPromotion(); return; }
-    const move = game.move(selected, square);
+    const move = mode === 'lab' ? scoringLab!.move(selected, square) : game.move(selected, square);
     if (move) { selected = null; targets = []; update(); return; }
   }
   const piece = game.board().flat().find((p, i) => `${files[i%8]}${8-Math.floor(i/8)}`===square);
@@ -61,6 +68,52 @@ function completePromotion(type) {
   document.querySelector<HTMLDivElement>('#promotion')!.hidden = true; update();
   document.querySelector<HTMLButtonElement>(`[data-square=\"${focusedSquare}\"]`)?.focus();
 }
+
+function renderLab() {
+  const panel = document.querySelector<HTMLElement>('#lab-panel')!;
+  panel.hidden = mode !== 'lab';
+  document.querySelector<HTMLButtonElement>('#normal-mode')!.classList.toggle('active', mode === 'ordinary');
+  document.querySelector<HTMLButtonElement>('#normal-mode')!.setAttribute('aria-pressed', String(mode === 'ordinary'));
+  document.querySelector<HTMLButtonElement>('#lab-mode')!.classList.toggle('active', mode === 'lab');
+  document.querySelector<HTMLButtonElement>('#lab-mode')!.setAttribute('aria-pressed', String(mode === 'lab'));
+  if (mode !== 'lab' || !scoringLab) return;
+  const score = scoringLab.breakdown;
+  const upgrade = document.querySelector<HTMLButtonElement>('#lab-upgrade')!;
+  const replay = document.querySelector<HTMLButtonElement>('#lab-replay')!;
+  upgrade.disabled = !score || scoringLab.upgraded;
+  replay.hidden = !score && !scoringLab.upgraded;
+  if (score) {
+    document.querySelector<HTMLElement>('#lab-breakdown')!.textContent =
+      `Direct Check · level ${score.level}: category +${score.categoryBaseChips} chips` +
+      (score.categoryLevelChips ? ` + level bonus ${score.categoryLevelChips}` : '') +
+      `; provisional rook +${score.pieceChipTotal} chips = ${score.chips} chips × ${score.multiplier} = ${score.total} total.`;
+    document.querySelector<HTMLElement>('#lab-instructions')!.textContent = scoringLab.upgraded
+      ? 'Score recorded. Replay to see the upgraded category on the same legal check.'
+      : 'Direct rook check scored. Apply the sample upgrade, then replay to compare.';
+  } else if (scoringLab.upgraded) {
+    document.querySelector<HTMLElement>('#lab-breakdown')!.textContent = 'Chaturanji raised Direct Check to level 2. Replay the sample to calculate the upgraded score.';
+    document.querySelector<HTMLElement>('#lab-instructions')!.textContent = 'The category upgrade is retained for replay.';
+  } else {
+    document.querySelector<HTMLElement>('#lab-breakdown')!.textContent = 'No check scored yet. Direct Check starts at +5 chips ×1; the fixture rook adds provisional +6 chips.';
+    document.querySelector<HTMLElement>('#lab-instructions')!.textContent = 'Legal sample position. Move the white rook from a1 to e1 to give a direct check.';
+  }
+}
+function setMode(next: 'ordinary' | 'lab') {
+  mode = next;
+  if (next === 'ordinary') game = ordinaryGame;
+  else { scoringLab ??= createScoringLab(); game = scoringLab.game; }
+  selected = null; targets = []; pendingPromotion = null;
+  document.querySelector<HTMLDivElement>('#promotion')!.hidden = true;
+  update();
+}
+document.querySelector('#normal-mode')!.addEventListener('click', () => setMode('ordinary'));
+document.querySelector('#lab-mode')!.addEventListener('click', () => setMode('lab'));
+document.querySelector<HTMLButtonElement>('#lab-upgrade')!.addEventListener('click', () => {
+  if (scoringLab?.upgradeWithChaturanji()) { game = scoringLab.game; selected = null; targets = []; update(); }
+});
+document.querySelector<HTMLButtonElement>('#lab-replay')!.addEventListener('click', () => {
+  scoringLab?.replay(); game = scoringLab!.game; selected = null; targets = []; update();
+});
 document.querySelector('#undo').addEventListener('click', () => { game.undo(); selected=null; targets=[]; update(); });
 document.addEventListener('keydown', (e) => { if (e.key==='Escape') { if (pendingPromotion) { pendingPromotion=null; document.querySelector<HTMLDivElement>('#promotion')!.hidden=true; } selected=null; targets=[]; update(); }
   if (pendingPromotion && ['q','r','b','n'].includes(e.key.toLowerCase())) completePromotion(e.key.toLowerCase());

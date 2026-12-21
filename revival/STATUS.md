@@ -16,10 +16,18 @@
 - Piece chip amounts remain injected fixture data. Original piece constructors suggest standard +chips seeds, but legacy `Score.modifyScore` has a conflicting index interpretation. No score hook into chess gameplay/UI.
 - Validation: `npm run typecheck`, `npm test` and `npm run build`; 9 tests expected across chess/promotion and score suites after the category-specific upgrade case.
 
+## Checkpoint 3 — opt-in Scoring Lab
+
+- `Scoring Lab (opt-in)` is separate from Ordinary Chess, which remains the initial/default mode with its own retained game state.
+- Legal sample FEN gives White a direct rook check with `a1–e1`. The lab scores only that exact check.
+- It visibly labels the +6 rook chips as provisional. Direct Check level 1: `(5 + 6) × 1 = 11`. Chaturanji raises the category to level 2; replay shows `(5 + 10 + 6) × 2 = 42`.
+- Automated adapter tests cover eligible check, excluded illegal/non-sample check, upgrade once, replay and the exact totals. No tournament simulation or other category scoring.
+- Browser verification: pointer played the check, clicked Chaturanji, replayed and observed both totals; Ordinary Chess e4 state persisted after returning to its mode. No external resource references.
+- Validation: clean `npm ci`, typecheck, 12 tests, build. The HTML was regenerated; source bundle needs latest checkpoint.
+
 ## Next
 
-1. Specify check detection and category trigger rules, including overlapping checks and whether the moved checking piece always contributes.
-2. Resolve the legacy piece score representation (`Pieces.cs` getter and `Score.modifyScore` index mismatch) before adapting saved piece values.
-3. Add UI only after the domain fixture and trigger semantics are accepted; keep ordinary chess mode unchanged.
-4. Implement separate Chessvolution upgrades/card consumption, then Chaturanga and Cards of Chess semantics.
-5. Specify economy, tournaments and bosses. Keep persistence until its desired platform is agreed.
+1. Specify general check detection, category triggers and overlapping-check behavior before any wider automatic scoring.
+2. Resolve `Pieces.cs` getter and `Score.modifyScore` index conflict before replacing the visibly provisional +6 rook fixture.
+3. Keep cards, tournaments, economy and bosses separate from this lab; design their semantics before implementing them.
+4. Revisit mobile/responsive review and broader accessibility when the browser test setup exposes device emulation.

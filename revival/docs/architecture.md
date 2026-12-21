@@ -1,9 +1,9 @@
 # Browser revival architecture
 
 - `src/game.ts` owns a small UI-independent adapter around pinned `chess.js`; it exposes legal destinations, moves, turn, check, outcome, undo and history.
-- `src/main.ts` is the DOM presentation/controller: selection, board rendering and status. It contains no chess legality rules.
+- `src/main.ts` is the DOM presentation/controller: selection, board rendering, status and mode switching. Ordinary Chess is the default. The opt-in Scoring Lab delegates only its sample move/upgrade/replay flow to `src/roguelike/scoringLab.ts`; ordinary chess does not call the score domain.
 - `src/style.css` uses an original subdued charcoal/stone/green/gold palette and Unicode chess pieces. No group Unity assets are copied.
-- `tests/game.test.js` covers illegal and legal moves, turn, check, checkmate, stalemate, castling, en passant and promotion.
+- `tests/game.test.ts` covers illegal and legal moves, turn, check, checkmate, stalemate, castling, en passant and promotion. `tests/scoringLab.test.ts` covers only the opt-in sample adapter.
 - No network, server state, account, paid service or AI opponent. Vite is a local static development/build tool.
 
 `chess.js` 1.4.0 is BSD-2-Clause licensed and pinned exactly. Its engine is preferable to writing chess rules in this checkpoint; preserve its license notice through dependency/package metadata. Promotion presents four choices through buttons or Q/R/B/N keys. The built `dist/checkmate-offline.html` inlines CSS and JavaScript so it runs locally with no server.
