@@ -9,7 +9,8 @@ export interface AnteEngineConfig {
 /** UCI_LimitStrength is disabled so UCI_Elo cannot override these Skill Level settings. */
 export const ANTE_ENGINE_CONFIGS: readonly AnteEngineConfig[] = [
   { ante: 1, tierName: 'Opening Lessons', skillLevel: 0, moveTimeMs: 200 },
-  { ante: 2, tierName: 'Rising Rival', skillLevel: 6, moveTimeMs: 500 },
+  { ante: 2, tierName: 'Rising Rival', skillLevel: 5, moveTimeMs: 400 },
+  { ante: 3, tierName: 'Boss Board', skillLevel: 8, moveTimeMs: 600 },
 ] as const;
 
 export function getAnteEngineConfig(ante: number): AnteEngineConfig {

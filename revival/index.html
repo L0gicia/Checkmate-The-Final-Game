@@ -18,7 +18,7 @@
   <section class="play">
     <div class="board-wrap">
       <section id="run-hud" class="run-hud" aria-labelledby="run-hud-heading" hidden>
-        <h2 id="run-hud-heading">Ante 1 of 2 · score quota</h2>
+        <h2 id="run-hud-heading" tabindex="-1">Ante 1 of 2 · score quota</h2>
         <p id="run-progress-text" class="run-progress-text"></p>
         <progress id="run-progress-meter" max="100" value="0" aria-label="Ante score quota progress"></progress>
         <p id="run-move-text" class="run-move-text"></p>
@@ -36,17 +36,11 @@
             <strong>Starting the local engine?</strong>
             <p>Extract this ZIP first. For the easiest launch, double-click <code>Start-Checkmate.bat</code> on Windows or <code>Start-Checkmate.command</code> on macOS/Linux. If you opened this index directly, browser security may block its module worker; use one of those launchers or follow the local-only steps in <a href="./PORTABLE-README.txt">PORTABLE-README.txt</a>.</p>
           </div>
-          <p class="lab-guidance">You play White. Score checking moves to reach the quota before the visible move allowance runs out. The opponent gets stronger in Ante 2.</p>
+          <p class="lab-guidance">You play White. Score checking moves to reach the current match quota in 50 moves. The opponent tier rises from Small to Big to Boss.</p>
           <p id="run-score" class="run-score"></p>
           <p id="run-policy" class="lab-policy"></p>
           <p id="run-breakdown" class="lab-breakdown" aria-live="polite"></p>
           <p id="run-rule-guidance" class="lab-guidance">Clear: reach the quota after Stockfish replies, or checkmate immediately. Stockfish mate, any draw, or running out of moves loses the run. Engine mate/draw takes precedence over a just-reached quota.</p>
-          <div id="shop-panel" class="shop-panel" hidden>
-            <div class="eyebrow">ANTE CLEAR · CHESS SHOP</div><h3>Cash out and choose</h3>
-            <p id="shop-cash" class="run-score"></p><p id="shop-message" aria-live="polite"></p>
-            <button id="leave-shop" class="undo"></button>
-            <div id="shop-offers" class="shop-offers"></div>
-          </div>
           <div class="lab-actions"><button id="restart-run" class="undo">Restart run</button></div>
         </div>
       </section>
@@ -63,6 +57,7 @@
       <div class="panel moves-panel"><div class="eyebrow">MOVE LIST</div><p id="history"></p></div>
       <p class="hint">Select a piece, then a highlighted destination. Use Tab/Enter or arrow keys to navigate. Escape clears selection. Promotion offers four choices.</p>
     </aside>
+    <section id="run-transition-screen" class="run-transition-screen" aria-live="polite" aria-atomic="false" hidden></section>
   </section>
   <footer>Original charcoal, stone, green and gold identity. All game code and engine assets run locally.</footer>
   <div id="promotion" class="promotion" role="dialog" aria-modal="true" aria-labelledby="promotion-title" hidden><div class="promotion-card"><div class="eyebrow">PROMOTION</div><h2 id="promotion-title">Choose a piece</h2><p>Use the buttons or press Q, R, B, or N.</p><div id="promotion-options" class="promotion-options"></div></div></div>

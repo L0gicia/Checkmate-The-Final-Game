@@ -62,10 +62,10 @@
 
 ## Next
 
-1. Playtest the new two-ante quota loop with David; tune goals and allowance only after feedback.
-2. Calibrate future difficulty independently; current UCI targets are configured engine settings, not measured player ratings.
-3. Resolve the legacy `Pieces.cs` / `Score.modifyScore` conflict before replacing provisional piece chips, and verify Cross Check meaning before relying on it for balance.
-4. Defer shop/economy, broad consumable/card systems and bosses until the basic run is sound.
+1. Playtest the Small/Big/Boss scoring and cash economy with David; tune quotas, payouts, offer prices and interest caps from observed runs.
+2. Calibrate the three Stockfish tiers independently; current Skill Level/search settings are named configuration only, not measured Elo.
+3. Resolve the legacy `Pieces.cs` / `Score.modifyScore` conflict and Cross Check meaning before replacing provisional piece scoring or adding cross-check effects.
+4. Compare an explicit Three-check boss against a check-averse ordinary-chess opponent as a future bounded experiment; no Three-check engine or terminal rules are active.
 
 ## Checkpoint 8 — finishable two-ante run
 
@@ -92,3 +92,11 @@
 - Existing precedence remains: player checkmate clears immediately; engine mate/draw loses before quota; after a live engine reply, quota clears before exhausted-move loss. Tests cover reaching quota on move 50 and engine mate/draw arriving after that move.
 - Validation: `npm ci` (with `npm_config_cache=/tmp/checkmate-npm-cache` because the environment default cache path was absent), typecheck, 29 tests, and production build passed. Browser accessibility tree confirmed the visible HUD region, named progress indicator and status text; pointer e4 received a legal Stockfish `...c5` reply, and switching to/from Hotseat Practice preserved the solo run view. A full quota-to-shop browser run and mobile layout were not verified; shop placement was verified by markup order and deterministic transition tests.
 - The private Balatro research note remains outside Git and contains descriptive source/screenshot references only. Its observations are not copied implementation or assets, and the installed Mac UI was not independently live-tested because its UI permission timed out.
+
+## Checkpoint 11 — Small/Big/Boss cash-out and market
+
+- Solo Ante is a three-match Small Blind → Big Blind → Boss Blind sequence. Each match has a fresh chess board, 50 White moves, provisional score quotas 60/90/125, and a named increasing Stockfish tier. The Boss is currently represented by its higher quota and engine tier; no variant rules are added.
+- A clear enters a full-screen cash-out before money is credited. It itemizes base payout ($5/$7/$9), unused-move bonus ($1 per 10 unused, capped $4), and interest on the pre-payout bankroll ($1 per $5, capped $3, or $4 after Savings Mark); Continue awards the total once. Loss/restart awards no match payout.
+- The full-screen market shows owned Master Cards, Chessvolution levels, held Chaturanga cards, current cash, three rerollable regular offers, a fixed $6 Savings Mark voucher and fixed $4 seeded pack. Rerolls start at $2 and rise by $1, replacing only regular offers. The pack reveals two cards and supports choose/skip; two held slots are enforced. Rook and Knight Master Card bonuses and Direct/Capture upgrades create separate provisional score plans.
+- Deterministic tests cover cash-out idempotency, pre-payout interest, voucher effect, protected offers across rerolls, price escalation and affordability, pack choose/skip, inventory capacity, consumable use, stage progression, engine ramp, and terminal precedence. A Vite-development-only `?dev-preview-cashout` seed is provided for honest UI integration checks; it labels seeded cash-out and is removed from production builds.
+- Validation: `npm run typecheck`, 29 tests, production build and `git diff --check` passed. Browser flow used the clearly labeled development seed to exercise cash-out → Continue → reroll → Knight Master Card purchase → fixed voucher redemption → pack choose → consumable use → fresh Big board; a standard e4 received legal Stockfish `...Nc6` at Big's configured tier. This was a seeded shop integration path, not a played full run to Boss. Narrow viewport and an unseeded run through all three matches remain unverified; balance values are provisional.

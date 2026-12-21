@@ -21,11 +21,12 @@ class FakeWorker implements WorkerLike {
 }
 
 describe('local engine ante settings and UCI bridge', () => {
-  it('increases the configured Stockfish target in Ante 2', () => {
-    expect(ANTE_ENGINE_CONFIGS.map((config) => config.skillLevel)).toEqual([0, 6]);
-    expect(ANTE_ENGINE_CONFIGS.map((config) => config.moveTimeMs)).toEqual([200, 500]);
+  it('increases the configured Stockfish target across Small, Big and Boss', () => {
+    expect(ANTE_ENGINE_CONFIGS.map((config) => config.skillLevel)).toEqual([0, 5, 8]);
+    expect(ANTE_ENGINE_CONFIGS.map((config) => config.moveTimeMs)).toEqual([200, 400, 600]);
     expect(getAnteEngineConfig(2).skillLevel).toBeGreaterThan(getAnteEngineConfig(1).skillLevel);
-    expect(() => getAnteEngineConfig(3)).toThrow(RangeError);
+    expect(getAnteEngineConfig(3).skillLevel).toBeGreaterThan(getAnteEngineConfig(2).skillLevel);
+    expect(() => getAnteEngineConfig(4)).toThrow(RangeError);
   });
 
   it('sends the configured strength and returns the engine UCI move', async () => {

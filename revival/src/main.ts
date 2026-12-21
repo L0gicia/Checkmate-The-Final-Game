@@ -1,9 +1,9 @@
 import { type Square } from 'chess.js';
 import { createGame } from './game';
-import { ANTE_ENGINE_CONFIGS, getAnteEngineConfig } from './engine/anteStrength';
+import { getAnteEngineConfig } from './engine/anteStrength';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { MOVES_PER_ANTE, leaveShop, purchaseShopOffer, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheck, overlapPolicyDescription, type AnteRun } from './roguelike/anteRun';
+import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, buyPack, buyVoucher, choosePackConsumable, continueCashOut, leaveShop, purchaseShopOffer, rerollShop, useConsumable, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheck, overlapPolicyDescription, type AnteRun } from './roguelike/anteRun';
 import './style.css';
 
 let mode: 'solo' | 'practice' | 'lab' = 'solo';
@@ -12,6 +12,7 @@ let practiceGame = createGame();
 let challenge: ReturnType<typeof createScoringChallenge> | null = null;
 let game = soloGame;
 let run: AnteRun = createAnteRun();
+let devPreviewSeeded = false;
 let engine: UciEngine | null = null;
 let engineReady = false;
 let engineBusy = false;
@@ -74,7 +75,7 @@ function choose(square: Square) {
     if (move) {
       if (mode === 'solo') {
         const beforeFen = move.before;
-        const score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q'|'r'|'b'|'n'|undefined }, run.levels, run.rookChipBonus);
+        const score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q'|'r'|'b'|'n'|undefined }, run.levels, run.rookChipBonus, run.knightChipBonus);
         const result = game.outcome();
         run = recordPlayerMove(run, score, result === 'checkmate' ? 'checkmate' : result ? 'draw' : 'live');
         engineMessage = run.message;
@@ -122,7 +123,7 @@ async function requestEngineMove() {
   if (!localEngine) return;
   const token = soloEpoch;
   const beforeFen = soloGame.fen();
-  const config = getAnteEngineConfig(run.ante);
+  const config = getAnteEngineConfig(run.matchIndex + 1);
   engineBusy = true;
   engineMessage = `${config.tierName} · Skill Level ${config.skillLevel}/20 · thinking…`;
   update();
@@ -161,20 +162,6 @@ function startSoloRun() {
   update();
 }
 
-function leaveAnteShop() {
-  const nextRun = leaveShop(run);
-  if (nextRun === run) return;
-  soloEpoch += 1;
-  void engine?.stop();
-  run = nextRun;
-  soloGame = createGame();
-  game = soloGame;
-  engineError = null;
-  engineMessage = run.message;
-  selected = null; targets = []; pendingPromotion = null;
-  update();
-}
-
 function renderModes() {
   const modes = [ ['solo-mode', 'solo'], ['practice-mode', 'practice'], ['lab-mode', 'lab'] ] as const;
   for (const [id, name] of modes) {
@@ -189,19 +176,23 @@ function renderSolo() {
   panel.hidden = mode !== 'solo';
   const hud = document.querySelector<HTMLElement>('#run-hud')!;
   hud.hidden = mode !== 'solo';
-  if (mode !== 'solo') return;
-  const config = getAnteEngineConfig(run.ante);
-  document.querySelector<HTMLElement>('#ante-heading')!.textContent = `Ante ${run.ante} of ${ANTE_ENGINE_CONFIGS.length}`;
-  document.querySelector<HTMLElement>('#run-hud-heading')!.textContent = `Ante ${run.ante} of ${ANTE_ENGINE_CONFIGS.length} · score quota`;
+  const play = document.querySelector<HTMLElement>('.play')!;
+  const screen = document.querySelector<HTMLElement>('#run-transition-screen')!;
+  if (mode !== 'solo') { play.classList.remove('transition-open'); screen.hidden = true; return; }
+  const transitionVisible = run.phase === 'cashout' || run.phase === 'shop' || run.phase === 'pack' || run.phase === 'won';
+  play.classList.toggle('transition-open', transitionVisible);
+  screen.hidden = !transitionVisible;
+  if (transitionVisible) { renderRunTransition(screen); return; }
+  const config = getAnteEngineConfig(run.matchIndex + 1);
+  document.querySelector<HTMLElement>('#ante-heading')!.textContent = `${run.match} · Ante 1`;
+  document.querySelector<HTMLElement>('#run-hud-heading')!.textContent = `${run.match} · score quota`;
   document.querySelector<HTMLElement>('#run-progress-text')!.textContent = `Score: ${run.score} of ${run.goal} chips`;
   const meter = document.querySelector<HTMLProgressElement>('#run-progress-meter')!;
   meter.max = run.goal;
   meter.value = Math.min(run.score, run.goal);
   document.querySelector<HTMLElement>('#run-move-text')!.textContent = `White moves remaining: ${run.movesLeft} of ${MOVES_PER_ANTE}`;
   const liveStatus = document.querySelector<HTMLElement>('#run-live-status')!;
-  const phaseMessage = run.phase === 'shop' ? `Ante ${run.ante} cleared. Cash-out and shop are open.`
-    : run.phase === 'won' ? 'Run complete. You won.'
-    : run.phase === 'lost' ? 'Run lost. Restart is available.'
+  const phaseMessage = run.phase === 'lost' ? 'Run lost. Restart is available.'
     : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal}); waiting for Stockfish’s reply.`
     : run.message;
   liveStatus.textContent = phaseMessage;
@@ -211,34 +202,108 @@ function renderSolo() {
   document.querySelector<HTMLElement>('#run-policy')!.textContent = overlapPolicyDescription;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
     ? `${run.lastScore.category} level ${run.lastScore.level}: ${run.lastScore.categoryBaseChips} base + ${run.lastScore.categoryLevelChips} level + ${run.lastScore.pieceChipTotal} provisional piece chips = ${run.lastScore.chips} × ${run.lastScore.multiplier} = ${run.lastScore.total}.`
-    : 'Make a legal checking move to score. Checkmate clears the ante immediately.';
-  const shopPanel = document.querySelector<HTMLElement>('#shop-panel')!;
-  shopPanel.hidden = run.phase !== 'shop';
-  document.querySelector<HTMLElement>('#engine-strength')!.hidden = run.phase === 'shop' || run.phase === 'won' || run.phase === 'lost';
-  document.querySelector<HTMLElement>('.lab-guidance')!.hidden = run.phase === 'shop' || run.phase === 'won' || run.phase === 'lost';
-  document.querySelector<HTMLElement>('#run-rule-guidance')!.hidden = run.phase === 'shop' || run.phase === 'won' || run.phase === 'lost';
-  document.querySelector<HTMLElement>('#run-policy')!.hidden = run.phase === 'shop' || run.phase === 'won' || run.phase === 'lost';
-  document.querySelector<HTMLElement>('#run-breakdown')!.hidden = run.phase === 'shop' || run.phase === 'won' || run.phase === 'lost';
+    : 'Make a legal checking move to score. Checkmate clears the match immediately.';
+  document.querySelector<HTMLElement>('#engine-strength')!.hidden = run.phase === 'lost';
+  document.querySelector<HTMLElement>('.lab-guidance')!.hidden = run.phase === 'lost';
+  document.querySelector<HTMLElement>('#run-rule-guidance')!.hidden = run.phase === 'lost';
+  document.querySelector<HTMLElement>('#run-policy')!.hidden = run.phase === 'lost';
+  document.querySelector<HTMLElement>('#run-breakdown')!.hidden = run.phase === 'lost';
   document.querySelector<HTMLElement>('#run-score')!.hidden = true;
-  document.querySelector<HTMLElement>('#shop-cash')!.textContent = `Cash: $${run.cash} · this ante paid out $${run.cashOut} (separate from ${run.score} chips).`;
-  document.querySelector<HTMLElement>('#shop-message')!.textContent = run.message;
-  const offers = document.querySelector<HTMLElement>('#shop-offers')!;
-  offers.replaceChildren(...run.offers.map((offer) => {
-    const card = document.createElement('article'); card.className = 'shop-offer';
-    const title = document.createElement('strong'); title.textContent = `${offer.name} · $${offer.price}`;
+  document.querySelector<HTMLButtonElement>('#restart-run')!.textContent = run.phase === 'lost' ? 'Play again' : 'Restart run';
+}
+
+function transitionHeading(screen: HTMLElement, eyebrow: string, title: string): HTMLElement {
+  const label = document.createElement('p'); label.className = 'transition-eyebrow'; label.textContent = eyebrow;
+  const heading = document.createElement('h2'); heading.tabIndex = -1; heading.id = 'transition-title'; heading.textContent = title;
+  screen.append(label, heading); return heading;
+}
+function transitionButton(text: string, id: string, action: () => void, disabled = false): HTMLButtonElement {
+  const button = document.createElement('button'); button.type = 'button'; button.id = id; button.className = 'transition-button'; button.textContent = text; button.disabled = disabled;
+  button.addEventListener('click', action); return button;
+}
+function focusTransition(title = '#transition-title') { document.querySelector<HTMLElement>(title)?.focus(); }
+function renderRunTransition(screen: HTMLElement) {
+  screen.replaceChildren();
+  if (run.phase === 'cashout' && run.cashOutBreakdown) {
+    const total = run.cashOutBreakdown;
+    if (import.meta.env.DEV && devPreviewSeeded) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development preview: this cash-out was seeded for UI testing; it is not a played match.'; screen.append(preview); }
+    transitionHeading(screen, `ANTE 1 · ${run.match.toUpperCase()} CLEARED`, 'Cash-out');
+    const intro = document.createElement('p'); intro.className = 'transition-lead'; intro.textContent = 'Match result confirmed. Cash is awarded when you continue to the shop.';
+    const breakdown = document.createElement('dl'); breakdown.className = 'cashout-breakdown';
+    const rows: Array<[string, string]> = [
+      ['Base payout', `$${total.base}`],
+      [`Unused moves (${run.movesLeft} left · $1 per ${10} · cap $4)`, `+$${total.unusedMoves}`],
+      [`Interest on pre-payout bankroll ($${total.prePayoutBankroll}: $1 per $5, cap $${INTEREST_CAP + (run.voucherRedeemed ? VOUCHER_INTEREST_CAP_BONUS : 0)})`, `+$${total.interest}`],
+      ['Total to collect', `$${total.total}`],
+    ];
+    for (const [term, value] of rows) { const dt = document.createElement('dt'); dt.textContent = term; const dd = document.createElement('dd'); dd.textContent = value; breakdown.append(dt, dd); }
+    screen.append(intro, breakdown, transitionButton(`Continue to Chess Market · collect $${total.total}`, 'cashout-continue', () => { run = continueCashOut(run); update(); focusTransition('#shop-heading'); }));
+    return;
+  }
+  if (run.phase === 'pack') {
+    if (import.meta.env.DEV && devPreviewSeeded) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development preview: seeded integration-test state.'; screen.append(preview); }
+    const heading = transitionHeading(screen, 'SEALED CHESSVOLUTION PACK', 'Choose a study card');
+    heading.id = 'pack-heading';
+    const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = 'Choose one card to hold for a later shop, or skip this pack.'; screen.append(note);
+    run.packOffers.forEach((card, index) => screen.append(transitionButton(`Choose ${card}`, `pack-choice-${index}`, () => { run = choosePackConsumable(run, card); update(); focusTransition('#shop-heading'); })));
+    screen.append(transitionButton('Skip pack', 'pack-skip', () => { run = choosePackConsumable(run, null); update(); focusTransition('#shop-heading'); }));
+    return;
+  }
+  if (run.phase === 'won') {
+    transitionHeading(screen, 'ANTE COMPLETE', 'Small · Big · Boss cleared');
+    const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = `${run.message} Final bankroll: $${run.cash}.`;
+    screen.append(note, transitionButton('Start a new run', 'run-finish-restart', () => { startSoloRun(); focusTransition('#run-hud-heading'); }));
+    return;
+  }
+  if (import.meta.env.DEV && devPreviewSeeded) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development preview: seeded integration-test state.'; screen.append(preview); }
+  const shopHeading = transitionHeading(screen, `ANTE 1 · ${run.match.toUpperCase()} SHOP`, 'Chess Market');
+  shopHeading.id = 'shop-heading';
+  const cash = document.createElement('p'); cash.className = 'market-cash'; cash.textContent = `Cash: $${run.cash}`; screen.append(cash);
+  const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; the voucher and sealed pack stay fixed.`; screen.append(subtitle);
+
+  const collection = document.createElement('section'); collection.className = 'market-collection'; collection.setAttribute('aria-label', 'Owned cards and held consumables');
+  const cardsHeading = document.createElement('h3'); cardsHeading.textContent = 'Owned Master Cards'; collection.append(cardsHeading);
+  const masters: string[] = [];
+  if (run.rookChipBonus) masters.push(`Rook Tempering · checking rooks +${run.rookChipBonus} provisional chips`);
+  if (run.knightChipBonus) masters.push(`Knight Drill · checking knights +${run.knightChipBonus} provisional chips`);
+  const ownedText = document.createElement('p'); ownedText.textContent = masters.join(' · ') || 'No Master Cards yet.'; collection.append(ownedText);
+  const evolutionHeading = document.createElement('h3'); evolutionHeading.textContent = 'Chessvolution'; collection.append(evolutionHeading);
+  const evolutions = Object.entries(run.levels).map(([category, level]) => `${category} · level ${level}`);
+  const evolutionText = document.createElement('p'); evolutionText.textContent = evolutions.join(' · ') || 'No category levels raised yet.'; collection.append(evolutionText);
+  const heldHeading = document.createElement('h3'); heldHeading.textContent = `Held Chaturanga Cards (${run.consumables.length}/2)`; collection.append(heldHeading);
+  if (run.consumables.length) run.consumables.forEach((card, index) => collection.append(transitionButton(`Use ${card}`, `use-consumable-${index}`, () => { run = useConsumable(run, index); update(); focusTransition('#shop-heading'); })));
+  else { const none = document.createElement('p'); none.textContent = 'Empty. Packs and regular offers can add a one-use card.'; collection.append(none); }
+  screen.append(collection);
+
+  const offersHeading = document.createElement('h3'); offersHeading.textContent = 'Regular offers · rerollable'; screen.append(offersHeading);
+  const offers = document.createElement('div'); offers.className = 'market-offers';
+  run.offers.forEach((offer) => {
+    const card = document.createElement('article'); card.className = 'market-card';
+    const heading = document.createElement('h4'); heading.textContent = offer.name;
     const description = document.createElement('p'); description.textContent = offer.description;
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'undo';
     const bought = run.purchasedThisShop.includes(offer.id);
-    const owned = offer.kind === 'rook-bonus' && run.rookChipBonus > 0;
-    button.textContent = bought ? 'Bought this shop' : owned ? 'Already owned' : `Buy for $${offer.price}`;
-    button.disabled = bought || owned || run.cash < offer.price;
-    button.addEventListener('click', () => { run = purchaseShopOffer(run, offer.id); update(); });
-    card.append(title, description, button); return card;
-  }));
-  const leave = document.querySelector<HTMLButtonElement>('#leave-shop')!;
-  leave.textContent = run.ante === 2 ? 'Finish Run' : 'Decline offers · start Ante 2';
-  leave.disabled = run.phase !== 'shop';
-  document.querySelector<HTMLButtonElement>('#restart-run')!.textContent = run.phase === 'won' || run.phase === 'lost' ? 'Play again' : 'Restart run';
+    const owned = offer.kind === 'piece-bonus' && (offer.piece === 'rook' ? run.rookChipBonus > 0 : run.knightChipBonus > 0);
+    const full = offer.kind === 'consumable' && run.consumables.length >= 2;
+    const buy = transitionButton(bought ? 'Bought this shop' : owned ? 'Already owned' : `Buy · $${offer.price}`, `buy-${offer.id}`, () => { run = purchaseShopOffer(run, offer.id); update(); focusTransition('#shop-heading'); }, bought || owned || full || run.cash < offer.price);
+    card.append(heading, description, buy); offers.append(card);
+  });
+  screen.append(offers);
+  const rerollCost = REROLL_START_COST + run.rerolls;
+  screen.append(transitionButton(`Reroll regular offers · $${rerollCost}`, 'shop-reroll', () => { run = rerollShop(run); update(); focusTransition('#shop-heading'); }, run.cash < rerollCost));
+
+  const protectedSlots = document.createElement('div'); protectedSlots.className = 'market-protected';
+  const voucher = document.createElement('article'); voucher.className = 'market-card protected-card';
+  const voucherHeading = document.createElement('h3'); voucherHeading.textContent = 'Voucher bay · fixed offer';
+  const voucherDescription = document.createElement('p'); voucherDescription.textContent = run.voucherRedeemed ? 'Savings Mark redeemed · future capped interest +$1 per match.' : `${VOUCHER_OFFER.name} · $${VOUCHER_OFFER.price}. ${VOUCHER_OFFER.description}`;
+  voucher.append(voucherHeading, voucherDescription);
+  if (!run.voucherRedeemed) voucher.append(transitionButton(`Redeem voucher · $${VOUCHER_OFFER.price}`, 'buy-voucher', () => { run = buyVoucher(run); update(); focusTransition('#shop-heading'); }, run.cash < VOUCHER_OFFER.price));
+  const pack = document.createElement('article'); pack.className = 'market-card protected-card';
+  const packHeading = document.createElement('h3'); packHeading.textContent = 'Sealed pack bay · fixed offer';
+  const packDescription = document.createElement('p'); packDescription.textContent = `${PACK_OFFER.name} · $${PACK_OFFER.price}. ${PACK_OFFER.description}`;
+  pack.append(packHeading, packDescription, transitionButton(`Open pack · $${PACK_OFFER.price}`, 'buy-pack', () => { run = buyPack(run); update(); focusTransition('#pack-heading'); }, run.cash < PACK_OFFER.price || run.consumables.length >= 2));
+  protectedSlots.append(voucher, pack); screen.append(protectedSlots);
+  const continueText = run.matchIndex === MATCHES.length - 1 ? 'Finish Run' : `Leave shop · start ${MATCHES[run.matchIndex + 1]}`;
+  screen.append(transitionButton(continueText, 'leave-shop', () => { run = leaveShop(run); if (run.phase === 'playing') { soloEpoch += 1; void engine?.stop(); soloGame = createGame(); game = soloGame; engineError = null; engineMessage = run.message; } update(); focusTransition(run.phase === 'playing' ? '#run-hud-heading' : '#transition-title'); }));
 }
 
 function renderLab() {
@@ -290,7 +355,6 @@ document.querySelector('#solo-mode')!.addEventListener('click', () => setMode('s
 document.querySelector('#practice-mode')!.addEventListener('click', () => setMode('practice'));
 document.querySelector('#lab-mode')!.addEventListener('click', () => setMode('lab'));
 document.querySelector<HTMLButtonElement>('#restart-run')!.addEventListener('click', startSoloRun);
-document.querySelector<HTMLButtonElement>('#leave-shop')!.addEventListener('click', leaveAnteShop);
 document.querySelector<HTMLButtonElement>('#lab-upgrade')!.addEventListener('click', () => {
   const name = document.querySelector<HTMLSelectElement>('#lab-upgrade-category')!.value;
   if (challenge?.upgradeCategory(name)) update();
@@ -311,6 +375,11 @@ document.addEventListener('keydown', (e) => {
 });
 
 try {
+  const search = new URLSearchParams(location.search);
+  if (import.meta.env.DEV && search.has('dev-preview-cashout')) {
+    devPreviewSeeded = true;
+    run = recordEngineOutcome({ ...run, score: run.goal, cash: 20, movesLeft: 30 }, 'live');
+  }
   const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
   engine = new UciEngine(worker as unknown as WorkerLike);
   void engine.initialize().then(() => {
