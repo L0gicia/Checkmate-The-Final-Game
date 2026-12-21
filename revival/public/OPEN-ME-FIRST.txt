@@ -1,0 +1,15 @@
+CHECKMATE TWO-ANTE DEMO
+
+1. Extract the entire ZIP to a normal folder. Do not launch index.html from
+   inside the ZIP preview.
+2. Double-click Start-Checkmate.bat on Windows, or Start-Checkmate.command on
+   macOS/Linux. The launcher starts a loopback-only server and opens your
+   browser. Keep the launcher window open while you play.
+3. If your computer blocks the launcher, see PORTABLE-README.txt for manual
+   local-only steps. No remote service or internet connection is used.
+
+Directly opening index.html may leave this local launcher notice visible:
+browser security can block module Workers and WebAssembly when a page is opened
+from file://. That notice explains how to continue.
+
+Stockfish GPLv3 terms and full source release remain in engine/.

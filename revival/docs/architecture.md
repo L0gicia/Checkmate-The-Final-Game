@@ -11,7 +11,9 @@
 
 ## Portable browser run
 
-`npm run build` runs TypeScript validation and Vite. It emits `dist/index.html`, hashed app bundles, the engine files and license/source notes, plus an inline `dist/checkmate-offline.html` entry. Because browser Worker security blocks local-file Worker loading, open the portable output through a local-only HTTP server:
+`npm run build` runs TypeScript validation and Vite with relative asset URLs. It emits `dist/index.html`, hashed app bundles, the engine files and license/source notes, plus an inline `dist/checkmate-offline.html` entry. The index retains a visible startup guide until the UCI Worker handshake succeeds; if a script or Worker fails, the guide gives recovery steps. Browser security can block module workers opened from `file://`, so extract the complete package and double-click `Start-Checkmate.bat` (Windows) or `Start-Checkmate.command` (macOS/Linux). Those scripts use the included `Start-Checkmate.py`, which binds only to `127.0.0.1` and opens the default browser.
+
+Manual launch is also supported through a local-only HTTP server:
 
 ```bash
 cd revival/dist

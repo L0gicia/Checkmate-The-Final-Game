@@ -25,6 +25,10 @@
         <div class="panel"><div class="eyebrow">LOCAL STOCKFISH · SOLO</div><h2 id="ante-heading">Ante 1 of 2</h2>
           <p id="engine-strength" class="lab-policy"></p>
           <p id="engine-message" aria-live="polite">Loading the local Stockfish engine…</p>
+          <div id="launch-help" role="status" style="border:1px solid #8d7849;padding:12px;margin:12px 0;background:#302b20;color:#f0e4c8;line-height:1.5">
+            <strong>Starting the local engine?</strong>
+            <p>Extract this ZIP first. For the easiest launch, double-click <code>Start-Checkmate.bat</code> on Windows or <code>Start-Checkmate.command</code> on macOS/Linux. If you opened this index directly, browser security may block its module worker; use one of those launchers or follow the local-only steps in <a href="./PORTABLE-README.txt">PORTABLE-README.txt</a>.</p>
+          </div>
           <p class="lab-guidance">You play White. The engine uses a higher configured UCI_Elo target at each ante. Ante advancement is manual in this prototype and starts a fresh board.</p>
           <div class="lab-actions"><button id="advance-ante" class="undo" disabled>Start Ante 2 · reset board</button><button id="restart-run" class="undo">Restart Ante 1</button></div>
         </div>

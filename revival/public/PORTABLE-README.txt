@@ -1,14 +1,21 @@
 CHECKMATE LOCAL TWO-ANTE DEMO
 
-Open this folder from a local-only web server so the included Stockfish web
-worker can load its matching WebAssembly file. Python 3 is enough; no install,
-account, remote server, or internet connection is needed after download.
+Extract the entire ZIP to a normal folder first. Do not open index.html from inside a ZIP preview.
 
-From this folder, run:
+Easiest launch: double-click Start-Checkmate.bat on Windows, or
+Start-Checkmate.command on macOS/Linux. It starts a loopback-only server and
+opens your browser. Keep the launcher window open while you play. Python 3 is
+needed; the launcher uses only the standard library.
+
+Manual local-only steps, if you prefer them:
   python3 -m http.server 8000 --bind 127.0.0.1
 
-Then open:
+Run that command from this folder, then open:
   http://127.0.0.1:8000/
+
+Directly opening index.html from file:// can leave the startup help visible
+because browser security blocks module workers or WebAssembly for local files.
+Follow this note or use a launcher; do not remove browser security protections.
 
 The first mode is Solo Ante Run. You play White. Stockfish replies locally.
 After its first reply, Start Ante 2 resets the board and raises the engine's

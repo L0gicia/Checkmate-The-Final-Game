@@ -52,6 +52,14 @@
 - Limitation: the additional exact v3 `file://` reproduction request could not be performed. The browser URL policy rejected the `file:` protocol and explicitly prohibited retries via another route. The fix is supported by inspection of the prior adapter behavior, a focused regression test, and the current localhost UI check; it is not claimed as a reproduced downloaded-file bug.
 - Validation: `npm ci --ignore-scripts`, typecheck, 20 tests, and production build passed. No new runtime package dependency was added; pinned engine assets are included with source and license.
 
+## Checkpoint 7 — package launch recovery
+
+- The delivered ZIP extracted as one `Checkmate-Two-Ante-Demo/` folder with app bundles, worker, WASM, GPL terms and source archive. Its Vite-generated index previously used root-absolute `/assets/...` URLs; that is fragile when opened from a folder or mounted under a subpath.
+- Builds now use relative asset URLs. `index.html` has a visible inline recovery panel that remains visible if page modules or the local engine fail and hides only after the Stockfish UCI handshake succeeds.
+- Added `OPEN-ME-FIRST.txt`, `Start-Checkmate.py`, Windows `.bat` and macOS/Linux `.command` launchers. They serve the extracted folder on loopback only and open the default browser. The manual localhost steps remain documented as a fallback.
+- The browser environment rejects `file://` navigation by policy. Direct double-click behavior could not be observed here, and that protocol was not retried. The checked-in startup guard provides directions for that case.
+- Added `docs/progression-questions.md` to record unresolved questions on ante/round transitions, score ordering, category upgrades and shop phases. No Balatro source or unofficial distribution was accessed; no art/interface assets were copied.
+
 ## Next
 
 1. Let David try the two-ante run and decide whether manual advance/reset is a good first progression gate.

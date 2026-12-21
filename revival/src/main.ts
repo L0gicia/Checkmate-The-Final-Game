@@ -264,15 +264,18 @@ try {
   engine = new UciEngine(worker as unknown as WorkerLike);
   void engine.initialize().then(() => {
     engineReady = true;
+    document.querySelector<HTMLElement>('#launch-help')!.hidden = true;
     engineMessage = 'Local Stockfish is ready. You play White.';
     update();
   }).catch((error: unknown) => {
     engineError = error instanceof Error ? error.message : 'The local engine did not start.';
     engineMessage = engineError;
+    document.querySelector<HTMLElement>('#launch-help')!.hidden = false;
     update();
   });
 } catch (error) {
   engineError = error instanceof Error ? error.message : 'The local engine worker could not start.';
-  engineMessage = `${engineError} Open this portable folder from localhost as described in its README.`;
+  engineMessage = `${engineError} Extract the ZIP, then double-click a Start-Checkmate launcher or follow PORTABLE-README.txt.`;
+  document.querySelector<HTMLElement>('#launch-help')!.hidden = false;
 }
 update();
