@@ -5,7 +5,7 @@
 - Source base: main `4bfe289c38445ca845982475d43771054b87cb26`.
 - Scope: browser-first same-device chess, no roguelike mechanics.
 - State: promotion choice (Q/R/B/N), keyboard navigation, TypeScript typecheck, four deterministic test groups, production build and standalone offline HTML are implemented. Standalone demo was served only on localhost: pointer e2–e4 and keyboard e7–e5 were verified; no external resource requests were present in the built HTML. Desktop had no horizontal overflow. Mobile emulation is not available here. No roguelike scoring code was added because legacy sources conflict; see audit decision note.
-- Start: `cd revival && npm install && npm run dev`.
+- Start: open `dist/checkmate-offline.html` directly, or `cd revival && npm install && npm run dev`.
 - Verify: `npm ci && npm run typecheck && npm test && npm run build`.
 - Limitation: Unity is unavailable; original scenes and hookups have not been executed. See `docs/audit.md`.
 

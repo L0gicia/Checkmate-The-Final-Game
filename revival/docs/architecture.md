@@ -14,4 +14,4 @@ On a legal promotion destination, a modal offers queen, rook, bishop and knight.
 
 ## Offline build
 
-`npm run build` runs `tsc --noEmit`, emits Vite bundles, then `scripts-inline.mjs` inlines the emitted JS/CSS into `dist/checkmate-offline.html`. The single-file HTML is intended to work from disk. This environment's browser blocked `file://` navigation, so a real offline browser run was not possible in this continuation.
+`npm run build` runs `tsc --noEmit`, emits Vite bundles, then `scripts-inline.mjs` inlines the emitted JS/CSS into `dist/checkmate-offline.html` and moves the script after the app markup so startup runs after the board exists. The single-file HTML is intended to work from disk. This environment's browser blocked `file://` navigation, so a real offline browser run was not possible in this continuation.
