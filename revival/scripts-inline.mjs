@@ -1,0 +1,12 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+const root = new URL('.', import.meta.url).pathname;
+const dist = resolve(root, 'dist');
+let html = await readFile(resolve(dist, 'index.html'), 'utf8');
+const script = html.match(/<script[^>]+src="([^"]+)"[^>]*><\/script>/);
+const style = html.match(/<link[^>]+href="([^"]+\.css)"[^>]*>/);
+if (!script || !style) throw new Error('Expected Vite bundles in index.html');
+const js = await readFile(resolve(dist, script[1].replace(/^\//, '')), 'utf8');
+const css = await readFile(resolve(dist, style[1].replace(/^\//, '')), 'utf8');
+html = html.replace(style[0], `<style>\n${css}\n</style>`).replace(script[0], `<script>\n${js}\n</script>`);
+await writeFile(resolve(dist, 'checkmate-offline.html'), html);

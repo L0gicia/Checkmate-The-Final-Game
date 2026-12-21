@@ -7,6 +7,7 @@ export function createGame() {
     turn: () => chess.turn(),
     board: () => chess.board(),
     legalMoves: (square) => chess.moves({ square, verbose: true }),
+    promotionChoices: (from, to) => chess.moves({ square: from, verbose: true }).filter((move) => move.to === to && move.promotion).map((move) => move.promotion),
     move: (from, to, promotion = 'q') => {
       try { return chess.move({ from, to, promotion }); } catch { return null; }
     },

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createGame } from '../src/game.js';
+import { createGame } from '../src/game';
 import { Chess } from 'chess.js';
 
 describe('local chess domain adapter', () => {
@@ -20,6 +20,11 @@ describe('local chess domain adapter', () => {
     expect(mate.inCheck()).toBe(true); expect(mate.outcome()).toBe('checkmate');
     const stale = new Chess('7k/5K2/6Q1/8/8/8/8/8 b - - 0 1');
     expect(stale.isStalemate()).toBe(true);
+  });
+  it('offers all four promotion choices', () => {
+    const position = new Chess('4k3/P7/8/8/8/8/8/4K3 w - - 0 1');
+    expect(position.moves({square:'a7',verbose:true}).filter(m=>m.to==='a8' && m.promotion).map(m=>m.promotion).sort()).toEqual(['b','n','q','r']);
+    for (const choice of ['q','r','b','n']) expect(new Chess('4k3/P7/8/8/8/8/8/4K3 w - - 0 1').move({from:'a7',to:'a8',promotion:choice})?.promotion).toBe(choice);
   });
   it('supports castling, en passant, and promotion', () => {
     const castle = new Chess();

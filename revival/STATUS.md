@@ -4,9 +4,9 @@
 
 - Source base: main `4bfe289c38445ca845982475d43771054b87cb26`.
 - Scope: browser-first same-device chess, no roguelike mechanics.
-- State: implemented and checked: 3 deterministic test groups pass; production build succeeds; a browser play-through completed e4, e5, Nf3. Local commit is the remaining step.
+- State: promotion choice (Q/R/B/N), keyboard navigation, TypeScript typecheck, four deterministic test groups, production build and standalone offline HTML are implemented. Browser validation of this continuation is blocked by the browser URL policy for local files; see handoff for verified and unverified items.
 - Start: `cd revival && npm install && npm run dev`.
-- Verify: `npm test && npm run build`.
+- Verify: `npm ci && npm run typecheck && npm test && npm run build`.
 - Limitation: Unity is unavailable; original scenes and hookups have not been executed. See `docs/audit.md`.
 
 ## Next

@@ -5,13 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
-    "test": "vitest run"
+    "build": "tsc --noEmit && vite build && node scripts-inline.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "chess.js": "1.4.0"
   },
   "devDependencies": {
+    "typescript": "^5.8.2",
     "vite": "6.2.2",
     "vitest": "3.0.8"
   }
