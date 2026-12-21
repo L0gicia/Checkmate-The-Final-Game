@@ -25,9 +25,16 @@
 - Browser verification: pointer played the check, clicked Chaturanji, replayed and observed both totals; Ordinary Chess e4 state persisted after returning to its mode. No external resource references.
 - Validation: clean `npm ci`, typecheck, 12 tests, build. The HTML was regenerated; source bundle needs latest checkpoint.
 
+## Checkpoint 4 — pure check-move classifier
+
+- Added `src/roguelike/classifyCheck.ts`, a typed pure classifier using a private `chess.js` position cloned from before-FEN. It applies only legal moves and inspects the actual resulting position with chess.js `attackers()`.
+- Returns independent tags: direct, capture, discovered, double, promotion, castling, en-passant. Capture comes from chess.js move metadata (including en passant), not post-move destination occupancy. Checkers are unique attacking square locations.
+- Does not mutate caller state or wire into Ordinary Chess / Scoring Lab. Cross-check is intentionally absent.
+- Validated legal positive fixtures for each included tag, a direct+discovered+double overlap, non-check, illegal move and malformed FEN. Full typecheck/tests/build are run from clean `npm ci`.
+
 ## Next
 
-1. Specify general check detection, category triggers and overlapping-check behavior before any wider automatic scoring.
-2. Resolve `Pieces.cs` getter and `Score.modifyScore` index conflict before replacing the visibly provisional +6 rook fixture.
-3. Keep cards, tournaments, economy and bosses separate from this lab; design their semantics before implementing them.
-4. Revisit mobile/responsive review and broader accessibility when the browser test setup exposes device emulation.
+1. Verify the intended legacy meaning of Cross Check before adding a cross tag.
+2. Specify broader check-category trigger/overlap/stacking and attach the pure classifier to a scoring flow only after that design is accepted.
+3. Resolve `Pieces.cs` getter and `Score.modifyScore` index conflict before replacing the visibly provisional +6 rook fixture.
+4. Keep tournaments, cards beyond the Scoring Lab sample, economy and bosses out until their semantics are specified.
