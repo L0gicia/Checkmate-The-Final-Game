@@ -9,12 +9,17 @@
 - Verify: `npm ci && npm run typecheck && npm test && npm run build`.
 - Limitation: Unity is unavailable; original scenes and hookups have not been executed. See `docs/audit.md`.
 
+## Checkpoint 2 — category scoring domain slice
+
+- Based on David's clarified category-first design, added `src/roguelike/checkScore.ts`: pure category base/level score, explicit piece-chip inputs, breakdown and final chips × multiplier.
+- Category names and exact base/increment pairs follow active `UserStats.cs:162-186`; level semantics follow `:189-195`.
+- Piece chip amounts remain injected fixture data. Original piece constructors suggest standard +chips seeds, but legacy `Score.modifyScore` has a conflicting index interpretation. No score hook into chess gameplay/UI.
+- Validation: `npm run typecheck`, `npm test` and `npm run build`; 9 tests expected across chess/promotion and score suites after the category-specific upgrade case.
+
 ## Next
 
-1. David: choose a canonical scoring source/default and clarify trigger/category + check-score versus involved-piece-score composition (see audit).
-2. Decide draw UX.
-3. Port check-scoring domain separately once confirmed.
-4. Reconcile card catalog and effect semantics; implement consumable/card inventory.
-5. Specify and implement shop/economy/upgrade transactions.
-6. Specify tournament progression, boss rules and fail-state recovery.
-7. Add persistence only after desired platform/storage behavior is agreed.
+1. Specify check detection and category trigger rules, including overlapping checks and whether the moved checking piece always contributes.
+2. Resolve the legacy piece score representation (`Pieces.cs` getter and `Score.modifyScore` index mismatch) before adapting saved piece values.
+3. Add UI only after the domain fixture and trigger semantics are accepted; keep ordinary chess mode unchanged.
+4. Implement separate Chessvolution upgrades/card consumption, then Chaturanga and Cards of Chess semantics.
+5. Specify economy, tournaments and bosses. Keep persistence until its desired platform is agreed.
