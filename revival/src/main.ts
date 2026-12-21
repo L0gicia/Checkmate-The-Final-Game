@@ -3,7 +3,7 @@ import { createGame } from './game';
 import { getAnteEngineConfig } from './engine/anteStrength';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, buyPack, buyVoucher, choosePackConsumable, continueCashOut, leaveShop, purchaseShopOffer, rerollShop, useConsumable, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheck, overlapPolicyDescription, type AnteRun } from './roguelike/anteRun';
+import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, buyPack, buyVoucher, choosePackConsumable, continueCashOut, leaveShop, purchaseShopOffer, rerollShop, useConsumable, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheck, type AnteRun } from './roguelike/anteRun';
 import './style.css';
 
 let mode: 'solo' | 'practice' | 'lab' = 'solo';
@@ -19,6 +19,7 @@ let engineBusy = false;
 let engineError: string | null = null;
 let engineMessage = 'Loading the local Stockfish engine…';
 let soloEpoch = 0;
+let masterCardSort: 'name' | 'effect' = 'name';
 
 const boardEl = document.querySelector<HTMLElement>('#board')!;
 const statusEl = document.querySelector<HTMLElement>('#status')!;
@@ -174,18 +175,28 @@ function renderModes() {
 function renderSolo() {
   const panel = document.querySelector<HTMLElement>('#solo-panel')!;
   panel.hidden = mode !== 'solo';
-  const hud = document.querySelector<HTMLElement>('#run-hud')!;
-  hud.hidden = mode !== 'solo';
   const play = document.querySelector<HTMLElement>('.play')!;
   const screen = document.querySelector<HTMLElement>('#run-transition-screen')!;
-  if (mode !== 'solo') { play.classList.remove('transition-open'); screen.hidden = true; return; }
+  const leftRail = document.querySelector<HTMLElement>('#run-left-rail')!;
+  const boardTurn = document.querySelector<HTMLElement>('.board-turn-strip')!;
+  if (mode !== 'solo') { play.classList.remove('transition-open', 'solo-live-layout'); screen.hidden = true; leftRail.hidden = true; boardTurn.hidden = false; return; }
   const transitionVisible = run.phase === 'cashout' || run.phase === 'shop' || run.phase === 'pack' || run.phase === 'won';
   play.classList.toggle('transition-open', transitionVisible);
+  play.classList.toggle('solo-live-layout', !transitionVisible);
   screen.hidden = !transitionVisible;
+  leftRail.hidden = transitionVisible;
+  boardTurn.hidden = transitionVisible;
   if (transitionVisible) { renderRunTransition(screen); return; }
   const config = getAnteEngineConfig(run.matchIndex + 1);
-  document.querySelector<HTMLElement>('#ante-heading')!.textContent = `${run.match} · Ante 1`;
-  document.querySelector<HTMLElement>('#run-hud-heading')!.textContent = `${run.match} · score quota`;
+  const hud = document.querySelector<HTMLElement>('#run-hud')!;
+  hud.hidden = false;
+  const masterPanel = document.querySelector<HTMLElement>('#master-card-panel')!;
+  masterPanel.hidden = false;
+  document.querySelector<HTMLElement>('#engine-station-heading')!.textContent = config.tierName;
+  document.querySelector<HTMLElement>('#engine-strength')!.textContent = `Skill ${config.skillLevel}/20 · ${config.moveTimeMs} ms search`;
+  document.querySelector<HTMLElement>('#engine-message')!.textContent = engineMessage;
+  document.querySelector<HTMLElement>('#ante-footer-stage')!.textContent = run.match;
+  document.querySelector<HTMLElement>('#run-hud-heading')!.textContent = `${run.match} · Blind quota`;
   document.querySelector<HTMLElement>('#run-progress-text')!.textContent = `Score: ${run.score} of ${run.goal} chips`;
   const meter = document.querySelector<HTMLProgressElement>('#run-progress-meter')!;
   meter.max = run.goal;
@@ -196,20 +207,32 @@ function renderSolo() {
     : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal}); waiting for Stockfish’s reply.`
     : run.message;
   liveStatus.textContent = phaseMessage;
-  document.querySelector<HTMLElement>('#engine-strength')!.textContent = `${config.tierName}: UCI Skill Level ${config.skillLevel}/20, UCI_LimitStrength off; bounded ${config.moveTimeMs} ms search (named, uncalibrated tier).`;
-  document.querySelector<HTMLElement>('#engine-message')!.textContent = engineMessage;
-  document.querySelector<HTMLElement>('#run-score')!.textContent = `Round score: ${run.score} / ${run.goal} chips · ${run.movesLeft} player moves left`;
-  document.querySelector<HTMLElement>('#run-policy')!.textContent = overlapPolicyDescription;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
     ? `${run.lastScore.category} level ${run.lastScore.level}: ${run.lastScore.categoryBaseChips} base + ${run.lastScore.categoryLevelChips} level + ${run.lastScore.pieceChipTotal} provisional piece chips = ${run.lastScore.chips} × ${run.lastScore.multiplier} = ${run.lastScore.total}.`
     : 'Make a legal checking move to score. Checkmate clears the match immediately.';
-  document.querySelector<HTMLElement>('#engine-strength')!.hidden = run.phase === 'lost';
-  document.querySelector<HTMLElement>('.lab-guidance')!.hidden = run.phase === 'lost';
-  document.querySelector<HTMLElement>('#run-rule-guidance')!.hidden = run.phase === 'lost';
-  document.querySelector<HTMLElement>('#run-policy')!.hidden = run.phase === 'lost';
   document.querySelector<HTMLElement>('#run-breakdown')!.hidden = run.phase === 'lost';
-  document.querySelector<HTMLElement>('#run-score')!.hidden = true;
   document.querySelector<HTMLButtonElement>('#restart-run')!.textContent = run.phase === 'lost' ? 'Play again' : 'Restart run';
+  renderMasterCards();
+}
+
+function renderMasterCards() {
+  const panel = document.querySelector<HTMLElement>('#master-card-panel')!;
+  const select = document.querySelector<HTMLSelectElement>('#master-card-sort')!;
+  const list = document.querySelector<HTMLElement>('#master-card-list')!;
+  select.value = masterCardSort;
+  select.onchange = () => { masterCardSort = select.value as 'name' | 'effect'; renderMasterCards(); document.querySelector<HTMLSelectElement>('#master-card-sort')?.focus(); };
+  const cards = [
+    ...(run.rookChipBonus ? [{ name: 'Rook Tempering', effect: `Checking rooks add +${run.rookChipBonus} provisional chips.` }] : []),
+    ...(run.knightChipBonus ? [{ name: 'Knight Drill', effect: `Checking knights add +${run.knightChipBonus} provisional chips.` }] : []),
+  ].sort((a, b) => masterCardSort === 'name' ? a.name.localeCompare(b.name) : a.effect.localeCompare(b.effect));
+  list.replaceChildren();
+  if (!cards.length) { const empty = document.createElement('p'); empty.className = 'master-card-empty'; empty.textContent = 'No Master Cards yet · find them in the market.'; list.append(empty); return; }
+  for (const item of cards) {
+    const card = document.createElement('article'); card.className = 'owned-master-card';
+    const title = document.createElement('h3'); title.textContent = item.name;
+    const effect = document.createElement('p'); effect.textContent = item.effect;
+    card.append(title, effect); list.append(card);
+  }
 }
 
 function transitionHeading(screen: HTMLElement, eyebrow: string, title: string): HTMLElement {

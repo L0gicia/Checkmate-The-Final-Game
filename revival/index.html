@@ -16,33 +16,49 @@
     </nav>
   </header>
   <section class="play">
-    <div class="board-wrap">
+    <aside id="run-left-rail" class="run-left-rail" hidden aria-label="Run score and inventory">
+      <section class="engine-station" aria-labelledby="engine-station-heading">
+        <div class="eyebrow">LOCAL OPPONENT</div><h2 id="engine-station-heading">Opening Lessons</h2>
+        <p id="engine-strength" class="engine-settings"></p>
+        <p id="engine-rating">Elo estimate: uncalibrated</p>
+        <p id="engine-message" class="engine-message" aria-live="polite">Loading the local Stockfish engine…</p>
+        <div id="launch-help" role="status" hidden>
+          <strong>Starting the local engine?</strong>
+          <p>Extract this ZIP first. Double-click <code>Start-Checkmate.bat</code> on Windows or <code>Start-Checkmate.command</code> on macOS/Linux. Or follow the local-only steps in <a href="./PORTABLE-README.txt">PORTABLE-README.txt</a>.</p>
+        </div>
+      </section>
+      <section id="master-card-panel" class="master-card-panel" aria-labelledby="master-cards-heading" hidden>
+        <div class="master-card-title"><h2 id="master-cards-heading">Master Cards</h2>
+          <label for="master-card-sort">Sort
+            <select id="master-card-sort"><option value="name">Name</option><option value="effect">Effect</option></select>
+          </label>
+        </div>
+        <div id="master-card-list" class="master-card-list"></div>
+      </section>
       <section id="run-hud" class="run-hud" aria-labelledby="run-hud-heading" hidden>
-        <h2 id="run-hud-heading" tabindex="-1">Ante 1 of 2 · score quota</h2>
+        <div class="eyebrow">ANTE 1 · CURRENT BLIND</div>
+        <h2 id="run-hud-heading" tabindex="-1">Small Blind · score quota</h2>
         <p id="run-progress-text" class="run-progress-text"></p>
-        <progress id="run-progress-meter" max="100" value="0" aria-label="Ante score quota progress"></progress>
+        <progress id="run-progress-meter" max="125" value="0" aria-label="Current blind score quota progress"></progress>
         <p id="run-move-text" class="run-move-text"></p>
         <p id="run-live-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        <p id="run-breakdown" class="run-breakdown"></p>
+      </section>
+      <div id="ante-footer" class="ante-footer"><strong>ANTE 1</strong><span id="ante-footer-stage">Small Blind</span></div>
+    </aside>
+    <div class="board-wrap">
+      <section class="board-turn-strip" aria-label="Turn and moves">
+        <div class="turn-current"><div class="eyebrow">TO MOVE</div><h2 id="status" aria-live="polite"></h2></div>
+        <div class="turn-history"><div class="eyebrow">RECENT MOVES</div><p id="history"></p></div>
+        <button id="undo" class="undo" disabled>Undo last move</button>
+        <p class="hint">Select a piece, then a highlighted destination. Use Tab/Enter or arrow keys; Escape clears selection.</p>
       </section>
       <div class="coordinates files"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
       <div class="board-row"><div class="coordinates ranks"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div id="board" class="board" role="grid" aria-label="Chess board"></div></div>
     </div>
-    <aside>
-      <section id="solo-panel" class="lab-panel" aria-labelledby="ante-heading">
-        <div class="panel"><div class="eyebrow">LOCAL STOCKFISH · SOLO</div><h2 id="ante-heading">Ante 1 of 2</h2>
-          <p id="engine-strength" class="lab-policy"></p>
-          <p id="engine-message" aria-live="polite">Loading the local Stockfish engine…</p>
-          <div id="launch-help" role="status" style="border:1px solid #8d7849;padding:12px;margin:12px 0;background:#302b20;color:#f0e4c8;line-height:1.5">
-            <strong>Starting the local engine?</strong>
-            <p>Extract this ZIP first. For the easiest launch, double-click <code>Start-Checkmate.bat</code> on Windows or <code>Start-Checkmate.command</code> on macOS/Linux. If you opened this index directly, browser security may block its module worker; use one of those launchers or follow the local-only steps in <a href="./PORTABLE-README.txt">PORTABLE-README.txt</a>.</p>
-          </div>
-          <p class="lab-guidance">You play White. Score checking moves to reach the current match quota in 50 moves. The opponent tier rises from Small to Big to Boss.</p>
-          <p id="run-score" class="run-score"></p>
-          <p id="run-policy" class="lab-policy"></p>
-          <p id="run-breakdown" class="lab-breakdown" aria-live="polite"></p>
-          <p id="run-rule-guidance" class="lab-guidance">Clear: reach the quota after Stockfish replies, or checkmate immediately. Stockfish mate, any draw, or running out of moves loses the run. Engine mate/draw takes precedence over a just-reached quota.</p>
-          <div class="lab-actions"><button id="restart-run" class="undo">Restart run</button></div>
-        </div>
+    <aside id="play-aside">
+      <section id="solo-panel" class="solo-actions" aria-label="Solo run controls">
+        <button id="restart-run" class="undo">Restart run</button>
       </section>
       <section id="lab-panel" class="lab-panel" hidden aria-labelledby="lab-title">
         <div class="panel"><div class="eyebrow">PRACTICE · THREE ROUND CHECK CHALLENGE</div><h2 id="lab-title">Scoring Lab</h2>
@@ -53,9 +69,15 @@
           <div class="lab-actions"><button id="lab-upgrade" class="undo" disabled>Use Chaturanji</button><button id="lab-next" class="undo" disabled>Next round</button><button id="lab-reset" class="undo">Restart challenge</button></div>
         </div>
       </section>
-      <div class="panel"><div class="eyebrow">CURRENT GAME</div><h2 id="status" aria-live="polite"></h2><button id="undo" class="undo">Undo last move</button></div>
-      <div class="panel moves-panel"><div class="eyebrow">MOVE LIST</div><p id="history"></p></div>
-      <p class="hint">Select a piece, then a highlighted destination. Use Tab/Enter or arrow keys to navigate. Escape clears selection. Promotion offers four choices.</p>
+      <details class="rules-menu" id="rules-menu">
+        <summary>Rules</summary>
+        <div class="rules-content">
+          <h3>Match rules</h3><p>Reach the blind quota after Stockfish makes a live reply, or clear immediately with checkmate. Stockfish mate, a draw, or using all 50 White moves before clearing the quota loses the run.</p>
+          <p>The match sequence is Small, Big, then Boss. Opponent settings are named Skill Level configurations; Elo is not calibrated. Chess remains standard chess.</p>
+          <h3>Scoring</h3><p>Legal checking moves score from their selected check category, category level, and checking pieces. For overlapping categories, this prototype selects the largest unupgraded base chips × multiplier. Current piece chips and bonuses are provisional.</p>
+          <h3>Shop</h3><p>Each clear opens an itemized cash-out before the shop. Rerolls replace only regular offers; voucher and pack offers stay fixed. Consumables are held for later use.</p>
+        </div>
+      </details>
     </aside>
     <section id="run-transition-screen" class="run-transition-screen" aria-live="polite" aria-atomic="false" hidden></section>
   </section>
