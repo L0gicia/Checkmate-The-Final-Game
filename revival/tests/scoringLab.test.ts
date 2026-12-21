@@ -1,35 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { createScoringLab, PROVISIONAL_DIRECT_ROOK_CHIPS } from '../src/roguelike/scoringLab';
+import { createScoringChallenge } from '../src/roguelike/scoringLab';
 
-describe('opt-in Scoring Lab adapter', () => {
-  it('scores only the sample direct rook check with the labeled fixture', () => {
-    const lab = createScoringLab();
-    expect(lab.game.move('a1','e1')).not.toBeNull();
-    const played = createScoringLab();
-    expect(played.move('a1','e1')).not.toBeNull();
-    expect(played.game.inCheck()).toBe(true);
-    expect(played.breakdown).toMatchObject({category:'Direct Check',level:1,categoryBaseChips:5,pieceChipTotal:PROVISIONAL_DIRECT_ROOK_CHIPS,chips:11,multiplier:1,total:11});
+const finishRound = (challenge: ReturnType<typeof createScoringChallenge>, from: 'a1'|'e1'|'e2', to: 'e1'|'e2'|'h5') => challenge.move(from, to);
+
+describe('opt-in three-round Scoring Lab challenge', () => {
+  it('scores direct, capture, then the overlap using one highest-base category', () => {
+    const challenge = createScoringChallenge();
+    expect(challenge.state.upgradeCategories).toEqual(['Capture Check', 'Discovered Check']);
+    expect(finishRound(challenge, 'a1', 'e1')).not.toBeNull();
+    expect(challenge.state.result).toMatchObject({ category:'Direct Check', chips:11, multiplier:1, total:11 });
+    expect(challenge.state.total).toBe(11);
+    expect(challenge.state.policyDescription).toContain('single category');
+    expect(challenge.nextRound()).toBe(true);
+    expect(finishRound(challenge, 'e1', 'e2')).not.toBeNull();
+    expect(challenge.state.result).toMatchObject({ category:'Capture Check', chips:26, multiplier:2, total:52 });
+    expect(challenge.nextRound()).toBe(true);
+    expect(challenge.state.upgradeCategories).toEqual([]);
+    expect(finishRound(challenge, 'e2', 'h5')).not.toBeNull();
+    expect(challenge.state.result).toMatchObject({ category:'Discovered Check', chips:36, multiplier:4, total:144 });
+    expect(challenge.state.total).toBe(207);
+    expect(challenge.state.finished).toBe(true);
+    expect(challenge.state.result?.pieceChips).toEqual([{ name:'R (provisional fixture)', chips:6 }]);
   });
 
-  it('keeps the Chaturanji level upgrade through replay and recalculates the raised score', () => {
-    const lab = createScoringLab();
-    lab.move('a1','e1');
-    expect(lab.breakdown?.total).toBe(11);
-    expect(lab.upgradeWithChaturanji()).toBe(true);
-    expect(lab.level).toBe(2);
-    expect(lab.breakdown).toBeNull();
-    expect(lab.upgradeWithChaturanji()).toBe(false);
-    lab.replay();
-    expect(lab.game.turn()).toBe('w');
-    expect(lab.move('a1','e1')).not.toBeNull();
-    expect(lab.breakdown).toMatchObject({category:'Direct Check',level:2,categoryBaseChips:5,categoryLevelChips:10,pieceChipTotal:6,chips:21,multiplier:2,total:42});
+  it('applies one Chaturanji category upgrade to a later challenge round', () => {
+    const challenge = createScoringChallenge();
+    finishRound(challenge, 'a1', 'e1');
+    expect(challenge.upgradeCategory('Discovered Check')).toBe(true);
+    expect(challenge.upgradeCategory('Capture Check')).toBe(false);
+    challenge.nextRound();
+    finishRound(challenge, 'e1', 'e2');
+    challenge.nextRound();
+    finishRound(challenge, 'e2', 'h5');
+    expect(challenge.state.result).toMatchObject({ category:'Discovered Check', level:2, categoryBaseChips:30, categoryLevelChips:30, chips:66, multiplier:7, total:462 });
+    expect(challenge.state.total).toBe(525);
   });
 
-  it('leaves illegal moves and non-sample checks unscored', () => {
-    const lab = createScoringLab();
-    expect(lab.move('a1','b2')).toBeNull();
-    expect(lab.breakdown).toBeNull();
-    expect(lab.move('h1','h2')).not.toBeNull();
-    expect(lab.breakdown).toBeNull();
+  it('rejects illegal moves and resets the full run and upgrade', () => {
+    const challenge = createScoringChallenge();
+    expect(challenge.move('a1', 'b2')).toBeNull();
+    expect(challenge.state.result).toBeNull();
+    finishRound(challenge, 'a1', 'e1');
+    challenge.upgradeCategory('Discovered Check');
+    challenge.reset();
+    expect(challenge.state).toMatchObject({ round:1, total:0, result:null, upgradedCategory:null, finished:false });
+    expect(challenge.state.upgradeCategories).toContain('Discovered Check');
   });
 });

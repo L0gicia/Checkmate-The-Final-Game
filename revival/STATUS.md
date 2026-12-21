@@ -32,9 +32,18 @@
 - Does not mutate caller state or wire into Ordinary Chess / Scoring Lab. Cross-check is intentionally absent.
 - Validated legal positive fixtures for each included tag, a direct+discovered+double overlap, non-check, illegal move and malformed FEN. Full typecheck/tests/build are run from clean `npm ci`.
 
+## Checkpoint 5 — three-round Scoring Lab challenge
+
+- Replaced the one-move sample with three legal practice positions using the verified classifier: direct rook check, rook capture check, and a bishop move that gives a direct + discovered double check.
+- The UI shows short move cues, all independent category tags are used by an injected overlap policy; the demo policy selects only the category with the largest base chips × multiplier. No category stacking is implied.
+- A cumulative total records each round's chips × multiplier. One Chaturanji upgrade can raise an eligible category that will score in a later round; restart clears the run and upgrade. Ordinary Chess remains its own independent retained game.
+- Piece chip inputs remain explicit and provisional: only a checking rook contributes +6, based on the earlier documented sample. Other checking piece types contribute no configured fixture chips. No other consumable/economy/tournament effects were added.
+- Exact unupgraded totals: Direct Check 11, Capture Check 52, and overlapping Discovered Check 144 (highest base total, over Double Check's 90); run total 207. With Discovered Check upgraded after round one, final-round score is `(30 + 30 + 6) × 7 = 462`, run total 525.
+- Validation: clean `npm ci`, typecheck, tests and standalone build. Browser pointer play exercised the complete upgraded three-round challenge, restart, and switch to ordinary chess with e4. Desktop local browser only; mobile layout and browser accessibility coverage were not tested.
+
 ## Next
 
-1. Verify the intended legacy meaning of Cross Check before adding a cross tag.
-2. Specify broader check-category trigger/overlap/stacking and attach the pure classifier to a scoring flow only after that design is accepted.
-3. Resolve `Pieces.cs` getter and `Score.modifyScore` index conflict before replacing the visibly provisional +6 rook fixture.
-4. Keep tournaments, cards beyond the Scoring Lab sample, economy and bosses out until their semantics are specified.
+1. Let David try the standalone challenge and decide whether the highest-base overlap policy matches the intended feel.
+2. Resolve `Pieces.cs` getter and `Score.modifyScore` index conflict before replacing the visibly provisional +6 rook fixture.
+3. Verify the intended legacy meaning of Cross Check before adding a cross tag; do not infer it from the classifier.
+4. Keep tournament scheduling, broader card/economy/boss effects and scoring of unconfigured piece types out until their semantics are specified.
