@@ -23,6 +23,7 @@ Fairy-Stockfish-master/tests/syzygy
 tests/js/node_modules
 ffish.js
 *.wasm
+!revival/public/engine/stockfish-19-lite-single.wasm
 
 # pyffish
 venv
