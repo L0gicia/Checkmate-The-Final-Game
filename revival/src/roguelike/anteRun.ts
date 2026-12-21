@@ -6,7 +6,9 @@ export const MATCHES = ['Small Blind', 'Big Blind', 'Boss Blind'] as const;
 export type MatchName = typeof MATCHES[number];
 export type RunPhase = 'playing' | 'cashout' | 'shop' | 'pack' | 'won' | 'lost';
 export type EngineOutcome = 'live' | 'checkmate' | 'draw';
+export type RunTurn = 'player' | 'engine' | 'engine-error' | 'done';
 export type Consumable = 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill';
+export interface MasterCardInstance { id: string; cardId: 'rook-tempering' | 'knight-drill' }
 export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' | 'Capture Check' }
   | { id: string; name: string; price: number; description: string; kind: 'piece-bonus'; piece: 'rook' | 'knight'; bonus: number }
@@ -18,6 +20,8 @@ export interface AnteRun {
   matchIndex: number;
   match: MatchName;
   phase: RunPhase;
+  turn: RunTurn;
+  processedEventIds: readonly string[];
   score: number;
   goal: number;
   movesLeft: number;
@@ -25,14 +29,16 @@ export interface AnteRun {
   cashOut: number;
   cashOutBreakdown: CashOutBreakdown | null;
   levels: Record<string, number>;
-  rookChipBonus: number;
-  knightChipBonus: number;
+  permanentPieceChipBonus: { rook: number; knight: number };
+  masterCards: readonly MasterCardInstance[];
   voucherRedeemed: boolean;
   consumables: Consumable[];
   purchasedThisShop: string[];
   offers: readonly ShopOffer[];
   rerolls: number;
   packOffers: readonly Consumable[];
+  packOfferId: string;
+  packOfferSold: boolean;
   lastScore: CheckScoreBreakdown | null;
   message: string;
 }
@@ -57,7 +63,7 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
   { id: 'capture-consumable', name: 'Chaturanga · Capture Study', price: 3, description: 'Hold a one-use Capture Check category upgrade.', kind: 'consumable', consumable: 'Chaturanga: Capture Study' },
 ];
 export const VOUCHER_OFFER = { id: 'savings-voucher', name: 'Voucher · Savings Mark', price: 6, description: 'Permanently raises the capped cash interest by $1 per match.' } as const;
-export const PACK_OFFER = { id: 'chaturanga-pack', name: 'Sealed Chaturanga Pack', price: 4, description: 'Reveal two study cards; choose one to hold, or skip.' } as const;
+export const PACK_OFFER = { id: 'chaturanga-pack', name: 'Sealed Chaturanga Pack', price: 4, description: 'Reveal two Chaturanga studies; choose one to hold or skip. Buying is final; skipping does not refund the pack.' } as const;
 const PACK_REVEALS: readonly (readonly [Consumable, Consumable])[] = [
   ['Chaturanga: Direct Study', 'Chaturanga: Knight Drill'],
   ['Chaturanga: Capture Study', 'Chaturanga: Direct Study'],
@@ -86,6 +92,12 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
   return scoreCheck(category, levels[category.name] ?? 1, pieces);
 }
 
+export function pieceChipBonus(run: AnteRun, piece: 'rook' | 'knight'): number {
+  const cardId = piece === 'rook' ? 'rook-tempering' : 'knight-drill';
+  const ownedCardBonus = run.masterCards.some((card) => card.cardId === cardId) ? 2 : 0;
+  return run.permanentPieceChipBonus[piece] + ownedCardBonus;
+}
+
 function offersForShop(rerolls: number): readonly ShopOffer[] {
   const start = (rerolls * 2) % SHOP_OFFERS.length;
   return [0, 1, 2].map((offset) => ({ ...SHOP_OFFERS[(start + offset) % SHOP_OFFERS.length] }));
@@ -93,15 +105,16 @@ function offersForShop(rerolls: number): readonly ShopOffer[] {
 function currentGoal(matchIndex: number): number { return MATCH_GOALS[matchIndex]; }
 
 export function createAnteRun(): AnteRun {
-  return { ante: 1, matchIndex: 0, match: MATCHES[0], phase: 'playing', score: 0, goal: currentGoal(0), movesLeft: MOVES_PER_ANTE,
-    cash: 0, cashOut: 0, cashOutBreakdown: null, levels: {}, rookChipBonus: 0, knightChipBonus: 0, voucherRedeemed: false,
-    consumables: [], purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], lastScore: null,
+  return { ante: 1, matchIndex: 0, match: MATCHES[0], phase: 'playing', turn: 'player', processedEventIds: [], score: 0, goal: currentGoal(0), movesLeft: MOVES_PER_ANTE,
+    cash: 0, cashOut: 0, cashOutBreakdown: null, levels: {}, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false,
+    masterCards: [], consumables: [], purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, lastScore: null,
     message: 'Score checks to reach the Small Blind quota before the move allowance runs out.' };
 }
 
-export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw'): AnteRun {
-  if (run.phase !== 'playing') return run;
-  const next = { ...run, score: run.score + (score?.total ?? 0), movesLeft: run.movesLeft - 1, lastScore: score ?? run.lastScore };
+function withEvent(run: AnteRun, eventId: string): AnteRun { return { ...run, processedEventIds: [...run.processedEventIds, eventId].slice(-128) }; }
+export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw', eventId: string): AnteRun {
+  if (run.phase !== 'playing' || run.turn !== 'player' || run.movesLeft <= 0 || !eventId || run.processedEventIds.includes(eventId)) return run;
+  const next = withEvent({ ...run, turn: outcome === 'live' ? 'engine' : 'done', score: run.score + (score?.total ?? 0), movesLeft: run.movesLeft - 1, lastScore: score ?? run.lastScore }, eventId);
   if (outcome === 'checkmate') return clearMatch(next, 'You delivered checkmate. Match cleared!');
   if (outcome === 'draw') return { ...next, phase: 'lost', message: 'The game ended in a draw. This run is a loss; restart to try again.' };
   return next.score >= next.goal
@@ -109,13 +122,21 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
     : { ...next, message: score ? `Check scored ${score.total}. Stockfish is replying.` : 'No check scored. Stockfish is replying.' };
 }
 
-export function recordEngineOutcome(run: AnteRun, outcome: EngineOutcome): AnteRun {
-  if (run.phase !== 'playing') return run;
-  if (outcome === 'checkmate') return { ...run, phase: 'lost', message: 'Stockfish checkmated you. Run lost; restart to try again.' };
-  if (outcome === 'draw') return { ...run, phase: 'lost', message: 'The game ended in a draw. Run lost; restart to try again.' };
-  if (run.score >= run.goal) return clearMatch(run, `Goal reached: ${run.score} / ${run.goal}. Match cleared!`);
-  if (run.movesLeft <= 0) return { ...run, phase: 'lost', message: `Move allowance exhausted at ${run.score} / ${run.goal}. Run lost; restart to try again.` };
-  return { ...run, message: `Your move · ${run.score} / ${run.goal} chips · ${run.movesLeft} moves left.` };
+export function recordEngineOutcome(run: AnteRun, outcome: EngineOutcome, eventId: string): AnteRun {
+  if (run.phase !== 'playing' || run.turn !== 'engine' || !eventId || run.processedEventIds.includes(eventId)) return run;
+  const next = withEvent({ ...run, turn: outcome === 'live' ? 'player' : 'done' }, eventId);
+  if (outcome === 'checkmate') return { ...next, phase: 'lost', message: 'Stockfish checkmated you. Run lost; restart to try again.' };
+  if (outcome === 'draw') return { ...next, phase: 'lost', message: 'The game ended in a draw. Run lost; restart to try again.' };
+  if (next.score >= next.goal) return clearMatch(next, `Goal reached: ${next.score} / ${next.goal}. Match cleared!`);
+  if (next.movesLeft <= 0) return { ...next, phase: 'lost', message: `Move allowance exhausted at ${next.score} / ${next.goal}. Run lost; restart to try again.` };
+  return { ...next, message: `Your move · ${next.score} / ${next.goal} chips · ${next.movesLeft} moves left.` };
+}
+
+export function setEngineTurnFailed(run: AnteRun): AnteRun {
+  return run.phase === 'playing' && run.turn === 'engine' ? { ...run, turn: 'engine-error', message: 'Engine reply failed. Retry the local engine; this move is still pending.' } : run;
+}
+export function resumeFailedEngineTurn(run: AnteRun): AnteRun {
+  return run.phase === 'playing' && run.turn === 'engine-error' ? { ...run, turn: 'engine' } : run;
 }
 
 function calculateCashOut(run: AnteRun): CashOutBreakdown {
@@ -128,7 +149,7 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
 }
 function clearMatch(run: AnteRun, message: string): AnteRun {
   const cashOutBreakdown = calculateCashOut(run);
-  return { ...run, phase: 'cashout', cashOutBreakdown, cashOut: cashOutBreakdown.total, purchasedThisShop: [], offers: [], rerolls: 0,
+  return { ...run, phase: 'cashout', turn: 'done', packOfferId: `pack:${run.matchIndex}`, packOfferSold: false, cashOutBreakdown, cashOut: cashOutBreakdown.total, purchasedThisShop: [], offers: [], rerolls: 0,
     message: `${message} Cash-out is ready; continue to collect $${cashOutBreakdown.total}.` };
 }
 
@@ -152,14 +173,14 @@ export function buyVoucher(run: AnteRun): AnteRun {
   return { ...run, cash: run.cash - VOUCHER_OFFER.price, voucherRedeemed: true, message: 'Savings Mark redeemed. Future match interest cap is $4.' };
 }
 
-export function buyPack(run: AnteRun): AnteRun {
-  if (run.phase !== 'shop' || run.cash < PACK_OFFER.price || run.consumables.length >= 2) return run;
+export function buyPack(run: AnteRun, offerInstanceId: string): AnteRun {
+  if (run.phase !== 'shop' || offerInstanceId !== run.packOfferId || run.packOfferSold || run.cash < PACK_OFFER.price || run.consumables.length >= 2) return run;
   const reveal = PACK_REVEALS[run.matchIndex % PACK_REVEALS.length];
-  return { ...run, phase: 'pack', cash: run.cash - PACK_OFFER.price, packOffers: reveal,
-    message: 'Pack opened. Choose one Chaturanga study card or skip the reveal.' };
+  return { ...run, phase: 'pack', cash: run.cash - PACK_OFFER.price, packOfferSold: true, packOffers: reveal,
+    message: 'Chaturanga pack purchased. Choose one study to hold or skip; this pack stays sold and is not refunded.' };
 }
-export function choosePackConsumable(run: AnteRun, consumable: Consumable | null): AnteRun {
-  if (run.phase !== 'pack') return run;
+export function choosePackConsumable(run: AnteRun, offerInstanceId: string, consumable: Consumable | null): AnteRun {
+  if (run.phase !== 'pack' || offerInstanceId !== run.packOfferId || !run.packOfferSold) return run;
   if (consumable && (!run.packOffers.includes(consumable) || run.consumables.length >= 2)) return run;
   const inventory = consumable ? [...run.consumables, consumable] : run.consumables;
   return { ...run, phase: 'shop', packOffers: [], consumables: inventory,
@@ -169,7 +190,7 @@ export function useConsumable(run: AnteRun, index: number): AnteRun {
   if (run.phase !== 'shop' || !Number.isInteger(index) || !run.consumables[index]) return run;
   const consumable = run.consumables[index];
   const category = consumable === 'Chaturanga: Capture Study' ? 'Capture Check' : 'Direct Check';
-  if (consumable === 'Chaturanga: Knight Drill') return { ...run, knightChipBonus: run.knightChipBonus + 2,
+  if (consumable === 'Chaturanga: Knight Drill') return { ...run, permanentPieceChipBonus: { ...run.permanentPieceChipBonus, knight: run.permanentPieceChipBonus.knight + 2 },
     consumables: run.consumables.filter((_, i) => i !== index), message: 'Knight Drill used. Checking knights gain +2 provisional chips.' };
   const level = (run.levels[category] ?? 1) + 1;
   return { ...run, levels: { ...run.levels, [category]: level }, consumables: run.consumables.filter((_, i) => i !== index),
@@ -180,7 +201,10 @@ export function purchaseShopOffer(run: AnteRun, offerId: string): AnteRun {
   if (run.phase !== 'shop' || run.purchasedThisShop.includes(offerId)) return run;
   const offer = run.offers.find((candidate) => candidate.id === offerId);
   if (!offer || run.cash < offer.price) return run;
-  if (offer.kind === 'piece-bonus' && ((offer.piece === 'rook' && run.rookChipBonus > 0) || (offer.piece === 'knight' && run.knightChipBonus > 0))) return run;
+  if (offer.kind === 'piece-bonus') {
+    const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
+    if (run.masterCards.some((card) => card.cardId === cardId)) return run;
+  }
   if (offer.kind === 'category' && !CHECK_CATEGORIES.some((category) => category.name === offer.category)) return run;
   if (offer.kind === 'consumable' && run.consumables.length >= 2) return run;
   const purchasedThisShop = [...run.purchasedThisShop, offer.id];
@@ -191,8 +215,8 @@ export function purchaseShopOffer(run: AnteRun, offerId: string): AnteRun {
   }
   if (offer.kind === 'consumable') return { ...run, cash: run.cash - offer.price, consumables: [...run.consumables, offer.consumable], purchasedThisShop,
     message: `${offer.name} purchased for $${offer.price} and added to held consumables.` };
-  const bonusField = offer.piece === 'rook' ? { rookChipBonus: offer.bonus } : { knightChipBonus: offer.bonus };
-  return { ...run, cash: run.cash - offer.price, ...bonusField, purchasedThisShop,
+  const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
+  return { ...run, cash: run.cash - offer.price, masterCards: [...run.masterCards, { id: `${cardId}:${run.matchIndex}`, cardId }], purchasedThisShop,
     message: `${offer.name} purchased for $${offer.price}. Checking ${offer.piece}s gain +${offer.bonus} provisional chips.` };
 }
 
@@ -200,7 +224,7 @@ export function leaveShop(run: AnteRun): AnteRun {
   if (run.phase !== 'shop') return run;
   if (run.matchIndex === MATCHES.length - 1) return { ...run, phase: 'won', message: `Run complete! Final cash: $${run.cash}. You cleared the Small, Big and Boss matches.` };
   const nextIndex = run.matchIndex + 1;
-  return { ...run, matchIndex: nextIndex, match: MATCHES[nextIndex], phase: 'playing', score: 0, goal: currentGoal(nextIndex), movesLeft: MOVES_PER_ANTE,
+  return { ...run, matchIndex: nextIndex, match: MATCHES[nextIndex], phase: 'playing', turn: 'player', score: 0, goal: currentGoal(nextIndex), movesLeft: MOVES_PER_ANTE,
     cashOut: 0, cashOutBreakdown: null, offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], lastScore: null,
     message: `${MATCHES[nextIndex]} begins against the next configured Stockfish tier.` };
 }

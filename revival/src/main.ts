@@ -1,9 +1,11 @@
 import { type Square } from 'chess.js';
 import { createGame } from './game';
 import { getAnteEngineConfig } from './engine/anteStrength';
+import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, buyPack, buyVoucher, choosePackConsumable, continueCashOut, leaveShop, purchaseShopOffer, rerollShop, useConsumable, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheck, type AnteRun } from './roguelike/anteRun';
+import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, buyPack, buyVoucher, choosePackConsumable, continueCashOut, leaveShop, purchaseShopOffer, rerollShop, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { commitSoloPlayerMove } from './roguelike/soloMove';
 import './style.css';
 
 let mode: 'solo' | 'practice' | 'lab' = 'solo';
@@ -13,6 +15,7 @@ let challenge: ReturnType<typeof createScoringChallenge> | null = null;
 let game = soloGame;
 let run: AnteRun = createAnteRun();
 let devPreviewSeeded = false;
+let devPromotionPreview = false;
 let engine: UciEngine | null = null;
 let engineReady = false;
 let engineBusy = false;
@@ -52,7 +55,7 @@ function update() {
     button.className = `square ${(r+c)%2 ? 'dark':'light'}${square===selected?' selected':''}${targets.includes(square)?' target':''}`;
     button.type = 'button';
     if (mode === 'lab' && challenge?.state.result) button.disabled = true;
-    if (mode === 'solo' && (!engineReady || engineBusy || game.turn() !== 'w' || !!game.outcome() || run.phase !== 'playing')) button.disabled = true;
+    if (mode === 'solo' && (!engineReady || engineBusy || game.turn() !== 'w' || !!game.outcome() || run.phase !== 'playing' || run.turn !== 'player')) button.disabled = true;
     button.setAttribute('aria-label', `${square}${piece ? ` ${piece.color==='w'?'White':'Black'} ${piece.type}`:''}`);
     button.dataset.square = square;
     if (piece) button.textContent = pieceGlyph[piece.color+piece.type];
@@ -68,23 +71,11 @@ function update() {
 }
 
 function choose(square: Square) {
-  if (mode === 'solo' && (!engineReady || engineBusy || game.turn() !== 'w' || game.outcome() || run.phase !== 'playing')) return;
+  if (mode === 'solo' && (!engineReady || engineBusy || game.turn() !== 'w' || game.outcome() || run.phase !== 'playing' || run.turn !== 'player')) return;
   if (selected) {
     const choices = game.promotionChoices(selected, square);
     if (choices.length && mode !== 'lab') { pendingPromotion = { from: selected, to: square }; showPromotion(); return; }
-    const move = mode === 'lab' ? challenge!.move(selected, square) : game.move(selected, square);
-    if (move) {
-      if (mode === 'solo') {
-        const beforeFen = move.before;
-        const score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q'|'r'|'b'|'n'|undefined }, run.levels, run.rookChipBonus, run.knightChipBonus);
-        const result = game.outcome();
-        run = recordPlayerMove(run, score, result === 'checkmate' ? 'checkmate' : result ? 'draw' : 'live');
-        engineMessage = run.message;
-      }
-      selected = null; targets = []; update();
-      if (mode === 'solo' && run.phase === 'playing') void requestEngineMove();
-      return;
-    }
+    if (commitMove(selected, square)) return;
   }
   const piece = game.board().flat().find((p, i) => `${files[i%8]}${8-Math.floor(i/8)}`===square);
   if (piece && piece.color===game.turn() && !(mode === 'lab' && challenge?.state.result)) {
@@ -93,6 +84,23 @@ function choose(square: Square) {
     targets = mode === 'lab' && challenge ? legal.filter((destination) => square === challenge!.state.expectedFrom && destination === challenge!.state.expectedTo) : legal;
   } else { selected = null; targets = []; }
   update();
+}
+
+function commitMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n'): boolean {
+  if (mode === 'solo') {
+    if (!engineReady || engineBusy || run.phase !== 'playing' || run.turn !== 'player') return false;
+    const moveId = `player:${soloEpoch}:${run.matchIndex}:${soloGame.history().length}:${from}${to}${promotion ?? ''}`;
+    const committed = commitSoloPlayerMove(run, soloGame, from, to, promotion, moveId);
+    if (!committed) return false;
+    run = committed.run;
+    engineMessage = run.message;
+  } else {
+    const move = mode === 'lab' ? challenge!.move(from, to) : game.move(from, to, promotion);
+    if (!move) return false;
+  }
+  selected = null; targets = []; update();
+  if (mode === 'solo' && run.turn === 'engine' && run.phase === 'playing') void requestEngineMove();
+  return true;
 }
 
 function showPromotion() {
@@ -111,17 +119,24 @@ function showPromotion() {
 
 function completePromotion(type: 'q'|'r'|'b'|'n') {
   if (!pendingPromotion) return;
-  game.move(pendingPromotion.from, pendingPromotion.to, type);
+  const { from, to } = pendingPromotion;
   pendingPromotion = null; selected = null; targets = [];
-  document.querySelector<HTMLDivElement>('#promotion')!.hidden = true; update();
+  document.querySelector<HTMLDivElement>('#promotion')!.hidden = true;
+  if (!commitMove(from, to, type)) { update(); return; }
   document.querySelector<HTMLButtonElement>(`[data-square="${focusedSquare}"]`)?.focus();
-  if (mode === 'solo') void requestEngineMove();
 }
 
 async function requestEngineMove() {
-  if (mode !== 'solo' || !engineReady || engineBusy || game.turn() !== 'b' || game.outcome()) return;
+  if (mode !== 'solo' || !engineReady || engineBusy || run.phase !== 'playing' || run.turn !== 'engine' || game.turn() !== 'b' || game.outcome()) return;
   const localEngine = engine;
-  if (!localEngine) return;
+  if (!localEngine) {
+    engineReady = false;
+    engineError = 'The local engine worker is unavailable. Retry the local engine.';
+    run = setEngineTurnFailed(run);
+    engineMessage = engineError;
+    update();
+    return;
+  }
   const token = soloEpoch;
   const beforeFen = soloGame.fen();
   const config = getAnteEngineConfig(run.matchIndex + 1);
@@ -130,23 +145,25 @@ async function requestEngineMove() {
   update();
   try {
     const uciMove = await localEngine.search(beforeFen, config.moveTimeMs, config.skillLevel);
-    if (token !== soloEpoch || mode !== 'solo' || soloGame.fen() !== beforeFen || soloGame.turn() !== 'b' || !uciMove) return;
-    const from = uciMove.slice(0, 2) as Square;
-    const to = uciMove.slice(2, 4) as Square;
-    const promotion = uciMove[4] as 'q'|'r'|'b'|'n'|undefined;
-    const move = soloGame.move(from, to, promotion);
-    if (!move) throw new Error(`Stockfish returned an illegal move (${uciMove}).`);
-    run = recordEngineOutcome(run, soloGame.outcome() === 'checkmate' ? 'checkmate' : soloGame.outcome() ? 'draw' : 'live');
+    if (token !== soloEpoch || mode !== 'solo' || soloGame.fen() !== beforeFen || soloGame.turn() !== 'b') return;
+    if (!uciMove) throw new Error('The engine cancelled or returned no move. Your turn is still pending; use Retry local engine.');
+    const move = applyLegalUciMove(soloGame, uciMove);
+    const eventId = `engine:${token}:${run.matchIndex}:${soloGame.history().length}:${beforeFen}:${uciMove}`;
+    const nextRun = recordEngineOutcome(run, soloGame.outcome() === 'checkmate' ? 'checkmate' : soloGame.outcome() ? 'draw' : 'live', eventId);
+    if (nextRun === run) { soloGame.undo(); throw new Error('The engine reply was stale or already applied. Retry the local engine.'); }
+    run = nextRun;
     engineMessage = `Stockfish replied ${move.san}. ${run.message}`;
   } catch (error) {
     if (token === soloEpoch) {
       engineError = error instanceof Error ? error.message : 'The local engine could not complete its move.';
-      engineMessage = engineError;
+      engineReady = false;
+      run = setEngineTurnFailed(run);
+      engineMessage = `${engineError} Use Retry local engine; no extra move or score was recorded.`;
+      document.querySelector<HTMLElement>('#launch-help')!.hidden = false;
     }
   } finally {
     engineBusy = false;
     update();
-    if (token !== soloEpoch && mode === 'solo' && soloGame.turn() === 'b' && !soloGame.outcome()) void requestEngineMove();
   }
 }
 
@@ -156,11 +173,47 @@ function startSoloRun() {
   run = createAnteRun();
   soloGame = createGame();
   game = soloGame;
-  engineError = null;
-  engineMessage = engineReady ? 'Ante 1 is ready. You play White.' : 'Loading the local Stockfish engine…';
+  engineError = engineReady ? null : engineError ?? 'The local engine needs recovery before play can continue.';
+  engineMessage = engineReady ? 'Ante 1 is ready. You play White.' : engineError;
   mode = 'solo'; selected = null; targets = []; pendingPromotion = null;
   document.querySelector<HTMLDivElement>('#promotion')!.hidden = true;
   update();
+}
+
+function createLocalEngine() {
+  const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
+  return new UciEngine(worker as unknown as WorkerLike);
+}
+
+async function recoverLocalEngine() {
+  if (engineBusy) return;
+  const token = soloEpoch;
+  engineBusy = true;
+  engineReady = false;
+  engineMessage = 'Restarting the local Stockfish worker…';
+  update();
+  engine?.terminate();
+  try {
+    engine = createLocalEngine();
+    await engine.initialize();
+    engineReady = true;
+    engineError = null;
+    document.querySelector<HTMLElement>('#launch-help')!.hidden = true;
+    if (token === soloEpoch) {
+      engineMessage = 'Local Stockfish recovered. The pending board position is unchanged.';
+      if (run.turn === 'engine-error') run = resumeFailedEngineTurn(run);
+    }
+  } catch (error) {
+    if (token === soloEpoch) {
+      engineError = error instanceof Error ? error.message : 'The local engine could not be restarted.';
+      engineMessage = `${engineError} Check that the bundled engine JS/WASM files are present, then retry.`;
+      document.querySelector<HTMLElement>('#launch-help')!.hidden = false;
+    }
+  } finally {
+    engineBusy = false;
+    update();
+    if (token === soloEpoch && engineReady && mode === 'solo' && run.turn === 'engine') void requestEngineMove();
+  }
 }
 
 function renderModes() {
@@ -195,6 +248,10 @@ function renderSolo() {
   document.querySelector<HTMLElement>('#engine-station-heading')!.textContent = config.tierName;
   document.querySelector<HTMLElement>('#engine-strength')!.textContent = `Skill ${config.skillLevel}/20 · ${config.moveTimeMs} ms search`;
   document.querySelector<HTMLElement>('#engine-message')!.textContent = engineMessage;
+  const previewNote = document.querySelector<HTMLElement>('#dev-preview-note')!;
+  previewNote.hidden = !devPromotionPreview;
+  previewNote.textContent = devPromotionPreview ? 'Development promotion fixture: capture-promote the b7 pawn to a rook to verify the solo move transaction.' : '';
+  document.querySelector<HTMLButtonElement>('#recover-engine')!.hidden = !engineError || engineBusy;
   document.querySelector<HTMLElement>('#ante-footer-stage')!.textContent = run.match;
   document.querySelector<HTMLElement>('#run-hud-heading')!.textContent = `${run.match} · Blind quota`;
   document.querySelector<HTMLElement>('#run-progress-text')!.textContent = `Score: ${run.score} of ${run.goal} chips`;
@@ -221,10 +278,10 @@ function renderMasterCards() {
   const list = document.querySelector<HTMLElement>('#master-card-list')!;
   select.value = masterCardSort;
   select.onchange = () => { masterCardSort = select.value as 'name' | 'effect'; renderMasterCards(); document.querySelector<HTMLSelectElement>('#master-card-sort')?.focus(); };
-  const cards = [
-    ...(run.rookChipBonus ? [{ name: 'Rook Tempering', effect: `Checking rooks add +${run.rookChipBonus} provisional chips.` }] : []),
-    ...(run.knightChipBonus ? [{ name: 'Knight Drill', effect: `Checking knights add +${run.knightChipBonus} provisional chips.` }] : []),
-  ].sort((a, b) => masterCardSort === 'name' ? a.name.localeCompare(b.name) : a.effect.localeCompare(b.effect));
+  const cards = run.masterCards.map((owned) => owned.cardId === 'rook-tempering'
+    ? { name: 'Rook Tempering', effect: 'Checking rooks add +2 provisional chips.' }
+    : { name: 'Knight Drill', effect: 'Checking knights add +2 provisional chips.' })
+    .sort((a, b) => masterCardSort === 'name' ? a.name.localeCompare(b.name) : a.effect.localeCompare(b.effect));
   list.replaceChildren();
   if (!cards.length) { const empty = document.createElement('p'); empty.className = 'master-card-empty'; empty.textContent = 'No Master Cards yet · find them in the market.'; list.append(empty); return; }
   for (const item of cards) {
@@ -265,11 +322,12 @@ function renderRunTransition(screen: HTMLElement) {
   }
   if (run.phase === 'pack') {
     if (import.meta.env.DEV && devPreviewSeeded) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development preview: seeded integration-test state.'; screen.append(preview); }
-    const heading = transitionHeading(screen, 'SEALED CHESSVOLUTION PACK', 'Choose a study card');
+    const heading = transitionHeading(screen, 'SEALED CHATURANGA PACK', 'Choose a study card');
     heading.id = 'pack-heading';
-    const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = 'Choose one card to hold for a later shop, or skip this pack.'; screen.append(note);
-    run.packOffers.forEach((card, index) => screen.append(transitionButton(`Choose ${card}`, `pack-choice-${index}`, () => { run = choosePackConsumable(run, card); update(); focusTransition('#shop-heading'); })));
-    screen.append(transitionButton('Skip pack', 'pack-skip', () => { run = choosePackConsumable(run, null); update(); focusTransition('#shop-heading'); }));
+    const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = 'Choose one card to hold for later use in the market, or skip. The pack was already purchased; skipping does not refund it.'; screen.append(note);
+    const offerInstanceId = run.packOfferId;
+    run.packOffers.forEach((card, index) => screen.append(transitionButton(`Choose ${card}`, `pack-choice-${index}`, () => { run = choosePackConsumable(run, offerInstanceId, card); update(); focusTransition('#shop-heading'); })));
+    screen.append(transitionButton('Skip pack', 'pack-skip', () => { run = choosePackConsumable(run, offerInstanceId, null); update(); focusTransition('#shop-heading'); }));
     return;
   }
   if (run.phase === 'won') {
@@ -287,8 +345,9 @@ function renderRunTransition(screen: HTMLElement) {
   const collection = document.createElement('section'); collection.className = 'market-collection'; collection.setAttribute('aria-label', 'Owned cards and held consumables');
   const cardsHeading = document.createElement('h3'); cardsHeading.textContent = 'Owned Master Cards'; collection.append(cardsHeading);
   const masters: string[] = [];
-  if (run.rookChipBonus) masters.push(`Rook Tempering · checking rooks +${run.rookChipBonus} provisional chips`);
-  if (run.knightChipBonus) masters.push(`Knight Drill · checking knights +${run.knightChipBonus} provisional chips`);
+  for (const owned of run.masterCards) masters.push(`${owned.cardId === 'rook-tempering' ? 'Rook Tempering' : 'Knight Drill'} · owned instance ${owned.id}`);
+  if (run.permanentPieceChipBonus.rook) masters.push(`Permanent rook bonus +${run.permanentPieceChipBonus.rook} chips`);
+  if (run.permanentPieceChipBonus.knight) masters.push(`Permanent knight bonus +${run.permanentPieceChipBonus.knight} chips`);
   const ownedText = document.createElement('p'); ownedText.textContent = masters.join(' · ') || 'No Master Cards yet.'; collection.append(ownedText);
   const evolutionHeading = document.createElement('h3'); evolutionHeading.textContent = 'Chessvolution'; collection.append(evolutionHeading);
   const evolutions = Object.entries(run.levels).map(([category, level]) => `${category} · level ${level}`);
@@ -305,7 +364,7 @@ function renderRunTransition(screen: HTMLElement) {
     const heading = document.createElement('h4'); heading.textContent = offer.name;
     const description = document.createElement('p'); description.textContent = offer.description;
     const bought = run.purchasedThisShop.includes(offer.id);
-    const owned = offer.kind === 'piece-bonus' && (offer.piece === 'rook' ? run.rookChipBonus > 0 : run.knightChipBonus > 0);
+    const owned = offer.kind === 'piece-bonus' && run.masterCards.some((card) => card.cardId === offer.id);
     const full = offer.kind === 'consumable' && run.consumables.length >= 2;
     const buy = transitionButton(bought ? 'Bought this shop' : owned ? 'Already owned' : `Buy · $${offer.price}`, `buy-${offer.id}`, () => { run = purchaseShopOffer(run, offer.id); update(); focusTransition('#shop-heading'); }, bought || owned || full || run.cash < offer.price);
     card.append(heading, description, buy); offers.append(card);
@@ -322,8 +381,9 @@ function renderRunTransition(screen: HTMLElement) {
   if (!run.voucherRedeemed) voucher.append(transitionButton(`Redeem voucher · $${VOUCHER_OFFER.price}`, 'buy-voucher', () => { run = buyVoucher(run); update(); focusTransition('#shop-heading'); }, run.cash < VOUCHER_OFFER.price));
   const pack = document.createElement('article'); pack.className = 'market-card protected-card';
   const packHeading = document.createElement('h3'); packHeading.textContent = 'Sealed pack bay · fixed offer';
-  const packDescription = document.createElement('p'); packDescription.textContent = `${PACK_OFFER.name} · $${PACK_OFFER.price}. ${PACK_OFFER.description}`;
-  pack.append(packHeading, packDescription, transitionButton(`Open pack · $${PACK_OFFER.price}`, 'buy-pack', () => { run = buyPack(run); update(); focusTransition('#pack-heading'); }, run.cash < PACK_OFFER.price || run.consumables.length >= 2));
+  const packDescription = document.createElement('p'); packDescription.textContent = run.packOfferSold ? `${PACK_OFFER.name} · this offer instance is sold.` : `${PACK_OFFER.name} · $${PACK_OFFER.price}. ${PACK_OFFER.description}`;
+  const packButton = transitionButton(run.packOfferSold ? 'Sold out' : `Open pack · $${PACK_OFFER.price}`, 'buy-pack', () => { run = buyPack(run, run.packOfferId); update(); focusTransition('#pack-heading'); }, run.packOfferSold || run.cash < PACK_OFFER.price || run.consumables.length >= 2);
+  pack.append(packHeading, packDescription, packButton);
   protectedSlots.append(voucher, pack); screen.append(protectedSlots);
   const continueText = run.matchIndex === MATCHES.length - 1 ? 'Finish Run' : `Leave shop · start ${MATCHES[run.matchIndex + 1]}`;
   screen.append(transitionButton(continueText, 'leave-shop', () => { run = leaveShop(run); if (run.phase === 'playing') { soloEpoch += 1; void engine?.stop(); soloGame = createGame(); game = soloGame; engineError = null; engineMessage = run.message; } update(); focusTransition(run.phase === 'playing' ? '#run-hud-heading' : '#transition-title'); }));
@@ -378,6 +438,7 @@ document.querySelector('#solo-mode')!.addEventListener('click', () => setMode('s
 document.querySelector('#practice-mode')!.addEventListener('click', () => setMode('practice'));
 document.querySelector('#lab-mode')!.addEventListener('click', () => setMode('lab'));
 document.querySelector<HTMLButtonElement>('#restart-run')!.addEventListener('click', startSoloRun);
+document.querySelector<HTMLButtonElement>('#recover-engine')!.addEventListener('click', () => { void recoverLocalEngine(); });
 document.querySelector<HTMLButtonElement>('#lab-upgrade')!.addEventListener('click', () => {
   const name = document.querySelector<HTMLSelectElement>('#lab-upgrade-category')!.value;
   if (challenge?.upgradeCategory(name)) update();
@@ -401,10 +462,13 @@ try {
   const search = new URLSearchParams(location.search);
   if (import.meta.env.DEV && search.has('dev-preview-cashout')) {
     devPreviewSeeded = true;
-    run = recordEngineOutcome({ ...run, score: run.goal, cash: 20, movesLeft: 30 }, 'live');
+    run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:engine-reply');
+  } else if (import.meta.env.DEV && search.has('dev-preview-promotion')) {
+    devPromotionPreview = true;
+    soloGame = createGame('2r4k/1P6/8/8/8/8/8/4K3 w - - 0 1');
+    game = soloGame;
   }
-  const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
-  engine = new UciEngine(worker as unknown as WorkerLike);
+  engine = createLocalEngine();
   void engine.initialize().then(() => {
     engineReady = true;
     document.querySelector<HTMLElement>('#launch-help')!.hidden = true;
@@ -414,11 +478,13 @@ try {
     engineError = error instanceof Error ? error.message : 'The local engine did not start.';
     engineMessage = engineError;
     document.querySelector<HTMLElement>('#launch-help')!.hidden = false;
+    document.querySelector<HTMLButtonElement>('#recover-engine')!.hidden = false;
     update();
   });
 } catch (error) {
   engineError = error instanceof Error ? error.message : 'The local engine worker could not start.';
   engineMessage = `${engineError} Extract the ZIP, then double-click a Start-Checkmate launcher or follow PORTABLE-README.txt.`;
   document.querySelector<HTMLElement>('#launch-help')!.hidden = false;
+  document.querySelector<HTMLButtonElement>('#recover-engine')!.hidden = false;
 }
 update();

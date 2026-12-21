@@ -22,6 +22,7 @@
         <p id="engine-strength" class="engine-settings"></p>
         <p id="engine-rating">Elo estimate: uncalibrated</p>
         <p id="engine-message" class="engine-message" aria-live="polite">Loading the local Stockfish engine…</p>
+        <button id="recover-engine" class="undo" hidden>Retry local engine</button>
         <div id="launch-help" role="status" hidden>
           <strong>Starting the local engine?</strong>
           <p>Extract this ZIP first. Double-click <code>Start-Checkmate.bat</code> on Windows or <code>Start-Checkmate.command</code> on macOS/Linux. Or follow the local-only steps in <a href="./PORTABLE-README.txt">PORTABLE-README.txt</a>.</p>
@@ -38,6 +39,7 @@
       <section id="run-hud" class="run-hud" aria-labelledby="run-hud-heading" hidden>
         <div class="eyebrow">ANTE 1 · CURRENT BLIND</div>
         <h2 id="run-hud-heading" tabindex="-1">Small Blind · score quota</h2>
+        <p id="dev-preview-note" class="dev-preview-label" hidden></p>
         <p id="run-progress-text" class="run-progress-text"></p>
         <progress id="run-progress-meter" max="125" value="0" aria-label="Current blind score quota progress"></progress>
         <p id="run-move-text" class="run-move-text"></p>

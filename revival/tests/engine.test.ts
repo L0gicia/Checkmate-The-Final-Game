@@ -7,13 +7,16 @@ class FakeWorker implements WorkerLike {
   onerror: ((event: { message?: string }) => void) | null = null;
   commands: string[] = [];
   autoBestMove = true;
+  autoUci = true;
+  autoReady = true;
+  bestMove = 'e7e5';
   postMessage(message: string) {
     this.commands.push(message);
     queueMicrotask(() => {
       if (message === 'uci') {
-        for (const line of ['id name Test Stockfish', 'option name UCI_Elo type spin default 1320 min 1320 max 3190', 'option name Skill Level type spin default 20 min 0 max 20', 'option name UCI_LimitStrength type check default false', 'uciok']) this.onmessage?.({ data: line });
-      } else if (message === 'isready') this.onmessage?.({ data: 'readyok' });
-      else if (message.startsWith('go ') && this.autoBestMove) this.onmessage?.({ data: 'bestmove e7e5' });
+        if (this.autoUci) for (const line of ['id name Test Stockfish', 'option name UCI_Elo type spin default 1320 min 1320 max 3190', 'option name Skill Level type spin default 20 min 0 max 20', 'option name UCI_LimitStrength type check default false', 'uciok']) this.onmessage?.({ data: line });
+      } else if (message === 'isready' && this.autoReady) this.onmessage?.({ data: 'readyok' });
+      else if (message.startsWith('go ') && this.autoBestMove) this.onmessage?.({ data: `bestmove ${this.bestMove}` });
       else if (message === 'stop') this.onmessage?.({ data: 'bestmove e7e5' });
     });
   }
@@ -57,5 +60,38 @@ describe('local engine ante settings and UCI bridge', () => {
     const engine = new UciEngine(worker);
     await expect(engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 300, 21)).rejects.toThrow(RangeError);
     expect(worker.commands.some((command) => command.startsWith('go '))).toBe(false);
+  });
+
+  it('settles UCI handshake and ready failures with bounded errors', async () => {
+    const noUci = new FakeWorker(); noUci.autoUci = false;
+    await expect(new UciEngine(noUci, { handshakeMs: 10 }).initialize()).rejects.toThrow(/did not answer its UCI handshake/);
+    const noReady = new FakeWorker(); noReady.autoReady = false;
+    await expect(new UciEngine(noReady, { readyMs: 10 }).initialize()).rejects.toThrow(/did not become ready/);
+  });
+
+  it('rejects worker death, malformed bestmove and search timeout instead of returning a silent null', async () => {
+    const dead = new FakeWorker(); dead.autoBestMove = false;
+    const deadEngine = new UciEngine(dead, { searchGraceMs: 50 });
+    const deadSearch = deadEngine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 10);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    dead.onerror?.({ message: 'worker crashed' });
+    await expect(deadSearch).rejects.toThrow('worker crashed');
+
+    const malformed = new FakeWorker(); malformed.bestMove = 'banana';
+    await expect(new UciEngine(malformed).search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 10)).rejects.toThrow(/malformed bestmove/);
+
+    const stalled = new FakeWorker(); stalled.autoBestMove = false;
+    await expect(new UciEngine(stalled, { searchGraceMs: 10 }).search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 1)).rejects.toThrow(/search timed out/);
+  });
+
+  it('settles a cancelled search and ignores a late bestmove', async () => {
+    const worker = new FakeWorker(); worker.autoBestMove = false;
+    const engine = new UciEngine(worker, { cancelMs: 20 });
+    const pending = engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 500);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await engine.stop()).toBeNull();
+    expect(await pending).toBeNull();
+    worker.onmessage?.({ data: 'bestmove e7e5' });
+    expect(worker.commands).toContain('stop');
   });
 });
