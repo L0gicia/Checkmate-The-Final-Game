@@ -1,3 +1,51 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171918"><title>Checkmate — Local Chess</title></head>
-<body><main class="shell"><header><div class="eyebrow">CHECKMATE · REVIVAL</div><h1>Local Chess</h1><p>Two players. One board. Take turns on the same device.</p><nav class="mode-switch" aria-label="Game mode"><button id="normal-mode" class="mode-button active" aria-pressed="true">Ordinary Chess</button><button id="lab-mode" class="mode-button" aria-pressed="false">Scoring Lab (opt-in)</button></nav></header><section class="play"><div class="board-wrap"><div class="coordinates files"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div><div class="board-row"><div class="coordinates ranks"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div id="board" class="board" role="grid" aria-label="Chess board"></div></div></div><aside><section id="lab-panel" class="lab-panel" hidden aria-labelledby="lab-title"><div class="panel"><div class="eyebrow">OPT-IN · THREE ROUND PRACTICE</div><h2 id="lab-title">Scoring Lab</h2><p class="lab-warning">Only the checking rook has a provisional +6 chip fixture. Other piece values are omitted because their amounts are unverified.</p><p id="lab-instructions"></p><div id="lab-policy" class="lab-policy"></div><div id="lab-breakdown" class="lab-breakdown" aria-live="polite"></div><div id="lab-upgrades" class="lab-upgrades"></div><div class="lab-actions"><button id="lab-upgrade" class="undo" disabled>Use Chaturanji</button><button id="lab-next" class="undo" disabled>Next round</button><button id="lab-reset" class="undo">Restart challenge</button></div></div></section><div class="panel"><div class="eyebrow">CURRENT GAME</div><h2 id="status" aria-live="polite"></h2><button id="undo" class="undo">Undo last move</button></div><div class="panel moves-panel"><div class="eyebrow">MOVE LIST</div><p id="history"></p></div><p class="hint">Select a piece, then a highlighted destination. Use Tab/Enter or arrow keys to navigate. Escape clears selection. Promotion offers four choices.</p></aside></section><footer>Made for the board, not the bet. No account or network required.</footer><div id="promotion" class="promotion" role="dialog" aria-modal="true" aria-labelledby="promotion-title" hidden><div class="promotion-card"><div class="eyebrow">PROMOTION</div><h2 id="promotion-title">Choose a piece</h2><p>Use the buttons or press Q, R, B, or N.</p><div id="promotion-options" class="promotion-options"></div></div></div></main><script type="module" src="/src/main.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171918">
+  <title>Checkmate — Local Chess</title>
+</head>
+<body>
+<main class="shell">
+  <header>
+    <div class="eyebrow">CHECKMATE · REVIVAL</div><h1>Local Chess</h1>
+    <p>A solo chess run against a local engine. No account or network required.</p>
+    <nav class="mode-switch" aria-label="Game mode">
+      <button id="solo-mode" class="mode-button active" aria-pressed="true">Solo Ante Run</button>
+      <button id="practice-mode" class="mode-button" aria-pressed="false">Hotseat Practice</button>
+      <button id="lab-mode" class="mode-button" aria-pressed="false">Scoring Lab (practice)</button>
+    </nav>
+  </header>
+  <section class="play">
+    <div class="board-wrap">
+      <div class="coordinates files"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
+      <div class="board-row"><div class="coordinates ranks"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div><div id="board" class="board" role="grid" aria-label="Chess board"></div></div>
+    </div>
+    <aside>
+      <section id="solo-panel" class="lab-panel" aria-labelledby="ante-heading">
+        <div class="panel"><div class="eyebrow">LOCAL STOCKFISH · SOLO</div><h2 id="ante-heading">Ante 1 of 2</h2>
+          <p id="engine-strength" class="lab-policy"></p>
+          <p id="engine-message" aria-live="polite">Loading the local Stockfish engine…</p>
+          <p class="lab-guidance">You play White. The engine uses a higher configured UCI_Elo target at each ante. Ante advancement is manual in this prototype and starts a fresh board.</p>
+          <div class="lab-actions"><button id="advance-ante" class="undo" disabled>Start Ante 2 · reset board</button><button id="restart-run" class="undo">Restart Ante 1</button></div>
+        </div>
+      </section>
+      <section id="lab-panel" class="lab-panel" hidden aria-labelledby="lab-title">
+        <div class="panel"><div class="eyebrow">PRACTICE · THREE ROUND CHECK CHALLENGE</div><h2 id="lab-title">Scoring Lab</h2>
+          <p class="lab-warning">Only the checking rook has a provisional +6 chip fixture. Other piece values are omitted because their amounts are unverified.</p>
+          <p class="lab-guidance">Practice accepts the highlighted cue move only. Other legal moves are ignored so the verified sample position stays intact.</p>
+          <p id="lab-instructions"></p><div id="lab-policy" class="lab-policy"></div><div id="lab-breakdown" class="lab-breakdown" aria-live="polite"></div>
+          <div id="lab-upgrades" class="lab-upgrades"></div>
+          <div class="lab-actions"><button id="lab-upgrade" class="undo" disabled>Use Chaturanji</button><button id="lab-next" class="undo" disabled>Next round</button><button id="lab-reset" class="undo">Restart challenge</button></div>
+        </div>
+      </section>
+      <div class="panel"><div class="eyebrow">CURRENT GAME</div><h2 id="status" aria-live="polite"></h2><button id="undo" class="undo">Undo last move</button></div>
+      <div class="panel moves-panel"><div class="eyebrow">MOVE LIST</div><p id="history"></p></div>
+      <p class="hint">Select a piece, then a highlighted destination. Use Tab/Enter or arrow keys to navigate. Escape clears selection. Promotion offers four choices.</p>
+    </aside>
+  </section>
+  <footer>Original charcoal, stone, green and gold identity. All game code and engine assets run locally.</footer>
+  <div id="promotion" class="promotion" role="dialog" aria-modal="true" aria-labelledby="promotion-title" hidden><div class="promotion-card"><div class="eyebrow">PROMOTION</div><h2 id="promotion-title">Choose a piece</h2><p>Use the buttons or press Q, R, B, or N.</p><div id="promotion-options" class="promotion-options"></div></div></div>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

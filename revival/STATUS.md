@@ -5,7 +5,7 @@
 - Source base: main `4bfe289c38445ca845982475d43771054b87cb26`.
 - Scope: browser-first same-device chess, no roguelike mechanics.
 - State: promotion choice (Q/R/B/N), keyboard navigation, TypeScript typecheck, four deterministic test groups, production build and standalone offline HTML are implemented. Standalone demo was served only on localhost: pointer e2–e4 and keyboard e7–e5 were verified; no external resource requests were present in the built HTML. Desktop had no horizontal overflow. Mobile emulation is not available here. No roguelike scoring code was added because legacy sources conflict; see audit decision note.
-- Start: open `dist/checkmate-offline.html` directly, or `cd revival && npm install && npm run dev`.
+- This is the original checkpoint record. The current Solo Ante Run packaging and launch instructions are in Checkpoint 6 below and `public/PORTABLE-README.txt`.
 - Verify: `npm ci && npm run typecheck && npm test && npm run build`.
 - Limitation: Unity is unavailable; original scenes and hookups have not been executed. See `docs/audit.md`.
 
@@ -41,9 +41,20 @@
 - Exact unupgraded totals: Direct Check 11, Capture Check 52, and overlapping Discovered Check 144 (highest base total, over Double Check's 90); run total 207. With Discovered Check upgraded after round one, final-round score is `(30 + 30 + 6) × 7 = 462`, run total 525.
 - Validation: clean `npm ci`, typecheck, tests and standalone build. Browser pointer play exercised the complete upgraded three-round challenge, restart, and switch to ordinary chess with e4. Desktop local browser only; mobile layout and browser accessibility coverage were not tested.
 
+## Checkpoint 6 — solo two-ante local engine
+
+- Solo Ante Run is now the initial mode. The player controls White; a local Web Worker runs Stockfish 19 Lite single-threaded WebAssembly for Black. Hotseat Practice and Scoring Lab remain separate practice modes with separate chess state.
+- The engine backend is a small UCI adapter in `src/engine/uciEngine.ts`; ante configuration is separate in `src/engine/anteStrength.ts`. Stockfish's actual `UCI_LimitStrength` and `UCI_Elo` options are used. Ante 1 sends configured UCI_Elo 1320 and Ante 2 sends 1500, values inside the engine's advertised range. They are opponent engine settings, not measured player ratings or claims about human strength.
+- Advancing is an explicit prototype control after the first engine reply. It resets to a fresh standard board; there is no win gate, scoring, shop, deck or boss yet. Restart cancels a pending search and epoch/FEN checks keep stale replies from modifying the reset board.
+- Engine JS, WASM, GPLv3 terms and the complete v19.0.2 source release archive are bundled under `public/engine/`. Build output is a portable folder, not a standalone HTML file: run `python3 -m http.server 8000 --bind 127.0.0.1` from `dist/` and open `http://127.0.0.1:8000/`. All runtime requests observed were to localhost; no remote engine/service is used.
+- Browser verification: after e4, Stockfish replied legally with Nc6 at configured UCI_Elo 1320; after advancing, e4 received c6 at 1500. Restart during an active search retained a fresh Ante 1 position after waiting beyond the reply window. Both rounds used the actual packaged browser worker/WASM.
+- Regression fix from David's playtest: Scoring Lab previously accepted any legal move even though its cue required a specific fixture move, so an off-cue rook move could leave the exercise stranded without scoring. It now highlights and accepts only that round's cue move, explains rejected moves, and preserves the sample. Local-browser checks covered off-cue a1–a2, keyboard a1–e1, and capture rook e1–e2; the third fixture also completed.
+- Limitation: the additional exact v3 `file://` reproduction request could not be performed. The browser URL policy rejected the `file:` protocol and explicitly prohibited retries via another route. The fix is supported by inspection of the prior adapter behavior, a focused regression test, and the current localhost UI check; it is not claimed as a reproduced downloaded-file bug.
+- Validation: `npm ci --ignore-scripts`, typecheck, 20 tests, and production build passed. No new runtime package dependency was added; pinned engine assets are included with source and license.
+
 ## Next
 
-1. Let David try the standalone challenge and decide whether the highest-base overlap policy matches the intended feel.
-2. Resolve `Pieces.cs` getter and `Score.modifyScore` index conflict before replacing the visibly provisional +6 rook fixture.
-3. Verify the intended legacy meaning of Cross Check before adding a cross tag; do not infer it from the classifier.
-4. Keep tournament scheduling, broader card/economy/boss effects and scoring of unconfigured piece types out until their semantics are specified.
+1. Let David try the two-ante run and decide whether manual advance/reset is a good first progression gate.
+2. Calibrate any future difficulty curve independently; the current UCI targets configure Stockfish 19 Lite but are not measured player ratings.
+3. Resolve `Pieces.cs` getter and `Score.modifyScore` index conflict before replacing the visibly provisional +6 rook fixture.
+4. Verify the intended legacy meaning of Cross Check before adding a cross tag; defer tournament scheduling, shop/economy, broader cards and bosses.

@@ -1,21 +1,29 @@
 # Browser revival architecture
 
 - `src/game.ts` owns a small UI-independent adapter around pinned `chess.js`; it exposes legal destinations, moves, turn, check, outcome, undo and history.
-- `src/main.ts` is the DOM presentation/controller: selection, board rendering, status and mode switching. Ordinary Chess is the default. The opt-in Scoring Lab delegates its three practice rounds, one future-category Chaturanji upgrade, cumulative total and restart flow to `src/roguelike/scoringLab.ts`; ordinary chess does not call the challenge or score domain.
-- `src/style.css` uses an original subdued charcoal/stone/green/gold palette and Unicode chess pieces. No group Unity assets are copied.
-- `tests/game.test.ts` covers illegal and legal moves, turn, check, checkmate, stalemate, castling, en passant and promotion. `tests/scoringLab.test.ts` covers challenge totals, highest-base overlap selection, one future category upgrade and reset. `tests/classifyCheck.test.ts` covers legal check tags and negative/overlap cases.
-- No network, server state, account, paid service or AI opponent. Vite is a local static development/build tool.
+- `src/main.ts` is the DOM presentation/controller. Solo Ante Run is the default: the player is White, local Stockfish is Black. Hotseat Practice has its own retained board, and Scoring Lab uses an isolated three-position challenge. Neither practice mode is part of the solo run.
+- `src/engine/uciEngine.ts` wraps the UCI protocol over a browser Worker. It owns initialization, option checks, search, stop/cancellation and best-move results. The controller checks the run epoch, position FEN and side to move before applying replies.
+- `src/engine/anteStrength.ts` holds the independent two-ante configuration. It sends actual Stockfish `UCI_LimitStrength` and `UCI_Elo` settings: 1320 for Ante 1 and 1500 for Ante 2. These are configured engine targets, not human rating claims. Ante 2 is manually started and resets the board; no win gate or broader progression is implemented yet.
+- `public/engine/` contains the selected Stockfish 19 Lite single-threaded JS/WASM pair, the GPLv3 copy, upstream README, exact source release archive and local provenance hashes. See `docs/engine-provenance.md`. No runtime requests go to a remote service.
+- `src/roguelike/checkScore.ts`, `classifyCheck.ts` and `scoringLab.ts` remain practice-only. The visible +6 rook fixture and highest-base overlap policy stay provisional; no scoring hooks enter Solo Ante Run.
+- `src/style.css` keeps the original subdued charcoal/stone/green/gold palette and Unicode chess pieces. No legacy group art or copied Balatro interface assets are used.
+- `tests/game.test.ts` covers chess rules and special moves; `tests/classifyCheck.test.ts` covers verified legal check tags; `tests/checkScore.test.ts` covers category arithmetic; `tests/scoringLab.test.ts` covers challenge totals, overlap, upgrade, reset and off-cue rejection; `tests/engine.test.ts` covers ante increase, UCI target commands, and search cancellation.
 
-`chess.js` 1.4.0 is BSD-2-Clause licensed and pinned exactly. Its engine is preferable to writing chess rules in this checkpoint; preserve its license notice through dependency/package metadata. Promotion presents four choices through buttons or Q/R/B/N keys. The built `dist/checkmate-offline.html` inlines CSS and JavaScript so it runs locally with no server.
+## Portable browser run
+
+`npm run build` runs TypeScript validation and Vite. It emits `dist/index.html`, hashed app bundles, the engine files and license/source notes, plus an inline `dist/checkmate-offline.html` entry. Because browser Worker security blocks local-file Worker loading, open the portable output through a local-only HTTP server:
+
+```bash
+cd revival/dist
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Then open `http://127.0.0.1:8000/`. The Stockfish JS worker fetches its matching WASM file from the same folder. This does not contact a hosted service. Read `PORTABLE-README.txt` for the same steps.
 
 ## Promotion and keyboard
 
-On a legal promotion destination, a modal offers queen, rook, bishop and knight. Each button has an accessible label; Q/R/B/N keyboard keys choose a piece; Escape cancels. Board squares are native buttons reachable by Tab/Enter, with arrow keys moving focus. This is an implementation description, not a claim of complete accessibility.
+On a legal promotion destination in chess modes, a modal offers queen, rook, bishop and knight. Buttons have accessible labels; Q/R/B/N keys choose a piece; Escape cancels. Board squares are native buttons reachable by Tab/Enter, with arrow keys moving focus. This is an implementation description, not a claim of complete accessibility.
 
 ## Scoring Lab challenge policy
 
-The three-round lab uses only verified legal before/after check fixtures. Each classifier tag maps to the corresponding known category for this sample. Since one move can carry multiple tags, the configured default chooses the category with the largest `baseChips × baseMultiplier` and does not stack categories. This is a demo policy exposed as an injectable function, not a resolved global design rule. Only checking rooks receive the documented provisional +6 chips; no unverified piece value is invented. A single Chaturanji upgrade applies to a selected category encountered in a later round. Round scores add to a run total. None of this enters Ordinary Chess.
-
-## Offline build
-
-`npm run build` runs `tsc --noEmit`, emits Vite bundles, then `scripts-inline.mjs` inlines the emitted JS/CSS into `dist/checkmate-offline.html` and moves the script after the app markup so startup runs after the board exists. The single-file HTML is intended to work from disk. This environment's browser blocked `file://` navigation, so a real offline browser run was not possible in this continuation.
+Each legal sample maps the classifier's independent tags to known legacy category names. The demo selects only the tagged category with the largest `baseChips × baseMultiplier`; it does not stack. This remains injectable and is not a settled global rule. Only checking rooks receive the documented provisional +6 chips. One Chaturanji upgrade applies to a selected category that occurs in a later round. None of these mechanics enter the solo game.

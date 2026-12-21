@@ -1,81 +1,198 @@
+import { type Square } from 'chess.js';
 import { createGame } from './game';
+import { ANTE_ENGINE_CONFIGS, getAnteEngineConfig } from './engine/anteStrength';
+import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import './style.css';
 
-let game = createGame();
-const ordinaryGame = game;
+let mode: 'solo' | 'practice' | 'lab' = 'solo';
+let soloGame = createGame();
+let practiceGame = createGame();
 let challenge: ReturnType<typeof createScoringChallenge> | null = null;
-let mode: 'ordinary' | 'lab' = 'ordinary';
+let game = soloGame;
+let ante = 1;
+let engine: UciEngine | null = null;
+let engineReady = false;
+let engineBusy = false;
+let engineError: string | null = null;
+let engineMessage = 'Loading the local Stockfish engine…';
+let engineRepliedThisAnte = false;
+let soloEpoch = 0;
+
 const boardEl = document.querySelector<HTMLElement>('#board')!;
 const statusEl = document.querySelector<HTMLElement>('#status')!;
 const historyEl = document.querySelector<HTMLElement>('#history')!;
-let selected: string | null = null;
-let targets: string[] = [];
-let pendingPromotion: { from: string; to: string } | null = null;
-let focusedSquare = 'e2';
+let selected: Square | null = null;
+let targets: Square[] = [];
+let pendingPromotion: { from: Square; to: Square } | null = null;
+let focusedSquare: Square = 'e2';
 const pieceGlyph: Record<string,string> = { wk:'♔', wq:'♕', wr:'♖', wb:'♗', wn:'♘', wp:'♙', bk:'♚', bq:'♛', br:'♜', bb:'♝', bn:'♞', bp:'♟' };
 const files = 'abcdefgh';
+
+function outcomeText() {
+  const outcome = game.outcome();
+  if (outcome === 'checkmate') return `${game.turn()==='w'?'Black':'White'} wins by checkmate`;
+  if (outcome) return `Game drawn by ${outcome}`;
+  if (mode === 'solo') {
+    if (engineBusy) return 'Stockfish is thinking…';
+    return game.turn() === 'w' ? `Your move${game.inCheck()?' — check':''}` : 'Waiting for the engine';
+  }
+  return `${game.turn()==='w'?'White':'Black'} to move${game.inCheck()?' — check':''}`;
+}
 
 function update() {
   boardEl.replaceChildren();
   game.board().forEach((row, r) => row.forEach((piece, c) => {
-    const square = `${files[c]}${8-r}`;
+    const square = `${files[c]}${8-r}` as Square;
     const button = document.createElement('button');
     button.className = `square ${(r+c)%2 ? 'dark':'light'}${square===selected?' selected':''}${targets.includes(square)?' target':''}`;
     button.type = 'button';
     if (mode === 'lab' && challenge?.state.result) button.disabled = true;
+    if (mode === 'solo' && (!engineReady || engineBusy || game.turn() !== 'w' || !!game.outcome())) button.disabled = true;
     button.setAttribute('aria-label', `${square}${piece ? ` ${piece.color==='w'?'White':'Black'} ${piece.type}`:''}`);
     button.dataset.square = square;
     if (piece) button.textContent = pieceGlyph[piece.color+piece.type];
     button.addEventListener('click', () => { focusedSquare = square; choose(square); });
     boardEl.append(button);
   }));
-  const outcome = game.outcome();
-  statusEl.textContent = outcome === 'checkmate' ? `${game.turn()==='w'?'Black':'White'} wins by checkmate` : outcome ? `Game drawn by ${outcome}` : `${game.turn()==='w'?'White':'Black'} to move${game.inCheck()?' — check':''}`;
+  statusEl.textContent = outcomeText();
   historyEl.textContent = game.history().join('  ') || 'Moves appear here';
-  document.querySelector<HTMLButtonElement>('#undo')!.disabled = game.history().length === 0 || mode === 'lab';
+  document.querySelector<HTMLButtonElement>('#undo')!.disabled = game.history().length === 0 || mode !== 'practice';
+  renderModes();
+  renderSolo();
   renderLab();
 }
-function choose(square: string) {
+
+function choose(square: Square) {
+  if (mode === 'solo' && (!engineReady || engineBusy || game.turn() !== 'w' || game.outcome())) return;
   if (selected) {
     const choices = game.promotionChoices(selected, square);
-    if (choices.length) { pendingPromotion = { from: selected, to: square }; showPromotion(); return; }
-    const move = mode === 'lab' ? challenge!.move(selected as never, square as never) : game.move(selected, square);
-    if (move) { selected = null; targets = []; update(); return; }
+    if (choices.length && mode !== 'lab') { pendingPromotion = { from: selected, to: square }; showPromotion(); return; }
+    const move = mode === 'lab' ? challenge!.move(selected, square) : game.move(selected, square);
+    if (move) {
+      selected = null; targets = []; update();
+      if (mode === 'solo') void requestEngineMove();
+      return;
+    }
   }
   const piece = game.board().flat().find((p, i) => `${files[i%8]}${8-Math.floor(i/8)}`===square);
-  if (piece && piece.color===game.turn() && !(mode === 'lab' && challenge?.state.result)) { selected = square; targets = game.legalMoves(square).map(m=>m.to); }
-  else { selected = null; targets = []; }
+  if (piece && piece.color===game.turn() && !(mode === 'lab' && challenge?.state.result)) {
+    selected = square;
+    const legal = game.legalMoves(square).map(m=>m.to);
+    targets = mode === 'lab' && challenge ? legal.filter((destination) => square === challenge!.state.expectedFrom && destination === challenge!.state.expectedTo) : legal;
+  } else { selected = null; targets = []; }
   update();
 }
+
 function showPromotion() {
   const dialog = document.querySelector<HTMLDivElement>('#promotion')!;
   dialog.hidden = false;
   document.querySelector<HTMLElement>('#promotion-options')!.replaceChildren();
   const color = game.turn();
-  for (const type of ['q','r','b','n']) {
+  for (const type of ['q','r','b','n'] as const) {
     const button = document.createElement('button'); button.type='button'; button.className='promotion-choice';
     button.setAttribute('aria-label', `Promote to ${{q:'queen',r:'rook',b:'bishop',n:'knight'}[type]}`);
-    button.textContent = pieceGlyph[color+type]; button.addEventListener('click', () => completePromotion(type as 'q'|'r'|'b'|'n'));
+    button.textContent = pieceGlyph[color+type]; button.addEventListener('click', () => completePromotion(type));
     document.querySelector<HTMLElement>('#promotion-options')!.append(button);
   }
   document.querySelector<HTMLButtonElement>('.promotion-choice')!.focus();
 }
+
 function completePromotion(type: 'q'|'r'|'b'|'n') {
   if (!pendingPromotion) return;
-  if (mode === 'lab') challenge!.move(pendingPromotion.from as never, pendingPromotion.to as never, type);
-  else game.move(pendingPromotion.from, pendingPromotion.to, type);
+  game.move(pendingPromotion.from, pendingPromotion.to, type);
   pendingPromotion = null; selected = null; targets = [];
   document.querySelector<HTMLDivElement>('#promotion')!.hidden = true; update();
   document.querySelector<HTMLButtonElement>(`[data-square="${focusedSquare}"]`)?.focus();
+  if (mode === 'solo') void requestEngineMove();
 }
+
+async function requestEngineMove() {
+  if (mode !== 'solo' || !engineReady || engineBusy || game.turn() !== 'b' || game.outcome()) return;
+  const localEngine = engine;
+  if (!localEngine) return;
+  const token = soloEpoch;
+  const beforeFen = soloGame.fen();
+  const config = getAnteEngineConfig(ante);
+  engineBusy = true;
+  engineMessage = `Thinking with configured UCI_Elo ${config.targetUciElo}…`;
+  update();
+  try {
+    const uciMove = await localEngine.search(beforeFen, config.targetUciElo, config.moveTimeMs);
+    if (token !== soloEpoch || mode !== 'solo' || soloGame.fen() !== beforeFen || soloGame.turn() !== 'b' || !uciMove) return;
+    const from = uciMove.slice(0, 2) as Square;
+    const to = uciMove.slice(2, 4) as Square;
+    const promotion = uciMove[4] as 'q'|'r'|'b'|'n'|undefined;
+    const move = soloGame.move(from, to, promotion);
+    if (!move) throw new Error(`Stockfish returned an illegal move (${uciMove}).`);
+    engineRepliedThisAnte = true;
+    engineMessage = `Stockfish replied ${move.san}. Configured engine target: UCI_Elo ${config.targetUciElo}; this is an engine setting, not your rating.`;
+  } catch (error) {
+    if (token === soloEpoch) {
+      engineError = error instanceof Error ? error.message : 'The local engine could not complete its move.';
+      engineMessage = engineError;
+    }
+  } finally {
+    engineBusy = false;
+    update();
+    if (token !== soloEpoch && mode === 'solo' && soloGame.turn() === 'b' && !soloGame.outcome()) void requestEngineMove();
+  }
+}
+
+function startSoloRun() {
+  soloEpoch += 1;
+  void engine?.stop();
+  ante = 1;
+  soloGame = createGame();
+  game = soloGame;
+  engineError = null;
+  engineRepliedThisAnte = false;
+  engineMessage = engineReady ? 'Ante 1 is ready. You play White.' : 'Loading the local Stockfish engine…';
+  mode = 'solo'; selected = null; targets = []; pendingPromotion = null;
+  document.querySelector<HTMLDivElement>('#promotion')!.hidden = true;
+  update();
+}
+
+function startNextAnte() {
+  if (ante !== 1 || !engineRepliedThisAnte) return;
+  soloEpoch += 1;
+  void engine?.stop();
+  ante = 2;
+  soloGame = createGame();
+  game = soloGame;
+  engineError = null;
+  engineRepliedThisAnte = false;
+  engineMessage = 'Ante 2 is ready. You play White against a stronger configured engine target.';
+  selected = null; targets = []; pendingPromotion = null;
+  update();
+}
+
+function renderModes() {
+  const modes = [ ['solo-mode', 'solo'], ['practice-mode', 'practice'], ['lab-mode', 'lab'] ] as const;
+  for (const [id, name] of modes) {
+    const button = document.querySelector<HTMLButtonElement>(`#${id}`)!;
+    button.classList.toggle('active', mode === name);
+    button.setAttribute('aria-pressed', String(mode === name));
+  }
+}
+
+function renderSolo() {
+  const panel = document.querySelector<HTMLElement>('#solo-panel')!;
+  panel.hidden = mode !== 'solo';
+  if (mode !== 'solo') return;
+  const config = getAnteEngineConfig(ante);
+  document.querySelector<HTMLElement>('#ante-heading')!.textContent = `Ante ${ante} of ${ANTE_ENGINE_CONFIGS.length}`;
+  document.querySelector<HTMLElement>('#engine-strength')!.textContent = `Configured engine target: UCI_Elo ${config.targetUciElo}. This target configures Stockfish; it is not a measured rating for you.`;
+  document.querySelector<HTMLElement>('#engine-message')!.textContent = engineMessage;
+  document.querySelector<HTMLButtonElement>('#advance-ante')!.disabled = ante !== 1 || !engineRepliedThisAnte || engineBusy || !!engineError;
+  document.querySelector<HTMLButtonElement>('#advance-ante')!.textContent = ante === 1 ? 'Start Ante 2 · reset board' : 'Two-ante prototype complete';
+  document.querySelector<HTMLButtonElement>('#advance-ante')!.disabled ||= ante === 2;
+  document.querySelector<HTMLButtonElement>('#restart-run')!.textContent = 'Restart Ante 1';
+}
+
 function renderLab() {
   const panel = document.querySelector<HTMLElement>('#lab-panel')!;
   panel.hidden = mode !== 'lab';
-  document.querySelector<HTMLButtonElement>('#normal-mode')!.classList.toggle('active', mode === 'ordinary');
-  document.querySelector<HTMLButtonElement>('#normal-mode')!.setAttribute('aria-pressed', String(mode === 'ordinary'));
-  document.querySelector<HTMLButtonElement>('#lab-mode')!.classList.toggle('active', mode === 'lab');
-  document.querySelector<HTMLButtonElement>('#lab-mode')!.setAttribute('aria-pressed', String(mode === 'lab'));
   if (mode !== 'lab' || !challenge) return;
   const state = challenge.state;
   const upgrade = document.querySelector<HTMLButtonElement>('#lab-upgrade')!;
@@ -91,39 +208,71 @@ function renderLab() {
   next.disabled = !state.result || state.finished;
   next.hidden = state.finished;
   upgrade.textContent = state.upgradedCategory ? `Chaturanji used · ${state.upgradedCategory} level 2` : 'Use Chaturanji upgrade';
-  document.querySelector<HTMLElement>('#lab-instructions')!.textContent = `Round ${state.round} of ${state.rounds} · ${state.title}. ${state.cue}`;
+  document.querySelector<HTMLElement>('#lab-instructions')!.textContent = state.message ?? `Round ${state.round} of ${state.rounds} · ${state.title}. ${state.cue}`;
   document.querySelector<HTMLElement>('#lab-policy')!.textContent = state.policyDescription;
   const score = state.result;
   document.querySelector<HTMLElement>('#lab-breakdown')!.textContent = score
     ? `${state.finished ? 'Challenge complete. ' : ''}${score.category} level ${score.level}: ${score.categoryBaseChips} base chips + ${score.categoryLevelChips} level chips + ${score.pieceChipTotal} provisional piece chips = ${score.chips} × ${score.multiplier} = ${score.total}. Run total: ${state.total}${state.finished ? '. Restart to play again.' : '.'}`
-    : state.finished ? `Challenge complete. Final chips × multiplier total: ${state.total}.` : `Run total: ${state.total}. Make the highlighted check with the legal move cue above.`;
+    : `Run total: ${state.total}. Make the highlighted check with the legal move cue above.`;
 }
-function setMode(next: 'ordinary' | 'lab') {
+
+function setMode(next: 'solo'|'practice'|'lab') {
+  if (mode === 'solo' && next !== 'solo') {
+    soloEpoch += 1;
+    void engine?.stop();
+  }
   mode = next;
-  if (next === 'ordinary') game = ordinaryGame;
+  if (next === 'solo') {
+    game = soloGame;
+    const token = soloEpoch;
+    void (engineBusy ? Promise.resolve() : engine?.stop()).then(() => {
+      if (token === soloEpoch && mode === 'solo' && game.turn() === 'b') void requestEngineMove();
+    });
+  } else if (next === 'practice') game = practiceGame;
   else { challenge ??= createScoringChallenge(); game = challenge.game; }
   selected = null; targets = []; pendingPromotion = null;
   document.querySelector<HTMLDivElement>('#promotion')!.hidden = true;
   update();
 }
-document.querySelector('#normal-mode')!.addEventListener('click', () => setMode('ordinary'));
+
+document.querySelector('#solo-mode')!.addEventListener('click', () => setMode('solo'));
+document.querySelector('#practice-mode')!.addEventListener('click', () => setMode('practice'));
 document.querySelector('#lab-mode')!.addEventListener('click', () => setMode('lab'));
+document.querySelector<HTMLButtonElement>('#restart-run')!.addEventListener('click', startSoloRun);
+document.querySelector<HTMLButtonElement>('#advance-ante')!.addEventListener('click', startNextAnte);
 document.querySelector<HTMLButtonElement>('#lab-upgrade')!.addEventListener('click', () => {
   const name = document.querySelector<HTMLSelectElement>('#lab-upgrade-category')!.value;
   if (challenge?.upgradeCategory(name)) update();
 });
 document.querySelector<HTMLButtonElement>('#lab-next')!.addEventListener('click', () => { if (challenge?.nextRound()) { game = challenge.game; selected = null; targets = []; update(); } });
 document.querySelector<HTMLButtonElement>('#lab-reset')!.addEventListener('click', () => { challenge?.reset(); game = challenge!.game; selected = null; targets = []; update(); });
-document.querySelector('#undo')!.addEventListener('click', () => { game.undo(); selected=null; targets=[]; update(); });
+document.querySelector<HTMLButtonElement>('#undo')!.addEventListener('click', () => { game.undo(); selected=null; targets=[]; update(); });
 document.addEventListener('keydown', (e) => {
   if (e.key==='Escape') { if (pendingPromotion) { pendingPromotion=null; document.querySelector<HTMLDivElement>('#promotion')!.hidden=true; } selected=null; targets=[]; update(); }
   if (pendingPromotion && ['q','r','b','n'].includes(e.key.toLowerCase())) completePromotion(e.key.toLowerCase() as 'q'|'r'|'b'|'n');
   const target = e.target as HTMLElement;
   if (!pendingPromotion && target.matches('.square') && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) {
-    e.preventDefault(); const square=target.dataset.square!; const file=square.charCodeAt(0)-97, rank=Number(square[1]);
+    e.preventDefault(); const square=target.dataset.square as Square; const file=square.charCodeAt(0)-97, rank=Number(square[1]);
     const [df,dr]=e.key==='ArrowLeft'?[-1,0]:e.key==='ArrowRight'?[1,0]:e.key==='ArrowUp'?[0,1]:[0,-1];
     const f=Math.max(0,Math.min(7,file+df)), r=Math.max(1,Math.min(8,rank+dr));
     document.querySelector<HTMLButtonElement>(`[data-square="${String.fromCharCode(97+f)}${r}"]`)?.focus();
   }
 });
+
+try {
+  const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
+  engine = new UciEngine(worker as unknown as WorkerLike);
+  void engine.initialize().then(() => {
+    engineReady = true;
+    engineMessage = 'Local Stockfish is ready. You play White.';
+    update();
+  }).catch((error: unknown) => {
+    engineError = error instanceof Error ? error.message : 'The local engine did not start.';
+    engineMessage = engineError;
+    update();
+  });
+} catch (error) {
+  engineError = error instanceof Error ? error.message : 'The local engine worker could not start.';
+  engineMessage = `${engineError} Open this portable folder from localhost as described in its README.`;
+}
 update();

@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { ANTE_ENGINE_CONFIGS, getAnteEngineConfig } from '../src/engine/anteStrength';
+import { UciEngine, type WorkerLike } from '../src/engine/uciEngine';
+
+class FakeWorker implements WorkerLike {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onerror: ((event: { message?: string }) => void) | null = null;
+  commands: string[] = [];
+  autoBestMove = true;
+  postMessage(message: string) {
+    this.commands.push(message);
+    queueMicrotask(() => {
+      if (message === 'uci') {
+        for (const line of ['id name Test Stockfish', 'option name UCI_Elo type spin default 1320 min 1320 max 3190', 'uciok']) this.onmessage?.({ data: line });
+      } else if (message === 'isready') this.onmessage?.({ data: 'readyok' });
+      else if (message.startsWith('go ') && this.autoBestMove) this.onmessage?.({ data: 'bestmove e7e5' });
+      else if (message === 'stop') this.onmessage?.({ data: 'bestmove e7e5' });
+    });
+  }
+  terminate() {}
+}
+
+describe('local engine ante settings and UCI bridge', () => {
+  it('increases the configured Stockfish target in Ante 2', () => {
+    expect(ANTE_ENGINE_CONFIGS.map((config) => config.targetUciElo)).toEqual([1320, 1500]);
+    expect(getAnteEngineConfig(2).targetUciElo).toBeGreaterThan(getAnteEngineConfig(1).targetUciElo);
+    expect(() => getAnteEngineConfig(3)).toThrow(RangeError);
+  });
+
+  it('sends the configured strength and returns the engine UCI move', async () => {
+    const worker = new FakeWorker();
+    const engine = new UciEngine(worker);
+    const move = await engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 1500, 850);
+    expect(move).toBe('e7e5');
+    expect(worker.commands).toContain('setoption name UCI_LimitStrength value true');
+    expect(worker.commands).toContain('setoption name UCI_Elo value 1500');
+    expect(worker.commands).toContain('go movetime 850');
+  });
+
+  it('cancels a pending search so a stale ante cannot use its reply', async () => {
+    const worker = new FakeWorker();
+    worker.autoBestMove = false;
+    const engine = new UciEngine(worker);
+    const pending = engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 1320, 700);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(worker.commands).toContain('go movetime 700');
+    expect(await engine.stop()).toBeNull();
+    expect(await pending).toBeNull();
+  });
+});

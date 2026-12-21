@@ -30,8 +30,10 @@ export function createScoringChallenge(options: { pieceChipTable?: Partial<Recor
   let total = 0;
   let upgradedCategory: string | null = null;
   let results: CheckScoreBreakdown[] = [];
+  let message: string | null = null;
 
   const state = () => ({ round: roundIndex + 1, rounds: stages.length, title: stages[roundIndex].title, cue: stages[roundIndex].cue,
+    expectedFrom: stages[roundIndex].from as Square, expectedTo: stages[roundIndex].to as Square, message,
     game, result, total, finished: roundIndex === stages.length - 1 && result !== null, upgradedCategory,
     upgradeCategories: stages.slice(roundIndex + 1).map((stage) => {
       const categoryNames = classifyCheckMove(stage.fen, { from: stage.from as Square, to: stage.to as Square });
@@ -47,9 +49,14 @@ export function createScoringChallenge(options: { pieceChipTable?: Partial<Recor
     move(from: Square, to: Square, promotion?: 'q'|'r'|'b'|'n') {
       if (result) return null;
       const stage = stages[roundIndex];
+      if (from !== stage.from || to !== stage.to) {
+        message = `This practice round accepts only the cue move ${stage.from}–${stage.to}. Other moves are ignored so the sample position stays intact.`;
+        return null;
+      }
       const classified = classifyCheckMove(game.fen(), { from, to, promotion });
       const move = game.move(from, to, promotion);
       if (!move) return null;
+      message = null;
       if (classified.status === 'check') {
         const tagged = classified.tags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoriesByTag[tag])).filter((value): value is CheckCategory => !!value);
         const category = overlapPolicy(tagged);
@@ -60,7 +67,6 @@ export function createScoringChallenge(options: { pieceChipTable?: Partial<Recor
         total += result.total;
         results = [...results, result];
       }
-      void stage;
       return move;
     },
     upgradeCategory(name: string) {
@@ -73,6 +79,7 @@ export function createScoringChallenge(options: { pieceChipTable?: Partial<Recor
       roundIndex += 1;
       game = createGame(stages[roundIndex].fen);
       result = null;
+      message = null;
       return true;
     },
     reset() {
@@ -82,6 +89,7 @@ export function createScoringChallenge(options: { pieceChipTable?: Partial<Recor
       total = 0;
       upgradedCategory = null;
       results = [];
+      message = null;
     },
     history() { return [...results]; },
   };

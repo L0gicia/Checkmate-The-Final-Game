@@ -4,6 +4,17 @@ import { createScoringChallenge } from '../src/roguelike/scoringLab';
 const finishRound = (challenge: ReturnType<typeof createScoringChallenge>, from: 'a1'|'e1'|'e2', to: 'e1'|'e2'|'h5') => challenge.move(from, to);
 
 describe('opt-in three-round Scoring Lab challenge', () => {
+  it('keeps the rook fixture intact after an off-cue legal move and accepts the cue move', () => {
+    const challenge = createScoringChallenge();
+    expect(challenge.state.expectedFrom).toBe('a1');
+    expect(challenge.state.expectedTo).toBe('e1');
+    expect(challenge.move('a1', 'a2')).toBeNull();
+    expect(challenge.game.history()).toEqual([]);
+    expect(challenge.state.message).toContain('only the cue move a1–e1');
+    expect(challenge.move('a1', 'e1')).not.toBeNull();
+    expect(challenge.state.result?.total).toBe(11);
+  });
+
   it('scores direct, capture, then the overlap using one highest-base category', () => {
     const challenge = createScoringChallenge();
     expect(challenge.state.upgradeCategories).toEqual(['Capture Check', 'Discovered Check']);
