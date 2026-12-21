@@ -22,9 +22,12 @@ describe('local chess domain adapter', () => {
     expect(stale.isStalemate()).toBe(true);
   });
   it('offers all four promotion choices', () => {
-    const position = new Chess('4k3/P7/8/8/8/8/8/4K3 w - - 0 1');
-    expect(position.moves({square:'a7',verbose:true}).filter(m=>m.to==='a8' && m.promotion).map(m=>m.promotion).sort()).toEqual(['b','n','q','r']);
-    for (const choice of ['q','r','b','n']) expect(new Chess('4k3/P7/8/8/8/8/8/4K3 w - - 0 1').move({from:'a7',to:'a8',promotion:choice})?.promotion).toBe(choice);
+    const fen = '4k3/P7/8/8/8/8/8/4K3 w - - 0 1';
+    for (const choice of ['q','r','b','n']) {
+      const game = createGame(fen);
+      expect(game.promotionChoices('a7','a8').sort()).toEqual(['b','n','q','r']);
+      expect(game.move('a7','a8',choice)?.promotion).toBe(choice);
+    }
   });
   it('supports castling, en passant, and promotion', () => {
     const castle = new Chess();

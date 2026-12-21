@@ -8,5 +8,5 @@ const style = html.match(/<link[^>]+href="([^"]+\.css)"[^>]*>/);
 if (!script || !style) throw new Error('Expected Vite bundles in index.html');
 const js = await readFile(resolve(dist, script[1].replace(/^\//, '')), 'utf8');
 const css = await readFile(resolve(dist, style[1].replace(/^\//, '')), 'utf8');
-html = html.replace(style[0], `<style>\n${css}\n</style>`).replace(script[0], `<script>\n${js}\n</script>`);
+html = html.replace(style[0], `<style>\n${css}\n</style>`).replace(script[0], '').replace('</body>', `<script>\n${js}\n</script>\n</body>`);
 await writeFile(resolve(dist, 'checkmate-offline.html'), html);

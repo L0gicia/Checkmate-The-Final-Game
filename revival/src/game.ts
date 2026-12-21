@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js';
 
-export function createGame() {
-  const chess = new Chess();
+export function createGame(fen?: string) {
+  const chess = new Chess(fen);
   return {
     fen: () => chess.fen(),
     turn: () => chess.turn(),
