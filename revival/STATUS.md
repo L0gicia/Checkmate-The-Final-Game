@@ -74,3 +74,11 @@
 - Precedence is explicit: player checkmate clears immediately; engine checkmate or any draw loses before quota evaluation; after a live engine reply, quota clears before allowance exhaustion. Manual skipping is blocked. A run ends after Ante 2 with a win/loss and restart.
 - Added deterministic transition/scoring tests for checks, overlap, quota, upgrade carryover, skip rejection, allowance exhaustion, terminal outcomes and final win. Hotseat Practice and Scoring Lab remain separate.
 - Browser verification: local Stockfish initialized and legally replied `...e5` to `e4`. Full quota/upgrade/failure states are covered by deterministic tests; this browser play did not complete a full run.
+
+## Checkpoint 9 — easier opener and clear/shop loop
+
+- Stockfish advertises a `UCI_Elo` floor of 1320, so the new Opening Lessons tier sends UCI Skill Level 0 alongside UCI_Elo 1320 and a shorter 300 ms search. Rising Rival advances to Skill Level 6 / UCI_Elo 1500 / 500 ms. These are named engine settings, not claimed human ratings; the adapter requires the Skill Level option at handshake and checks its range.
+- Ante quotas are now tunable at 16 and 32 chips with the same visible 18-move allowance. Current category selection uses each candidate's unupgraded level-1 base chips × multiplier, then applies the selected category's level. Piece chips remain provisional.
+- Every clear enters a real cash-out shop. Ante payouts are provisional $5 and $7, separate from score. Reproducible offers: Direct Check Chessvolution ($4), Capture Check Chessvolution ($4), and Rook Tempering Master Card ($5; persistent +2 provisional chips per checking rook). Buy, afford/decline and leave are supported; reroll is intentionally omitted. Ante 2's shop has Finish Run.
+- Tests cover early skill-setting commands and tier progression, clear→cash→shop, affordability, duplicate/invalid purchase rejection, category and Master Card carryover, leaving without purchase, final shop/finish, loss precedence and restart.
+- Balance values are provisional and adjustable in `src/roguelike/anteRun.ts` and `src/engine/anteStrength.ts`. Cross Check remains excluded from scoring because its legacy meaning is unresolved.

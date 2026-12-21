@@ -34,9 +34,13 @@
           <p id="run-policy" class="lab-policy"></p>
           <p id="run-breakdown" class="lab-breakdown" aria-live="polite"></p>
           <p class="lab-guidance">Clear: reach the quota after Stockfish replies, or checkmate immediately. Stockfish mate, any draw, or running out of moves loses the run. Engine mate/draw takes precedence over a just-reached quota.</p>
-          <label class="run-upgrade-label" for="run-upgrade-category">Ante-clear Chessvolution upgrade</label>
-          <select id="run-upgrade-category" class="run-upgrade"></select>
-          <div class="lab-actions"><button id="advance-ante" class="undo" hidden disabled>Apply upgrade · start Ante 2</button><button id="restart-run" class="undo">Restart run</button></div>
+          <div id="shop-panel" class="shop-panel" hidden>
+            <div class="eyebrow">ANTE CLEAR · CHESS SHOP</div><h3>Cash out and choose</h3>
+            <p id="shop-cash" class="run-score"></p><p id="shop-message" aria-live="polite"></p>
+            <div id="shop-offers" class="shop-offers"></div>
+            <button id="leave-shop" class="undo"></button>
+          </div>
+          <div class="lab-actions"><button id="restart-run" class="undo">Restart run</button></div>
         </div>
       </section>
       <section id="lab-panel" class="lab-panel" hidden aria-labelledby="lab-title">

@@ -3,8 +3,7 @@ import { createGame } from './game';
 import { ANTE_ENGINE_CONFIGS, getAnteEngineConfig } from './engine/anteStrength';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { CHECK_CATEGORIES } from './roguelike/checkScore';
-import { advanceAnte, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheck, overlapPolicyDescription, type AnteRun } from './roguelike/anteRun';
+import { leaveShop, purchaseShopOffer, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheck, overlapPolicyDescription, type AnteRun } from './roguelike/anteRun';
 import './style.css';
 
 let mode: 'solo' | 'practice' | 'lab' = 'solo';
@@ -36,7 +35,7 @@ function outcomeText() {
   if (outcome) return `Game drawn by ${outcome}`;
   if (mode === 'solo') {
     if (run.phase === 'won' || run.phase === 'lost') return run.message;
-    if (run.phase === 'reward') return 'Ante cleared · choose an upgrade to continue';
+    if (run.phase === 'shop') return 'Ante cleared · shop open';
     if (engineBusy) return 'Stockfish is thinking…';
     return game.turn() === 'w' ? `Your move${game.inCheck()?' — check':''}` : 'Waiting for the engine';
   }
@@ -75,7 +74,7 @@ function choose(square: Square) {
     if (move) {
       if (mode === 'solo') {
         const beforeFen = move.before;
-        const score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q'|'r'|'b'|'n'|undefined }, run.levels);
+        const score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q'|'r'|'b'|'n'|undefined }, run.levels, run.rookChipBonus);
         const result = game.outcome();
         run = recordPlayerMove(run, score, result === 'checkmate' ? 'checkmate' : result ? 'draw' : 'live');
         engineMessage = run.message;
@@ -125,10 +124,10 @@ async function requestEngineMove() {
   const beforeFen = soloGame.fen();
   const config = getAnteEngineConfig(run.ante);
   engineBusy = true;
-  engineMessage = `Thinking with configured UCI_Elo ${config.targetUciElo}…`;
+  engineMessage = `${config.tierName} · Skill Level ${config.skillLevel}/20 · thinking…`;
   update();
   try {
-    const uciMove = await localEngine.search(beforeFen, config.targetUciElo, config.moveTimeMs);
+    const uciMove = await localEngine.search(beforeFen, config.targetUciElo, config.moveTimeMs, config.skillLevel);
     if (token !== soloEpoch || mode !== 'solo' || soloGame.fen() !== beforeFen || soloGame.turn() !== 'b' || !uciMove) return;
     const from = uciMove.slice(0, 2) as Square;
     const to = uciMove.slice(2, 4) as Square;
@@ -162,9 +161,8 @@ function startSoloRun() {
   update();
 }
 
-function startNextAnte() {
-  const category = document.querySelector<HTMLSelectElement>('#run-upgrade-category')?.value ?? '';
-  const nextRun = advanceAnte(run, category);
+function leaveAnteShop() {
+  const nextRun = leaveShop(run);
   if (nextRun === run) return;
   soloEpoch += 1;
   void engine?.stop();
@@ -192,21 +190,34 @@ function renderSolo() {
   if (mode !== 'solo') return;
   const config = getAnteEngineConfig(run.ante);
   document.querySelector<HTMLElement>('#ante-heading')!.textContent = `Ante ${run.ante} of ${ANTE_ENGINE_CONFIGS.length}`;
-  document.querySelector<HTMLElement>('#engine-strength')!.textContent = `Configured engine target: UCI_Elo ${config.targetUciElo}. This target configures Stockfish; it is not a measured rating for you.`;
+  document.querySelector<HTMLElement>('#engine-strength')!.textContent = `${config.tierName}: UCI Skill Level ${config.skillLevel}/20; UCI_Elo control ${config.targetUciElo} (engine setting, not a player rating).`;
   document.querySelector<HTMLElement>('#engine-message')!.textContent = engineMessage;
   document.querySelector<HTMLElement>('#run-score')!.textContent = `Round score: ${run.score} / ${run.goal} chips · ${run.movesLeft} player moves left`;
   document.querySelector<HTMLElement>('#run-policy')!.textContent = overlapPolicyDescription;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
     ? `${run.lastScore.category} level ${run.lastScore.level}: ${run.lastScore.categoryBaseChips} base + ${run.lastScore.categoryLevelChips} level + ${run.lastScore.pieceChipTotal} provisional piece chips = ${run.lastScore.chips} × ${run.lastScore.multiplier} = ${run.lastScore.total}.`
     : 'Make a legal checking move to score. Checkmate clears the ante immediately.';
-  const select = document.querySelector<HTMLSelectElement>('#run-upgrade-category')!;
-  select.replaceChildren(...CHECK_CATEGORIES.filter((category) => category.name !== 'Cross Check').map((category) => { const option = document.createElement('option'); option.value = category.name; option.textContent = `${category.name} (level ${run.levels[category.name] ?? 1} → ${(run.levels[category.name] ?? 1) + 1})`; return option; }));
-  select.disabled = run.phase !== 'reward';
-  const advance = document.querySelector<HTMLButtonElement>('#advance-ante')!;
-  advance.hidden = run.ante !== 1 || run.phase !== 'reward';
-  advance.disabled = run.phase !== 'reward' || engineBusy || !!engineError;
-  advance.textContent = 'Apply upgrade · start Ante 2';
-  document.querySelector<HTMLButtonElement>('#restart-run')!.textContent = run.phase === 'playing' ? 'Restart run' : 'Play again';
+  const shopPanel = document.querySelector<HTMLElement>('#shop-panel')!;
+  shopPanel.hidden = run.phase !== 'shop';
+  document.querySelector<HTMLElement>('#shop-cash')!.textContent = `Cash: $${run.cash} · this ante paid out $${run.cashOut} (separate from ${run.score} chips).`;
+  document.querySelector<HTMLElement>('#shop-message')!.textContent = run.message;
+  const offers = document.querySelector<HTMLElement>('#shop-offers')!;
+  offers.replaceChildren(...run.offers.map((offer) => {
+    const card = document.createElement('article'); card.className = 'shop-offer';
+    const title = document.createElement('strong'); title.textContent = `${offer.name} · $${offer.price}`;
+    const description = document.createElement('p'); description.textContent = offer.description;
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'undo';
+    const bought = run.purchasedThisShop.includes(offer.id);
+    const owned = offer.kind === 'rook-bonus' && run.rookChipBonus > 0;
+    button.textContent = bought ? 'Bought this shop' : owned ? 'Already owned' : `Buy for $${offer.price}`;
+    button.disabled = bought || owned || run.cash < offer.price;
+    button.addEventListener('click', () => { run = purchaseShopOffer(run, offer.id); update(); });
+    card.append(title, description, button); return card;
+  }));
+  const leave = document.querySelector<HTMLButtonElement>('#leave-shop')!;
+  leave.textContent = run.ante === 2 ? 'Finish Run' : 'Decline offers · start Ante 2';
+  leave.disabled = run.phase !== 'shop';
+  document.querySelector<HTMLButtonElement>('#restart-run')!.textContent = run.phase === 'won' || run.phase === 'lost' ? 'Play again' : 'Restart run';
 }
 
 function renderLab() {
@@ -258,7 +269,7 @@ document.querySelector('#solo-mode')!.addEventListener('click', () => setMode('s
 document.querySelector('#practice-mode')!.addEventListener('click', () => setMode('practice'));
 document.querySelector('#lab-mode')!.addEventListener('click', () => setMode('lab'));
 document.querySelector<HTMLButtonElement>('#restart-run')!.addEventListener('click', startSoloRun);
-document.querySelector<HTMLButtonElement>('#advance-ante')!.addEventListener('click', startNextAnte);
+document.querySelector<HTMLButtonElement>('#leave-shop')!.addEventListener('click', leaveAnteShop);
 document.querySelector<HTMLButtonElement>('#lab-upgrade')!.addEventListener('click', () => {
   const name = document.querySelector<HTMLSelectElement>('#lab-upgrade-category')!.value;
   if (challenge?.upgradeCategory(name)) update();
