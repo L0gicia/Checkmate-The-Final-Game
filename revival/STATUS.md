@@ -62,7 +62,15 @@
 
 ## Next
 
-1. Let David try the two-ante run and decide whether manual advance/reset is a good first progression gate.
-2. Calibrate any future difficulty curve independently; the current UCI targets configure Stockfish 19 Lite but are not measured player ratings.
-3. Resolve `Pieces.cs` getter and `Score.modifyScore` index conflict before replacing the visibly provisional +6 rook fixture.
-4. Verify the intended legacy meaning of Cross Check before adding a cross tag; defer tournament scheduling, shop/economy, broader cards and bosses.
+1. Playtest the new two-ante quota loop with David; tune goals and allowance only after feedback.
+2. Calibrate future difficulty independently; current UCI targets are configured engine settings, not measured player ratings.
+3. Resolve the legacy `Pieces.cs` / `Score.modifyScore` conflict before replacing provisional piece chips, and verify Cross Check meaning before relying on it for balance.
+4. Defer shop/economy, broad consumable/card systems and bosses until the basic run is sound.
+
+## Checkpoint 8 — finishable two-ante run
+
+- Replaced manual ante reset with a scoring gate. Each ante has an 18 player-move allowance and visible goal: 20 chips in Ante 1, 40 in Ante 2. The classifier supplies legal check tags; overlapping tags score only the category with the largest base chips × multiplier.
+- Checking pieces add visible provisional fixture chips: pawn +2, knight/bishop +4, rook +6, queen +8. These are demo values, not canonical legacy balance. Category upgrades use existing category-level increments and carry from Ante 1 into Ante 2.
+- Precedence is explicit: player checkmate clears immediately; engine checkmate or any draw loses before quota evaluation; after a live engine reply, quota clears before allowance exhaustion. Manual skipping is blocked. A run ends after Ante 2 with a win/loss and restart.
+- Added deterministic transition/scoring tests for checks, overlap, quota, upgrade carryover, skip rejection, allowance exhaustion, terminal outcomes and final win. Hotseat Practice and Scoring Lab remain separate.
+- Browser verification: local Stockfish initialized and legally replied `...e5` to `e4`. Full quota/upgrade/failure states are covered by deterministic tests; this browser play did not complete a full run.

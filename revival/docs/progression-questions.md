@@ -33,4 +33,4 @@ This note records unresolved questions for later Checkmate design work. It is ba
 - Are there interest, debt, reward, or carry-over rules between antes?
 - What does a boss challenge change about chess rules, scoring, or the shop, and how is that communicated before entry?
 
-The current implementation answers none of these through an assumed rule. It has two manually advanced engine settings and a separate practice scoring fixture only.
+At the time of this design note, the implementation answered none of these through an assumed rule. The later checkpoint introduced a two-ante quota gate and one category upgrade choice; the questions above remain open for a fuller run design.
