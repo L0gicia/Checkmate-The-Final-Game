@@ -3,7 +3,7 @@ import { createGame } from './game';
 import { ANTE_ENGINE_CONFIGS, getAnteEngineConfig } from './engine/anteStrength';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { leaveShop, purchaseShopOffer, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheck, overlapPolicyDescription, type AnteRun } from './roguelike/anteRun';
+import { MOVES_PER_ANTE, leaveShop, purchaseShopOffer, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheck, overlapPolicyDescription, type AnteRun } from './roguelike/anteRun';
 import './style.css';
 
 let mode: 'solo' | 'practice' | 'lab' = 'solo';
@@ -187,9 +187,24 @@ function renderModes() {
 function renderSolo() {
   const panel = document.querySelector<HTMLElement>('#solo-panel')!;
   panel.hidden = mode !== 'solo';
+  const hud = document.querySelector<HTMLElement>('#run-hud')!;
+  hud.hidden = mode !== 'solo';
   if (mode !== 'solo') return;
   const config = getAnteEngineConfig(run.ante);
   document.querySelector<HTMLElement>('#ante-heading')!.textContent = `Ante ${run.ante} of ${ANTE_ENGINE_CONFIGS.length}`;
+  document.querySelector<HTMLElement>('#run-hud-heading')!.textContent = `Ante ${run.ante} of ${ANTE_ENGINE_CONFIGS.length} · score quota`;
+  document.querySelector<HTMLElement>('#run-progress-text')!.textContent = `Score: ${run.score} of ${run.goal} chips`;
+  const meter = document.querySelector<HTMLProgressElement>('#run-progress-meter')!;
+  meter.max = run.goal;
+  meter.value = Math.min(run.score, run.goal);
+  document.querySelector<HTMLElement>('#run-move-text')!.textContent = `White moves remaining: ${run.movesLeft} of ${MOVES_PER_ANTE}`;
+  const liveStatus = document.querySelector<HTMLElement>('#run-live-status')!;
+  const phaseMessage = run.phase === 'shop' ? `Ante ${run.ante} cleared. Cash-out and shop are open.`
+    : run.phase === 'won' ? 'Run complete. You won.'
+    : run.phase === 'lost' ? 'Run lost. Restart is available.'
+    : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal}); waiting for Stockfish’s reply.`
+    : run.message;
+  liveStatus.textContent = phaseMessage;
   document.querySelector<HTMLElement>('#engine-strength')!.textContent = `${config.tierName}: UCI Skill Level ${config.skillLevel}/20, UCI_LimitStrength off; bounded ${config.moveTimeMs} ms search (named, uncalibrated tier).`;
   document.querySelector<HTMLElement>('#engine-message')!.textContent = engineMessage;
   document.querySelector<HTMLElement>('#run-score')!.textContent = `Round score: ${run.score} / ${run.goal} chips · ${run.movesLeft} player moves left`;
@@ -199,6 +214,12 @@ function renderSolo() {
     : 'Make a legal checking move to score. Checkmate clears the ante immediately.';
   const shopPanel = document.querySelector<HTMLElement>('#shop-panel')!;
   shopPanel.hidden = run.phase !== 'shop';
+  document.querySelector<HTMLElement>('#engine-strength')!.hidden = run.phase === 'shop' || run.phase === 'won' || run.phase === 'lost';
+  document.querySelector<HTMLElement>('.lab-guidance')!.hidden = run.phase === 'shop' || run.phase === 'won' || run.phase === 'lost';
+  document.querySelector<HTMLElement>('#run-rule-guidance')!.hidden = run.phase === 'shop' || run.phase === 'won' || run.phase === 'lost';
+  document.querySelector<HTMLElement>('#run-policy')!.hidden = run.phase === 'shop' || run.phase === 'won' || run.phase === 'lost';
+  document.querySelector<HTMLElement>('#run-breakdown')!.hidden = run.phase === 'shop' || run.phase === 'won' || run.phase === 'lost';
+  document.querySelector<HTMLElement>('#run-score')!.hidden = true;
   document.querySelector<HTMLElement>('#shop-cash')!.textContent = `Cash: $${run.cash} · this ante paid out $${run.cashOut} (separate from ${run.score} chips).`;
   document.querySelector<HTMLElement>('#shop-message')!.textContent = run.message;
   const offers = document.querySelector<HTMLElement>('#shop-offers')!;

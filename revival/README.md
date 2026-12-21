@@ -1,6 +1,6 @@
 # Checkmate browser revival
 
-A local, browser-first solo chess prototype. The default Solo Ante Run has the player play White against a real local Stockfish 19 Lite WebAssembly worker. Each of two antes has a check-scoring quota and visible 18-move allowance, followed by a cash-out and a small shop. Hotseat Practice and Scoring Lab remain separate modes.
+A local, browser-first solo chess prototype. The default Solo Ante Run has the player play White against a real local Stockfish 19 Lite WebAssembly worker. Each of two antes has a check-scoring quota (60 chips, then 100) and a visible 50-White-move allowance, followed by a cash-out and a small shop. Hotseat Practice and Scoring Lab remain separate modes.
 
 ## Get the revival branch
 

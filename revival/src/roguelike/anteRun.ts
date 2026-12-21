@@ -25,8 +25,8 @@ export interface AnteRun {
   message: string;
 }
 
-export const ANTE_GOALS = { 1: 16, 2: 32 } as const;
-export const MOVES_PER_ANTE = 18;
+export const ANTE_GOALS = { 1: 60, 2: 100 } as const;
+export const MOVES_PER_ANTE = 50;
 export const PROVISIONAL_PIECE_CHIPS = { p: 2, n: 4, b: 4, r: 6, q: 8 } as const;
 export const SHOP_PAYOUTS = { 1: 5, 2: 7 } as const;
 export const SHOP_OFFERS: readonly ShopOffer[] = [
@@ -70,7 +70,9 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
   const next = { ...run, score: run.score + (score?.total ?? 0), movesLeft: run.movesLeft - 1, lastScore: score ?? run.lastScore };
   if (outcome === 'checkmate') return clearAnte(next, 'You delivered checkmate. Ante cleared!');
   if (outcome === 'draw') return { ...next, phase: 'lost', message: 'The game ended in a draw. This ante is a loss; restart the run.' };
-  return { ...next, message: score ? `Check scored ${score.total}. Stockfish is replying.` : 'No check scored. Stockfish is replying.' };
+  return next.score >= next.goal
+    ? { ...next, message: `Quota reached: ${next.score} / ${next.goal}. Waiting for Stockfish’s reply before the ante is cleared.` }
+    : { ...next, message: score ? `Check scored ${score.total}. Stockfish is replying.` : 'No check scored. Stockfish is replying.' };
 }
 
 export function recordEngineOutcome(run: AnteRun, outcome: EngineOutcome): AnteRun {
