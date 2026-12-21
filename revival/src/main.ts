@@ -4,10 +4,11 @@ import { getEncounterEngineConfig } from './engine/anteStrength';
 import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, buyPack, buyVoucher, choosePackConsumable, continueCashOut, leaveShop, purchaseShopOffer, rerollShop, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
-import { commitSoloPlayerMove } from './roguelike/soloMove';
+import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucher, choosePackConsumable, cloneRunPiece, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, purchaseShopOffer, rerollShop, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
-import { readSave, createSave, serializeSave, SAVE_KEY } from './roguelike/save';
+import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY } from './roguelike/save';
+import { deployedCount, legalDeploySquares, rosterCount } from './roguelike/army';
 import './style.css';
 
 let mode: 'solo' | 'practice' | 'lab' = 'solo';
@@ -21,6 +22,7 @@ let saveInvalid = false;
 let saveNotice = '';
 let devPreviewSeeded = false;
 let devPromotionPreview = false;
+let devArmyPreview = false;
 let engine: UciEngine | null = null;
 let engineReady = false;
 let engineBusy = false;
@@ -30,8 +32,9 @@ let soloEpoch = 0;
 let masterCardSort: 'name' | 'effect' = 'name';
 
 try {
-  const stored = readSave(localStorage.getItem(SAVE_KEY));
-  if (stored.kind === 'valid') { run = stored.value.run; soloGame.loadPgn(stored.value.pgn); game = soloGame; saveNotice = `Continued saved run · Ante ${run.ante}, ${run.match}.`; }
+  const currentRaw = localStorage.getItem(SAVE_KEY);
+  const stored = readSave(currentRaw ?? localStorage.getItem(LEGACY_SAVE_KEY));
+  if (stored.kind === 'valid') { run = stored.value.run; soloGame = createGame(run.encounterStartFen); soloGame.loadPgn(stored.value.pgn); game = soloGame; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
 
@@ -81,7 +84,7 @@ function update() {
   const saveStatus = document.querySelector<HTMLElement>('#save-status');
   if (saveStatus) { saveStatus.textContent = saveNotice; saveStatus.hidden = !saveNotice; }
   renderLab();
-  if (mode === 'solo' && saveAllowed && !devPreviewSeeded && !devPromotionPreview) {
+  if (mode === 'solo' && saveAllowed && (!devPreviewSeeded || devArmyPreview) && !devPromotionPreview) {
     try { localStorage.setItem(SAVE_KEY, serializeSave(createSave(run, soloGame))); saveNotice = ''; }
     catch { saveNotice = 'Save unavailable: browser storage is blocked or full.'; }
   }
@@ -165,9 +168,11 @@ async function requestEngineMove() {
     if (token !== soloEpoch || mode !== 'solo' || soloGame.fen() !== beforeFen || soloGame.turn() !== 'b') return;
     if (!uciMove) throw new Error('The engine cancelled or returned no move. Your turn is still pending; use Retry local engine.');
     const move = applyLegalUciMove(soloGame, uciMove);
+    const identityRun = applySoloEngineMoveIdentity(run, { ...move, color: 'b' });
+    if (!identityRun) { soloGame.undo(); throw new Error('The engine move could not be paired with a tracked piece ID; retry the local engine.'); }
     const eventId = `engine:${token}:${run.encounterIndex}:${soloGame.history().length}:${beforeFen}:${uciMove}`;
-    const nextRun = recordEngineOutcome(run, soloGame.outcome() === 'checkmate' ? 'checkmate' : soloGame.outcome() ? 'draw' : 'live', eventId);
-    if (nextRun === run) { soloGame.undo(); throw new Error('The engine reply was stale or already applied. Retry the local engine.'); }
+    const nextRun = recordEngineOutcome(identityRun, soloGame.outcome() === 'checkmate' ? 'checkmate' : soloGame.outcome() ? 'draw' : 'live', eventId);
+    if (nextRun === identityRun) { soloGame.undo(); throw new Error('The engine reply was stale or already applied. Retry the local engine.'); }
     run = nextRun;
     engineMessage = `Stockfish replied ${move.san}. ${run.message}`;
   } catch (error) {
@@ -332,7 +337,34 @@ function renderRunTransition(screen: HTMLElement) {
     transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, `${next.name} preview`);
     const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `Quota ${next.goal} · 50 White moves · ${cfg.tierName} (Skill ${cfg.skillLevel}/20). ${next.tier === 'placeholder' ? 'This later-ante ladder value is a structural placeholder, not calibrated balance.' : ''}`; screen.append(detail);
     if (saveNotice) { const notice = document.createElement('p'); notice.className='save-notice'; notice.textContent=saveNotice; screen.append(notice); }
-    screen.append(transitionButton('Begin encounter', 'begin-encounter', () => { run=beginEncounter(run); soloEpoch += 1; soloGame=createGame(); game=soloGame; engineError=null; engineMessage=run.message; update(); focusTransition('#run-hud-heading'); }, saveInvalid));
+    const roster = document.createElement('section'); roster.className = 'army-prep'; roster.setAttribute('aria-label', 'Persistent White army');
+    const rosterHeading = document.createElement('h3'); rosterHeading.textContent = `White army · ${rosterCount(run.army)}/${run.army.rosterCapacity} roster · ${deployedCount(run.army)}/${run.army.deployCapacity} deployed`; roster.append(rosterHeading);
+    const rosterHelp = document.createElement('p'); rosterHelp.textContent = 'Piece IDs and chip values persist. Captured pieces return between encounters; sold or destroyed pieces do not.'; roster.append(rosterHelp);
+    const entries = Object.values(run.army.pieces).filter((piece) => piece.status !== 'sold' && piece.status !== 'destroyed').sort((a,b) => a.id.localeCompare(b.id));
+    for (const piece of entries) {
+      const square = Object.entries(run.army.lineup).find(([, id]) => id === piece.id)?.[0];
+      const row = document.createElement('article'); row.className = 'army-piece-row';
+      const info = document.createElement('p'); info.textContent = `${piece.id} · ${piece.type.toUpperCase()} · ${piece.baseChips} base chips${piece.modifierIds.length ? ` · ${piece.modifierIds.join(', ')}` : ''} · ${square ? `deployed ${square}` : 'reserve'}`; row.append(info);
+      if (piece.status === 'deployed' && piece.type !== 'k') row.append(transitionButton(`Bench ${piece.id}`, `bench-${piece.id}`, () => { run = benchRunPiece(run, piece.id); update(); focusTransition('#transition-title'); }));
+      if (piece.status === 'reserve') {
+        const legal = legalDeploySquares(run.army, piece.id);
+        if (legal.length) {
+          const picker = document.createElement('select'); picker.id = `deploy-square-${piece.id}`; picker.setAttribute('aria-label', `Legal square for ${piece.id}`);
+          legal.forEach((target) => { const option = document.createElement('option'); option.value = target; option.textContent = target; picker.append(option); });
+          const deploy = transitionButton(`Deploy ${piece.id}`, `deploy-${piece.id}`, () => { run = deployRunPiece(run, piece.id, picker.value as Square); update(); focusTransition('#transition-title'); });
+          row.append(picker, deploy);
+        } else { const unavailable = document.createElement('p'); unavailable.textContent = 'No legal deployment square available.'; row.append(unavailable); }
+        row.append(transitionButton(`Sell · $${piece.sellPrice}`, `sell-${piece.id}`, () => { if (window.confirm(`Sell ${piece.id} permanently for $${piece.sellPrice}?`)) { run = sellRunPiece(run, piece.id); update(); focusTransition('#transition-title'); } }));
+        row.append(transitionButton(`Destroy ${piece.id}`, `destroy-${piece.id}`, () => { if (window.confirm(`Permanently destroy ${piece.id}? This cannot be undone.`)) { run = destroyRunPiece(run, piece.id); update(); focusTransition('#transition-title'); } }));
+      }
+      if (piece.type !== 'k') {
+        const cloneCost = Math.max(4, piece.acquisitionPrice);
+        row.append(transitionButton(`Clone · $${cloneCost}`, `clone-${piece.id}`, () => { run = cloneRunPiece(run, piece.id); update(); focusTransition('#transition-title'); }, run.cash < cloneCost || rosterCount(run.army) >= run.army.rosterCapacity));
+      }
+      roster.append(row);
+    }
+    screen.append(roster);
+    screen.append(transitionButton('Begin encounter', 'begin-encounter', () => { run=beginEncounter(run); if (run.phase !== 'playing') { update(); return; } soloEpoch += 1; soloGame=createGame(run.encounterStartFen); game=soloGame; engineError=null; engineMessage=run.message; update(); focusTransition('#run-hud-heading'); }, saveInvalid));
     screen.append(transitionButton('Restart run', 'prep-restart', () => { startSoloRun(); focusTransition('#transition-title'); }));
     return;
   }
@@ -397,8 +429,8 @@ function renderRunTransition(screen: HTMLElement) {
     const description = document.createElement('p'); description.textContent = offer.description;
     const bought = run.purchasedThisShop.includes(offer.id);
     const owned = offer.kind === 'piece-bonus' && run.masterCards.some((card) => card.cardId === (offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill'));
-    const full = offer.kind === 'consumable' && run.consumables.length >= 2;
-    const buy = transitionButton(bought ? 'Bought this shop' : owned ? 'Already owned' : `Buy · $${offer.price}`, `buy-${offer.id}`, () => { run = purchaseShopOffer(run, offer.id); update(); focusTransition('#shop-heading'); }, bought || owned || full || run.cash < offer.price);
+    const full = (offer.kind === 'consumable' && run.consumables.length >= 2) || (offer.kind === 'recruit' && rosterCount(run.army) >= run.army.rosterCapacity);
+    const buy = transitionButton(bought ? 'Bought this shop' : owned ? 'Already owned' : full && offer.kind === 'recruit' ? 'Roster full' : `Buy · $${offer.price}`, `buy-${offer.id}`, () => { run = purchaseShopOffer(run, offer.id); update(); focusTransition('#shop-heading'); }, bought || owned || full || run.cash < offer.price);
     card.append(heading, description, buy); offers.append(card);
   });
   screen.append(offers);
@@ -418,7 +450,7 @@ function renderRunTransition(screen: HTMLElement) {
   pack.append(packHeading, packDescription, packButton);
   protectedSlots.append(voucher, pack); screen.append(protectedSlots);
   const continueText = run.encounterIndex === CONFIGURED_ENCOUNTER_COUNT - 1 ? 'Finish Run' : 'Leave shop · preview next encounter';
-  screen.append(transitionButton(continueText, 'leave-shop', () => { run = leaveShop(run); update(); focusTransition('#transition-title'); }));
+  screen.append(transitionButton(continueText, 'leave-shop', () => { run = leaveShop(run); if (run.phase === 'prep') { soloGame = createGame(run.encounterStartFen); game = soloGame; } update(); focusTransition('#transition-title'); }));
 }
 
 function renderLab() {
@@ -500,7 +532,20 @@ try {
     devPromotionPreview = true;
     run = createAnteRun('dev-preview-promotion');
     soloGame = createGame('2r4k/1P6/8/8/8/8/8/4K3 w - - 0 1');
+    run = { ...run, boardIds: { ...run.boardIds, b7: 'white:p:b2', c8: 'black:0:back:c8' } };
     game = soloGame;
+  } else if (import.meta.env.DEV && search.has('dev-preview-army')) {
+    devArmyPreview = true;
+    const base = createAnteRun('dev-preview-army', 'prep');
+    const recruit = SHOP_OFFERS.find((offer) => offer.kind === 'recruit')!;
+    const offerOne = SHOP_OFFERS.find((offer) => offer.kind === 'category' && offer.category === 'Direct Check')!;
+    const offerTwo = SHOP_OFFERS.find((offer) => offer.kind === 'piece-bonus' && offer.piece === 'knight')!;
+    run = { ...base, phase: 'shop', cash: 25, offers: [
+      { ...recruit, id: 'dev-army:tempered-rook' },
+      { ...offerOne, id: 'dev-army:direct-study' },
+      { ...offerTwo, id: 'dev-army:knight-card' },
+    ], packOfferId: 'dev-army:pack', packOfferSold: false,
+      message: 'Development army fixture: buy the Tempered Rook, leave the market, bench the a1 rook, and deploy the new instance to a1. This is not an unseeded playthrough.' };
   }
   engine = createLocalEngine();
   void engine.initialize().then(() => {

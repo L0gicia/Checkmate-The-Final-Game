@@ -28,6 +28,8 @@ export interface PieceChipInput {
   readonly name: string;
   /** Explicit additive chip contribution for this check. */
   readonly chips: number;
+  readonly pieceId?: string;
+  readonly square?: string;
 }
 
 export interface CheckScoreBreakdown {
@@ -35,7 +37,7 @@ export interface CheckScoreBreakdown {
   readonly level: number;
   readonly categoryBaseChips: number;
   readonly categoryLevelChips: number;
-  readonly pieceChips: readonly { name: string; chips: number }[];
+  readonly pieceChips: readonly { name: string; chips: number; pieceId?: string; square?: string }[];
   readonly pieceChipTotal: number;
   readonly chips: number;
   readonly multiplier: number;
@@ -61,7 +63,7 @@ export function scoreCheck(
     level,
     categoryBaseChips: category.baseChips,
     categoryLevelChips,
-    pieceChips: pieces.map(({ name, chips: value }) => ({ name, chips: value })),
+    pieceChips: pieces.map(({ name, chips: value, pieceId, square }) => ({ name, chips: value, ...(pieceId ? { pieceId } : {}), ...(square ? { square } : {}) })),
     pieceChipTotal,
     chips,
     multiplier,

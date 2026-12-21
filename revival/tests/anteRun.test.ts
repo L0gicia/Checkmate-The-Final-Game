@@ -109,7 +109,11 @@ describe('Small → Big → Boss run and shop transactions', () => {
   });
 
   it('holds and uses cards, including seeded pack choose or skip, without reopening the pack', () => {
-    const shop = shopAfterSmall();
+    const baseShop = shopAfterSmall();
+    const shop = { ...baseShop, offers: [
+      { id: 'test:rook-card', name: 'Rook Tempering', price: 5, description: 'Test card.', kind: 'piece-bonus' as const, piece: 'rook' as const, bonus: 2 },
+      ...baseShop.offers.filter((offer) => offer.kind !== 'piece-bonus' || offer.piece !== 'rook').slice(0, 2),
+    ] };
     expect(purchaseShopOffer(shop, 'unknown')).toBe(shop);
     const rookOffer = shop.offers.find((offer) => offer.kind === 'piece-bonus' && offer.piece === 'rook')!;
     const bought = purchaseShopOffer(shop, rookOffer.id);

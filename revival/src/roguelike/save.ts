@@ -1,11 +1,13 @@
 import { Chess } from 'chess.js';
 import type { AnteRun, Consumable, ShopOffer } from './anteRun';
 import { encounterAt } from './progression';
+import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, validateArmy } from './army';
 
-export const SAVE_VERSION = 1;
-export const SAVE_KEY = 'checkmate.ante-run.v1';
+export const SAVE_VERSION = 2;
+export const SAVE_KEY = 'checkmate.ante-run.v2';
+export const LEGACY_SAVE_KEY = 'checkmate.ante-run.v1';
 export interface SavedRun { schema: typeof SAVE_VERSION; savedAt: number; run: AnteRun; pgn: string }
-export type SaveRead = { kind: 'empty' } | { kind: 'valid'; value: SavedRun } | { kind: 'invalid'; reason: string };
+export type SaveRead = { kind: 'empty' } | { kind: 'valid'; value: SavedRun; migrated?: boolean } | { kind: 'invalid'; reason: string };
 
 const phases = new Set(['prep', 'playing', 'cashout', 'shop', 'pack', 'won', 'lost']);
 const turns = new Set(['player', 'engine', 'engine-error', 'done']);
@@ -16,24 +18,55 @@ function validOffer(value: unknown): value is ShopOffer {
   if (typeof offer.id !== 'string' || !offer.id || typeof offer.name !== 'string' || typeof offer.description !== 'string' || !Number.isFinite(offer.price) || (offer.price ?? -1) < 0) return false;
   if (offer.kind === 'category') return offer.category === 'Direct Check' || offer.category === 'Capture Check';
   if (offer.kind === 'piece-bonus') return (offer.piece === 'rook' || offer.piece === 'knight') && Number.isFinite(offer.bonus) && (offer.bonus ?? -1) >= 0;
+  if (offer.kind === 'recruit') return offer.definitionId === 'tempered-rook';
   return offer.kind === 'consumable' && consumableIds.has(offer.consumable as Consumable);
 }
 export function createSave(run: AnteRun, game: { pgn(): string }): SavedRun { return { schema: SAVE_VERSION, savedAt: Date.now(), run: structuredClone(run), pgn: game.pgn() }; }
 export function serializeSave(save: SavedRun): string { return JSON.stringify(save); }
+
+function migrateVersionOne(value: Record<string, unknown>): SavedRun {
+  const oldRun = value.run as (Record<string, unknown> & Partial<AnteRun>) | undefined;
+  if (!oldRun || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
+  const encounterIndex = Number.isInteger(oldRun.encounterIndex) ? Number(oldRun.encounterIndex) : Number(oldRun.matchIndex);
+  const encounter = encounterAt(encounterIndex);
+  const army = createInitialArmy();
+  const start = buildEncounterPosition(army, encounterIndex);
+  if ('reason' in start) throw new Error(start.reason);
+  const isPlaying = oldRun.phase === 'playing';
+  const history = isPlaying ? value.pgn : '';
+  const identity = isPlaying ? deriveBoardIdsFromHistory(history, encounterIndex, army) : { army, boardIds: activeBoardIds(army, encounterIndex) };
+  const run = { ...oldRun, encounterIndex, ante: encounter.ante, match: encounter.name, goal: encounter.goal, army: identity.army, boardIds: identity.boardIds, encounterStartFen: start.fen } as unknown as AnteRun;
+  delete (run as unknown as Record<string, unknown>).matchIndex;
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run, pgn: history };
+}
+
 export function readSave(raw: string | null): SaveRead {
   if (raw === null) return { kind: 'empty' };
   try {
-    const value = JSON.parse(raw) as Partial<SavedRun>;
+    let value = JSON.parse(raw) as Partial<SavedRun> & Record<string, unknown>;
+    let migrated = false;
+    if ((value as Record<string, unknown>).schema === 1) { value = migrateVersionOne(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     if (value.schema !== SAVE_VERSION) return { kind: 'invalid', reason: `Save version ${String(value.schema)} is unsupported; the saved copy was preserved.` };
     const run = value.run as AnteRun | undefined;
-    if (!Number.isFinite(value.savedAt) || !run || typeof run !== 'object' || !Number.isInteger(run.encounterIndex) || run.encounterIndex < 0 || run.encounterIndex >= 24 || !Number.isInteger(run.ante) || run.ante !== Math.floor(run.encounterIndex / 3) + 1 || !phases.has(run.phase) || !turns.has(run.turn) || !Number.isInteger(run.movesLeft) || run.movesLeft < 0 || run.movesLeft > 50 || !Number.isFinite(run.cash) || run.cash < 0 || !Number.isFinite(run.score) || run.score < 0 || !Array.isArray(run.processedEventIds) || run.processedEventIds.length > 128 || run.processedEventIds.some((id) => typeof id !== 'string') || !Array.isArray(run.masterCards) || run.masterCards.some((card) => !card || typeof card.id !== 'string' || !card.id || (card.cardId !== 'rook-tempering' && card.cardId !== 'knight-drill')) || !Array.isArray(run.consumables) || run.consumables.some((card) => !consumableIds.has(card)) || !run.seed || !run.randomCounters || Object.values(run.randomCounters).some((counter) => !Number.isInteger(counter) || (counter as number) < 0) || !run.levels || Object.values(run.levels).some((level) => !Number.isInteger(level) || (level as number) < 1) || !run.permanentPieceChipBonus || !Number.isFinite(run.permanentPieceChipBonus.rook) || run.permanentPieceChipBonus.rook < 0 || !Number.isFinite(run.permanentPieceChipBonus.knight) || run.permanentPieceChipBonus.knight < 0 || typeof run.packOfferId !== 'string' || typeof run.packOfferSold !== 'boolean' || !Array.isArray(run.packOffers) || run.packOffers.some((card) => !consumableIds.has(card)) || !Array.isArray(run.purchasedThisShop) || run.purchasedThisShop.some((id) => typeof id !== 'string') || !Array.isArray(run.offers) || run.offers.some((offer) => !validOffer(offer)) || typeof value.pgn !== 'string' || run.goal !== encounterAt(run.encounterIndex).goal || run.match !== encounterAt(run.encounterIndex).name) return { kind: 'invalid', reason: 'Save data failed validation; the saved copy was preserved.' };
+    if (!Number.isFinite(value.savedAt) || !run || typeof run !== 'object' || !Number.isInteger(run.encounterIndex) || run.encounterIndex < 0 || run.encounterIndex >= 24 || !Number.isInteger(run.ante) || run.ante !== Math.floor(run.encounterIndex / 3) + 1 || !phases.has(run.phase) || !turns.has(run.turn) || !Number.isInteger(run.movesLeft) || run.movesLeft < 0 || run.movesLeft > 50 || !Number.isFinite(run.cash) || run.cash < 0 || !Number.isFinite(run.score) || run.score < 0 || !Array.isArray(run.processedEventIds) || run.processedEventIds.length > 128 || run.processedEventIds.some((id) => typeof id !== 'string') || !Array.isArray(run.masterCards) || run.masterCards.some((card) => !card || typeof card.id !== 'string' || !card.id || (card.cardId !== 'rook-tempering' && card.cardId !== 'knight-drill')) || new Set(run.masterCards.map((card) => card.id)).size !== run.masterCards.length || !Array.isArray(run.consumables) || run.consumables.some((card) => !consumableIds.has(card)) || !run.seed || !run.randomCounters || Object.values(run.randomCounters).some((counter) => !Number.isInteger(counter) || (counter as number) < 0) || !run.levels || Object.values(run.levels).some((level) => !Number.isInteger(level) || (level as number) < 1) || !run.permanentPieceChipBonus || !Number.isFinite(run.permanentPieceChipBonus.rook) || run.permanentPieceChipBonus.rook < 0 || !Number.isFinite(run.permanentPieceChipBonus.knight) || run.permanentPieceChipBonus.knight < 0 || typeof run.packOfferId !== 'string' || typeof run.packOfferSold !== 'boolean' || !Array.isArray(run.packOffers) || run.packOffers.some((card) => !consumableIds.has(card)) || !Array.isArray(run.purchasedThisShop) || run.purchasedThisShop.some((id) => typeof id !== 'string') || !Array.isArray(run.offers) || run.offers.some((offer) => !validOffer(offer)) || typeof value.pgn !== 'string' || run.goal !== encounterAt(run.encounterIndex).goal || run.match !== encounterAt(run.encounterIndex).name || !run.army || !run.boardIds || typeof run.boardIds !== 'object' || Array.isArray(run.boardIds) || Object.entries(run.boardIds).some(([square, id]) => !/^[a-h][1-8]$/.test(square) || typeof id !== 'string' || !id) || new Set(Object.values(run.boardIds)).size !== Object.values(run.boardIds).length || typeof run.encounterStartFen !== 'string') return { kind: 'invalid', reason: 'Save data failed validation; the saved copy was preserved.' };
+    const armyResult = validateArmy(run.army);
+    if ('reason' in armyResult) return { kind: 'invalid', reason: `Saved army is invalid (${armyResult.reason}); the saved copy was preserved.` };
+    const encounterPosition = buildEncounterPosition(armyAtEncounterStart(run.army), run.encounterIndex);
+    if ('reason' in encounterPosition || encounterPosition.fen !== run.encounterStartFen) return { kind: 'invalid', reason: 'Saved army does not match its legal encounter setup; the saved copy was preserved.' };
     const chess = new Chess();
     if (value.pgn) chess.loadPgn(value.pgn);
     if (run.phase === 'playing' && ((run.turn === 'engine' || run.turn === 'engine-error') !== (chess.turn() === 'b') || (run.turn === 'player' && chess.turn() !== 'w') || run.turn === 'done')) return { kind: 'invalid', reason: `Saved board (${chess.turn()} to move) and pending turn (${run.turn}) disagree; the saved copy was preserved.` };
+    if (run.phase === 'playing') {
+      const initialArmy = armyAtEncounterStart(run.army);
+      const reconstructed = deriveBoardIdsFromHistory(value.pgn, run.encounterIndex, initialArmy);
+      const expected = reconstructed.boardIds;
+      if (JSON.stringify(Object.entries(expected).sort()) !== JSON.stringify(Object.entries(run.boardIds).sort())) return { kind: 'invalid', reason: 'Saved board and piece identities disagree; the saved copy was preserved.' };
+      if (JSON.stringify(Object.entries(reconstructed.army.pieces).sort()) !== JSON.stringify(Object.entries(run.army.pieces).sort()) || JSON.stringify(reconstructed.army.capturedIds) !== JSON.stringify(run.army.capturedIds)) return { kind: 'invalid', reason: 'Saved piece capture states disagree with legal move history; the saved copy was preserved.' };
+    }
     if (run.phase === 'pack' && (!run.packOfferSold || !run.packOfferId || run.packOffers.length === 0)) return { kind: 'invalid', reason: 'Saved pack transaction is incomplete; the saved copy was preserved.' };
     if (run.phase === 'shop' && (run.offers.length !== 3 || new Set(run.offers.map((offer) => offer.id)).size !== 3)) return { kind: 'invalid', reason: 'Saved shop offers are incomplete; the saved copy was preserved.' };
     if (run.phase === 'cashout' && (!run.cashOutBreakdown || !Number.isFinite(run.cashOutBreakdown.total) || run.cashOutBreakdown.total !== run.cashOut || run.cashOutBreakdown.base < 0 || run.cashOutBreakdown.unusedMoves < 0 || run.cashOutBreakdown.interest < 0)) return { kind: 'invalid', reason: 'Saved payout transaction is incomplete; the saved copy was preserved.' };
-    return { kind: 'valid', value: value as SavedRun };
+    return { kind: 'valid', value: value as SavedRun, ...(migrated ? { migrated: true } : {}) };
   } catch { return { kind: 'invalid', reason: 'Save could not be parsed as a legal game; the saved copy was preserved.' }; }
 }
-export function restoreGame(saved: SavedRun): Chess { const chess = new Chess(); if (saved.pgn) chess.loadPgn(saved.pgn); return chess; }
+export function restoreGame(saved: SavedRun): Chess { const chess = new Chess(); if (saved.pgn) chess.loadPgn(saved.pgn); else if (saved.run.phase === 'playing') chess.load(saved.run.encounterStartFen); return chess; }

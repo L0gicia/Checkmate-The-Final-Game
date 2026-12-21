@@ -8,19 +8,32 @@ opens your browser. Keep the launcher window open while you play. Python 3 is
 needed; the launcher uses only the standard library.
 
 Manual local-only steps, if you prefer them:
-  python3 -m http.server 8000 --bind 127.0.0.1
+  python3 Start-Checkmate.py --no-open
 
 Run that command from this folder, then open:
-  http://127.0.0.1:8000/
+  http://127.0.0.1:8765/
+
+The default port is intentionally stable because browser saves belong to the
+origin and browser profile. If port 8765 is occupied, the launcher will stop
+with guidance instead of silently switching ports. Reuse the already-running
+Checkmate tab, or close only a duplicate Checkmate launcher. Do not stop an
+unknown process. You can deliberately choose another port, for example
+  python3 Start-Checkmate.py --port 8766
+but that is a different origin with a separate local save. Different browsers
+and browser profiles also keep separate saves; existing data is not moved.
 
 Directly opening index.html from file:// can leave the startup help visible
 because browser security blocks module workers or WebAssembly for local files.
 Follow this note or use a launcher; do not remove browser security protections.
 
 The first mode is Solo Ante Run. You play White. Stockfish replies locally.
-After its first reply, Start Ante 2 resets the board and raises the engine's
-configured UCI_Elo target. This prototype advances manually and is not yet
-win-gated. Restart Ante 1 cancels any pending engine reply and resets the run.
+The solo run includes an eight-ante structural ladder, a persistent individual
+White roster, market cash-out and shop transitions. Later encounter quotas and
+engine settings remain placeholders, not calibrated balance. The Chess Market
+recruitment preview includes a modified rook that enters reserve; rearrange it
+in the next encounter preview. Captured roster pieces return automatically
+between encounters. Restart Run starts a new run and replaces its save only
+after that explicit action.
 
 Hotseat Practice and Scoring Lab are optional practice modes. The Scoring Lab
 uses a labeled provisional +6 rook fixture and a visible highest-base-category

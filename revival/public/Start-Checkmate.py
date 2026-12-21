@@ -22,19 +22,20 @@ def main() -> None:
     parser.add_argument("--no-open", action="store_true", help="start serving without opening a browser")
     args = parser.parse_args()
 
-    server = None
-    last_error = None
-    for port in [args.port] + list(range(args.port + 1, args.port + 11)):
-        try:
-            server = ThreadingHTTPServer(
-                ("127.0.0.1", port),
-                partial(SimpleHTTPRequestHandler, directory=str(ROOT)),
-            )
-            break
-        except OSError as error:
-            last_error = error
-    if server is None:
-        raise SystemExit(f"Could not find an available localhost port near {args.port}: {last_error}")
+    try:
+        server = ThreadingHTTPServer(
+            ("127.0.0.1", args.port),
+            partial(SimpleHTTPRequestHandler, directory=str(ROOT)),
+        )
+    except OSError as error:
+        raise SystemExit(
+            f"Could not start Checkmate at http://127.0.0.1:{args.port}/ ({error}). "
+            "The port may already be in use. If Checkmate is already open, reuse that tab; "
+            "otherwise close only your duplicate Checkmate launcher and try again. "
+            "Do not stop an unknown process. To intentionally use a separate browser origin, "
+            "choose another port with --port (for example --port 8766); browser saves are "
+            "specific to the port and browser profile."
+        )
 
     url = f"http://127.0.0.1:{server.server_port}/"
     print(f"Checkmate is running locally at {url}", flush=True)

@@ -3,6 +3,7 @@ import { CHECK_CATEGORIES, scoreCheck, type CheckCategory, type CheckScoreBreakd
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
 import { consumeSeed } from './seeded';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
+import { benchPiece, buildEncounterPosition, clonePiece, createInitialArmy, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, TEMPERED_ROOK } from './army';
 
 export const MATCHES = ['Small Blind', 'Big Blind', 'Boss Blind'] as const;
 export type MatchName = typeof MATCHES[number];
@@ -14,7 +15,8 @@ export interface MasterCardInstance { id: string; cardId: 'rook-tempering' | 'kn
 export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' | 'Capture Check' }
   | { id: string; name: string; price: number; description: string; kind: 'piece-bonus'; piece: 'rook' | 'knight'; bonus: number }
-  | { id: string; name: string; price: number; description: string; kind: 'consumable'; consumable: Consumable };
+  | { id: string; name: string; price: number; description: string; kind: 'consumable'; consumable: Consumable }
+  | { id: string; name: string; price: number; description: string; kind: 'recruit'; definitionId: 'tempered-rook' };
 
 export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; prePayoutBankroll: number; total: number }
 export interface AnteRun {
@@ -22,6 +24,9 @@ export interface AnteRun {
   seed: string;
   randomCounters: import('./seeded').RandomCounters;
   encounterIndex: number;
+  encounterStartFen: string;
+  army: Army;
+  boardIds: Record<string, string>;
   match: MatchName;
   phase: RunPhase;
   turn: RunTurn;
@@ -65,6 +70,7 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
   { id: 'knight-drill', name: 'Master Card · Knight Drill', price: 5, description: 'Checking knights add +2 provisional chips.', kind: 'piece-bonus', piece: 'knight', bonus: 2 },
   { id: 'direct-consumable', name: 'Chaturanga · Direct Study', price: 3, description: 'Hold a one-use Direct Check category upgrade.', kind: 'consumable', consumable: 'Chaturanga: Direct Study' },
   { id: 'capture-consumable', name: 'Chaturanga · Capture Study', price: 3, description: 'Hold a one-use Capture Check category upgrade.', kind: 'consumable', consumable: 'Chaturanga: Capture Study' },
+  { id: TEMPERED_ROOK.definitionId, name: `${TEMPERED_ROOK.displayName} · reserve piece`, price: TEMPERED_ROOK.price, description: 'Recruit one modified rook into reserve. Base 9 provisional chips; deploy during the next encounter preview.', kind: 'recruit', definitionId: TEMPERED_ROOK.definitionId },
 ];
 export const VOUCHER_OFFER = { id: 'savings-voucher', name: 'Voucher · Savings Mark', price: 6, description: 'Permanently raises the capped cash interest by $1 per match.' } as const;
 export const PACK_OFFER = { id: 'chaturanga-pack', name: 'Sealed Chaturanga Pack', price: 4, description: 'Reveal two Chaturanga studies; choose one to hold or skip. Buying is final; skipping does not refund the pack.' } as const;
@@ -80,18 +86,29 @@ const categoryForTag: Partial<Record<CheckTag, string>> = {
 };
 export const overlapPolicyDescription = 'Provisional balance: overlapping tags select the category with the highest level-1 (unupgraded) base chips × multiplier; only after selection does its purchased level apply. Piece chips and the new Knight bonus remain provisional.';
 
-export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0): CheckScoreBreakdown | null {
+export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>): CheckScoreBreakdown | null {
   const classified = classifyCheckMove(beforeFen, move);
   if (classified.status !== 'check') return null;
   const categories = classified.tags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoryForTag[tag])).filter((category): category is CheckCategory => !!category);
   if (!categories.length) return null;
   const category = [...categories].sort((a, b) => b.baseChips * b.baseMultiplier - a.baseChips * a.baseMultiplier)[0];
   const after = new Chess(classified.move.after);
+  const movingId = boardIds?.[move.from] ?? boardIds?.[move.to];
+  let castlingRookId: string | undefined;
+  let castlingRookSquare: string | undefined;
+  if (classified.move.flags.includes('k') || classified.move.flags.includes('q')) {
+    const rank = move.from[1];
+    const rookFrom = `${classified.move.flags.includes('k') ? 'h' : 'a'}${rank}`;
+    castlingRookSquare = `${classified.move.flags.includes('k') ? 'f' : 'd'}${rank}`;
+    castlingRookId = boardIds?.[rookFrom] ?? boardIds?.[castlingRookSquare];
+  }
   const pieces = classified.checkers.flatMap((square) => {
     const piece = after.get(square);
     if (!piece || piece.type === 'k') return [];
-    const chips = PROVISIONAL_PIECE_CHIPS[piece.type] + (piece.type === 'r' ? rookBonus : 0) + (piece.type === 'n' ? knightBonus : 0);
-    return [{ name: `${piece.type.toUpperCase()} on ${square} (provisional)`, chips }];
+    const pieceId = square === move.to ? movingId : square === castlingRookSquare ? castlingRookId : boardIds?.[square];
+    const instance = pieceId ? army?.pieces[pieceId] : undefined;
+    const chips = (instance?.baseChips ?? PROVISIONAL_PIECE_CHIPS[piece.type]) + (piece.type === 'r' ? rookBonus : 0) + (piece.type === 'n' ? knightBonus : 0);
+    return [{ name: `${piece.type.toUpperCase()} on ${square}${pieceId ? ` · ${pieceId}` : ' (provisional)'}`, chips, ...(pieceId ? { pieceId, square } : {}) }];
   });
   return scoreCheck(category, levels[category.name] ?? 1, pieces);
 }
@@ -116,15 +133,62 @@ function offersForShop(run: AnteRun, rerolls: number): { offers: readonly ShopOf
 
 export function createAnteRun(seed = 'checkmate-default-seed', initialPhase: 'playing' | 'prep' = 'playing'): AnteRun {
   const encounter = encounterAt(0);
-  return { ante: 1, seed, randomCounters: {}, encounterIndex: 0, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
+  const army = createInitialArmy();
+  const start = buildEncounterPosition(army, 0);
+  if ('reason' in start) throw new Error(start.reason);
+  return { ante: 1, seed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
     cash: 0, cashOut: 0, cashOutBreakdown: null, levels: {}, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false,
     masterCards: [], consumables: [], purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, lastScore: null,
     message: 'Opening Match · Small Blind. Review the quota and opponent tier, then begin.' };
 }
 
 export function beginEncounter(run: AnteRun): AnteRun {
-  return run.phase === 'prep' ? { ...run, phase: 'playing', turn: 'player', message: `${run.match} begins. Score checks before the 50-move allowance runs out.` } : run;
+  if (run.phase !== 'prep') return run;
+  const position = buildEncounterPosition(run.army, run.encounterIndex);
+  if ('reason' in position) return { ...run, message: position.reason };
+  return { ...run, encounterStartFen: position.fen, boardIds: position.boardIds, phase: 'playing', turn: 'player', message: `${run.match} begins. Score checks before the 50-move allowance runs out.` };
 }
+
+export function applyRunMoveIdentity(run: AnteRun, move: MoveIdentityInput): AnteRun | null {
+  if (run.phase !== 'playing' || (move.color === 'w' ? run.turn !== 'player' : run.turn !== 'engine')) return null;
+  const movingId = run.boardIds[move.from];
+  if (move.color === 'w' && (!movingId || !run.army.pieces[movingId] || run.army.pieces[movingId].status !== 'deployed')) return null;
+  if (move.color === 'b' && (!movingId || !movingId.startsWith('black:'))) return null;
+  const result = applyMoveIdentity(run.army, run.boardIds, move);
+  return result ? { ...run, army: result.army, boardIds: result.boardIds } : null;
+}
+function preparedArmyUpdate(run: AnteRun, army: Army, message: string): AnteRun {
+  const position = buildEncounterPosition(army, run.encounterIndex);
+  return 'reason' in position ? { ...run, message: position.reason } : { ...run, army, encounterStartFen: position.fen, boardIds: position.boardIds, message };
+}
+export function benchRunPiece(run: AnteRun, id: string): AnteRun {
+  if (run.phase !== 'prep') return run;
+  const result = benchPiece(run.army, id);
+  return 'error' in result ? { ...run, message: result.error } : preparedArmyUpdate(run, result.army, `${run.army.pieces[id].type.toUpperCase()} · ${id} moved to reserve.`);
+}
+export function deployRunPiece(run: AnteRun, id: string, square: Square): AnteRun {
+  if (run.phase !== 'prep') return run;
+  const result = deployPiece(run.army, id, square);
+  return 'error' in result ? { ...run, message: result.error } : preparedArmyUpdate(run, result.army, `${result.army.pieces[id].type.toUpperCase()} · ${id} deployed on ${square}.`);
+}
+export function sellRunPiece(run: AnteRun, id: string): AnteRun {
+  if (run.phase !== 'prep') return run;
+  const result = sellReservePiece(run.army, id);
+  return 'error' in result ? { ...run, message: result.error } : { ...run, army: result.army, cash: run.cash + result.proceeds, message: `${id} sold for $${result.proceeds}.` };
+}
+export function destroyRunPiece(run: AnteRun, id: string): AnteRun {
+  if (run.phase !== 'prep') return run;
+  const result = destroyReservePiece(run.army, id);
+  return 'error' in result ? { ...run, message: result.error } : { ...run, army: result.army, message: `${id} permanently destroyed. This cannot be recovered.` };
+}
+export function cloneRunPiece(run: AnteRun, id: string): AnteRun {
+  if (run.phase !== 'prep') return run;
+  const result = clonePiece(run.army, id);
+  if ('error' in result) return { ...run, message: result.error };
+  if (run.cash < result.price) return { ...run, message: `Cloning costs $${result.price}; no charge was made.` };
+  return { ...run, army: result.army, cash: run.cash - result.price, message: `${result.piece.id} cloned into reserve for $${result.price}.` };
+}
+export function recoverBetweenEncounters(run: AnteRun): { army: Army; recoveredIds: string[] } { return recoverCapturedPieces(run.army); }
 
 function withEvent(run: AnteRun, eventId: string): AnteRun { return { ...run, processedEventIds: [...run.processedEventIds, eventId].slice(-128) }; }
 export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw', eventId: string): AnteRun {
@@ -223,6 +287,7 @@ export function purchaseShopOffer(run: AnteRun, offerId: string): AnteRun {
     const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
     if (run.masterCards.some((card) => card.cardId === cardId)) return run;
   }
+  if (offer.kind === 'recruit' && rosterCount(run.army) >= run.army.rosterCapacity) return run;
   if (offer.kind === 'category' && !CHECK_CATEGORIES.some((category) => category.name === offer.category)) return run;
   if (offer.kind === 'consumable' && run.consumables.length >= 2) return run;
   const purchasedThisShop = [...run.purchasedThisShop, offer.id];
@@ -233,6 +298,13 @@ export function purchaseShopOffer(run: AnteRun, offerId: string): AnteRun {
   }
   if (offer.kind === 'consumable') return { ...run, cash: run.cash - offer.price, consumables: [...run.consumables, offer.consumable], purchasedThisShop,
     message: `${offer.name} purchased for $${offer.price} and added to held consumables.` };
+  if (offer.kind === 'recruit') {
+    if (offer.price !== TEMPERED_ROOK.price || offer.definitionId !== TEMPERED_ROOK.definitionId) return run;
+    const recruited = recruitTemperedRook(run.army);
+    if ('error' in recruited) return run;
+    return { ...run, cash: run.cash - offer.price, army: recruited.army, purchasedThisShop,
+      message: `${recruited.piece.id} · ${TEMPERED_ROOK.displayName} recruited into reserve for $${offer.price}.` };
+  }
   const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
   return { ...run, cash: run.cash - offer.price, masterCards: [...run.masterCards, { id: `${cardId}:${run.encounterIndex}`, cardId }], purchasedThisShop,
     message: `${offer.name} purchased for $${offer.price}. Checking ${offer.piece}s gain +${offer.bonus} provisional chips.` };
@@ -242,7 +314,10 @@ export function leaveShop(run: AnteRun): AnteRun {
   if (run.phase !== 'shop') return run;
   const next = nextEncounter(run.encounterIndex);
   if (!next) return { ...run, phase: 'won', message: `Run complete! Final cash: $${run.cash}. You cleared all ${CONFIGURED_ENCOUNTER_COUNT} encounters.` };
-  return { ...run, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, goal: next.goal, movesLeft: MOVES_PER_ANTE,
+  const recovery = recoverCapturedPieces(run.army);
+  const position = buildEncounterPosition(recovery.army, next.index);
+  if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
+  return { ...run, army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, goal: next.goal, movesLeft: MOVES_PER_ANTE,
     cashOut: 0, cashOutBreakdown: null, offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], lastScore: null,
-    message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${next.goal} chips · ${next.tier} ladder. Begin when ready.` };
+    message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${next.goal} chips · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }

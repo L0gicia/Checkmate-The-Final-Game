@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
-import { beginEncounter, buyPack, continueCashOut, createAnteRun, leaveShop, recordEngineOutcome, type AnteRun } from '../src/roguelike/anteRun';
+import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, continueCashOut, createAnteRun, deployRunPiece, leaveShop, recordEngineOutcome, type AnteRun } from '../src/roguelike/anteRun';
+import { recruitTemperedRook } from '../src/roguelike/army';
 import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
 
@@ -45,5 +46,54 @@ describe('versioned local run persistence', () => {
     expect(readSave(serializeSave(createSave(invalid, createGame()))).kind).toBe('invalid');
     const wrongTurn = { ...beginEncounter(createAnteRun()), turn: 'engine' as const };
     expect(readSave(serializeSave(createSave(wrongTurn, createGame()))).kind).toBe('invalid');
+  });
+
+  it('migrates a schema-1 live board by replaying history and retains encounter progress', () => {
+    const playing = beginEncounter(createAnteRun('legacy-seed', 'prep'));
+    const game = createGame();
+    const moved = commitSoloPlayerMove(playing, game, 'e2', 'e4', undefined, 'legacy:e4')!;
+    const legacyRun = { ...moved.run, matchIndex: moved.run.encounterIndex } as unknown as Record<string, unknown>;
+    delete legacyRun.encounterIndex; delete legacyRun.encounterStartFen; delete legacyRun.army; delete legacyRun.boardIds;
+    const legacy = JSON.stringify({ schema: 1, savedAt: Date.now(), run: legacyRun, pgn: game.pgn() });
+    const restored = readSave(legacy);
+    expect(restored.kind).toBe('valid');
+    if (restored.kind !== 'valid') return;
+    expect(restored.migrated).toBe(true);
+    expect(restored.value.run.encounterIndex).toBe(0);
+    expect(restored.value.run.boardIds.e4).toBe('white:p:e2');
+    expect(restoreGame(restored.value).history()).toEqual(['e4']);
+  });
+
+  it('round-trips a tracked White capture and rejects identity that disagrees with legal history', () => {
+    const first = beginEncounter(createAnteRun('capture-save', 'prep'));
+    const game = createGame();
+    let run = commitSoloPlayerMove(first, game, 'd2', 'd4', undefined, 'save:d4')!.run;
+    const d5 = game.move('d7', 'd5')!;
+    run = applyRunMoveIdentity(run, { from: d5.from, to: d5.to, color: 'b', flags: d5.flags })!;
+    run = recordEngineOutcome(run, 'live', 'save:d5');
+    run = commitSoloPlayerMove(run, game, 'c2', 'c4', undefined, 'save:c4')!.run;
+    const capture = game.move('d5', 'c4')!;
+    run = applyRunMoveIdentity(run, { from: capture.from, to: capture.to, color: 'b', flags: capture.flags })!;
+    run = recordEngineOutcome(run, 'live', 'save:dxc4');
+    expect(run.army.pieces['white:p:c2'].status).toBe('captured');
+    const restored = roundTrip(run, game).run;
+    expect(restored.army.capturedIds).toContain('white:p:c2');
+    expect(restored.boardIds.c4).toBe('black:0:pawn:d7');
+    const tampered = { ...run, boardIds: { ...run.boardIds, c4: 'white:p:c2' } };
+    expect(readSave(serializeSave(createSave(tampered, game)))).toMatchObject({ kind: 'invalid', reason: expect.stringContaining('identities disagree') });
+  });
+
+  it('persists a rearranged legal prep FEN with its stable custom piece identity', () => {
+    let run = createAnteRun('prep-identity', 'prep');
+    run = benchRunPiece(run, 'white:n:g1');
+    const rook = recruitTemperedRook(run.army);
+    if ('error' in rook) throw new Error(rook.error);
+    run = { ...run, army: rook.army };
+    run = deployRunPiece(run, rook.piece.id, 'g1');
+    expect(run.encounterStartFen).not.toBe(beginEncounter(createAnteRun('plain-setup', 'prep')).encounterStartFen);
+    const restored = roundTrip(run).run;
+    expect(restored.army.lineup.g1).toBe(rook.piece.id);
+    expect(restored.army.reserveIds).toContain('white:n:g1');
+    expect(restored.encounterStartFen).toBe(run.encounterStartFen);
   });
 });

@@ -16,12 +16,14 @@ describe('single solo player move transaction', () => {
 
   it('scores a direct checking move and a capture check exactly once', () => {
     const direct = createGame('4k3/8/8/8/8/8/8/R6K w - - 0 1');
-    const directResult = commitSoloPlayerMove(createAnteRun(), direct, 'a1', 'e1', undefined, 'direct-check');
+    const directRun = { ...createAnteRun(), boardIds: { a1: 'white:r:a1', h1: 'white:k:h1' } };
+    const directResult = commitSoloPlayerMove(directRun, direct, 'a1', 'e1', undefined, 'direct-check');
     expect(directResult?.score?.category).toBe('Direct Check');
     expect(directResult?.run).toMatchObject({ score: 11, movesLeft: 49 });
 
     const capture = createGame('4k3/8/8/8/8/8/8/R3r2K w - - 0 1');
-    const captureResult = commitSoloPlayerMove(createAnteRun(), capture, 'a1', 'e1', undefined, 'capture-check');
+    const captureRun = { ...createAnteRun(), boardIds: { a1: 'white:r:a1', e1: 'black:0:back:e1', h1: 'white:k:h1' } };
+    const captureResult = commitSoloPlayerMove(captureRun, capture, 'a1', 'e1', undefined, 'capture-check');
     expect(captureResult?.move.flags).toContain('c');
     expect(captureResult?.score?.category).toBe('Capture Check');
     expect(captureResult?.run.movesLeft).toBe(49);
@@ -30,7 +32,8 @@ describe('single solo player move transaction', () => {
   it('routes capture underpromotion through scoring, move budget and engine turn exactly once', () => {
     const game = createGame('2r4k/1P6/8/8/8/8/8/4K3 w - - 0 1');
     expect(game.promotionChoices('b7', 'c8').sort()).toEqual(['b', 'n', 'q', 'r']);
-    const result = commitSoloPlayerMove(createAnteRun(), game, 'b7', 'c8', 'r', 'promotion:b7c8r');
+    const source = createAnteRun();
+    const result = commitSoloPlayerMove({ ...source, boardIds: { ...source.boardIds, b7: 'white:p:b2', c8: 'black:0:back:c8' } }, game, 'b7', 'c8', 'r', 'promotion:b7c8r');
     expect(result?.move.promotion).toBe('r');
     expect(result?.move.flags).toContain('p');
     expect(result?.move.flags).toContain('c');
@@ -43,12 +46,15 @@ describe('single solo player move transaction', () => {
 
   it('applies checkmate and draw precedence through the same one-move transaction', () => {
     const mate = createGame('7k/7p/5KQ1/8/8/8/8/8 w - - 0 1');
-    const mateResult = commitSoloPlayerMove(createAnteRun(), mate, 'g6', 'g7', undefined, 'mate:qxg7');
+    const source = createAnteRun();
+    const mateRun = { ...source, boardIds: { g6: 'white:q:d1', f6: 'white:k:e1', h8: 'black:0:back:h8', h7: 'black:0:pawn:h7' } };
+    const mateResult = commitSoloPlayerMove(mateRun, mate, 'g6', 'g7', undefined, 'mate:qxg7');
     expect(mateResult?.move.san).toMatch(/#/);
     expect(mateResult?.run).toMatchObject({ phase: 'cashout', turn: 'done', movesLeft: 49 });
 
     const stalemate = createGame('k7/2Q5/2K5/8/8/8/8/8 w - - 0 1');
-    const drawResult = commitSoloPlayerMove(createAnteRun(), stalemate, 'c7', 'b6', undefined, 'draw:qb6');
+    const drawRun = { ...source, boardIds: { c7: 'white:q:d1', c6: 'white:k:e1', a8: 'black:0:back:a8' } };
+    const drawResult = commitSoloPlayerMove(drawRun, stalemate, 'c7', 'b6', undefined, 'draw:qb6');
     expect(stalemate.outcome()).toBe('stalemate');
     expect(drawResult?.run).toMatchObject({ phase: 'lost', turn: 'done', movesLeft: 49 });
   });

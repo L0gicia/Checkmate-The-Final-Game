@@ -1,6 +1,7 @@
 import type { Square } from 'chess.js';
 import type { AnteRun } from './anteRun';
-import { pieceChipBonus, recordPlayerMove, scorePlayerCheck } from './anteRun';
+import { applyRunMoveIdentity, pieceChipBonus, recordPlayerMove, scorePlayerCheck } from './anteRun';
+import type { MoveIdentityInput } from './army';
 
 export interface SoloMoveGame {
   fen(): string;
@@ -16,13 +17,17 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
   const move = game.move(from, to, promotion);
   if (!move) return null;
   try {
-    const score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, pieceChipBonus(run, 'rook'), pieceChipBonus(run, 'knight'));
+    const identityRun = applyRunMoveIdentity(run, { from: move.from, to: move.to, color: 'w', flags: move.flags });
+    if (!identityRun) { game.undo(); return null; }
+    const score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, pieceChipBonus(run, 'rook'), pieceChipBonus(run, 'knight'), run.army, identityRun.boardIds);
     const gameOutcome = game.outcome();
-    const nextRun = recordPlayerMove(run, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId);
-    if (nextRun === run) { game.undo(); return null; }
+    const nextRun = recordPlayerMove(identityRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId);
+    if (nextRun === identityRun) { game.undo(); return null; }
     return { move, score, run: nextRun };
   } catch (error) {
     game.undo();
     throw error;
   }
 }
+
+export function applySoloEngineMoveIdentity(run: AnteRun, move: MoveIdentityInput): AnteRun | null { return applyRunMoveIdentity(run, move); }

@@ -15,14 +15,14 @@
 
 `npm run build` runs TypeScript validation and Vite with relative asset URLs. It emits `dist/index.html`, hashed app bundles, the engine files and license/source notes, plus an inline `dist/checkmate-offline.html` entry. The index retains a visible startup guide until the UCI Worker handshake succeeds; if a script or Worker fails, the guide gives recovery steps. Browser security can block module workers opened from `file://`, so extract the complete package and double-click `Start-Checkmate.bat` (Windows) or `Start-Checkmate.command` (macOS/Linux). Those scripts use the included `Start-Checkmate.py`, which binds only to `127.0.0.1` and opens the default browser.
 
-Manual launch is also supported through a local-only HTTP server:
+Manual launch is also supported through the same loopback-only launcher:
 
 ```bash
 cd revival/dist
-python3 -m http.server 8000 --bind 127.0.0.1
+python3 Start-Checkmate.py --no-open
 ```
 
-Then open `http://127.0.0.1:8000/`. The Stockfish JS worker fetches its matching WASM file from the same folder. This does not contact a hosted service. Read `PORTABLE-README.txt` for the same steps.
+Then open `http://127.0.0.1:8765/`. The launcher fails on a port conflict instead of choosing a different origin; it does not kill a process. An explicit `--port` override creates a separate browser origin and local save. Different browser profiles also keep separate saves. The Stockfish JS worker fetches its matching WASM file from the same folder. Read `PORTABLE-README.txt` for these steps.
 
 ## Promotion and keyboard
 
@@ -39,3 +39,12 @@ Each solo and practice check maps classifier tags to categories. Solo selects on
 `roguelike/seeded.ts` provides purpose-keyed deterministic counters for shop, pack, boss, effects and opponent streams. Regular-offer and pack-reveal draws advance only their own stream. Shop offers have seed/encounter/reroll-specific instance IDs; voucher and pack instance IDs stay protected through rerolls.
 
 `roguelike/save.ts` serializes schema version, full run reducer state and chess PGN to one localStorage record after rendered committed UI boundaries. On load it validates phase, encounter identity, bankroll, counters, offer/pack invariants, PGN legality and board/turn consistency. Unsupported or corrupt records are preserved and shown with a restart path; restarting is an explicit user action. A saved pending Black turn is resumed with a new legal Stockfish search after the worker becomes ready. This records the eventual engine move in normal history; time-bounded UCI replies are not claimed to be deterministic.
+
+
+## Stage 3 individual army and saves
+
+`roguelike/army.ts` owns the persistent White roster: 16 stable starter IDs, explicit reserve/captured/destroyed/sold states, 24 roster and 16 deployed caps, and exactly one deployed King. Chess.js validates the lineup and starting position. The single Chess Market recruitment path offers an inspectable provisional Tempered Rook into reserve; prep can bench/deploy, clone, sell with explicit confirmation, or permanently destroy non-king reserve pieces. Captured White instances return between encounters automatically with their identity retained.
+
+The square-to-instance map follows normal captures, en passant's captured square, the rook during castling, and promotions (the original instance ID/modifiers stay attached; board type is temporary). Check-score input resolves the moved checker from the legal post-move square map and stationary discovered checkers from their current squares, so different instances of the same type can contribute different chips. Full modifier dispatch remains Stage 4.
+
+Save schema 2 includes army and board identity. Schema 1 is migrated from legal PGN using the standard initial army; non-playing phases discard stale prior-board PGN and retain progression/economy. If reconstruction or validation fails, the existing localStorage record is left intact. Live-board saves are re-simulated from the encounter-start army to validate both mapped IDs and captured status.
