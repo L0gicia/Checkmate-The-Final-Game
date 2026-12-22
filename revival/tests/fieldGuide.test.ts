@@ -24,6 +24,8 @@ describe('Field Guide registry parity', () => {
     }
     expect(entries.find((entry) => entry.id === 'voucher-savings-mark')?.effect).toBe(VOUCHER_OFFER.description);
     expect(entries.find((entry) => entry.id === `voucher-${CASHOUT_VOUCHER_OFFER.id}`)?.effect).toBe(CASHOUT_VOUCHER_OFFER.description);
+    expect(CASHOUT_VOUCHER_OFFER.price).toBe(1);
+    expect(entries.find((entry) => entry.id === `voucher-${CASHOUT_VOUCHER_OFFER.id}`)?.risk).toContain('costs $1');
     expect(entries.find((entry) => entry.id === 'pack-chaturanga')?.effect).toBe(PACK_OFFER.description);
     for (const [family, pack] of Object.entries(PACK_FAMILY_DEFINITIONS)) {
       const entry = entries.find((item) => item.id === `pack-${family}`);

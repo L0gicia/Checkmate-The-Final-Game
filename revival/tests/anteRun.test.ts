@@ -139,6 +139,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
   it('grants the Match Purse voucher only once at the next successful cash-out', () => {
     const shop = shopAfterSmall(20);
     const purchased = buyVoucherOffer(shop, CASHOUT_VOUCHER_OFFER.id);
+    expect(CASHOUT_VOUCHER_OFFER).toMatchObject({ price: 1 });
     expect(purchased).toMatchObject({ cash: shop.cash - CASHOUT_VOUCHER_OFFER.price, cashoutVoucherRedeemed: true, cashoutVoucherPending: true });
     expect(buyVoucherOffer(purchased, CASHOUT_VOUCHER_OFFER.id)).toBe(purchased);
     expect(rerollShop(purchased)).toMatchObject({ cashoutVoucherRedeemed: true, cashoutVoucherPending: true });
@@ -153,6 +154,19 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(later.cashOutBreakdown?.cashoutVoucherBonus).toBe(0);
     const insufficient = { ...shop, cash: 0 };
     expect(buyVoucherOffer(insufficient, CASHOUT_VOUCHER_OFFER.id)).toBe(insufficient);
+  });
+
+  it('keeps Match Purse net-positive after the worst one-dollar interest step when the next match clears', () => {
+    for (let startingCash = 0; startingCash <= 100; startingCash++) {
+      const shop = shopAfterSmall(startingCash);
+      const withPurse = buyVoucherOffer(shop, CASHOUT_VOUCHER_OFFER.id);
+      const purseStart = beginEncounter(leaveShop(withPurse));
+      const plainStart = beginEncounter(leaveShop(shop));
+      const purseClear = continueCashOut(engineReply({ ...purseStart, score: purseStart.goal, movesLeft: 40 }));
+      const plainClear = continueCashOut(engineReply({ ...plainStart, score: plainStart.goal, movesLeft: 40 }));
+      expect(purseClear.cash - plainClear.cash).toBeGreaterThan(0);
+      expect(purseClear.cash - plainClear.cash).toBeLessThanOrEqual(2);
+    }
   });
 
   it('keeps Master Card inventory separate from permanent consumable modifiers and derived score', () => {

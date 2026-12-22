@@ -196,7 +196,7 @@ function renderRoadmap() {
     const article = document.createElement('article'); article.className = `roadmap-entry${entry.index === run.encounterIndex ? ' current' : ''}`;
     const title = document.createElement('h3'); title.textContent = `Ante ${entry.ante} · ${entry.name}`;
     const details = document.createElement('p'); details.textContent = `Quota ${entry.goal} points · ${entry.tierName} · ${entry.strengthLabel}`;
-    const status = document.createElement('p'); status.textContent = entry.status === 'placeholder' ? 'Placeholder opponent and quota; not calibrated.' : entry.strengthMode === 'native-elo' ? 'This is Stockfish’s native UCI_Elo target, not a measured human or player rating.' : 'Opening Skill Level is retained pending evidence for a weaker-than-floor opponent; rating is uncalibrated.';
+    const status = document.createElement('p'); status.textContent = `${entry.status === 'placeholder' ? 'Quota: provisional structural placeholder; not balance-tested. ' : 'Quota: configured first-ante baseline. '}${entry.strengthMode === 'native-elo' ? `Opponent: exact Stockfish native UCI_Elo target ${entry.strengthSetting}; provisional engine setting, not a measured human or player rating.` : 'Opponent: opening Skill Level 0; retained pending evidence for a weaker-than-floor setting, and uncalibrated.'}`;
     const boss = document.createElement('p'); boss.textContent = entry.name === 'Boss Blind' ? `Boss rule: ${entry.bossRule ?? 'none implemented; ordinary chess rules apply.'}` : '';
     article.append(title, details, status); if (boss.textContent) article.append(boss); host.append(article);
   }

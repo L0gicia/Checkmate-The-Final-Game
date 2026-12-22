@@ -104,7 +104,7 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
   { id: TEMPERED_ROOK.definitionId, name: `${TEMPERED_ROOK.displayName} · reserve piece`, price: TEMPERED_ROOK.price, description: 'Recruit one modified rook into reserve. Base 9 provisional chips; deploy during the next encounter preview.', kind: 'recruit', definitionId: TEMPERED_ROOK.definitionId },
 ];
 export const VOUCHER_OFFER = { id: 'savings-voucher', name: 'Voucher · Savings Mark', price: 6, description: 'Permanently raises the capped cash interest by $1 per match.' } as const;
-export const CASHOUT_VOUCHER_OFFER = { id: 'match-purse-voucher', name: 'Voucher · Match Purse', price: 7, description: 'Adds $3 to the next successful match payout, then is consumed.' } as const;
+export const CASHOUT_VOUCHER_OFFER = { id: 'match-purse-voucher', name: 'Voucher · Match Purse', price: 1, description: 'Costs $1; adds $3 to the next successful match payout, then is consumed. A failed next match pays no bonus.' } as const;
 export const VOUCHER_OFFERS = [VOUCHER_OFFER, CASHOUT_VOUCHER_OFFER] as const;
 export const PACK_OFFER = { id: 'chaturanga-pack', name: 'Sealed Chaturanga Pack', price: 4, description: 'Reveal two Chaturanga studies; choose one to hold or skip. Buying is final; skipping does not refund the pack.' } as const;
 export const PACK_FAMILY_DEFINITIONS: Readonly<Record<PackFamily, { name: string; price: number; description: string; reveals: readonly (readonly [Consumable, Consumable])[] }>> = {

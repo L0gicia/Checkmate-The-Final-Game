@@ -24,18 +24,19 @@ class FakeWorker implements WorkerLike {
 }
 
 describe('local engine ante settings and UCI bridge', () => {
-  it('increases the configured Stockfish target across Small, Big and Boss', () => {
+  it('preserves Ante 1 and uses native UCI_Elo for every later configured blind', () => {
     expect(ANTE_ENGINE_CONFIGS.slice(0, 3).map((config) => config.mode)).toEqual(['skill', 'native-elo', 'native-elo']);
     expect(ANTE_ENGINE_CONFIGS[0]).toMatchObject({ skillLevel: 0, moveTimeMs: 200 });
     expect(ANTE_ENGINE_CONFIGS.slice(1, 3).map((config) => config.mode === 'native-elo' ? config.targetElo : null)).toEqual([1500, 1900]);
     expect(ANTE_ENGINE_CONFIGS.slice(0, 3).map((config) => config.moveTimeMs)).toEqual([200, 400, 600]);
     expect(ANTE_ENGINE_CONFIGS).toHaveLength(24);
+    expect(ANTE_ENGINE_CONFIGS.slice(3).every((config) => config.mode === 'native-elo' && config.status === 'provisional')).toBe(true);
     expect(getAnteEngineConfig(2).mode).toBe('native-elo');
     expect(getAnteEngineConfig(3).mode).toBe('native-elo');
     expect(() => getAnteEngineConfig(25)).toThrow(RangeError);
   });
 
-  it('keeps the opener explicit and native targets monotone without claiming player ratings', () => {
+  it('keeps the opener explicit and increases each later blind target within the bundled range', () => {
     const configured = ANTE_ENGINE_CONFIGS.slice(0, 3);
     expect(configured.map((config) => config.moveTimeMs)).toEqual([200, 400, 600]);
     expect(configured[0]).toMatchObject({ mode: 'skill', skillLevel: 0 });
@@ -43,7 +44,18 @@ describe('local engine ante settings and UCI bridge', () => {
     const targets = configured.slice(1).map((config) => config.mode === 'native-elo' ? config.targetElo : 0);
     expect(targets[0]).toBeGreaterThanOrEqual(1320);
     expect(targets[1]).toBeGreaterThan(targets[0]);
-    expect(ANTE_ENGINE_CONFIGS.slice(3).every((config) => config.status === 'placeholder')).toBe(true);
+    const laterTargets = Array.from({ length: 7 }, (_, anteOffset) => Array.from({ length: 3 }, (_, slot) => {
+      const config = ANTE_ENGINE_CONFIGS[3 + anteOffset * 3 + slot];
+      return config.mode === 'native-elo' ? config.targetElo : -1;
+    }));
+    expect(laterTargets[0]).toEqual([1320, 1650, 2050]);
+    expect(laterTargets[6]).toEqual([2220, 2550, 2950]);
+    for (let slot = 0; slot < 3; slot++) {
+      const curve = slot === 0 ? laterTargets.map((ante) => ante[slot]) : [targets[slot - 1], ...laterTargets.map((ante) => ante[slot])];
+      for (let index = 1; index < curve.length; index++) expect(curve[index]).toBeGreaterThan(curve[index - 1]);
+    }
+    expect(Math.max(...laterTargets.flat())).toBeLessThanOrEqual(3190);
+    expect(ANTE_ENGINE_CONFIGS[23]).toMatchObject({ status: 'provisional', mode: 'native-elo', targetElo: 2950 });
   });
 
   it('keeps every ladder setting inside the observed UCI option ranges', () => {
@@ -91,6 +103,20 @@ describe('local engine ante settings and UCI bridge', () => {
     const engine = new UciEngine(worker);
     await expect(engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 300, { mode: 'native-elo', targetElo: 1319 })).rejects.toThrow(/outside the engine's advertised range/);
     expect(worker.commands.some((command) => command.startsWith('go '))).toBe(false);
+  });
+
+  it('sends the first later and final provisional targets through the native UCI path', async () => {
+    const worker = new FakeWorker();
+    const engine = new UciEngine(worker);
+    for (const encounter of [4, 24]) {
+      const config = getAnteEngineConfig(encounter);
+      expect(config.mode).toBe('native-elo');
+      if (config.mode === 'native-elo') await engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', config.moveTimeMs, config);
+    }
+    expect(worker.commands).toContain('setoption name UCI_Elo value 1320');
+    expect(worker.commands).toContain('setoption name UCI_Elo value 2950');
+    expect(worker.commands).toContain('go movetime 650');
+    expect(worker.commands).toContain('go movetime 1650');
   });
 
   it('cancels a pending search so a stale ante cannot use its reply', async () => {

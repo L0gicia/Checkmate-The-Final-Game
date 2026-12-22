@@ -1,6 +1,11 @@
 # Revival backlog and stage gates
 
-## Current checkpoint 23
+## Current checkpoint 26 — provisional progression and economy review
+
+- Later opponent settings now use a monotone provisional native UCI_Elo curve through Ante 8; the first ante and Skill 0 opener are unchanged. Native targets remain distinct from measured ratings; see `stage6-progression-balance.md`.
+- Match Purse is $1 for a one-use $3 next-successful-cash-out bonus. Deterministic cashout tests establish a positive net only when the next match succeeds; failure loses the $1.
+- Open design gate: Cross Check 848 points meets 21/24 current goals and En Passant Cross Check 1,512 meets 23/24. Decide whether this is a deliberate rare jackpot outcome or whether all matches should require multiple scoring moves. Do not tune quotas or nerf category values by guess; later quota values remain structural placeholders and clear rates remain unmeasured.
+- Exact tests, build and limitations are in `../STATUS.md` Checkpoint 26. An isolated cloud UI check verified Roadmap and Field Guide labels, but no complete-match run or human Elo calibration was performed. Boss behavior is deferred.
 
 - Implemented the queued encounter-prep board, phase-aware shared consumable hand and registry-backed Ante Roadmap. Evidence and precise verification limits are in `../STATUS.md` Checkpoint 23.
 - Before public artifact refresh, complete a genuinely narrow viewport check and smoke the production package. The cloud tab exposed no viewport setter; do not claim mobile/narrow verification based on the 1180×757 measurement.
