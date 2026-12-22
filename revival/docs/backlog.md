@@ -7,6 +7,13 @@
 
 ## Stage 5A reviewed; Stage 5B partial checkpoint
 
+### Stage 5B continuation — checkpoint 21
+
+- Two independent protected pack identities persist across regular rerolls. The first remains Chaturanga; the second is seeded among Recruitment, Strategy, Chessvolution and Cards of Chess. All five families reveal family-specific eligible items, with choose/skip and no refund after purchase. Voucher bay now has Savings Mark and the one-use Match Purse payout bonus.
+- Schema 4 migrates schema-3 sealed/open/sold first-slot state, preserving ID, offers, cash and sold status, and adds a deterministic second sealed slot. Field Guide is projected from current registries and displays family contents, prices and both voucher effects. Regular market odds remain hierarchical and provisional.
+- Evidence and limits: `../STATUS.md` Checkpoint 21. CLI typecheck, tests and build pass; no browser interaction was performed in this checkpoint. Release branch `public-playtest` remains frozen at `819b0e261f9da2b008bc98499c02b8a6fdd64113`, whose receipt maps to source `3f15fc986bd10e0362ada1b7bdba806127c45b6d`.
+- Stage 5B still needs review. Do not advance to Stage 6 before review. Keep the earlier open balance/effect questions and mobile-layout limitation visible.
+
 - The Field Guide is available from every mode and transition screen, generated from the authoritative game registries, section-filtered, read-only, and labels live/prototype/wired-not-offered/planned/legacy-only entries. Alias coverage and registry parity tests are in place. Exact evidence is recorded in `../STATUS.md` Checkpoint 17.
 - Master Cards remain visible and display-sortable during play, with trigger order separate. Shop inventory now exposes exact card instance, live effect, purchase/refund prices and exact-instance resale. Duplicate sale/refund is guarded.
 - The first Stage 5B slice adds held one-use Chessvolution studies for all eight categories and a targeted Chaturanga Tempered Training item that modifies one persistent non-king piece ID. Save validation accepts these items without resetting existing level/cash/offer/pack state. Browser and test evidence is in `../STATUS.md` Checkpoint 18.

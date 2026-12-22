@@ -12,7 +12,9 @@ export type RunPhase = 'prep' | 'playing' | 'cashout' | 'shop' | 'pack' | 'won' 
 export type EngineOutcome = 'live' | 'checkmate' | 'draw';
 export type RunTurn = 'player' | 'engine' | 'engine-error' | 'done';
 type ChessvolutionStudy = `Chessvolution: ${CheckCategory['name']} Study`;
-export type Consumable = 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Cards of Chess: Sacrifice Pair' | ChessvolutionStudy;
+export type PackFamily = 'recruitment' | 'strategy' | 'chessvolution' | 'chaturanga' | 'cards-of-chess';
+export type Consumable = 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy;
+export interface ProtectedPackSlot { id: string; family: PackFamily; price: number; status: 'sealed' | 'open' | 'sold'; offers: readonly Consumable[]; choice: Consumable | null }
 export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>> = {
   'Chaturanga: Direct Study': { effect: 'Raises Direct Check one category level.', timing: 'Use in shop; applies to future checks.', target: 'Direct Check level.', risk: 'Prototype study; no target selection or rollback after use.' },
   'Chaturanga: Capture Study': { effect: 'Raises Capture Check one category level.', timing: 'Use in shop; applies to future checks.', target: 'Capture Check level.', risk: 'Prototype study; no target selection or rollback after use.' },
@@ -20,6 +22,13 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   'Chaturanga: Tempered Training': { effect: 'Applies the Tempered edition (+2 checker chips) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty edition slot.', risk: 'Consumes the held card only after a valid target is selected; the modifier stays on that piece ID.' },
   'Chaturanga: Laminated Polish': { effect: 'Applies the Laminated aura (+2 multiplier) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty aura slot.', risk: 'Consumes the held card only after a valid target is selected; the aura stays on that piece ID.' },
   'Cards of Chess: Sacrifice Pair': { effect: 'Permanently destroys two distinct reserve non-king pieces and pays $10.', timing: 'In shop, after explicit confirmation.', target: 'Exactly two distinct eligible reserve pieces.', risk: 'Destructive and irreversible; no charge/reward/card consumption unless every target is eligible and confirmed. Provisional payout.' },
+  'Cards of Chess: Sacrifice Trio': { effect: 'Permanently destroys three distinct reserve non-king pieces and pays $18.', timing: 'In shop, after explicit confirmation.', target: 'Exactly three distinct eligible reserve pieces.', risk: 'Destructive and irreversible; no reward/card consumption unless every target is eligible and confirmed. Provisional payout.' },
+  'Recruitment: Tempered Rook': { effect: 'Adds a Tempered Rook to reserve.', timing: 'Use in shop after buying a Recruitment pack.', target: 'Roster capacity below cap.', risk: 'Pack charge covers the item; no extra charge on use.' },
+  'Recruitment: Reserve Knight': { effect: 'Clones one owned Knight into reserve.', timing: 'Choose a Knight ID in the shop.', target: 'Owned Knight and roster capacity below cap.', risk: 'Pack charge covers the item; no extra charge on use.' },
+  'Strategy: Rook Tempering': { effect: 'Adds a Rook Tempering Master Card (+2 chips when a Rook checks).', timing: 'Use in shop.', target: 'Master Card cap below five and effect not already owned.', risk: 'Held card stays available if inventory is full or duplicate.' },
+  'Strategy: Knight Drill': { effect: 'Adds a Knight Drill Master Card (+2 chips when a Knight checks).', timing: 'Use in shop.', target: 'Master Card cap below five and effect not already owned.', risk: 'Held card stays available if inventory is full or duplicate.' },
+  'Strategy: File Scholar': { effect: 'Adds a File Scholar Master Card (+2 multiplier on discovered checks).', timing: 'Use in shop.', target: 'Master Card cap below five and effect not already owned.', risk: 'Held card stays available if inventory is full or duplicate.' },
+  'Strategy: Capture Focus': { effect: 'Adds a Capture Focus Master Card (×1.5 chips on capture checks).', timing: 'Use in shop.', target: 'Master Card cap below five and effect not already owned.', risk: 'Held card stays available if inventory is full or duplicate.' },
   ...Object.fromEntries(CHECK_CATEGORIES.map((category) => [`Chessvolution: ${category.name} Study`, { effect: `Raises ${category.name} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category.name} level.`, risk: 'Prototype one-use category upgrade; owned level persists across encounters.' }])) as Record<ChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
 };
 export interface MasterCardInstance { id: string; cardId: 'rook-tempering' | 'knight-drill' | 'file-scholar' | 'capture-focus' }
@@ -30,7 +39,7 @@ export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'recruit'; definitionId: 'tempered-rook' }
   | { id: string; name: string; price: number; description: string; kind: 'master-card'; cardId: 'file-scholar' | 'capture-focus' };
 
-export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; prePayoutBankroll: number; total: number }
+export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; prePayoutBankroll: number; total: number }
 export interface AnteRun {
   ante: number;
   seed: string;
@@ -60,6 +69,10 @@ export interface AnteRun {
   packOffers: readonly Consumable[];
   packOfferId: string;
   packOfferSold: boolean;
+  packSlots: ProtectedPackSlot[];
+  activePackId: string | null;
+  cashoutVoucherRedeemed: boolean;
+  cashoutVoucherPending: boolean;
   lastScore: CheckScoreBreakdown | null;
   message: string;
 }
@@ -91,12 +104,25 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
   { id: TEMPERED_ROOK.definitionId, name: `${TEMPERED_ROOK.displayName} · reserve piece`, price: TEMPERED_ROOK.price, description: 'Recruit one modified rook into reserve. Base 9 provisional chips; deploy during the next encounter preview.', kind: 'recruit', definitionId: TEMPERED_ROOK.definitionId },
 ];
 export const VOUCHER_OFFER = { id: 'savings-voucher', name: 'Voucher · Savings Mark', price: 6, description: 'Permanently raises the capped cash interest by $1 per match.' } as const;
+export const CASHOUT_VOUCHER_OFFER = { id: 'match-purse-voucher', name: 'Voucher · Match Purse', price: 7, description: 'Adds $3 to the next successful match payout, then is consumed.' } as const;
+export const VOUCHER_OFFERS = [VOUCHER_OFFER, CASHOUT_VOUCHER_OFFER] as const;
 export const PACK_OFFER = { id: 'chaturanga-pack', name: 'Sealed Chaturanga Pack', price: 4, description: 'Reveal two Chaturanga studies; choose one to hold or skip. Buying is final; skipping does not refund the pack.' } as const;
-const PACK_REVEALS: readonly (readonly [Consumable, Consumable])[] = [
+export const PACK_FAMILY_DEFINITIONS: Readonly<Record<PackFamily, { name: string; price: number; description: string; reveals: readonly (readonly [Consumable, Consumable])[] }>> = {
+  recruitment: { name: 'Recruitment Pack', price: 6, description: 'Choose one roster recruit; capacity applies when used.', reveals: [['Recruitment: Tempered Rook', 'Recruitment: Reserve Knight']] },
+  strategy: { name: 'Strategy Pack', price: 6, description: 'Choose one Master Card effect to add to inventory.', reveals: [['Strategy: File Scholar', 'Strategy: Capture Focus'], ['Strategy: Rook Tempering', 'Strategy: Knight Drill']] },
+  chessvolution: { name: 'Chessvolution Pack', price: 5, description: 'Choose one category-level study.', reveals: [['Chessvolution: Double Check Study', 'Chessvolution: Direct Check Study'], ['Chessvolution: Discovered Check Study', 'Chessvolution: Castling Check Study'], ['Chessvolution: En Passant Check Study', 'Chessvolution: Cross Check Study']] },
+  chaturanga: { name: PACK_OFFER.name, price: PACK_OFFER.price, description: PACK_OFFER.description, reveals: [
   ['Chaturanga: Direct Study', 'Chaturanga: Knight Drill'], ['Chaturanga: Capture Study', 'Chaturanga: Direct Study'],
-  ['Chaturanga: Knight Drill', 'Chaturanga: Capture Study'], ['Chessvolution: Double Check Study', 'Chessvolution: Direct Check Study'],
-  ['Chessvolution: Discovered Check Study', 'Chaturanga: Tempered Training'], ['Chessvolution: En Passant Check Study', 'Chessvolution: Cross Check Study'],
-];
+  ['Chaturanga: Knight Drill', 'Chaturanga: Capture Study'], ['Chaturanga: Laminated Polish', 'Chaturanga: Tempered Training'],
+  ] },
+  'cards-of-chess': { name: 'The Cards of Chess Pack', price: 7, description: 'Choose a risky reserve-piece sacrifice for a cash payoff.', reveals: [['Cards of Chess: Sacrifice Pair', 'Cards of Chess: Sacrifice Trio']] },
+};
+const PACK_FAMILY_ORDER: readonly PackFamily[] = ['recruitment', 'strategy', 'chessvolution', 'chaturanga', 'cards-of-chess'];
+export function seededPackFamily(seed: string, counters: AnteRun['randomCounters']): { family: PackFamily; randomCounters: AnteRun['randomCounters'] } {
+  const draw = consumeSeed(seed, counters, 'pack-market');
+  const choices = PACK_FAMILY_ORDER.filter((family) => family !== 'chaturanga');
+  return { family: choices[Math.floor(draw.value * choices.length)], randomCounters: draw.counters };
+}
 export type ShopItemType = 'category' | 'master-card' | 'consumable' | 'piece';
 export type ShopRarity = 'common' | 'uncommon' | 'rare';
 export const SHOP_TYPE_WEIGHTS: Readonly<Record<ShopItemType, number>> = { category: 40, 'master-card': 30, consumable: 20, piece: 10 };
@@ -104,6 +130,20 @@ export const SHOP_RARITY_WEIGHTS: Readonly<Record<ShopItemType, Readonly<Record<
   category: { common: 70, uncommon: 20, rare: 10 }, 'master-card': { common: 35, uncommon: 45, rare: 20 },
   consumable: { common: 55, uncommon: 30, rare: 15 }, piece: { common: 70, uncommon: 20, rare: 10 },
 };
+
+function freshPackSlots(seed: string, encounterIndex: number, counters: AnteRun['randomCounters']): { slots: ProtectedPackSlot[]; randomCounters: AnteRun['randomCounters'] } {
+  const familyDraw = seededPackFamily(seed, counters);
+  const firstId = `${seed}:pack:${encounterIndex}`;
+  const first: ProtectedPackSlot = { id: firstId, family: 'chaturanga', price: PACK_FAMILY_DEFINITIONS.chaturanga.price, status: 'sealed', offers: [], choice: null };
+  const second: ProtectedPackSlot = { id: `${firstId}:second:${familyDraw.family}`, family: familyDraw.family, price: PACK_FAMILY_DEFINITIONS[familyDraw.family].price, status: 'sealed', offers: [], choice: null };
+  return { slots: [first, second], randomCounters: familyDraw.randomCounters };
+}
+
+function withPackAliases(run: AnteRun, packSlots: ProtectedPackSlot[], activePackId: string | null): AnteRun {
+  const first = packSlots[0];
+  const active = activePackId ? packSlots.find((slot) => slot.id === activePackId) : undefined;
+  return { ...run, packSlots, activePackId, packOfferId: first?.id ?? run.packOfferId, packOfferSold: !!first && first.status !== 'sealed', packOffers: active?.offers ?? [] };
+}
 
 const categoryForTag: Partial<Record<CheckTag, string>> = {
   direct: 'Direct Check', capture: 'Capture Check', discovered: 'Discovered Check', double: 'Double Check',
@@ -221,8 +261,8 @@ export function createAnteRun(seed = 'checkmate-default-seed', initialPhase: 'pl
   const start = buildEncounterPosition(army, 0);
   if ('reason' in start) throw new Error(start.reason);
   return { ante: 1, seed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
-    cash: 0, cashOut: 0, cashOutBreakdown: null, levels: {}, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false,
-    masterCards: [], consumables: [], purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, lastScore: null,
+    cash: 0, cashOut: 0, cashOutBreakdown: null, levels: {}, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false,
+    masterCards: [], consumables: [], purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: 'Opening Match · Small Blind. Review the quota and opponent tier, then begin.' };
 }
 
@@ -308,11 +348,13 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
   const prePayoutBankroll = run.cash;
   const interestCap = INTEREST_CAP + (run.voucherRedeemed ? VOUCHER_INTEREST_CAP_BONUS : 0);
   const interest = Math.min(interestCap, Math.floor(prePayoutBankroll * INTEREST_PER_FIVE_CASH / INTEREST_CASH_STEP));
-  return { base, unusedMoves, interest, prePayoutBankroll, total: base + unusedMoves + interest };
+  const cashoutVoucherBonus = run.cashoutVoucherPending ? 3 : 0;
+  return { base, unusedMoves, interest, cashoutVoucherBonus, prePayoutBankroll, total: base + unusedMoves + interest + cashoutVoucherBonus };
 }
 function clearMatch(run: AnteRun, message: string): AnteRun {
   const cashOutBreakdown = calculateCashOut(run);
-  return { ...run, phase: 'cashout', turn: 'done', packOfferId: `${run.seed}:pack:${run.encounterIndex}`, packOfferSold: false, cashOutBreakdown, cashOut: cashOutBreakdown.total, purchasedThisShop: [], offers: [], rerolls: 0,
+  const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
+  return { ...withPackAliases(run, packs.slots, null), phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, cashoutVoucherPending: false, cashOutBreakdown, cashOut: cashOutBreakdown.total, purchasedThisShop: [], offers: [], rerolls: 0,
     message: `${message} Cash-out is ready; continue to collect $${cashOutBreakdown.total}.` };
 }
 
@@ -320,7 +362,7 @@ export function continueCashOut(run: AnteRun): AnteRun {
   if (run.phase !== 'cashout' || !run.cashOutBreakdown) return run;
   const cash = run.cash + run.cashOutBreakdown.total;
   const generated = offersForShop(run, 0);
-  return { ...run, phase: 'shop', cash, offers: generated.offers, randomCounters: generated.randomCounters, packOfferId: `${run.seed}:pack:${run.encounterIndex}`, packOfferSold: false, rerolls: 0,
+  return { ...run, phase: 'shop', cash, offers: generated.offers, randomCounters: generated.randomCounters, rerolls: 0,
     message: `${run.match} payout of $${run.cashOutBreakdown.total} collected. Shop is open with $${cash}.` };
 }
 
@@ -330,26 +372,44 @@ export function rerollShop(run: AnteRun): AnteRun {
   const rerolls = run.rerolls + 1;
   const generated = offersForShop(run, rerolls);
   return { ...run, cash: run.cash - cost, rerolls, offers: generated.offers, randomCounters: generated.randomCounters, purchasedThisShop: [],
-    message: `Regular offers rerolled for $${cost}. Voucher and sealed pack stayed in place; next reroll costs $${cost + 1}.` };
+    message: `Regular offers rerolled for $${cost}. Both vouchers and both protected pack slots stayed in place; next reroll costs $${cost + 1}.` };
 }
 
 export function buyVoucher(run: AnteRun): AnteRun {
-  if (run.phase !== 'shop' || run.voucherRedeemed || run.cash < VOUCHER_OFFER.price) return run;
-  return { ...run, cash: run.cash - VOUCHER_OFFER.price, voucherRedeemed: true, message: 'Savings Mark redeemed. Future match interest cap is $4.' };
+  return buyVoucherOffer(run, VOUCHER_OFFER.id);
+}
+export function buyVoucherOffer(run: AnteRun, offerId: string): AnteRun {
+  if (run.phase !== 'shop') return run;
+  if (offerId === VOUCHER_OFFER.id) {
+    if (run.voucherRedeemed || run.cash < VOUCHER_OFFER.price) return run;
+    return { ...run, cash: run.cash - VOUCHER_OFFER.price, voucherRedeemed: true, message: 'Savings Mark redeemed. Future match interest cap is $4.' };
+  }
+  if (offerId === CASHOUT_VOUCHER_OFFER.id) {
+    if (run.cashoutVoucherRedeemed || run.cash < CASHOUT_VOUCHER_OFFER.price) return run;
+    return { ...run, cash: run.cash - CASHOUT_VOUCHER_OFFER.price, cashoutVoucherRedeemed: true, cashoutVoucherPending: true,
+      message: 'Match Purse redeemed. The next successful match cash-out gains $3; this voucher is one-use.' };
+  }
+  return run;
 }
 
 export function buyPack(run: AnteRun, offerInstanceId: string): AnteRun {
-  if (run.phase !== 'shop' || offerInstanceId !== run.packOfferId || run.packOfferSold || run.cash < PACK_OFFER.price || run.consumables.length >= 2) return run;
+  if (run.phase !== 'shop' || run.consumables.length >= 2) return run;
+  const slot = run.packSlots.find((offer) => offer.id === offerInstanceId);
+  if (!slot || slot.status !== 'sealed' || run.cash < slot.price) return run;
   const draw = consumeSeed(run.seed, run.randomCounters, 'pack');
-  const reveal = PACK_REVEALS[Math.floor(draw.value * PACK_REVEALS.length)];
-  return { ...run, phase: 'pack', randomCounters: draw.counters, cash: run.cash - PACK_OFFER.price, packOfferSold: true, packOffers: reveal,
-    message: 'Chaturanga pack purchased. Choose one study to hold or skip; this pack stays sold and is not refunded.' };
+  const choices = PACK_FAMILY_DEFINITIONS[slot.family].reveals;
+  const reveal = choices[Math.floor(draw.value * choices.length)];
+  const packSlots = run.packSlots.map((candidate) => candidate.id === slot.id ? { ...candidate, status: 'open' as const, offers: [...reveal] } : candidate);
+  return { ...withPackAliases(run, packSlots, slot.id), phase: 'pack', randomCounters: draw.counters, cash: run.cash - slot.price,
+    message: `${PACK_FAMILY_DEFINITIONS[slot.family].name} purchased for $${slot.price}. Choose one item or skip; this slot stays sold and is not refunded.` };
 }
 export function choosePackConsumable(run: AnteRun, offerInstanceId: string, consumable: Consumable | null): AnteRun {
-  if (run.phase !== 'pack' || offerInstanceId !== run.packOfferId || !run.packOfferSold) return run;
-  if (consumable && (!run.packOffers.includes(consumable) || run.consumables.length >= 2)) return run;
+  const slot = run.packSlots.find((offer) => offer.id === offerInstanceId);
+  if (run.phase !== 'pack' || !slot || slot.status !== 'open' || offerInstanceId !== run.activePackId) return run;
+  if (consumable && (!slot.offers.includes(consumable) || run.consumables.length >= 2)) return run;
   const inventory = consumable ? [...run.consumables, consumable] : run.consumables;
-  return { ...run, phase: 'shop', packOffers: [], consumables: inventory,
+  const packSlots = run.packSlots.map((candidate) => candidate.id === offerInstanceId ? { ...candidate, status: 'sold' as const, choice: consumable } : candidate);
+  return { ...withPackAliases(run, packSlots, null), phase: 'shop', consumables: inventory,
     message: consumable ? `${consumable} added to held consumables.` : 'Pack skipped; no consumable was added.' };
 }
 export function useConsumable(run: AnteRun, index: number, targetPieceId?: string | readonly string[], confirmed = false): AnteRun {
@@ -383,6 +443,41 @@ export function useConsumable(run: AnteRun, index: number, targetPieceId?: strin
       army = result.army;
     }
     return { ...run, army, cash: run.cash + requirement.reward, consumables: run.consumables.filter((_, i) => i !== index), message: `${targetPieceId.length} reserve pieces permanently destroyed; Sacrifice paid $${requirement.reward}.` };
+  }
+  if (consumable === 'Cards of Chess: Sacrifice Trio') {
+    const requirement = { count: 3, reward: 18 } as const;
+    if (!confirmed || typeof targetPieceId === 'string' || !Array.isArray(targetPieceId) || targetPieceId.length !== requirement.count || new Set(targetPieceId).size !== requirement.count) return run;
+    let army = run.army;
+    for (const id of targetPieceId) {
+      const piece = army.pieces[id];
+      if (!piece || piece.type === 'k' || piece.status !== 'reserve') return run;
+      const result = destroyReservePiece(army, id);
+      if ('error' in result) return run;
+      army = result.army;
+    }
+    return { ...run, army, cash: run.cash + requirement.reward, consumables: run.consumables.filter((_, i) => i !== index), message: `${targetPieceId.length} reserve pieces permanently destroyed; Sacrifice paid $${requirement.reward}.` };
+  }
+  if (consumable === 'Recruitment: Tempered Rook') {
+    const recruited = recruitTemperedRook(run.army);
+    if ('error' in recruited) return run;
+    return { ...run, army: recruited.army, consumables: run.consumables.filter((_, i) => i !== index), message: `${TEMPERED_ROOK.displayName} added to Reserve as ${recruited.piece.id}.` };
+  }
+  if (consumable === 'Recruitment: Reserve Knight') {
+    const pieceId = typeof targetPieceId === 'string' ? targetPieceId : undefined;
+    const source = pieceId ? run.army.pieces[pieceId] : undefined;
+    if (!source || source.type !== 'n' || ['sold', 'destroyed'].includes(source.status)) return run;
+    const cloned = clonePiece(run.army, pieceId!);
+    if ('error' in cloned) return run;
+    return { ...run, army: cloned.army, consumables: run.consumables.filter((_, i) => i !== index), message: `${pieceId} cloned to ${cloned.piece.id} in Reserve; the pack covered its cost.` };
+  }
+  const strategyCards: Partial<Record<Consumable, MasterCardInstance['cardId']>> = {
+    'Strategy: Rook Tempering': 'rook-tempering', 'Strategy: Knight Drill': 'knight-drill', 'Strategy: File Scholar': 'file-scholar', 'Strategy: Capture Focus': 'capture-focus',
+  };
+  const strategyCard = strategyCards[consumable];
+  if (strategyCard) {
+    if (run.masterCards.length >= 5 || run.masterCards.some((card) => card.cardId === strategyCard)) return run;
+    const instance = { id: `${strategyCard}:study:${run.encounterIndex}:${run.processedEventIds.length}:${run.masterCards.length}`, cardId: strategyCard };
+    return { ...run, masterCards: [...run.masterCards, instance], consumables: run.consumables.filter((_, i) => i !== index), message: `${MASTER_CARD_DEFINITIONS[strategyCard].name} added to your Master Card inventory.` };
   }
   const category = consumable === 'Chaturanga: Direct Study' ? 'Direct Check'
     : consumable === 'Chaturanga: Capture Study' ? 'Capture Check'
@@ -437,6 +532,6 @@ export function leaveShop(run: AnteRun): AnteRun {
   const position = buildEncounterPosition(recovery.army, next.index);
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
   return { ...run, army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, goal: next.goal, movesLeft: MOVES_PER_ANTE,
-    cashOut: 0, cashOutBreakdown: null, offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], lastScore: null,
+    cashOut: 0, cashOutBreakdown: null, offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${next.goal} points · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }

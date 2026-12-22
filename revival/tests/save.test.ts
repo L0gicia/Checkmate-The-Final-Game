@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
-import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, continueCashOut, createAnteRun, deployRunPiece, leaveShop, recordEngineOutcome, type AnteRun } from '../src/roguelike/anteRun';
-import { recruitTemperedRook } from '../src/roguelike/army';
+import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, recordEngineOutcome, type AnteRun } from '../src/roguelike/anteRun';
+import { armyAtEncounterStart, buildEncounterPosition, recruitTemperedRook } from '../src/roguelike/army';
+import { encounterAt } from '../src/roguelike/progression';
 import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
 
@@ -51,7 +52,15 @@ describe('versioned local run persistence', () => {
     const pack = buyPack(shop, shop.packOfferId);
     const reopenedPack = roundTrip(pack).run;
     expect(reopenedPack).toMatchObject({ phase: 'pack', packOfferId: pack.packOfferId, packOfferSold: true, packOffers: pack.packOffers });
-    expect(roundTrip({ ...active, phase: 'won' }).run.phase).toBe('won');
+    const secondPack = buyPack(shop, shop.packSlots[1].id);
+    const reopenedSecond = roundTrip(secondPack).run;
+    expect(reopenedSecond).toMatchObject({ phase: 'pack', activePackId: shop.packSlots[1].id, packSlots: secondPack.packSlots, cash: secondPack.cash });
+    const finalDefinition = encounterAt(23);
+    const finalArmy = armyAtEncounterStart(active.army);
+    const finalPosition = buildEncounterPosition(finalArmy, 23);
+    if ('reason' in finalPosition) throw new Error(finalPosition.reason);
+    const finalShop = { ...shop, encounterIndex: 23, ante: finalDefinition.ante, match: finalDefinition.name as AnteRun['match'], goal: finalDefinition.goal, army: finalArmy, boardIds: finalPosition.boardIds, encounterStartFen: finalPosition.fen };
+    expect(roundTrip(leaveShop(finalShop)).run.phase).toBe('won');
     expect(roundTrip({ ...active, phase: 'lost' }).run.phase).toBe('lost');
   });
 
@@ -94,7 +103,7 @@ describe('versioned local run persistence', () => {
     expect(restoreGame(restored.value).history()).toEqual(['e4']);
   });
 
-  it('migrates schema 2 to schema 3 without losing Master Cards or the Tempered edition slot', () => {
+  it('migrates schema 2 to schema 4 without losing Master Cards or the Tempered edition slot', () => {
     const run = createAnteRun('v2-migration', 'prep');
     const recruited = recruitTemperedRook(run.army);
     if ('error' in recruited) throw new Error(recruited.error);
@@ -106,9 +115,62 @@ describe('versioned local run persistence', () => {
     expect(restored.kind).toBe('valid');
     if (restored.kind !== 'valid') return;
     expect(restored.migrated).toBe(true);
-    expect(restored.value.schema).toBe(3);
+    expect(restored.value.schema).toBe(4);
     expect(restored.value.run.masterCards).toEqual([{ id: 'old-rook-card', cardId: 'rook-tempering' }]);
     expect(restored.value.run.army.pieces['piece:17'].editionId).toBe('tempered');
+  });
+
+  it('migrates schema-3 open legacy pack choice to slot one and adds slot two without charging', () => {
+    const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('schema3-open', 'prep')), turn: 'engine', score: 60 }, 'live', 'schema3-open-clear'));
+    const opened = buyPack(shop, shop.packOfferId);
+    const oldRun = structuredClone(opened) as unknown as Record<string, unknown>;
+    delete oldRun.packSlots; delete oldRun.activePackId; delete oldRun.cashoutVoucherRedeemed; delete oldRun.cashoutVoucherPending;
+    const migrated = readSave(JSON.stringify({ schema: 3, savedAt: Date.now(), run: oldRun, pgn: '' }));
+    expect(migrated.kind).toBe('valid');
+    if (migrated.kind !== 'valid') return;
+    expect(migrated.value.run.cash).toBe(opened.cash);
+    expect(migrated.value.run.packSlots).toHaveLength(2);
+    expect(migrated.value.run.packSlots[0]).toMatchObject({ id: opened.packOfferId, status: 'open', offers: opened.packOffers });
+    expect(migrated.value.run.packSlots[1]).toMatchObject({ family: expect.any(String), status: 'sealed', offers: [] });
+    expect(migrated.value.run.activePackId).toBe(opened.packOfferId);
+  });
+
+  it('round-trips Match Purse in shop and records its one-use payout in the cash-out snapshot', () => {
+    const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('voucher-save', 'prep')), turn: 'engine', score: 60 }, 'live', 'voucher-save-clear'));
+    const purchased = buyVoucherOffer(shop, CASHOUT_VOUCHER_OFFER.id);
+    expect(roundTrip(purchased).run).toMatchObject({ cashoutVoucherRedeemed: true, cashoutVoucherPending: true, cash: purchased.cash });
+    const next = beginEncounter(leaveShop(purchased));
+    const cleared = recordEngineOutcome({ ...next, turn: 'engine', score: next.goal }, 'live', 'voucher-next-clear');
+    const restored = roundTrip(cleared).run;
+    expect(restored.cashOutBreakdown).toMatchObject({ cashoutVoucherBonus: 3 });
+    expect(restored.cashoutVoucherPending).toBe(false);
+  });
+
+  it('migrates legacy schema-3 sealed, sold and open first pack slots without recharging or changing the first reveal', () => {
+    const legacy = (run: AnteRun) => {
+      const oldRun = structuredClone(run) as unknown as Record<string, unknown>;
+      delete oldRun.packSlots; delete oldRun.activePackId; delete oldRun.cashoutVoucherRedeemed; delete oldRun.cashoutVoucherPending;
+      if (oldRun.cashOutBreakdown && typeof oldRun.cashOutBreakdown === 'object') delete (oldRun.cashOutBreakdown as Record<string, unknown>).cashoutVoucherBonus;
+      return JSON.stringify({ schema: 3, savedAt: Date.now(), run: oldRun, pgn: '' });
+    };
+    const cleared = recordEngineOutcome({ ...beginEncounter(createAnteRun('schema-three-packs', 'prep')), turn: 'engine', score: 60 }, 'live', 'schema3-clear');
+    const shop = continueCashOut(cleared);
+    const opened = buyPack(shop, shop.packOfferId);
+    const oldOpen = readSave(legacy(opened));
+    expect(oldOpen.kind).toBe('valid');
+    if (oldOpen.kind !== 'valid') return;
+    expect(oldOpen.migrated).toBe(true);
+    expect(oldOpen.value.run.cash).toBe(opened.cash);
+    expect(oldOpen.value.run.packSlots).toHaveLength(2);
+    expect(oldOpen.value.run.packSlots[0]).toMatchObject({ id: opened.packOfferId, family: 'chaturanga', status: 'open', offers: opened.packOffers });
+    expect(oldOpen.value.run.activePackId).toBe(opened.packOfferId);
+    const skipped = choosePackConsumable(opened, opened.activePackId!, null);
+    const oldSold = readSave(legacy(skipped));
+    expect(oldSold.kind).toBe('valid');
+    if (oldSold.kind !== 'valid') return;
+    expect(oldSold.value.run.packSlots[0]).toMatchObject({ id: skipped.packOfferId, status: 'sold', offers: [], choice: null });
+    expect(oldSold.value.run.cash).toBe(skipped.cash);
+    expect(buyPack(oldSold.value.run, skipped.packOfferId)).toBe(oldSold.value.run);
   });
 
   it('round-trips a tracked White capture and rejects identity that disagrees with legal history', () => {

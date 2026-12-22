@@ -4,10 +4,10 @@ import { getEncounterEngineConfig } from './engine/anteStrength';
 import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucher, choosePackConsumable, cloneRunPiece, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, VOUCHER_OFFERS, beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, cloneRunPiece, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
-import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY } from './roguelike/save';
+import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY } from './roguelike/save';
 import { deployedCount, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
 import { MASTER_CARD_DEFINITIONS } from './roguelike/scoreEngine';
@@ -38,7 +38,7 @@ let masterCardSort: 'name' | 'effect' = 'name';
 
 try {
   const currentRaw = localStorage.getItem(SAVE_KEY);
-  const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
+  const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
   if (stored.kind === 'valid') { run = stored.value.run; soloGame = createGame(run.encounterStartFen); soloGame.loadPgn(stored.value.pgn); game = soloGame; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
@@ -416,6 +416,7 @@ function renderRunTransition(screen: HTMLElement) {
       ['Base payout', `$${total.base}`],
       [`Unused moves (${run.movesLeft} left · $1 per ${10} · cap $4)`, `+$${total.unusedMoves}`],
       [`Interest on pre-payout bankroll ($${total.prePayoutBankroll}: $1 per $5, cap $${INTEREST_CAP + (run.voucherRedeemed ? VOUCHER_INTEREST_CAP_BONUS : 0)})`, `+$${total.interest}`],
+      ...(total.cashoutVoucherBonus ? [['Match Purse · one-use voucher' as string, `+$${total.cashoutVoucherBonus}`] as [string, string]] : []),
       ['Total to collect', `$${total.total}`],
     ];
     for (const [term, value] of rows) { const dt = document.createElement('dt'); dt.textContent = term; const dd = document.createElement('dd'); dd.textContent = value; breakdown.append(dt, dd); }
@@ -424,10 +425,12 @@ function renderRunTransition(screen: HTMLElement) {
   }
   if (run.phase === 'pack') {
     if (import.meta.env.DEV && devPreviewSeeded) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development preview: seeded integration-test state.'; screen.append(preview); }
-    const heading = transitionHeading(screen, 'SEALED CHATURANGA PACK', 'Choose a study card');
+    const activePack = run.packSlots.find((slot) => slot.id === run.activePackId);
+    const familyName = activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].name : 'Sealed pack';
+    const heading = transitionHeading(screen, familyName.toUpperCase(), 'Choose an item');
     heading.id = 'pack-heading';
-    const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = 'Choose one card to hold for later use in the market, or skip. The pack was already purchased; skipping does not refund it.'; screen.append(note);
-    const offerInstanceId = run.packOfferId;
+    const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = `${activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].description : ''} Choose one item to hold or skip. The pack was already purchased; skipping does not refund it.`; screen.append(note);
+    const offerInstanceId = run.activePackId ?? '';
     run.packOffers.forEach((card, index) => screen.append(transitionButton(`Choose ${card}`, `pack-choice-${index}`, () => { run = choosePackConsumable(run, offerInstanceId, card); update(); focusTransition('#shop-heading'); })));
     screen.append(transitionButton('Skip pack', 'pack-skip', () => { run = choosePackConsumable(run, offerInstanceId, null); update(); focusTransition('#shop-heading'); }));
     return;
@@ -442,7 +445,7 @@ function renderRunTransition(screen: HTMLElement) {
   const shopHeading = transitionHeading(screen, `ANTE ${run.ante} · ${run.match.toUpperCase()} SHOP`, 'Chess Market');
   shopHeading.id = 'shop-heading';
   const cash = document.createElement('p'); cash.className = 'market-cash'; cash.textContent = `Cash: $${run.cash}`; screen.append(cash);
-  const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; the voucher and sealed pack stay fixed.`; screen.append(subtitle);
+  const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; both vouchers and both pack slots stay fixed.`; screen.append(subtitle);
 
   const collection = document.createElement('section'); collection.className = 'market-collection'; collection.setAttribute('aria-label', 'Owned cards and held consumables');
   const cardsHeading = document.createElement('h3'); cardsHeading.textContent = `Owned Master Cards (${run.masterCards.length}/5)`; collection.append(cardsHeading);
@@ -463,8 +466,8 @@ function renderRunTransition(screen: HTMLElement) {
   const evolutionText = document.createElement('p'); evolutionText.textContent = evolutions.join(' · ') || 'No category levels raised yet.'; collection.append(evolutionText);
   const heldHeading = document.createElement('h3'); heldHeading.textContent = `Held Consumables (${run.consumables.length}/2)`; collection.append(heldHeading);
   if (run.consumables.length) run.consumables.forEach((card, index) => {
-    if (card === 'Chaturanga: Tempered Training' || card === 'Chaturanga: Laminated Polish') {
-      const eligible = Object.values(run.army.pieces).filter((piece) => piece.type !== 'k' && !(card.endsWith('Laminated Polish') ? piece.auraId : piece.editionId) && !['destroyed', 'sold'].includes(piece.status)).sort((a, b) => a.id.localeCompare(b.id));
+    if (card === 'Chaturanga: Tempered Training' || card === 'Chaturanga: Laminated Polish' || card === 'Recruitment: Reserve Knight') {
+      const eligible = Object.values(run.army.pieces).filter((piece) => (card === 'Recruitment: Reserve Knight' ? piece.type === 'n' : piece.type !== 'k' && !(card.endsWith('Laminated Polish') ? piece.auraId : piece.editionId)) && !['destroyed', 'sold'].includes(piece.status)).sort((a, b) => a.id.localeCompare(b.id));
       const label = document.createElement('label'); label.className = 'held-target-label'; label.textContent = `${card} · choose a piece instance`;
       const select = document.createElement('select'); select.id = `consumable-target-${index}`; select.setAttribute('aria-label', `${card} target piece`);
       const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = eligible.length ? `Choose target (${eligible.length} eligible)` : 'No eligible target'; select.append(placeholder);
@@ -472,10 +475,11 @@ function renderRunTransition(screen: HTMLElement) {
       const use = transitionButton(`Use ${card}`, `use-consumable-${index}`, () => { run = useConsumable(run, index, select.value); update(); focusTransition('#shop-heading'); }, eligible.length === 0);
       select.addEventListener('change', () => { use.disabled = !select.value; }); use.disabled = true;
       collection.append(label, select, use);
-    } else if (card === 'Cards of Chess: Sacrifice Pair') {
-      const required = 2;
+    } else if (card === 'Cards of Chess: Sacrifice Pair' || card === 'Cards of Chess: Sacrifice Trio') {
+      const required = card.endsWith('Pair') ? 2 : 3;
+      const reward = required === 2 ? 10 : 18;
       const eligible = Object.values(run.army.pieces).filter((piece) => piece.type !== 'k' && piece.status === 'reserve').sort((a, b) => a.id.localeCompare(b.id));
-      const label = document.createElement('label'); label.className = 'held-target-label'; label.textContent = `${card} · select exactly ${required} reserve non-king pieces. They will be permanently destroyed for a provisional payout.`;
+      const label = document.createElement('label'); label.className = 'held-target-label'; label.textContent = `${card} · select exactly ${required} reserve non-king pieces. They will be permanently destroyed for a provisional $${reward} payout.`;
       const targets = document.createElement('div'); targets.className = 'sacrifice-targets'; targets.setAttribute('role', 'group'); targets.setAttribute('aria-label', `${card} reserve pieces to permanently sacrifice`);
       const pieceChecks: HTMLInputElement[] = [];
       eligible.forEach((piece, pieceIndex) => {
@@ -517,17 +521,28 @@ function renderRunTransition(screen: HTMLElement) {
   screen.append(transitionButton(`Reroll regular offers · $${rerollCost}`, 'shop-reroll', () => { run = rerollShop(run); update(); focusTransition('#shop-heading'); }, run.cash < rerollCost));
 
   const protectedSlots = document.createElement('div'); protectedSlots.className = 'market-protected';
-  const voucher = document.createElement('article'); voucher.className = 'market-card protected-card';
-  const voucherHeading = document.createElement('h3'); voucherHeading.textContent = 'Voucher bay · fixed offer';
-  const voucherDescription = document.createElement('p'); voucherDescription.textContent = run.voucherRedeemed ? 'Savings Mark redeemed · future capped interest +$1 per match.' : `${VOUCHER_OFFER.name} · $${VOUCHER_OFFER.price}. ${VOUCHER_OFFER.description}`;
-  voucher.append(voucherHeading, voucherDescription);
-  if (!run.voucherRedeemed) voucher.append(transitionButton(`Redeem voucher · $${VOUCHER_OFFER.price}`, 'buy-voucher', () => { run = buyVoucher(run); update(); focusTransition('#shop-heading'); }, run.cash < VOUCHER_OFFER.price));
-  const pack = document.createElement('article'); pack.className = 'market-card protected-card';
-  const packHeading = document.createElement('h3'); packHeading.textContent = 'Sealed pack bay · fixed offer';
-  const packDescription = document.createElement('p'); packDescription.textContent = run.packOfferSold ? `${PACK_OFFER.name} · this offer instance is sold.` : `${PACK_OFFER.name} · $${PACK_OFFER.price}. ${PACK_OFFER.description}`;
-  const packButton = transitionButton(run.packOfferSold ? 'Sold out' : `Open pack · $${PACK_OFFER.price}`, 'buy-pack', () => { run = buyPack(run, run.packOfferId); update(); focusTransition('#pack-heading'); }, run.packOfferSold || run.cash < PACK_OFFER.price || run.consumables.length >= 2);
-  pack.append(packHeading, packDescription, packButton);
-  protectedSlots.append(voucher, pack); screen.append(protectedSlots);
+  for (const offer of VOUCHER_OFFERS) {
+    const redeemed = offer.id === VOUCHER_OFFER.id ? run.voucherRedeemed : run.cashoutVoucherRedeemed;
+    const voucher = document.createElement('article'); voucher.className = 'market-card protected-card';
+    const voucherHeading = document.createElement('h3'); voucherHeading.textContent = `Voucher bay · ${offer.name}`;
+    const voucherDescription = document.createElement('p'); voucherDescription.textContent = redeemed
+      ? offer.id === CASHOUT_VOUCHER_OFFER.id ? `Redeemed${run.cashoutVoucherPending ? ' · $3 queued for the next successful match cash-out' : ' · one-use payout already applied'}.` : 'Redeemed · future capped interest +$1 per match.'
+      : `$${offer.price}. ${offer.description}`;
+    voucher.append(voucherHeading, voucherDescription);
+    if (!redeemed) voucher.append(transitionButton(`Redeem · $${offer.price}`, `buy-${offer.id}`, () => { run = buyVoucherOffer(run, offer.id); update(); focusTransition('#shop-heading'); }, run.cash < offer.price));
+    protectedSlots.append(voucher);
+  }
+  for (const slot of run.packSlots) {
+    const definition = PACK_FAMILY_DEFINITIONS[slot.family];
+    const pack = document.createElement('article'); pack.className = 'market-card protected-card';
+    const packHeading = document.createElement('h3'); packHeading.textContent = `${definition.name} · protected slot`;
+    const packDescription = document.createElement('p'); packDescription.textContent = slot.status === 'sold'
+      ? `${definition.name} · sold${slot.choice ? ` · chose ${slot.choice}` : ' · skipped'}. This identity cannot be rerolled or reopened.`
+      : `${definition.name} · $${slot.price}. ${definition.description}`;
+    const packButton = transitionButton(slot.status === 'sold' ? 'Sold out' : `Open pack · $${slot.price}`, `buy-pack-${slot.id}`, () => { run = buyPack(run, slot.id); update(); focusTransition('#pack-heading'); }, slot.status !== 'sealed' || run.cash < slot.price || run.consumables.length >= 2);
+    pack.append(packHeading, packDescription, packButton); protectedSlots.append(pack);
+  }
+  screen.append(protectedSlots);
   const continueText = run.encounterIndex === CONFIGURED_ENCOUNTER_COUNT - 1 ? 'Finish Run' : 'Leave shop · preview next encounter';
   screen.append(transitionButton(continueText, 'leave-shop', () => { run = leaveShop(run); if (run.phase === 'prep') { soloGame = createGame(run.encounterStartFen); game = soloGame; } update(); focusTransition('#transition-title'); }));
 }

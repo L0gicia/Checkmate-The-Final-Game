@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASE_PAYOUTS, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_OFFER, selectHierarchicalOffer,
-  beginEncounter, benchRunPiece, buyPack, buyVoucher, choosePackConsumable, continueCashOut, createAnteRun, leaveShop, offerRarity, pieceChipBonus, purchaseShopOffer, sellMasterCard,
+  BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_OFFER, selectHierarchicalOffer,
+  beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, continueCashOut, createAnteRun, leaveShop, offerRarity, pieceChipBonus, purchaseShopOffer, sellMasterCard,
   recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable,
   type Consumable,
 } from '../src/roguelike/anteRun';
 import { getAnteEngineConfig } from '../src/engine/anteStrength';
 import { encounterAt } from '../src/roguelike/progression';
+import { rosterCount } from '../src/roguelike/army';
 
 const directFen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
 const check = (levels: Readonly<Record<string, number>> = {}, rookBonus = 0, knightBonus = 0) => scorePlayerCheck(directFen, { from: 'a1', to: 'e1' }, levels, rookBonus, knightBonus)!;
@@ -44,7 +45,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(rerolled.offers.map((offer) => offer.id)).not.toEqual(shop.offers.map((offer) => offer.id));
     expect(rerolled.packOfferId).toBe(packId);
     expect(rerolled.packOfferSold).toBe(false);
-    expect(rerolled.message).toContain('Voucher and sealed pack stayed in place');
+    expect(rerolled.message).toContain('Both vouchers and both protected pack slots stayed in place');
     expect(rerollShop(rerolled).cash).toBe(rerolled.cash - 3);
     const nextMatch = beginEncounter(leaveShop(voucher));
     const cleared = engineReply({ ...nextMatch, cash: 20, score: MATCH_GOALS[1], movesLeft: 40 });
@@ -58,7 +59,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const alphaB = fromSeed('alpha');
     const beta = fromSeed('beta');
     expect(alphaA.offers).toEqual(alphaB.offers);
-    expect(alphaA.randomCounters).toEqual({ shop: 9 });
+    expect(alphaA.randomCounters).toEqual({ 'pack-market': 1, shop: 9 });
     expect(alphaA.offers.map((offer) => offer.name)).not.toEqual(beta.offers.map((offer) => offer.name));
     expect(alphaA.randomCounters?.pack).toBeUndefined();
   });
@@ -76,6 +77,59 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const rerolled = rerollShop(skipped);
     expect(rerolled).toMatchObject({ packOfferId: id, packOfferSold: true, cash: skipped.cash - REROLL_START_COST });
     expect(buyPack(rerolled, id)).toBe(rerolled);
+  });
+
+  it('keeps two independent protected packs stable across reroll, purchase, skip and repeat attempts', () => {
+    const shop = shopAfterSmall(25);
+    expect(shop.packSlots).toHaveLength(2);
+    expect(shop.packSlots.map((slot) => slot.family)).toContain('chaturanga');
+    const initial = structuredClone(shop.packSlots);
+    const rerolled = rerollShop(shop);
+    expect(rerolled.packSlots).toEqual(initial);
+    const second = rerolled.packSlots[1];
+    const opened = buyPack(rerolled, second.id);
+    expect(opened.cash).toBe(rerolled.cash - second.price);
+    expect(opened.packSlots[1]).toMatchObject({ id: second.id, family: second.family, status: 'open', offers: opened.packOffers });
+    expect(opened.activePackId).toBe(second.id);
+    expect(buyPack(opened, shop.packSlots[0].id)).toBe(opened);
+    const skipped = choosePackConsumable(opened, second.id, null);
+    expect(skipped.cash).toBe(opened.cash);
+    expect(skipped.packSlots[1]).toMatchObject({ id: second.id, status: 'sold', choice: null });
+    expect(buyPack(skipped, second.id)).toBe(skipped);
+    expect(rerollShop(skipped).packSlots).toEqual(skipped.packSlots);
+    const firstOpened = buyPack(skipped, shop.packSlots[0].id);
+    expect(firstOpened.phase).toBe('pack');
+    expect(firstOpened.activePackId).toBe(shop.packSlots[0].id);
+  });
+
+  it('offers seeded type-specific choices for all five protected pack families', () => {
+    const fromSeed = (seed: string) => continueCashOut(engineReply({ ...createAnteRun(seed), score: MATCH_GOALS[0] }));
+    const secondFamilies = new Set(Array.from({ length: 100 }, (_, index) => fromSeed(`family-seed-${index}`).packSlots[1].family));
+    expect(secondFamilies).toEqual(new Set(['recruitment', 'strategy', 'chessvolution', 'cards-of-chess']));
+    expect(fromSeed('same-family-seed').packSlots).toEqual(fromSeed('same-family-seed').packSlots);
+    for (const [family, pack] of Object.entries(PACK_FAMILY_DEFINITIONS)) {
+      expect(pack.reveals.length).toBeGreaterThan(0);
+      for (const pair of pack.reveals) for (const item of pair) expect(item.startsWith(`${family === 'cards-of-chess' ? 'Cards of Chess' : family[0].toUpperCase() + family.slice(1)}:`)).toBe(true);
+    }
+  });
+
+  it('grants the Match Purse voucher only once at the next successful cash-out', () => {
+    const shop = shopAfterSmall(20);
+    const purchased = buyVoucherOffer(shop, CASHOUT_VOUCHER_OFFER.id);
+    expect(purchased).toMatchObject({ cash: shop.cash - CASHOUT_VOUCHER_OFFER.price, cashoutVoucherRedeemed: true, cashoutVoucherPending: true });
+    expect(buyVoucherOffer(purchased, CASHOUT_VOUCHER_OFFER.id)).toBe(purchased);
+    expect(rerollShop(purchased)).toMatchObject({ cashoutVoucherRedeemed: true, cashoutVoucherPending: true });
+    const next = beginEncounter(leaveShop(purchased));
+    const cleared = engineReply({ ...next, cash: next.cash + 20, score: next.goal });
+    expect(cleared.cashOutBreakdown?.cashoutVoucherBonus).toBe(3);
+    expect(cleared.cashoutVoucherPending).toBe(false);
+    const collected = continueCashOut(cleared);
+    expect(continueCashOut(collected)).toBe(collected);
+    const laterStart = beginEncounter(leaveShop(collected));
+    const later = engineReply({ ...laterStart, cash: collected.cash, score: laterStart.goal });
+    expect(later.cashOutBreakdown?.cashoutVoucherBonus).toBe(0);
+    const insufficient = { ...shop, cash: 0 };
+    expect(buyVoucherOffer(insufficient, CASHOUT_VOUCHER_OFFER.id)).toBe(insufficient);
   });
 
   it('keeps Master Card inventory separate from permanent consumable modifiers and derived score', () => {
@@ -158,6 +212,39 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(used.consumables).toEqual([]);
     expect(used.army.pieces['white:p:a2'].status).toBe('destroyed');
     expect(used.army.pieces['white:p:b2'].status).toBe('destroyed');
+  });
+
+  it('applies Recruitment and Strategy pack choices with capacity and duplicate protection', () => {
+    const start = shopAfterSmall(12);
+    const rookCard = { ...start, consumables: ['Recruitment: Tempered Rook'] as Consumable[] };
+    const recruited = useConsumable(rookCard, 0);
+    expect(rosterCount(recruited.army)).toBe(rosterCount(start.army) + 1);
+    expect(recruited.cash).toBe(start.cash);
+    expect(recruited.consumables).toEqual([]);
+
+    const knightCard = { ...start, consumables: ['Recruitment: Reserve Knight'] as Consumable[] };
+    expect(useConsumable(knightCard, 0, 'white:r:a1')).toBe(knightCard);
+    const cloned = useConsumable(knightCard, 0, 'white:n:b1');
+    expect(rosterCount(cloned.army)).toBe(rosterCount(start.army) + 1);
+    expect(cloned.cash).toBe(start.cash);
+    expect(cloned.consumables).toEqual([]);
+
+    const strategy = { ...start, consumables: ['Strategy: File Scholar'] as Consumable[] };
+    const mastered = useConsumable(strategy, 0);
+    expect(mastered.masterCards.map((card) => card.cardId)).toEqual(['file-scholar']);
+    expect(mastered.consumables).toEqual([]);
+    const duplicate = useConsumable({ ...mastered, consumables: ['Strategy: File Scholar'] }, 0);
+    expect(duplicate.consumables).toEqual(['Strategy: File Scholar']);
+  });
+
+  it('keeps Cards of Chess Trio atomic and applies the distinct provisional payoff', () => {
+    let prep = createAnteRun('trio', 'prep');
+    for (const id of ['white:p:a2', 'white:p:b2', 'white:p:c2']) prep = benchRunPiece(prep, id);
+    const shop = { ...prep, phase: 'shop' as const, cash: 4, consumables: ['Cards of Chess: Sacrifice Trio'] as Consumable[] };
+    const used = useConsumable(shop, 0, ['white:p:a2', 'white:p:b2', 'white:p:c2'], true);
+    expect(used.cash).toBe(22);
+    expect(used.consumables).toEqual([]);
+    for (const id of ['white:p:a2', 'white:p:b2', 'white:p:c2']) expect(used.army.pieces[id].status).toBe('destroyed');
   });
 
   it('uses hierarchical type, conditional rarity, then uniform eligible-item sampling', () => {

@@ -3,7 +3,7 @@ import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from '../src/roguelike/army';
 import { MASTER_CARD_DEFINITIONS } from '../src/roguelike/scoreEngine';
-import { CONSUMABLE_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
+import { CASHOUT_VOUCHER_OFFER, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
 
 describe('Field Guide registry parity', () => {
   const entries = buildFieldGuideEntries();
@@ -23,7 +23,14 @@ describe('Field Guide registry parity', () => {
       expect(entry?.risk).toContain(`Regular market offer: $${offer.price}`);
     }
     expect(entries.find((entry) => entry.id === 'voucher-savings-mark')?.effect).toBe(VOUCHER_OFFER.description);
+    expect(entries.find((entry) => entry.id === `voucher-${CASHOUT_VOUCHER_OFFER.id}`)?.effect).toBe(CASHOUT_VOUCHER_OFFER.description);
     expect(entries.find((entry) => entry.id === 'pack-chaturanga')?.effect).toBe(PACK_OFFER.description);
+    for (const [family, pack] of Object.entries(PACK_FAMILY_DEFINITIONS)) {
+      const entry = entries.find((item) => item.id === `pack-${family}`);
+      expect(entry?.risk).toContain(`Costs $${pack.price}`);
+      for (const item of new Set(pack.reveals.flat())) expect(entries.some((guide) => guide.name === item)).toBe(true);
+    }
+    expect(VOUCHER_OFFERS).toHaveLength(2);
     for (const category of CHECK_CATEGORIES) expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === `Chessvolution: ${category.name} Study`)).toBe(true);
     expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: Tempered Training')).toBe(true);
     expect(entries.find((entry) => entry.name === 'Cards of Chess: Sacrifice Pair')?.risk).toContain('Regular market offer: $6');
