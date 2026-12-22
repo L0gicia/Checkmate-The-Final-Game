@@ -1,0 +1,21 @@
+Engine: Stockfish 19 Lite, single-threaded WebAssembly build
+Distribution source: npm package stockfish@19.0.2
+Selected npm files: bin/stockfish-19-lite-single.js and
+bin/stockfish-19-lite-single.wasm
+Npm registry tarball SHA-1: da072f6e74474a29e980e210e50cd1fd9d26098e
+JavaScript SHA-256: 2ecba87750dc4dbd47085c1975610980f0cedba87ebab2e47a91f43ba5c3404c
+WebAssembly SHA-256: ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de
+
+The corresponding Stockfish.js source release tag v19.0.2 is included as
+stockfish-js-v19.0.2-source.tar.gz. Source archive SHA-256:
+f0b23385f49b2352ea2625324736d0feaa74857dba8d7d5cfcceccb3723c8e3e
+The full GPLv3 terms are in Stockfish-Copying.txt; Stockfish-README.md records
+the upstream engine choices and runtime requirements.
+
+The app verifies and sets the UCI_LimitStrength option. It disables the
+UCI_Elo strength cap so that Stockfish's Skill Level controls move quality.
+The Opening Lessons tier uses Skill Level 0 with a 200 ms search; Rising Rival
+uses Skill Level 6 with a 500 ms search. These are named, uncalibrated engine
+tiers, not a measurement or claim about the human player's rating. The Lite
+engine may not match full Stockfish calibration exactly. The project makes no
+human-Elo or win-rate claim.
