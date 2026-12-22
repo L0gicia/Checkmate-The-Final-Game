@@ -22,7 +22,7 @@
   </header>
   <dialog id="roadmap-dialog" aria-labelledby="roadmap-title">
     <div class="field-guide-head"><div><div class="eyebrow">READ ONLY · ENCOUNTER CONFIGURATION</div><h2 id="roadmap-title" tabindex="-1">Ante Roadmap</h2></div><button id="roadmap-close" class="transition-button">Close</button></div>
-    <p class="field-guide-intro">The Roadmap shows the exact opponent controller. Native Stockfish UCI_Elo values are engine targets, not measured human ratings; the opening Skill Level is also uncalibrated. Later encounter tiers and quotas are structural placeholders. No boss rule is implemented yet.</p>
+    <p class="field-guide-intro">The Roadmap shows the exact opponent controller. Native Stockfish UCI_Elo values are engine targets, not measured human ratings; the opening Skill Level is also uncalibrated. Later encounter tiers and quotas are structural placeholders. Boss Blind rules are provisional cash-only prototypes and appear in each preview.</p>
     <p id="roadmap-position" class="roadmap-position"></p>
     <div id="roadmap-entries" class="roadmap-entries"></div>
   </dialog>
@@ -41,8 +41,8 @@
         <p id="engine-message" class="engine-message" aria-live="polite">Loading the local Stockfish engine…</p>
         <button id="recover-engine" class="undo" hidden>Retry local engine</button>
         <div id="launch-help" role="status" hidden>
-          <strong>Local engine needs attention</strong>
-          <p>Reload this page. If the local engine still fails, report the browser error to the maintainer.</p>
+          <strong>Starting the local engine?</strong>
+          <p>Reload the page. If the local engine still fails, report the error and the source revision shown below.</p>
         </div>
       </section>
       <section id="master-card-panel" class="master-card-panel" aria-labelledby="master-cards-heading" hidden>
