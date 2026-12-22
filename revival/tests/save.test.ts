@@ -25,6 +25,23 @@ describe('versioned local run persistence', () => {
     expect(restored.run).toMatchObject({ turn: 'engine', movesLeft: 49, score: 0, processedEventIds: ['persist:e4'] });
   });
 
+  it('preserves h1 rook identity when inspected, explicitly benched, restored, redeployed and begun', () => {
+    const prep = { ...createAnteRun('h1-identity', 'prep'), cash: 20 };
+    const id = prep.army.lineup.h1!;
+    expect(id).toBe('white:r:h1');
+    const loaded = roundTrip(prep).run;
+    expect(loaded.army.lineup.h1).toBe(id);
+    const benched = benchRunPiece(loaded, id);
+    expect(benched.army.pieces[id]).toMatchObject({ id, status: 'reserve', type: 'r' });
+    expect(benched.army.reserveIds).toContain(id);
+    const afterRefresh = roundTrip(benched).run;
+    expect(afterRefresh.army.pieces[id].status).toBe('reserve');
+    const restored = deployRunPiece(afterRefresh, id, 'h1');
+    expect(restored.army.lineup.h1).toBe(id);
+    const started = beginEncounter(restored);
+    expect(started.boardIds.h1).toBe(id);
+  });
+
   it('round-trips cash-out, shop, open pack, win and loss phases with seed counters', () => {
     const active = beginEncounter(createAnteRun('phase-seed', 'prep'));
     const cleared = recordEngineOutcome({ ...active, turn: 'engine', score: active.goal }, 'live', 'clear-event');

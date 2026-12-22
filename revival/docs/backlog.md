@@ -1,5 +1,10 @@
 # Revival backlog and stage gates
 
+## Release gate — board geometry and prep identity
+
+- A legal sparse board must still render 64 equal grid cells (8×8), with square cell boxes and no board overflow. Sparse left/right mirrored cases and available wide viewport measurements are recorded in `../STATUS.md` Checkpoint 19; narrow viewport remains unverified because the browser surface did not expose viewport resizing.
+- Clicking a piece row is inspection only. Moving a deployed piece to Reserve requires an explicit confirmation, retains its stable ID in the roster, and offers an accessible same-ID deploy action. The h1 Rook flow was exercised through reload and match start in a controlled browser fixture; David's local save was not touched.
+
 ## Stage 5A reviewed; Stage 5B partial checkpoint
 
 - The Field Guide is available from every mode and transition screen, generated from the authoritative game registries, section-filtered, read-only, and labels live/prototype/wired-not-offered/planned/legacy-only entries. Alias coverage and registry parity tests are in place. Exact evidence is recorded in `../STATUS.md` Checkpoint 17.

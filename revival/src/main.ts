@@ -27,6 +27,7 @@ let devPreviewSeeded = false;
 let devPromotionPreview = false;
 let devArmyPreview = false;
 let devScoreFixture = false;
+let devIdentityPreview = false;
 let engine: UciEngine | null = null;
 let engineReady = false;
 let engineBusy = false;
@@ -372,6 +373,7 @@ function renderRunTransition(screen: HTMLElement) {
     const cfg = getEncounterEngineConfig(next.index);
     transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, `${next.name} preview`);
     const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `Quota ${next.goal} · 50 White moves · ${cfg.tierName} (Skill ${cfg.skillLevel}/20). ${next.tier === 'placeholder' ? 'This later-ante ladder value is a structural placeholder, not calibrated balance.' : ''}`; screen.append(detail);
+    if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts deployed. Clicking a piece row is inspection; reserve changes require an explicit action and confirmation.'; screen.append(fixture); }
     if (saveNotice) { const notice = document.createElement('p'); notice.className='save-notice'; notice.textContent=saveNotice; screen.append(notice); }
     const roster = document.createElement('section'); roster.className = 'army-prep'; roster.setAttribute('aria-label', 'Persistent White army');
     const rosterHeading = document.createElement('h3'); rosterHeading.textContent = `White army · ${rosterCount(run.army)}/${run.army.rosterCapacity} roster · ${deployedCount(run.army)}/${run.army.deployCapacity} deployed`; roster.append(rosterHeading);
@@ -380,8 +382,8 @@ function renderRunTransition(screen: HTMLElement) {
     for (const piece of entries) {
       const square = Object.entries(run.army.lineup).find(([, id]) => id === piece.id)?.[0];
       const row = document.createElement('article'); row.className = 'army-piece-row';
-      const info = document.createElement('p'); info.textContent = `${piece.id} · ${piece.type.toUpperCase()} · ${piece.baseChips} base chips${piece.modifierIds.length ? ` · ${piece.modifierIds.join(', ')}` : ''} · ${square ? `deployed ${square}` : 'reserve'}`; row.append(info);
-      if (piece.status === 'deployed' && piece.type !== 'k') row.append(transitionButton(`Bench ${piece.id}`, `bench-${piece.id}`, () => { run = benchRunPiece(run, piece.id); update(); focusTransition('#transition-title'); }));
+      const info = document.createElement('p'); info.textContent = `${piece.id} · ${piece.type.toUpperCase()} · ${piece.baseChips} base chips${piece.modifierIds.length ? ` · ${piece.modifierIds.join(', ')}` : ''} · ${square ? `deployed at ${square}` : 'in Reserve'}`; row.append(info);
+      if (piece.status === 'deployed' && piece.type !== 'k') row.append(transitionButton(`Move ${piece.id} to Reserve`, `bench-${piece.id}`, () => { if (window.confirm(`Move ${piece.id} from ${square} to Reserve? It stays in your army and can be deployed again before the next match.`)) { run = benchRunPiece(run, piece.id); update(); focusTransition('#transition-title'); } }));
       if (piece.status === 'reserve') {
         const legal = legalDeploySquares(run.army, piece.id);
         if (legal.length) {
@@ -578,7 +580,16 @@ document.addEventListener('keydown', (e) => {
 
 try {
   const search = new URLSearchParams(location.search);
-  if (import.meta.env.DEV && search.has('dev-preview-cashout')) {
+  if (import.meta.env.DEV && search.has('dev-preview-prep-identity') && run.seed !== 'dev-prep-identity') {
+    devIdentityPreview = true;
+    run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
+    soloGame = createGame(run.encounterStartFen); game = soloGame;
+  } else if (import.meta.env.DEV && search.has('dev-preview-sparse-board')) {
+    mode = 'practice';
+    const mirrored = search.get('dev-preview-sparse-board') === 'mirror';
+    practiceGame = createGame(mirrored ? 'k7/8/8/8/8/8/8/6RK w - - 0 1' : '7k/8/8/8/8/8/8/KR6 w - - 0 1');
+    game = practiceGame;
+  } else if (import.meta.env.DEV && search.has('dev-preview-cashout')) {
     devPreviewSeeded = true;
     run = createAnteRun('dev-preview-cashout');
     run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:engine-reply');

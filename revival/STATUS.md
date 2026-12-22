@@ -1,5 +1,13 @@
 # Revival status
 
+## Checkpoint 19 — sparse-board geometry and h1 roster safety
+
+- Follow-up release gate: a sparse legal board in Hotseat Practice and the persistent h1 Rook in Ante prep. The CSS grid had eight tracks but `1fr` retained each track's intrinsic minimum; unoccupied columns/rows could compress around glyph-bearing tracks. Board columns and rows now use `repeat(8, minmax(0, 1fr))`, so glyph content cannot resize a track. No move logic changed.
+- Prep action text now says `Move <piece ID> to Reserve` and asks for confirmation stating the piece remains owned and can be redeployed. The piece row reports `deployed at h1` or `in Reserve`; a reserve item keeps its ID and shows an explicit deploy square and Deploy action. Clicking its roster text only inspected it and did not alter lineup or ownership.
+- Browser sparse fixtures used legal FENs with occupied a1/b1 and h8, then their horizontal mirror. At browser viewport 1180×757, both produced exactly 64 buttons in eight rows/eight columns. Cell widths and heights were 75.6875–75.703125 CSS px; maximum width/height difference was 0.015625 px. No missing blank cells or overflow within the board. A narrow browser viewport could not be set through the available CDP UI controls, so mobile/narrow geometry remains unverified.
+- Actual prep browser flow: h1 Rook initially shown deployed; clicking its text left the lineup at 16/16. Keyboard activation of the explicit Reserve action opened confirmation; after accepting it, the exact `white:r:h1` ID remained in the roster as Reserve and offered h1 as a legal deploy square. Reload restored that reserve state. Re-deployed the same ID at h1, began the match, and the board exposed `h1 White r`. This was an isolated development fixture; David's actual save was not opened or modified.
+- Tests/build at this source checkpoint: `npm run typecheck`; `npm test` (78 across 14 files); `npm run build`; `git diff --check`. Domain save coverage round-trips the h1 identity through deployed, reserve, reload, redeployment and match start. Board geometry itself was measured in the browser; no automated layout-test framework was added.
+
 ## Checkpoint 18 — Stage 5B partial: category studies and targeted edition
 
 - Baseline is reviewed Stage 5A `01e8248e8b33ec521aad333e74622d0413c2e89a`; local and remote revival matched before work and remote main remains `4bfe289c38445ca845982475d43771054b87cb26`. Work remains on the existing revival branch, with no dependency or legacy changes.
