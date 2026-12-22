@@ -3,6 +3,7 @@ import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from '../src/roguelike/army';
 import { MASTER_CARD_DEFINITIONS } from '../src/roguelike/scoreEngine';
+import { BOSS_REGISTRY } from '../src/roguelike/bosses';
 import { CASHOUT_VOUCHER_OFFER, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
 
 describe('Field Guide registry parity', () => {
@@ -45,5 +46,14 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'legacy-master-pack')).toMatchObject({ status: 'legacy-only', previousNames: ['MC'] });
     expect(entries.find((entry) => entry.id === 'planned-cardsofchess')?.status).toBe('planned');
     expect(entries.find((entry) => entry.id === 'planned-chaturanga')?.status).toBe('planned');
+  });
+  it('lists each live provisional boss rule and its tactic, cash reward and expiration', () => {
+    for (const boss of BOSS_REGISTRY) {
+      const entry = entries.find((item) => item.id === `boss-${boss.id}`);
+      expect(entry).toMatchObject({ section: 'Bosses', status: 'prototype', effect: boss.description });
+      expect(entry?.timing).toContain(boss.tactic);
+      expect(entry?.target).toContain(`+$${boss.cashBonus}`);
+      expect(entry?.risk).toContain('does not change chess legality, score or quota');
+    }
   });
 });

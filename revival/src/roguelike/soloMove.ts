@@ -8,6 +8,7 @@ export interface SoloMoveGame {
   turn(): 'w' | 'b';
   move(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n'): null | { before: string; from: Square; to: Square; promotion?: string; san: string; flags: string };
   outcome(): 'checkmate' | 'stalemate' | 'draw' | null;
+  inCheck(): boolean;
   undo(): unknown;
 }
 
@@ -21,7 +22,8 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
     if (!identityRun) { game.undo(); return null; }
     const score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight, run.army, identityRun.boardIds, run.masterCards);
     const gameOutcome = game.outcome();
-    const nextRun = recordPlayerMove(identityRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId);
+    const tactic = move.flags.includes('c') || move.flags.includes('e') ? 'capture' : move.flags.includes('k') || move.flags.includes('q') ? 'castle' : !game.inCheck() ? 'quiet' : null;
+    const nextRun = recordPlayerMove(identityRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic);
     if (nextRun === identityRun) { game.undo(); return null; }
     return { move, score, run: nextRun };
   } catch (error) {

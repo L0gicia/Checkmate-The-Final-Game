@@ -5,6 +5,7 @@ import { armyAtEncounterStart, buildEncounterPosition, recruitTemperedRook } fro
 import { encounterAt } from '../src/roguelike/progression';
 import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
+import { initialBossState } from '../src/roguelike/bosses';
 
 function roundTrip(run: AnteRun, game = createGame()) {
   const result = readSave(serializeSave(createSave(run, game)));
@@ -24,6 +25,16 @@ describe('versioned local run persistence', () => {
     const restored = roundTrip(pending, board);
     expect(restored.game.history()).toEqual(['e4']);
     expect(restored.run).toMatchObject({ turn: 'engine', movesLeft: 49, score: 0, processedEventIds: ['persist:e4'] });
+  });
+
+  it('persists an active boss counter and award state without changing the board', () => {
+    const playing = { ...beginEncounter(createAnteRun('boss-save', 'prep')), boss: { ...initialBossState('quiet-study'), counters: { capture: 0, castle: 0, quiet: 2 } } };
+    const restored = roundTrip(playing);
+    expect(restored.run.boss).toEqual(playing.boss);
+    expect(restored.run.movesLeft).toBe(50);
+    expect(restored.game.history()).toEqual([]);
+    expect(restored.game.turn()).toBe('w');
+    expect(restored.run.boardIds).toEqual(playing.boardIds);
   });
 
   it('preserves h1 rook identity when inspected, explicitly benched, restored, redeployed and begun', () => {
@@ -103,7 +114,7 @@ describe('versioned local run persistence', () => {
     expect(restoreGame(restored.value).history()).toEqual(['e4']);
   });
 
-  it('migrates schema 2 to schema 4 without losing Master Cards or the Tempered edition slot', () => {
+  it('migrates schema 2 to schema 5 without losing Master Cards or the Tempered edition slot', () => {
     const run = createAnteRun('v2-migration', 'prep');
     const recruited = recruitTemperedRook(run.army);
     if ('error' in recruited) throw new Error(recruited.error);
@@ -115,9 +126,21 @@ describe('versioned local run persistence', () => {
     expect(restored.kind).toBe('valid');
     if (restored.kind !== 'valid') return;
     expect(restored.migrated).toBe(true);
-    expect(restored.value.schema).toBe(4);
+    expect(restored.value.schema).toBe(5);
     expect(restored.value.run.masterCards).toEqual([{ id: 'old-rook-card', cardId: 'rook-tempering' }]);
     expect(restored.value.run.army.pieces['piece:17'].editionId).toBe('tempered');
+  });
+
+  it('migrates a schema-4 prep save with its previous run data intact and initializes boss state', () => {
+    const base = createAnteRun('schema4-boss', 'prep');
+    const v4 = { ...base, boss: undefined, bossOrdinal: undefined };
+    const restored = readSave(JSON.stringify({ schema: 4, savedAt: Date.now(), run: v4, pgn: '' }));
+    expect(restored.kind).toBe('valid');
+    if (restored.kind !== 'valid') return;
+    expect(restored.migrated).toBe(true);
+    expect(restored.value.run.boss).toBeNull();
+    expect(restored.value.run.bossOrdinal).toBe(0);
+    expect(restored.value.run.cash).toBe(base.cash);
   });
 
   it('migrates schema-3 open legacy pack choice to slot one and adds slot two without charging', () => {

@@ -4,11 +4,12 @@ import { getEncounterEngineConfig, opponentSettingLabel } from './engine/anteStr
 import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
+import { bossById, initialBossState } from './roguelike/bosses';
 import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, VOUCHER_OFFERS, beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, cloneRunPiece, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
-import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY } from './roguelike/save';
-import { deployedCount, legalDeploySquares, rosterCount } from './roguelike/army';
+import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY } from './roguelike/save';
+import { buildEncounterPosition, deployedCount, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
 import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
 import { roadmapPosition } from './roguelike/roadmap';
@@ -31,6 +32,7 @@ let devPromotionPreview = false;
 let devArmyPreview = false;
 let devScoreFixture = false;
 let devIdentityPreview = false;
+let devBossFixture = false;
 let engine: UciEngine | null = null;
 let engineReady = false;
 let engineBusy = false;
@@ -44,7 +46,7 @@ let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 
 try {
   const currentRaw = localStorage.getItem(SAVE_KEY);
-  const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
+  const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
   if (stored.kind === 'valid') { run = stored.value.run; soloGame = createGame(run.encounterStartFen); soloGame.loadPgn(stored.value.pgn); game = soloGame; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
@@ -188,7 +190,7 @@ guideDialog.addEventListener('close', () => document.querySelector<HTMLButtonEle
 
 const roadmapDialog = document.querySelector<HTMLDialogElement>('#roadmap-dialog')!;
 function renderRoadmap() {
-  const { current, next, entries } = roadmapPosition(run.encounterIndex);
+  const { current, next, entries } = roadmapPosition(run.encounterIndex, run.seed);
   const position = document.querySelector<HTMLElement>('#roadmap-position')!;
   position.textContent = `Current: ${current ? `Ante ${current.ante} · ${current.name} · quota ${current.goal}` : 'Run complete'} · Next: ${next ? `Ante ${next.ante} · ${next.name} · quota ${next.goal}` : 'Final encounter'}.`;
   const host = document.querySelector<HTMLElement>('#roadmap-entries')!; host.replaceChildren();
@@ -197,7 +199,7 @@ function renderRoadmap() {
     const title = document.createElement('h3'); title.textContent = `Ante ${entry.ante} · ${entry.name}`;
     const details = document.createElement('p'); details.textContent = `Quota ${entry.goal} points · ${entry.tierName} · ${entry.strengthLabel}`;
     const status = document.createElement('p'); status.textContent = `${entry.status === 'placeholder' ? 'Quota: provisional structural placeholder; not balance-tested. ' : 'Quota: configured first-ante baseline. '}${entry.strengthMode === 'native-elo' ? `Opponent: exact Stockfish native UCI_Elo target ${entry.strengthSetting}; provisional engine setting, not a measured human or player rating.` : 'Opponent: opening Skill Level 0; retained pending evidence for a weaker-than-floor setting, and uncalibrated.'}`;
-    const boss = document.createElement('p'); boss.textContent = entry.name === 'Boss Blind' ? `Boss rule: ${entry.bossRule ?? 'none implemented; ordinary chess rules apply.'}` : '';
+    const boss = document.createElement('p'); const selectedBoss = entry.index === run.encounterIndex ? run.boss : null; boss.textContent = entry.name === 'Boss Blind' ? `Boss rule: ${selectedBoss ? `${bossById(selectedBoss.id)?.name}: ${bossById(selectedBoss.id)?.description}` : entry.bossRule ?? 'boss rule is selected when this encounter is reached.'}` : '';
     article.append(title, details, status); if (boss.textContent) article.append(boss); host.append(article);
   }
 }
@@ -405,7 +407,8 @@ function renderSolo() {
   const phaseMessage = run.phase === 'lost' ? 'Run lost. Restart is available.'
     : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal} points); waiting for Stockfish’s reply.`
     : run.message;
-  liveStatus.textContent = phaseMessage;
+  const boss = run.boss ? bossById(run.boss.id)! : null;
+  liveStatus.textContent = boss ? `${phaseMessage} Boss tactic · ${boss.name}: ${run.boss!.counters[boss.tactic]} / ${boss.required}; ${run.boss!.awarded ? 'reward locked in' : `+$${boss.cashBonus} at successful cash-out; expires after this match`}.` : phaseMessage;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
     ? `${run.lastScore.primaryCategory} · tags ${run.lastScore.tags.join(', ')} · ${run.lastScore.chips} chips × ${run.lastScore.multiplier} multiplier = ${run.lastScore.points} points. ${run.lastScore.operations.map((op) => `${op.sequence}. ${op.sourceLabel}${op.targetId ? ` [${op.targetId}]` : ''}: ${op.note}`).join(' · ')}`
     : 'Make a legal checking move to score. Checkmate clears the match immediately.';
@@ -531,6 +534,8 @@ function renderRunTransition(screen: HTMLElement) {
     const cfg = getEncounterEngineConfig(next.index);
     transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, `${next.name} preview`);
     const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `Quota ${next.goal} · 50 White moves · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${next.tier === 'placeholder' ? 'This later-ante ladder value is a structural placeholder, not calibrated balance.' : ''}`; screen.append(detail);
+    if (run.boss) { const def = bossById(run.boss.id)!; const boss = document.createElement('p'); boss.className = 'boss-preview'; boss.textContent = `Boss rule · ${def.name}: ${def.description} Progress ${run.boss.counters[def.tactic]} / ${def.required}.`; screen.append(boss); }
+    if (import.meta.env.DEV && devBossFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development boss fixture: no match was played to reach this preview.'; screen.append(fixture); }
     renderPrepBoard(screen);
     if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts deployed. Clicking a piece row is inspection; reserve changes require an explicit action and confirmation.'; screen.append(fixture); }
     if (saveNotice) { const notice = document.createElement('p'); notice.className='save-notice'; notice.textContent=saveNotice; screen.append(notice); }
@@ -576,6 +581,7 @@ function renderRunTransition(screen: HTMLElement) {
       [`Unused moves (${run.movesLeft} left · $1 per ${10} · cap $4)`, `+$${total.unusedMoves}`],
       [`Interest on pre-payout bankroll ($${total.prePayoutBankroll}: $1 per $5, cap $${INTEREST_CAP + (run.voucherRedeemed ? VOUCHER_INTEREST_CAP_BONUS : 0)})`, `+$${total.interest}`],
       ...(total.cashoutVoucherBonus ? [['Match Purse · one-use voucher' as string, `+$${total.cashoutVoucherBonus}`] as [string, string]] : []),
+      ...(run.boss ? [[`Boss reward · ${bossById(run.boss.id)?.name ?? 'Boss'}`, total.bossBonus ? `+$${total.bossBonus}` : '+$0 · target not met'] as [string, string]] : []),
       ['Total to collect', `$${total.total}`],
     ];
     for (const [term, value] of rows) { const dt = document.createElement('dt'); dt.textContent = term; const dd = document.createElement('dd'); dd.textContent = value; breakdown.append(dt, dd); }
@@ -753,6 +759,16 @@ try {
     devIdentityPreview = true;
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
+  } else if (import.meta.env.DEV && search.has('dev-preview-boss')) {
+    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    if (!hasStoredRun) {
+      devBossFixture = true;
+      const base = createAnteRun('dev-preview-boss', 'prep');
+      const position = buildEncounterPosition(base.army, 2);
+      if (!('reason' in position)) run = { ...base, encounterIndex: 2, ante: 1, match: MATCHES[2], goal: encounterAt(2).goal, encounterStartFen: position.fen, boardIds: position.boardIds,
+        boss: initialBossState('quiet-study'), bossOrdinal: 1, message: 'Development Boss Blind fixture. Use a quiet legal move to verify the encounter-only counter.' };
+      soloGame = createGame(run.encounterStartFen); game = soloGame;
+    }
   } else if (import.meta.env.DEV && search.has('dev-preview-native-elo')) {
     devPreviewSeeded = true;
     saveNotice = '';
@@ -771,7 +787,7 @@ try {
     practiceGame = createGame(mirrored ? 'k7/8/8/8/8/8/8/6RK w - - 0 1' : '7k/8/8/8/8/8/8/KR6 w - - 0 1');
     game = practiceGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-pack-reload')) {
-    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devPreviewSeeded = true;
       devPersistentPackFixture = true;

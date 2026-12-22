@@ -3,6 +3,7 @@ import { CHECK_CATEGORIES, type CheckCategory, type CheckScoreBreakdown } from '
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
 import { calculateCheckScore, MASTER_CARD_DEFINITIONS, type MasterCardId } from './scoreEngine';
 import { consumeSeed } from './seeded';
+import { advanceBoss, bossById, bossForOrdinal, bossReward, initialBossState, type BossId, type BossState, type BossTactic } from './bosses';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
 import { benchPiece, buildEncounterPosition, clonePiece, createInitialArmy, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, repositionDeployedPiece, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, TEMPERED_ROOK } from './army';
 
@@ -39,7 +40,7 @@ export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'recruit'; definitionId: 'tempered-rook' }
   | { id: string; name: string; price: number; description: string; kind: 'master-card'; cardId: 'file-scholar' | 'capture-focus' };
 
-export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; prePayoutBankroll: number; total: number }
+export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; bossBonus: number; prePayoutBankroll: number; total: number }
 export interface AnteRun {
   ante: number;
   seed: string;
@@ -73,6 +74,8 @@ export interface AnteRun {
   activePackId: string | null;
   cashoutVoucherRedeemed: boolean;
   cashoutVoucherPending: boolean;
+  boss: BossState | null;
+  bossOrdinal: number;
   lastScore: CheckScoreBreakdown | null;
   message: string;
 }
@@ -263,6 +266,7 @@ export function createAnteRun(seed = 'checkmate-default-seed', initialPhase: 'pl
   return { ante: 1, seed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
     cash: 0, cashOut: 0, cashOutBreakdown: null, levels: {}, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false,
     masterCards: [], consumables: [], purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
+    boss: null, bossOrdinal: 0,
     message: 'Opening Match · Small Blind. Review the quota and opponent tier, then begin.' };
 }
 
@@ -325,9 +329,9 @@ export function cloneRunPiece(run: AnteRun, id: string): AnteRun {
 export function recoverBetweenEncounters(run: AnteRun): { army: Army; recoveredIds: string[] } { return recoverCapturedPieces(run.army); }
 
 function withEvent(run: AnteRun, eventId: string): AnteRun { return { ...run, processedEventIds: [...run.processedEventIds, eventId].slice(-128) }; }
-export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw', eventId: string): AnteRun {
+export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw', eventId: string, tactic: BossTactic | null = null): AnteRun {
   if (run.phase !== 'playing' || run.turn !== 'player' || run.movesLeft <= 0 || !eventId || run.processedEventIds.includes(eventId)) return run;
-  const next = withEvent({ ...run, turn: outcome === 'live' ? 'engine' : 'done', score: run.score + (score?.total ?? 0), movesLeft: run.movesLeft - 1, lastScore: score ?? run.lastScore }, eventId);
+  const next = withEvent({ ...run, turn: outcome === 'live' ? 'engine' : 'done', score: run.score + (score?.total ?? 0), movesLeft: run.movesLeft - 1, lastScore: score ?? run.lastScore, boss: advanceBoss(run.boss, tactic) }, eventId);
   if (outcome === 'checkmate') return clearMatch(next, 'You delivered checkmate. Match cleared!');
   if (outcome === 'draw') return { ...next, phase: 'lost', message: 'The game ended in a draw. This run is a loss; restart to try again.' };
   return next.score >= next.goal
@@ -359,12 +363,14 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
   const interestCap = INTEREST_CAP + (run.voucherRedeemed ? VOUCHER_INTEREST_CAP_BONUS : 0);
   const interest = Math.min(interestCap, Math.floor(prePayoutBankroll * INTEREST_PER_FIVE_CASH / INTEREST_CASH_STEP));
   const cashoutVoucherBonus = run.cashoutVoucherPending ? 3 : 0;
-  return { base, unusedMoves, interest, cashoutVoucherBonus, prePayoutBankroll, total: base + unusedMoves + interest + cashoutVoucherBonus };
+  const bossBonus = bossReward(run.boss);
+  return { base, unusedMoves, interest, cashoutVoucherBonus, bossBonus, prePayoutBankroll, total: base + unusedMoves + interest + cashoutVoucherBonus + bossBonus };
 }
 function clearMatch(run: AnteRun, message: string): AnteRun {
   const cashOutBreakdown = calculateCashOut(run);
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
   return { ...withPackAliases(run, packs.slots, null), phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, cashoutVoucherPending: false, cashOutBreakdown, cashOut: cashOutBreakdown.total, purchasedThisShop: [], offers: [], rerolls: 0,
+    boss: run.boss ? { ...run.boss, awarded: cashOutBreakdown.bossBonus > 0 } : null,
     message: `${message} Cash-out is ready; continue to collect $${cashOutBreakdown.total}.` };
 }
 
@@ -552,7 +558,9 @@ export function leaveShop(run: AnteRun): AnteRun {
   const recovery = recoverCapturedPieces(run.army);
   const position = buildEncounterPosition(recovery.army, next.index);
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
-  return { ...run, army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, goal: next.goal, movesLeft: MOVES_PER_ANTE,
+  const isBoss = next.slot === 2;
+  const boss = isBoss ? initialBossState(bossForOrdinal(run.seed, run.bossOrdinal).id) : null;
+  return { ...run, boss, bossOrdinal: run.bossOrdinal + (isBoss ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, goal: next.goal, movesLeft: MOVES_PER_ANTE,
     cashOut: 0, cashOutBreakdown: null, offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${next.goal} points · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }

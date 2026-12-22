@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
 import { createAnteRun } from '../src/roguelike/anteRun';
+import { initialBossState } from '../src/roguelike/bosses';
 
 describe('single solo player move transaction', () => {
   it('commits a nonchecking move once and records no check score', () => {
     const game = createGame();
-    const result = commitSoloPlayerMove(createAnteRun(), game, 'e2', 'e4', undefined, 'move:e2e4');
+    const source = { ...createAnteRun(), boss: initialBossState('quiet-study') };
+    const result = commitSoloPlayerMove(source, game, 'e2', 'e4', undefined, 'move:e2e4');
     expect(result?.run).toMatchObject({ movesLeft: 49, score: 0, turn: 'engine', processedEventIds: ['move:e2e4'] });
     expect(result?.score).toBeNull();
+    expect(result?.run.boss?.counters.quiet).toBe(1);
     expect(game.history()).toEqual(['e4']);
     expect(commitSoloPlayerMove(result!.run, game, 'd2', 'd4', undefined, 'move:d2d4')).toBeNull();
     expect(game.history()).toEqual(['e4']);
@@ -22,12 +25,13 @@ describe('single solo player move transaction', () => {
     expect(directResult?.run).toMatchObject({ score: 11, movesLeft: 49 });
 
     const capture = createGame('4k3/8/8/8/8/8/8/R3r2K w - - 0 1');
-    const captureRun = { ...createAnteRun(), boardIds: { a1: 'white:r:a1', e1: 'black:0:back:e1', h1: 'white:k:h1' } };
+    const captureRun = { ...createAnteRun(), boss: initialBossState('capture-contract'), boardIds: { a1: 'white:r:a1', e1: 'black:0:back:e1', h1: 'white:k:h1' } };
     const captureResult = commitSoloPlayerMove(captureRun, capture, 'a1', 'e1', undefined, 'capture-check');
     expect(captureResult?.move.flags).toContain('c');
     expect(captureResult?.score?.category).toBe('Cross Check');
     expect(captureResult?.score?.tags).toEqual(['direct','capture','cross']);
     expect(captureResult?.run.movesLeft).toBe(49);
+    expect(captureResult?.run.boss?.counters.capture).toBe(1);
   });
 
   it('routes capture underpromotion through scoring, move budget and engine turn exactly once', () => {

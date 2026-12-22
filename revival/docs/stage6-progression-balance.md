@@ -27,6 +27,18 @@ Existing legal fixtures yield 9 points for a direct Bishop check, 48 for a Bisho
 
 The high examples come from the current category bases and primary-category rule. A quota policy that requires multiple checks would require changing category scoring or adding a new cap/threshold rule; moving the earliest quota above 1,512 would instead sharply change the early game. No evidence here chooses between those designs. Keep both policies visible as a design decision: (A) preserve rare high-value one-check clears as a jackpot build outcome, or (B) require more than one scoring move in every match and deliberately rebalance scores/quotas to enforce that. Current behavior remains unchanged pending that choice.
 
+## Boss Blind prototype slice (Checkpoint 27)
+
+The first separable boss effects are cash-only and do not choose or change the unresolved one-check policy. A dedicated `boss` seed purpose selects among three typed registry entries without repeats until all entries have appeared. The selected rule and per-tactic counters persist in schema 5 saves; v1–v4 migrations initialize this state and preserve existing run data.
+
+| Boss | Legal White tactic | Counter | Successful-clear payout | Expiration |
+|---|---|---:|---:|---|
+| Capture Contract | Capture, including en passant | 1 | +$2 | End of this Boss Blind |
+| Castle Dividend | Castle | 1 | +$2 | End of this Boss Blind |
+| Quiet Study | Non-checking legal move | 3 | +$2 | End of this Boss Blind |
+
+These are provisional prototypes, not tuned balance. The bonus is itemized at cash-out and included in its once-only snapshot. A lost match earns no bonus. Category-target rewards, suppressions, caps, taxes, check score or quota modifiers, three-check and all other candidate bosses remain deferred. Seeded selection/counters and payout are covered by unit tests; a real browser fixture is a smoke route for the pending review, not a played Boss Blind.
+
 ## Match Purse correction
 
 Match Purse remains a one-use $3 bonus on the next successful match cash-out. Its price is now $1 rather than $7. In the existing interest formula, spending $1 can reduce the next cash-out's interest by at most $1; therefore a successful next match leaves at least $1 more cash than declining the voucher, while a lost next match forfeits the $1 purchase. This narrow price correction is provisional and does not change base, unused-move or interest payout rules. The Field Guide reads the price/effect from the same offer registry.
