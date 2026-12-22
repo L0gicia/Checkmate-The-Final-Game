@@ -1,5 +1,5 @@
 Checkmate browser playtest build
 
-Source: L0gicia/Checkmate-The-Final-Game revival/browser-chess at 180ad43e53af416118614c97004ccd46894349de
+Source: L0gicia/Checkmate-The-Final-Game revival/browser-chess at c4f1205d9382c64efbd28abed6bb6b1ec32e61c8
 Build: revival/ npm ci; npm run build (Vite --base=./)
-Packaging: copied the built index.html, assets/ and engine/ from revival/dist. Preserved the hosted-page startup recovery copy while syncing the source UI: replaced its launch label/help text with the existing reload-and-report guidance and renamed the modified bundle to checkmate-hosted.js. No application source, chess logic, engine runtime, WASM, CSS, licensing, provenance, or source archive was changed.
+Packaging: copied the production index.html, assets/ and engine/ from revival/dist. Renamed the generated JS asset to checkmate-hosted.js and retained the hosted-page reload-and-report recovery guidance. No local-only launcher or portable README dependency is included. The native UCI_Elo targets shown in the Roadmap are Stockfish engine settings, not measured human ratings. The below-floor opener remains Skill Level 0 because the experimental weakening comparison had no completed outcomes. Development fixtures are absent from this production build. Stockfish license, provenance, runtime and corresponding source archive are included.
