@@ -33,6 +33,13 @@ describe('local engine ante settings and UCI bridge', () => {
     expect(() => getAnteEngineConfig(25)).toThrow(RangeError);
   });
 
+  it('keeps configured search budgets progressive and does not alias them to native Elo targets', () => {
+    const configured = ANTE_ENGINE_CONFIGS.slice(0, 3);
+    expect(configured.map((config) => config.moveTimeMs)).toEqual([200, 400, 600]);
+    expect(configured.map((config) => config.skillLevel)).toEqual([0, 5, 8]);
+    expect(configured.every((config) => !('uciElo' in config) && !('rating' in config))).toBe(true);
+  });
+
   it('sends the configured strength and returns the engine UCI move', async () => {
     const worker = new FakeWorker();
     const engine = new UciEngine(worker);

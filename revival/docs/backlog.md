@@ -11,6 +11,12 @@
 - A legal sparse board must still render 64 equal grid cells (8×8), with square cell boxes and no board overflow. Sparse left/right mirrored cases and available wide viewport measurements are recorded in `../STATUS.md` Checkpoint 19; narrow viewport remains unverified because the browser surface did not expose viewport resizing.
 - Clicking a piece row is inspection only. Moving a deployed piece to Reserve requires an explicit confirmation, retains its stable ID in the roster, and offers an accessible same-ID deploy action. The h1 Rook flow was exercised through reload and match start in a controlled browser fixture; David's local save was not touched.
 
+# Stage 6A calibration follow-up
+
+- The first paired internal Stockfish pilot is recorded in `stage6a-calibration.md` and `opponent-calibration-stage-6a.json`. It does not establish human-equivalent Elo or a precise reference-pool rating. Keep all current configs as named settings and leave later opponent/quota entries provisional.
+- Before introducing rating bands, collect a larger paired/color-balanced dataset against a credible human-rating anchor pool under comparable time controls, include uncertainty and out-of-sample validation, and separately simulate/test score-quota clear difficulty. Preserve exact UCI command settings and engine provenance in every result.
+- No 3-check or check-averse opponent policy was added; any variant policy needs separate rules, terminal and strength evidence.
+
 ## Stage 5A reviewed; Stage 5B partial checkpoint
 
 ### Stage 5B continuation — checkpoint 21

@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "startedAt": "2026-12-22T20:31:36.859Z",
+  "elapsedSeconds": 365,
+  "engine": "Stockfish 19 Lite single-threaded WASM, exact project bundle",
+  "engineVersion": "stockfish@19.0.2",
+  "machine": {
+    "platform": "linux",
+    "release": "6.18.64",
+    "architecture": "x64",
+    "logicalCores": 3,
+    "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+    "node": "v24.22.3"
+  },
+  "provenance": "revival/dist/engine/PROVENANCE.txt; corresponding upstream source archive included with bundle",
+  "controller": "UCI_LimitStrength false + Skill Level for candidate; UCI_LimitStrength true + UCI_Elo for reference; go movetime equals candidate profile moveTimeMs on both sides",
+  "anchors": "Internal native Stockfish UCI_Elo settings only. Not human ratings, FIDE ratings, or online-player anchors.",
+  "gameDesign": {
+    "openings": [
+      {
+        "id": "open-e4-e5-nf3-nc6",
+        "san": [
+          "e4",
+          "e5",
+          "Nf3",
+          "Nc6"
+        ]
+      },
+      {
+        "id": "open-d4-d5-c4-e6",
+        "san": [
+          "d4",
+          "d5",
+          "c4",
+          "e6"
+        ]
+      }
+    ],
+    "openingSetId": "checkmate-stage-6a-v1",
+    "randomEngineSeed": "Stockfish Skill Level has no supported UCI random seed; engine randomness is not repeatable",
+    "colors": "each opening played once per candidate color",
+    "maxPlies": 100,
+    "maxPlyResult": "draw, explicitly marked truncated",
+    "gamesPerCandidateAnchor": 4
+  },
+  "results": [
+    {
+      "candidate": {
+        "id": "opening-lessons",
+        "skillLevel": 0,
+        "moveTimeMs": 200,
+        "referenceElo": 1320
+      },
+      "nativeAnchor": {
+        "uciElo": 1320
+      },
+      "games": [
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "white",
+          "result": "loss",
+          "score": 0,
+          "plies": 60,
+          "truncated": false
+        },
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "black",
+          "result": "win",
+          "score": 1,
+          "plies": 22,
+          "truncated": false
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "white",
+          "result": "loss",
+          "score": 0,
+          "plies": 86,
+          "truncated": false
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "black",
+          "result": "draw",
+          "score": 0.5,
+          "plies": 100,
+          "truncated": true
+        }
+      ],
+      "wins": 1,
+      "draws": 1,
+      "losses": 2,
+      "score": 1.5,
+      "scorePercent": 37.5,
+      "nativeReferenceSetting": 1320
+    },
+    {
+      "candidate": {
+        "id": "rising-rival",
+        "skillLevel": 5,
+        "moveTimeMs": 400,
+        "referenceElo": 1700
+      },
+      "nativeAnchor": {
+        "uciElo": 1700
+      },
+      "games": [
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "white",
+          "result": "win",
+          "score": 1,
+          "plies": 53,
+          "truncated": false
+        },
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "black",
+          "result": "win",
+          "score": 1,
+          "plies": 92,
+          "truncated": false
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "white",
+          "result": "win",
+          "score": 1,
+          "plies": 55,
+          "truncated": false
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "black",
+          "result": "draw",
+          "score": 0.5,
+          "plies": 100,
+          "truncated": true
+        }
+      ],
+      "wins": 3,
+      "draws": 1,
+      "losses": 0,
+      "score": 3.5,
+      "scorePercent": 87.5,
+      "nativeReferenceSetting": 1700
+    },
+    {
+      "candidate": {
+        "id": "boss-board",
+        "skillLevel": 8,
+        "moveTimeMs": 600,
+        "referenceElo": 2200
+      },
+      "nativeAnchor": {
+        "uciElo": 2200
+      },
+      "games": [
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "white",
+          "result": "win",
+          "score": 1,
+          "plies": 69,
+          "truncated": false
+        },
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "black",
+          "result": "draw",
+          "score": 0.5,
+          "plies": 100,
+          "truncated": true
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "white",
+          "result": "win",
+          "score": 1,
+          "plies": 95,
+          "truncated": false
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "black",
+          "result": "win",
+          "score": 1,
+          "plies": 88,
+          "truncated": false
+        }
+      ],
+      "wins": 3,
+      "draws": 1,
+      "losses": 0,
+      "score": 3.5,
+      "scorePercent": 87.5,
+      "nativeReferenceSetting": 2200
+    }
+  ],
+  "limitations": [
+    "Four games per pair are a smoke-sized sample, not a stable rating calibration; no pool-equivalent Elo point estimate is published.",
+    "Native UCI_Elo is a documented engine target and does not make this a human-rated pool.",
+    "The WASM Lite build and local fixed movetime controller are distinct from full Stockfish and any external rating pool.",
+    "Chess win strength does not measure the game’s check-score quota clear rate."
+  ]
+}
