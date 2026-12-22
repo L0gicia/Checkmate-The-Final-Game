@@ -13,8 +13,15 @@
       <button id="solo-mode" class="mode-button active" aria-pressed="true">Solo Ante Run</button>
       <button id="practice-mode" class="mode-button" aria-pressed="false">Hotseat Practice</button>
       <button id="lab-mode" class="mode-button" aria-pressed="false">Scoring Lab (practice)</button>
+      <button id="field-guide-open" class="mode-button">Field Guide</button>
     </nav>
   </header>
+  <dialog id="field-guide-dialog" aria-labelledby="field-guide-title">
+    <div class="field-guide-head"><div><div class="eyebrow">REFERENCE · NO GAME STATE CHANGES</div><h2 id="field-guide-title" tabindex="-1">Field Guide</h2></div><button id="field-guide-close" class="transition-button">Close</button></div>
+    <p class="field-guide-intro">Live rules and prototype values are labeled separately from legacy-only names and planned families. Opening this guide never advances a turn or changes your run.</p>
+    <label class="field-guide-filter">Show section <select id="field-guide-filter"></select></label>
+    <div id="field-guide-entries" class="field-guide-entries"></div>
+  </dialog>
   <section class="play">
     <aside id="run-left-rail" class="run-left-rail" hidden aria-label="Run score and inventory">
       <section class="engine-station" aria-labelledby="engine-station-heading">

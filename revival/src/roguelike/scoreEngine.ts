@@ -71,10 +71,10 @@ export const PIECE_AURAS = {
 export const PIECE_HEADS = { red: { label: 'Red Head', repeat: true } } as const;
 
 export const MASTER_CARD_DEFINITIONS = {
-  'rook-tempering': { name: 'Rook Tempering', description: 'Each checking rook adds 2 chips.' },
-  'knight-drill': { name: 'Knight Drill', description: 'Each checking knight adds 2 chips.' },
-  'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.' },
-  'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.' },
+  'rook-tempering': { name: 'Rook Tempering', description: 'Each checking rook adds 2 chips.', price: 5, sellPrice: 2 },
+  'knight-drill': { name: 'Knight Drill', description: 'Each checking knight adds 2 chips.', price: 5, sellPrice: 2 },
+  'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', price: 6, sellPrice: 3 },
+  'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', price: 6, sellPrice: 3 },
 } as const;
 
 export interface ScoreEngineInput {

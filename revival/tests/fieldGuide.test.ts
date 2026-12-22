@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
+import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
+import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from '../src/roguelike/army';
+import { MASTER_CARD_DEFINITIONS } from '../src/roguelike/scoreEngine';
+import { CONSUMABLE_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
+
+describe('Field Guide registry parity', () => {
+  const entries = buildFieldGuideEntries();
+  it('includes every active piece, check category, modifier and Master Card definition', () => {
+    for (const symbol of Object.keys(PIECE_BASE_CHIPS)) expect(entries.some((entry) => entry.id === `piece-${symbol}`)).toBe(true);
+    expect(entries.some((entry) => entry.id === `piece-${TEMPERED_ROOK.definitionId}`)).toBe(true);
+    for (const category of CHECK_CATEGORIES) expect(entries.find((entry) => entry.name === category.name)?.effect).toContain(`${category.baseChips} chips × ${category.baseMultiplier}`);
+    for (const id of Object.keys(MASTER_CARD_DEFINITIONS)) expect(entries.some((entry) => entry.id === `master-${id}`)).toBe(true);
+    for (const modifier of ['edition-tempered', 'edition-glass', 'edition-plastic', 'aura-natural', 'aura-laminated', 'head-red']) expect(entries.some((entry) => entry.id === modifier)).toBe(true);
+  });
+  it('describes current market consumables, voucher and pack from their authoritative registries', () => {
+    for (const [name, definition] of Object.entries(CONSUMABLE_DEFINITIONS)) expect(entries.find((entry) => entry.name === name)?.effect).toBe(definition.effect);
+    expect(SHOP_OFFERS.filter((item) => item.kind === 'consumable').every((offer) => offer.kind === 'consumable' && !!CONSUMABLE_DEFINITIONS[offer.consumable])).toBe(true);
+    expect(entries.find((entry) => entry.id === 'voucher-savings-mark')?.effect).toBe(VOUCHER_OFFER.description);
+    expect(entries.find((entry) => entry.id === 'pack-chaturanga')?.effect).toBe(PACK_OFFER.description);
+  });
+  it('maps only supported Chessvolution aliases and keeps legacy-only families separate', () => {
+    expect(entries.find((entry) => entry.name === 'Direct Check')?.previousNames).toEqual(['Chaturanji']);
+    expect(entries.find((entry) => entry.name === 'En Passant Check')?.previousNames).toEqual(['Sittuyin']);
+    expect(entries.find((entry) => entry.id === 'legacy-master-pack')).toMatchObject({ status: 'legacy-only', previousNames: ['MC'] });
+    expect(entries.find((entry) => entry.id === 'planned-cardsofchess')?.status).toBe('planned');
+    expect(entries.find((entry) => entry.id === 'planned-chaturanga')?.status).toBe('planned');
+  });
+});

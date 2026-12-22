@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASE_PAYOUTS, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_OFFER,
-  beginEncounter, buyPack, buyVoucher, choosePackConsumable, continueCashOut, createAnteRun, leaveShop, pieceChipBonus, purchaseShopOffer,
+  beginEncounter, buyPack, buyVoucher, choosePackConsumable, continueCashOut, createAnteRun, leaveShop, pieceChipBonus, purchaseShopOffer, sellMasterCard,
   recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable,
   type Consumable,
 } from '../src/roguelike/anteRun';
@@ -88,6 +88,19 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(purchased.masterCards).toEqual([{ id: 'knight-drill:0', cardId: 'knight-drill' }]);
     expect(pieceChipBonus(purchased, 'knight')).toBe(4);
     expect(purchaseShopOffer(purchased, knightOffer.id)).toBe(purchased);
+  });
+
+  it('sells one exact owned Master Card for its distinct refund and disables its score effect', () => {
+    const shop = { ...shopAfterSmall(20), offers: SHOP_OFFERS };
+    const offer = shop.offers.find((item) => item.kind === 'master-card' && item.cardId === 'file-scholar')!;
+    const purchased = purchaseShopOffer(shop, offer.id);
+    const instanceId = purchased.masterCards[0].id;
+    expect(purchased.cash).toBe(shop.cash - offer.price);
+    const sold = sellMasterCard(purchased, instanceId);
+    expect(sold.masterCards).toEqual([]);
+    expect(sold.cash).toBe(purchased.cash + 3);
+    expect(sellMasterCard(sold, instanceId)).toBe(sold);
+    expect(sellMasterCard({ ...purchased, phase: 'prep' }, instanceId)).toEqual({ ...purchased, phase: 'prep' });
   });
 
   it('guards player/engine phase, stable event IDs and explicit engine failure recovery', () => {

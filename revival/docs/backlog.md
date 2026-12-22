@@ -1,5 +1,11 @@
 # Revival backlog and stage gates
 
+## Stage 5A complete; awaiting review
+
+- The Field Guide is available from every mode and transition screen, generated from the authoritative game registries, section-filtered, read-only, and labels live/prototype/wired-not-offered/planned/legacy-only entries. Alias coverage and registry parity tests are in place. Exact evidence is recorded in `../STATUS.md` Checkpoint 17.
+- Master Cards remain visible and display-sortable during play, with trigger order separate. Shop inventory now exposes exact card instance, live effect, purchase/refund prices and exact-instance resale. Duplicate sale/refund is guarded.
+- Stage 5B entry still needs the three distinct consumable families and safe target/commit flows, a broader seeded shop, two independently protected pack slots and the five viable pack types, more vouchers, reload-safe transactions, and the wider Master Card inventory/effect assortment. Do not mark 5B complete from the 5A guide catalog: planned/legacy-only entries are not active.
+
 ## Stage 1 complete
 
 - Correctness fixes: atomic legal solo move/event handling including promotion; protected, stable pack sale state; distinct Master Card inventory and consumable/stat state; authoritative phase/turn and duplicate-event rejection; bounded UCI failure/recovery behavior.

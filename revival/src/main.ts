@@ -4,12 +4,14 @@ import { getEncounterEngineConfig } from './engine/anteStrength';
 import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucher, choosePackConsumable, cloneRunPiece, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, purchaseShopOffer, reorderMasterCard, rerollShop, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucher, choosePackConsumable, cloneRunPiece, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY } from './roguelike/save';
 import { deployedCount, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
+import { MASTER_CARD_DEFINITIONS } from './roguelike/scoreEngine';
+import { buildFieldGuideEntries, type FieldGuideEntry } from './roguelike/fieldGuide';
 import './style.css';
 
 let mode: 'solo' | 'practice' | 'lab' = 'solo';
@@ -91,6 +93,34 @@ function update() {
     catch { saveNotice = 'Save unavailable: browser storage is blocked or full.'; }
   }
 }
+
+const guideEntries = buildFieldGuideEntries();
+function renderFieldGuide(filter = 'All') {
+  const host = document.querySelector<HTMLElement>('#field-guide-entries')!;
+  host.replaceChildren();
+  for (const entry of guideEntries.filter((item) => filter === 'All' || item.section === filter)) {
+    const article = document.createElement('article'); article.className = 'field-guide-entry';
+    const title = document.createElement('h3'); title.textContent = entry.name;
+    const badge = document.createElement('span'); badge.className = 'guide-status'; badge.textContent = entry.status;
+    const section = document.createElement('p'); section.className = 'guide-meta'; section.textContent = entry.section;
+    const effect = document.createElement('p'); effect.textContent = entry.effect;
+    const timing = document.createElement('p'); timing.textContent = `When: ${entry.timing}`;
+    const target = document.createElement('p'); target.textContent = `Target: ${entry.target}`;
+    const risk = document.createElement('p'); risk.textContent = `Limits / risk: ${entry.risk}`;
+    article.append(title, badge, section, effect, timing, target, risk);
+    if (entry.previousNames?.length) { const aliases = document.createElement('p'); aliases.textContent = `Previous name: ${entry.previousNames.join(', ')}`; article.append(aliases); }
+    if (entry.evidence) { const evidence = document.createElement('p'); evidence.className = 'guide-evidence'; evidence.textContent = `Evidence: ${entry.evidence}`; article.append(evidence); }
+    host.append(article);
+  }
+}
+const guideDialog = document.querySelector<HTMLDialogElement>('#field-guide-dialog')!;
+const guideFilter = document.querySelector<HTMLSelectElement>('#field-guide-filter')!;
+for (const section of ['All', ...new Set(guideEntries.map((entry) => entry.section))]) { const option = document.createElement('option'); option.value = section; option.textContent = section; guideFilter.append(option); }
+renderFieldGuide();
+document.querySelector<HTMLButtonElement>('#field-guide-open')!.addEventListener('click', () => { renderFieldGuide(guideFilter.value); guideDialog.showModal(); document.querySelector<HTMLElement>('#field-guide-title')!.focus(); });
+document.querySelector<HTMLButtonElement>('#field-guide-close')!.addEventListener('click', () => guideDialog.close());
+guideFilter.addEventListener('change', () => renderFieldGuide(guideFilter.value));
+guideDialog.addEventListener('close', () => document.querySelector<HTMLButtonElement>('#field-guide-open')!.focus());
 
 function choose(square: Square) {
   if (mode === 'solo' && (!engineReady || engineBusy || game.turn() !== 'w' || game.outcome() || run.phase !== 'playing' || run.turn !== 'player')) return;
@@ -308,13 +338,7 @@ function renderMasterCards() {
   document.querySelector<HTMLElement>('#master-cards-heading')!.textContent = `Master Cards · ${run.masterCards.length}/5`;
   select.value = masterCardSort;
   select.onchange = () => { masterCardSort = select.value as 'name' | 'effect'; renderMasterCards(); document.querySelector<HTMLSelectElement>('#master-card-sort')?.focus(); };
-  const cardData: Record<string, { name: string; effect: string }> = {
-    'rook-tempering': { name: 'Rook Tempering', effect: 'Each checking rook adds 2 chips.' },
-    'knight-drill': { name: 'Knight Drill', effect: 'Each checking knight adds 2 chips.' },
-    'file-scholar': { name: 'File Scholar', effect: 'Discovered checks add 2 multiplier.' },
-    'capture-focus': { name: 'Capture Focus', effect: 'Capture checks multiply chips by 1.5.' },
-  };
-  const cards = run.masterCards.map((owned, triggerIndex) => ({ owned, triggerIndex, ...cardData[owned.cardId] }))
+  const cards = run.masterCards.map((owned, triggerIndex) => ({ owned, triggerIndex, name: MASTER_CARD_DEFINITIONS[owned.cardId].name, effect: MASTER_CARD_DEFINITIONS[owned.cardId].description }))
     .sort((a, b) => masterCardSort === 'name' ? a.name.localeCompare(b.name) : a.effect.localeCompare(b.effect));
   list.replaceChildren();
   if (!cards.length) { const empty = document.createElement('p'); empty.className = 'master-card-empty'; empty.textContent = 'No Master Cards yet · find them in the market.'; list.append(empty); return; }
@@ -419,12 +443,19 @@ function renderRunTransition(screen: HTMLElement) {
   const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; the voucher and sealed pack stay fixed.`; screen.append(subtitle);
 
   const collection = document.createElement('section'); collection.className = 'market-collection'; collection.setAttribute('aria-label', 'Owned cards and held consumables');
-  const cardsHeading = document.createElement('h3'); cardsHeading.textContent = 'Owned Master Cards'; collection.append(cardsHeading);
-  const masters: string[] = [];
-  for (const owned of run.masterCards) masters.push(`${owned.cardId === 'rook-tempering' ? 'Rook Tempering' : 'Knight Drill'} · owned instance ${owned.id}`);
-  if (run.permanentPieceChipBonus.rook) masters.push(`Permanent rook bonus +${run.permanentPieceChipBonus.rook} chips`);
-  if (run.permanentPieceChipBonus.knight) masters.push(`Permanent knight bonus +${run.permanentPieceChipBonus.knight} chips`);
-  const ownedText = document.createElement('p'); ownedText.textContent = masters.join(' · ') || 'No Master Cards yet.'; collection.append(ownedText);
+  const cardsHeading = document.createElement('h3'); cardsHeading.textContent = `Owned Master Cards (${run.masterCards.length}/5)`; collection.append(cardsHeading);
+  if (run.masterCards.length) for (const owned of run.masterCards) {
+    const definition = MASTER_CARD_DEFINITIONS[owned.cardId];
+    const row = document.createElement('article'); row.className = 'market-owned-card';
+    const label = document.createElement('p'); label.textContent = `${definition.name} · ${definition.description} · instance ${owned.id}`;
+    row.append(label, transitionButton(`Sell · $${definition.sellPrice}`, `sell-master-${owned.id}`, () => { run = sellMasterCard(run, owned.id); update(); focusTransition('#shop-heading'); }));
+    collection.append(row);
+  } else {
+    const ownedText = document.createElement('p'); ownedText.textContent = 'No Master Cards yet.'; collection.append(ownedText);
+  }
+  if (run.permanentPieceChipBonus.rook || run.permanentPieceChipBonus.knight) {
+    const persistent = document.createElement('p'); persistent.textContent = `Consumed bonuses · rook +${run.permanentPieceChipBonus.rook} chips · knight +${run.permanentPieceChipBonus.knight} chips (not Master Card instances).`; collection.append(persistent);
+  }
   const evolutionHeading = document.createElement('h3'); evolutionHeading.textContent = 'Chessvolution'; collection.append(evolutionHeading);
   const evolutions = Object.entries(run.levels).map(([category, level]) => `${category} · level ${level}`);
   const evolutionText = document.createElement('p'); evolutionText.textContent = evolutions.join(' · ') || 'No category levels raised yet.'; collection.append(evolutionText);

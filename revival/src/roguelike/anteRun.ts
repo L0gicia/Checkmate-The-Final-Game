@@ -1,7 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { CHECK_CATEGORIES, type CheckCategory, type CheckScoreBreakdown } from './checkScore';
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
-import { calculateCheckScore } from './scoreEngine';
+import { calculateCheckScore, MASTER_CARD_DEFINITIONS, type MasterCardId } from './scoreEngine';
 import { consumeSeed } from './seeded';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
 import { benchPiece, buildEncounterPosition, clonePiece, createInitialArmy, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, TEMPERED_ROOK } from './army';
@@ -12,6 +12,11 @@ export type RunPhase = 'prep' | 'playing' | 'cashout' | 'shop' | 'pack' | 'won' 
 export type EngineOutcome = 'live' | 'checkmate' | 'draw';
 export type RunTurn = 'player' | 'engine' | 'engine-error' | 'done';
 export type Consumable = 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill';
+export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>> = {
+  'Chaturanga: Direct Study': { effect: 'Raises Direct Check one category level.', timing: 'Use in shop; applies to future checks.', target: 'Direct Check level.', risk: 'Prototype study; no target selection or rollback after use.' },
+  'Chaturanga: Capture Study': { effect: 'Raises Capture Check one category level.', timing: 'Use in shop; applies to future checks.', target: 'Capture Check level.', risk: 'Prototype study; no target selection or rollback after use.' },
+  'Chaturanga: Knight Drill': { effect: 'Adds a permanent +2 chips to checking knights.', timing: 'Use in shop; applies to future checks.', target: 'Run-wide checking knight contribution.', risk: 'Prototype permanent bonus; distinct from owning a Knight Drill Master Card.' },
+};
 export interface MasterCardInstance { id: string; cardId: 'rook-tempering' | 'knight-drill' | 'file-scholar' | 'capture-focus' }
 export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' | 'Capture Check' }
@@ -68,10 +73,10 @@ export const REROLL_START_COST = 2;
 export const SHOP_OFFERS: readonly ShopOffer[] = [
   { id: 'direct-study', name: 'Chessvolution · Direct Study', price: 4, description: 'Upgrade Direct Check one category level for future scoring.', kind: 'category', category: 'Direct Check' },
   { id: 'capture-study', name: 'Chessvolution · Capture Study', price: 4, description: 'Upgrade Capture Check one category level for future scoring.', kind: 'category', category: 'Capture Check' },
-  { id: 'rook-tempering', name: 'Master Card · Rook Tempering', price: 5, description: 'Checking rooks add +2 provisional chips.', kind: 'piece-bonus', piece: 'rook', bonus: 2 },
-  { id: 'knight-drill', name: 'Master Card · Knight Drill', price: 5, description: 'Checking knights add +2 provisional chips.', kind: 'piece-bonus', piece: 'knight', bonus: 2 },
-  { id: 'file-scholar', name: 'Master Card · File Scholar', price: 6, description: 'Discovered checks add +2 multiplier in owned card order.', kind: 'master-card', cardId: 'file-scholar' },
-  { id: 'capture-focus', name: 'Master Card · Capture Focus', price: 6, description: 'Capture checks multiply chips by 1.5 in owned card order.', kind: 'master-card', cardId: 'capture-focus' },
+  { id: 'rook-tempering', name: `Master Card · ${MASTER_CARD_DEFINITIONS['rook-tempering'].name}`, price: MASTER_CARD_DEFINITIONS['rook-tempering'].price, description: MASTER_CARD_DEFINITIONS['rook-tempering'].description, kind: 'piece-bonus', piece: 'rook', bonus: 2 },
+  { id: 'knight-drill', name: `Master Card · ${MASTER_CARD_DEFINITIONS['knight-drill'].name}`, price: MASTER_CARD_DEFINITIONS['knight-drill'].price, description: MASTER_CARD_DEFINITIONS['knight-drill'].description, kind: 'piece-bonus', piece: 'knight', bonus: 2 },
+  { id: 'file-scholar', name: `Master Card · ${MASTER_CARD_DEFINITIONS['file-scholar'].name}`, price: MASTER_CARD_DEFINITIONS['file-scholar'].price, description: MASTER_CARD_DEFINITIONS['file-scholar'].description, kind: 'master-card', cardId: 'file-scholar' },
+  { id: 'capture-focus', name: `Master Card · ${MASTER_CARD_DEFINITIONS['capture-focus'].name}`, price: MASTER_CARD_DEFINITIONS['capture-focus'].price, description: MASTER_CARD_DEFINITIONS['capture-focus'].description, kind: 'master-card', cardId: 'capture-focus' },
   { id: 'direct-consumable', name: 'Chaturanga · Direct Study', price: 3, description: 'Hold a one-use Direct Check category upgrade.', kind: 'consumable', consumable: 'Chaturanga: Direct Study' },
   { id: 'capture-consumable', name: 'Chaturanga · Capture Study', price: 3, description: 'Hold a one-use Capture Check category upgrade.', kind: 'consumable', consumable: 'Chaturanga: Capture Study' },
   { id: TEMPERED_ROOK.definitionId, name: `${TEMPERED_ROOK.displayName} · reserve piece`, price: TEMPERED_ROOK.price, description: 'Recruit one modified rook into reserve. Base 9 provisional chips; deploy during the next encounter preview.', kind: 'recruit', definitionId: TEMPERED_ROOK.definitionId },
@@ -140,6 +145,15 @@ export function reorderMasterCard(run: AnteRun, cardInstanceId: string, directio
   const [card] = cards.splice(index, 1);
   cards.splice(destination, 0, card);
   return { ...run, masterCards: cards };
+}
+
+export function sellMasterCard(run: AnteRun, cardInstanceId: string): AnteRun {
+  if (run.phase !== 'shop') return run;
+  const card = run.masterCards.find((owned) => owned.id === cardInstanceId);
+  if (!card) return run;
+  const definition = MASTER_CARD_DEFINITIONS[card.cardId as MasterCardId];
+  const masterCards = run.masterCards.filter((owned) => owned.id !== cardInstanceId);
+  return { ...run, cash: run.cash + definition.sellPrice, masterCards, message: `${definition.name} sold for $${definition.sellPrice}; its effect is no longer active.` };
 }
 
 function offersForShop(run: AnteRun, rerolls: number): { offers: readonly ShopOffer[]; randomCounters: AnteRun['randomCounters'] } {
