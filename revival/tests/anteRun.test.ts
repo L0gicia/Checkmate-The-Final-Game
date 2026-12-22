@@ -103,6 +103,38 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(sellMasterCard({ ...purchased, phase: 'prep' }, instanceId)).toEqual({ ...purchased, phase: 'prep' });
   });
 
+  it('uses each of the eight Chessvolution studies on its matching persistent level', () => {
+    const start = shopAfterSmall(20);
+    const names = ['Direct Check', 'Capture Check', 'Double Check', 'Discovered Check', 'Promotion Check', 'Castling Check', 'Cross Check', 'En Passant Check'];
+    for (const name of names) {
+      const card = `Chessvolution: ${name} Study` as Consumable;
+      const used = useConsumable({ ...start, consumables: [card] }, 0);
+      expect(used.levels[name]).toBe(2);
+      expect(used.consumables).toEqual([]);
+    }
+  });
+
+  it('holds targeted consumables with one atomic charge and rejects a full-slot purchase', () => {
+    const base = { ...shopAfterSmall(20), offers: SHOP_OFFERS };
+    const offer = SHOP_OFFERS.find((item) => item.kind === 'consumable' && item.consumable === 'Chaturanga: Tempered Training')!;
+    const purchased = purchaseShopOffer(base, offer.id);
+    expect(purchased).toMatchObject({ cash: base.cash - offer.price, consumables: ['Chaturanga: Tempered Training'] });
+    const full = { ...base, consumables: ['Chaturanga: Direct Study', 'Chaturanga: Capture Study'] as Consumable[] };
+    expect(purchaseShopOffer(full, offer.id)).toBe(full);
+  });
+
+  it('applies a Chaturanga modifier to one piece ID only after a valid target; invalid and canceled targets cost nothing', () => {
+    const start = { ...shopAfterSmall(20), consumables: ['Chaturanga: Tempered Training'] as Consumable[] };
+    expect(useConsumable(start, 0)).toBe(start);
+    expect(useConsumable(start, 0, 'missing-piece')).toBe(start);
+    const targetId = 'white:r:a1';
+    const used = useConsumable(start, 0, targetId);
+    expect(used.army.pieces[targetId].editionId).toBe('tempered');
+    expect(used.army.pieces['white:r:h1'].editionId).toBeUndefined();
+    expect(used.consumables).toEqual([]);
+    expect(useConsumable({ ...used, consumables: ['Chaturanga: Tempered Training'] }, 0, targetId).consumables).toEqual(['Chaturanga: Tempered Training']);
+  });
+
   it('guards player/engine phase, stable event IDs and explicit engine failure recovery', () => {
     const start = createAnteRun();
     const pending = recordPlayerMove(start, null, 'live', 'player:1');

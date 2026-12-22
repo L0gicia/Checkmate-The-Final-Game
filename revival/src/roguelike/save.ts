@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import type { AnteRun, Consumable, ShopOffer } from './anteRun';
+import { CONSUMABLE_DEFINITIONS, type AnteRun, type Consumable, type ShopOffer } from './anteRun';
 import { encounterAt } from './progression';
 import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, validateArmy } from './army';
 
@@ -12,7 +12,7 @@ export type SaveRead = { kind: 'empty' } | { kind: 'valid'; value: SavedRun; mig
 
 const phases = new Set(['prep', 'playing', 'cashout', 'shop', 'pack', 'won', 'lost']);
 const turns = new Set(['player', 'engine', 'engine-error', 'done']);
-const consumableIds = new Set<Consumable>(['Chaturanga: Direct Study', 'Chaturanga: Capture Study', 'Chaturanga: Knight Drill']);
+const consumableIds = new Set<Consumable>(Object.keys(CONSUMABLE_DEFINITIONS) as Consumable[]);
 function validOffer(value: unknown): value is ShopOffer {
   if (!value || typeof value !== 'object') return false;
   const offer = value as Partial<ShopOffer>;

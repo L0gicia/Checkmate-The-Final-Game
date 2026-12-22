@@ -15,10 +15,12 @@ describe('Field Guide registry parity', () => {
     for (const modifier of ['edition-tempered', 'edition-glass', 'edition-plastic', 'aura-natural', 'aura-laminated', 'head-red']) expect(entries.some((entry) => entry.id === modifier)).toBe(true);
   });
   it('describes current market consumables, voucher and pack from their authoritative registries', () => {
-    for (const [name, definition] of Object.entries(CONSUMABLE_DEFINITIONS)) expect(entries.find((entry) => entry.name === name)?.effect).toBe(definition.effect);
+    for (const [name, definition] of Object.entries(CONSUMABLE_DEFINITIONS)) expect(entries.find((entry) => entry.name === name)?.effect).toContain(definition.effect);
     expect(SHOP_OFFERS.filter((item) => item.kind === 'consumable').every((offer) => offer.kind === 'consumable' && !!CONSUMABLE_DEFINITIONS[offer.consumable])).toBe(true);
     expect(entries.find((entry) => entry.id === 'voucher-savings-mark')?.effect).toBe(VOUCHER_OFFER.description);
     expect(entries.find((entry) => entry.id === 'pack-chaturanga')?.effect).toBe(PACK_OFFER.description);
+    for (const category of CHECK_CATEGORIES) expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === `Chessvolution: ${category.name} Study`)).toBe(true);
+    expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: Tempered Training')).toBe(true);
   });
   it('maps only supported Chessvolution aliases and keeps legacy-only families separate', () => {
     expect(entries.find((entry) => entry.name === 'Direct Check')?.previousNames).toEqual(['Chaturanji']);

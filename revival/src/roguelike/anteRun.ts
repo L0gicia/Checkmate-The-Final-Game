@@ -11,11 +11,14 @@ export type MatchName = typeof MATCHES[number];
 export type RunPhase = 'prep' | 'playing' | 'cashout' | 'shop' | 'pack' | 'won' | 'lost';
 export type EngineOutcome = 'live' | 'checkmate' | 'draw';
 export type RunTurn = 'player' | 'engine' | 'engine-error' | 'done';
-export type Consumable = 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill';
+type ChessvolutionStudy = `Chessvolution: ${CheckCategory['name']} Study`;
+export type Consumable = 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | ChessvolutionStudy;
 export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>> = {
   'Chaturanga: Direct Study': { effect: 'Raises Direct Check one category level.', timing: 'Use in shop; applies to future checks.', target: 'Direct Check level.', risk: 'Prototype study; no target selection or rollback after use.' },
   'Chaturanga: Capture Study': { effect: 'Raises Capture Check one category level.', timing: 'Use in shop; applies to future checks.', target: 'Capture Check level.', risk: 'Prototype study; no target selection or rollback after use.' },
   'Chaturanga: Knight Drill': { effect: 'Adds a permanent +2 chips to checking knights.', timing: 'Use in shop; applies to future checks.', target: 'Run-wide checking knight contribution.', risk: 'Prototype permanent bonus; distinct from owning a Knight Drill Master Card.' },
+  'Chaturanga: Tempered Training': { effect: 'Applies the Tempered edition (+2 checker chips) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty edition slot.', risk: 'Consumes the held card only after a valid target is selected; the modifier stays on that piece ID.' },
+  ...Object.fromEntries(CHECK_CATEGORIES.map((category) => [`Chessvolution: ${category.name} Study`, { effect: `Raises ${category.name} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category.name} level.`, risk: 'Prototype one-use category upgrade; owned level persists across encounters.' }])) as Record<ChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
 };
 export interface MasterCardInstance { id: string; cardId: 'rook-tempering' | 'knight-drill' | 'file-scholar' | 'capture-focus' }
 export type ShopOffer =
@@ -79,6 +82,8 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
   { id: 'capture-focus', name: `Master Card · ${MASTER_CARD_DEFINITIONS['capture-focus'].name}`, price: MASTER_CARD_DEFINITIONS['capture-focus'].price, description: MASTER_CARD_DEFINITIONS['capture-focus'].description, kind: 'master-card', cardId: 'capture-focus' },
   { id: 'direct-consumable', name: 'Chaturanga · Direct Study', price: 3, description: 'Hold a one-use Direct Check category upgrade.', kind: 'consumable', consumable: 'Chaturanga: Direct Study' },
   { id: 'capture-consumable', name: 'Chaturanga · Capture Study', price: 3, description: 'Hold a one-use Capture Check category upgrade.', kind: 'consumable', consumable: 'Chaturanga: Capture Study' },
+  ...CHECK_CATEGORIES.map((category) => ({ id: `chessvolution-${category.name.toLowerCase().replaceAll(' ', '-')}`, name: `Chessvolution · ${category.name} Study`, price: 4, description: `Hold a one-use ${category.name} level upgrade.`, kind: 'consumable' as const, consumable: `Chessvolution: ${category.name} Study` as ChessvolutionStudy })),
+  { id: 'chaturanga-tempered', name: 'Chaturanga · Tempered Training', price: 5, description: 'Hold a one-use +2 checker-chip edition for one eligible non-king piece instance.', kind: 'consumable', consumable: 'Chaturanga: Tempered Training' },
   { id: TEMPERED_ROOK.definitionId, name: `${TEMPERED_ROOK.displayName} · reserve piece`, price: TEMPERED_ROOK.price, description: 'Recruit one modified rook into reserve. Base 9 provisional chips; deploy during the next encounter preview.', kind: 'recruit', definitionId: TEMPERED_ROOK.definitionId },
 ];
 export const VOUCHER_OFFER = { id: 'savings-voucher', name: 'Voucher · Savings Mark', price: 6, description: 'Permanently raises the capped cash interest by $1 per match.' } as const;
@@ -87,6 +92,9 @@ const PACK_REVEALS: readonly (readonly [Consumable, Consumable])[] = [
   ['Chaturanga: Direct Study', 'Chaturanga: Knight Drill'],
   ['Chaturanga: Capture Study', 'Chaturanga: Direct Study'],
   ['Chaturanga: Knight Drill', 'Chaturanga: Capture Study'],
+  ['Chessvolution: Double Check Study', 'Chessvolution: Direct Check Study'],
+  ['Chessvolution: Discovered Check Study', 'Chaturanga: Tempered Training'],
+  ['Chessvolution: En Passant Check Study', 'Chessvolution: Cross Check Study'],
 ];
 
 const categoryForTag: Partial<Record<CheckTag, string>> = {
@@ -305,12 +313,21 @@ export function choosePackConsumable(run: AnteRun, offerInstanceId: string, cons
   return { ...run, phase: 'shop', packOffers: [], consumables: inventory,
     message: consumable ? `${consumable} added to held consumables.` : 'Pack skipped; no consumable was added.' };
 }
-export function useConsumable(run: AnteRun, index: number): AnteRun {
+export function useConsumable(run: AnteRun, index: number, targetPieceId?: string): AnteRun {
   if (run.phase !== 'shop' || !Number.isInteger(index) || !run.consumables[index]) return run;
   const consumable = run.consumables[index];
-  const category = consumable === 'Chaturanga: Capture Study' ? 'Capture Check' : 'Direct Check';
   if (consumable === 'Chaturanga: Knight Drill') return { ...run, permanentPieceChipBonus: { ...run.permanentPieceChipBonus, knight: run.permanentPieceChipBonus.knight + 2 },
     consumables: run.consumables.filter((_, i) => i !== index), message: 'Knight Drill used. Checking knights gain +2 provisional chips.' };
+  if (consumable === 'Chaturanga: Tempered Training') {
+    const piece = targetPieceId ? run.army.pieces[targetPieceId] : undefined;
+    if (!piece || piece.type === 'k' || ['destroyed', 'sold'].includes(piece.status) || piece.editionId) return run;
+    const army = { ...run.army, pieces: { ...run.army.pieces, [targetPieceId]: { ...piece, editionId: 'tempered' as const, modifierIds: piece.modifierIds.filter((id) => id !== 'tempered') } } };
+    return { ...run, army, consumables: run.consumables.filter((_, i) => i !== index), message: `Tempered Training applied to ${piece.id}; that piece gains +2 checker chips.` };
+  }
+  const category = consumable === 'Chaturanga: Direct Study' ? 'Direct Check'
+    : consumable === 'Chaturanga: Capture Study' ? 'Capture Check'
+      : consumable.startsWith('Chessvolution: ') ? consumable.slice('Chessvolution: '.length, -' Study'.length) : null;
+  if (!category || !CHECK_CATEGORIES.some((item) => item.name === category)) return run;
   const level = (run.levels[category] ?? 1) + 1;
   return { ...run, levels: { ...run.levels, [category]: level }, consumables: run.consumables.filter((_, i) => i !== index),
     message: `${consumable} used. ${category} is now level ${level}.` };

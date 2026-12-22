@@ -1,10 +1,11 @@
 # Revival backlog and stage gates
 
-## Stage 5A complete; awaiting review
+## Stage 5A reviewed; Stage 5B partial checkpoint
 
 - The Field Guide is available from every mode and transition screen, generated from the authoritative game registries, section-filtered, read-only, and labels live/prototype/wired-not-offered/planned/legacy-only entries. Alias coverage and registry parity tests are in place. Exact evidence is recorded in `../STATUS.md` Checkpoint 17.
 - Master Cards remain visible and display-sortable during play, with trigger order separate. Shop inventory now exposes exact card instance, live effect, purchase/refund prices and exact-instance resale. Duplicate sale/refund is guarded.
-- Stage 5B entry still needs the three distinct consumable families and safe target/commit flows, a broader seeded shop, two independently protected pack slots and the five viable pack types, more vouchers, reload-safe transactions, and the wider Master Card inventory/effect assortment. Do not mark 5B complete from the 5A guide catalog: planned/legacy-only entries are not active.
+- The first Stage 5B slice adds held one-use Chessvolution studies for all eight categories and a targeted Chaturanga Tempered Training item that modifies one persistent non-king piece ID. Save validation accepts these items without resetting existing level/cash/offer/pack state. Browser and test evidence is in `../STATUS.md` Checkpoint 18.
+- Stage 5B is not complete. Still implement the Cards of Chess risk/reward action, a distinct Chaturanga economy utility, two independently protected pack slots and five pack families, more vouchers, wider seeded offer variety, and full atomic/reload-safe purchase/choose flows. Exercise browser reload on the actual purchased/open-pack path. Do not advance to Stage 6 before the remaining Stage 5 gate.
 
 ## Stage 1 complete
 

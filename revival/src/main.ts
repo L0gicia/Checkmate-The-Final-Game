@@ -460,7 +460,18 @@ function renderRunTransition(screen: HTMLElement) {
   const evolutions = Object.entries(run.levels).map(([category, level]) => `${category} · level ${level}`);
   const evolutionText = document.createElement('p'); evolutionText.textContent = evolutions.join(' · ') || 'No category levels raised yet.'; collection.append(evolutionText);
   const heldHeading = document.createElement('h3'); heldHeading.textContent = `Held Chaturanga Cards (${run.consumables.length}/2)`; collection.append(heldHeading);
-  if (run.consumables.length) run.consumables.forEach((card, index) => collection.append(transitionButton(`Use ${card}`, `use-consumable-${index}`, () => { run = useConsumable(run, index); update(); focusTransition('#shop-heading'); })));
+  if (run.consumables.length) run.consumables.forEach((card, index) => {
+    if (card === 'Chaturanga: Tempered Training') {
+      const eligible = Object.values(run.army.pieces).filter((piece) => piece.type !== 'k' && !piece.editionId && !['destroyed', 'sold'].includes(piece.status)).sort((a, b) => a.id.localeCompare(b.id));
+      const label = document.createElement('label'); label.className = 'held-target-label'; label.textContent = `${card} · choose a piece instance`;
+      const select = document.createElement('select'); select.id = `consumable-target-${index}`; select.setAttribute('aria-label', `${card} target piece`);
+      const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = eligible.length ? `Choose target (${eligible.length} eligible)` : 'No eligible target'; select.append(placeholder);
+      for (const piece of eligible) { const option = document.createElement('option'); option.value = piece.id; option.textContent = `${piece.type.toUpperCase()} · ${piece.id} · ${piece.status}`; select.append(option); }
+      const use = transitionButton(`Use ${card}`, `use-consumable-${index}`, () => { run = useConsumable(run, index, select.value); update(); focusTransition('#shop-heading'); }, eligible.length === 0);
+      select.addEventListener('change', () => { use.disabled = !select.value; }); use.disabled = true;
+      collection.append(label, select, use);
+    } else collection.append(transitionButton(`Use ${card}`, `use-consumable-${index}`, () => { run = useConsumable(run, index); update(); focusTransition('#shop-heading'); }));
+  });
   else { const none = document.createElement('p'); none.textContent = 'Empty. Packs and regular offers can add a one-use card.'; collection.append(none); }
   screen.append(collection);
 
@@ -571,6 +582,15 @@ try {
     devPreviewSeeded = true;
     run = createAnteRun('dev-preview-cashout');
     run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:engine-reply');
+  } else if (import.meta.env.DEV && search.has('dev-preview-targeted-card')) {
+    devPreviewSeeded = true;
+    const base = createAnteRun('dev-preview-targeted-card', 'prep');
+    const targetOffer = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: Tempered Training')!;
+    run = { ...base, phase: 'shop', cash: 20, consumables: ['Chaturanga: Tempered Training'], offers: [
+      { ...targetOffer, id: 'dev-target:tempered' },
+      { ...SHOP_OFFERS.find((offer) => offer.kind === 'category')!, id: 'dev-target:direct' },
+      { ...SHOP_OFFERS.find((offer) => offer.kind === 'piece-bonus')!, id: 'dev-target:master' },
+    ], message: 'Development targeted-card fixture: cancel by leaving the target selector unchanged, then choose an eligible non-king piece and use the card.' };
   } else if (import.meta.env.DEV && search.has('dev-preview-promotion')) {
     devPromotionPreview = true;
     run = createAnteRun('dev-preview-promotion');
