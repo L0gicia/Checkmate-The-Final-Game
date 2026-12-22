@@ -64,6 +64,23 @@ describe('versioned local run persistence', () => {
     expect(restoreGame(restored.value).history()).toEqual(['e4']);
   });
 
+  it('migrates schema 2 to schema 3 without losing Master Cards or the Tempered edition slot', () => {
+    const run = createAnteRun('v2-migration', 'prep');
+    const recruited = recruitTemperedRook(run.army);
+    if ('error' in recruited) throw new Error(recruited.error);
+    const oldRun = { ...run, army: recruited.army, masterCards: [{ id: 'old-rook-card', cardId: 'rook-tempering' as const }] };
+    const oldPiece = oldRun.army.pieces['piece:17'] as typeof oldRun.army.pieces[string] & { editionId?: string };
+    delete oldPiece.editionId;
+    const schemaTwo = JSON.stringify({ schema: 2, savedAt: Date.now(), run: oldRun, pgn: '' });
+    const restored = readSave(schemaTwo);
+    expect(restored.kind).toBe('valid');
+    if (restored.kind !== 'valid') return;
+    expect(restored.migrated).toBe(true);
+    expect(restored.value.schema).toBe(3);
+    expect(restored.value.run.masterCards).toEqual([{ id: 'old-rook-card', cardId: 'rook-tempering' }]);
+    expect(restored.value.run.army.pieces['piece:17'].editionId).toBe('tempered');
+  });
+
   it('round-trips a tracked White capture and rejects identity that disagrees with legal history', () => {
     const first = beginEncounter(createAnteRun('capture-save', 'prep'));
     const game = createGame();

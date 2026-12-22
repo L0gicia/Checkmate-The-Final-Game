@@ -10,17 +10,26 @@
 - Dynamic eight-ante / 24-encounter structure, independent ante and encounter indices, encounter preview, final-encounter win gate, purpose-keyed seeds, versioned local saves and load validation are in place.
 - Later quota/engine ladder entries are placeholders; do not treat them as tuned content. Browser evidence and limits are in `../STATUS.md` Checkpoint 14.
 
-## Stage 3 complete; awaiting review
+## Stage 3 complete; reviewed
 
 - `army.ts` holds an individual, stable-ID White roster and reserve/captured/destroyed/sold states, with legal lineup and castling checks, 24/16 caps, and one unsellable King. The market recruits one inspectable provisional Tempered Rook into reserve; prep supports legal bench/deploy, clone, sale with UI confirmation, and permanent non-king reserve destruction.
 - Normal captures, en passant, castling rook movement, and promotion preserve/move the correct instance identity. Captures of White pieces recover automatically before the next encounter, keeping their original ID and modifiers. A score fixture verifies that a standard rook and recruited rook are attributed to their actual IDs and distinct base-chip values.
 - Save schema 2 migrates schema 1 runs using standard starting-piece IDs and legal live PGN replay. Invalid, corrupt or unreconstructable records remain in localStorage. The launcher now fixes the default origin at loopback port 8765, fails with duplicate-launcher/reuse guidance on conflict, and documents that alternate ports/profiles have separate saves.
 - Regression counts and browser evidence are in `../STATUS.md` Checkpoint 15. Still provisional: piece values, recruited-rook modifier effect, prices, recovery policy, and the later 8-ante balance ladder. No new modifier dispatcher, card catalogue or extra roster effects were started.
 
+## Stage 4 complete; awaiting review
+
+- `scoreEngine.ts` replaces the prototype adapter with pure fixed-point arithmetic, immutable operation traces, primary category plus independent tags, checker instance attribution, edition/aura/head slots, ordered genuine Master Cards, bounded retrigger and explicit final points rounding. The selectable default overlap policy remains highest unupgraded category product.
+- Cross Check now means White starts in check, answers legally, and gives check on the same move. A newly classified prior capture fixture therefore changes from Capture Check to Cross Check; this is the category's intended current primary tag behavior, with existing outcome precedence untouched. EP check retains overlapping discovered/cross tags and EP is primary under default base products.
+- Save schema 3 preserves schemas 1/2 and maps existing `tempered` modifier IDs into the edition slot. The live score UI distinguishes chips, multiplier and points and exposes each trace operation. Master Card display sort does not change trigger order; keyboard-visible Earlier/Later buttons change persistent trigger order.
+- A focused legal category-reference page is available in `docs/stage4-scoring.md`. David's full in-game Field Guide was recorded for Stage 5, when authoritative catalogs and effects are wired; it is intentionally not duplicated or expanded here.
+- Browser fixture `?dev-preview-score-trace` delivered a legal direct check with recruited `piece:17`, displayed `16 chips × 1 = 16 points` and an attributed source trace, then received Stockfish's legal `...Kd8` reply. This is a controlled development fixture, not a balanced/ordinary run. Automated fixtures cover all eight tag/category definitions, underpromotion (existing solo test), castling, en passant overlap, Cross, card order arithmetic, same-ID rejection, save migration and duplicate event handling.
+- Validation evidence and known limits are in `../STATUS.md` Checkpoint 16. Stage 5 should integrate the Field Guide as a view-only projection of authoritative registries and then fill the broader consumable/catalog/transaction behavior; no new shop catalog or event-driven cash effects were added in this checkpoint.
+
 ## Later stages (deferred)
 
-- Complete scoring events and ordered passives.
-- Economy and all three consumable families.
+- Field Guide projection from authoritative piece/modifier/scoring/card/voucher/pack/consumable registries, accessible during play, prep and market.
+- Broader economy and all three consumable families.
 - Difficulty tiers and boss content.
 - Accessibility/polish and balance/content.
 

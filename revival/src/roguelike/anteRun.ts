@@ -1,6 +1,7 @@
 import { Chess, type Square } from 'chess.js';
-import { CHECK_CATEGORIES, scoreCheck, type CheckCategory, type CheckScoreBreakdown } from './checkScore';
+import { CHECK_CATEGORIES, type CheckCategory, type CheckScoreBreakdown } from './checkScore';
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
+import { calculateCheckScore } from './scoreEngine';
 import { consumeSeed } from './seeded';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
 import { benchPiece, buildEncounterPosition, clonePiece, createInitialArmy, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, TEMPERED_ROOK } from './army';
@@ -11,12 +12,13 @@ export type RunPhase = 'prep' | 'playing' | 'cashout' | 'shop' | 'pack' | 'won' 
 export type EngineOutcome = 'live' | 'checkmate' | 'draw';
 export type RunTurn = 'player' | 'engine' | 'engine-error' | 'done';
 export type Consumable = 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill';
-export interface MasterCardInstance { id: string; cardId: 'rook-tempering' | 'knight-drill' }
+export interface MasterCardInstance { id: string; cardId: 'rook-tempering' | 'knight-drill' | 'file-scholar' | 'capture-focus' }
 export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' | 'Capture Check' }
   | { id: string; name: string; price: number; description: string; kind: 'piece-bonus'; piece: 'rook' | 'knight'; bonus: number }
   | { id: string; name: string; price: number; description: string; kind: 'consumable'; consumable: Consumable }
-  | { id: string; name: string; price: number; description: string; kind: 'recruit'; definitionId: 'tempered-rook' };
+  | { id: string; name: string; price: number; description: string; kind: 'recruit'; definitionId: 'tempered-rook' }
+  | { id: string; name: string; price: number; description: string; kind: 'master-card'; cardId: 'file-scholar' | 'capture-focus' };
 
 export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; prePayoutBankroll: number; total: number }
 export interface AnteRun {
@@ -68,6 +70,8 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
   { id: 'capture-study', name: 'Chessvolution · Capture Study', price: 4, description: 'Upgrade Capture Check one category level for future scoring.', kind: 'category', category: 'Capture Check' },
   { id: 'rook-tempering', name: 'Master Card · Rook Tempering', price: 5, description: 'Checking rooks add +2 provisional chips.', kind: 'piece-bonus', piece: 'rook', bonus: 2 },
   { id: 'knight-drill', name: 'Master Card · Knight Drill', price: 5, description: 'Checking knights add +2 provisional chips.', kind: 'piece-bonus', piece: 'knight', bonus: 2 },
+  { id: 'file-scholar', name: 'Master Card · File Scholar', price: 6, description: 'Discovered checks add +2 multiplier in owned card order.', kind: 'master-card', cardId: 'file-scholar' },
+  { id: 'capture-focus', name: 'Master Card · Capture Focus', price: 6, description: 'Capture checks multiply chips by 1.5 in owned card order.', kind: 'master-card', cardId: 'capture-focus' },
   { id: 'direct-consumable', name: 'Chaturanga · Direct Study', price: 3, description: 'Hold a one-use Direct Check category upgrade.', kind: 'consumable', consumable: 'Chaturanga: Direct Study' },
   { id: 'capture-consumable', name: 'Chaturanga · Capture Study', price: 3, description: 'Hold a one-use Capture Check category upgrade.', kind: 'consumable', consumable: 'Chaturanga: Capture Study' },
   { id: TEMPERED_ROOK.definitionId, name: `${TEMPERED_ROOK.displayName} · reserve piece`, price: TEMPERED_ROOK.price, description: 'Recruit one modified rook into reserve. Base 9 provisional chips; deploy during the next encounter preview.', kind: 'recruit', definitionId: TEMPERED_ROOK.definitionId },
@@ -83,15 +87,19 @@ const PACK_REVEALS: readonly (readonly [Consumable, Consumable])[] = [
 const categoryForTag: Partial<Record<CheckTag, string>> = {
   direct: 'Direct Check', capture: 'Capture Check', discovered: 'Discovered Check', double: 'Double Check',
   promotion: 'Promotion Check', castling: 'Castling Check', 'en-passant': 'En Passant Check',
+  cross: 'Cross Check',
 };
-export const overlapPolicyDescription = 'Provisional balance: overlapping tags select the category with the highest level-1 (unupgraded) base chips × multiplier; only after selection does its purchased level apply. Piece chips and the new Knight bonus remain provisional.';
+export type PrimaryCategorySelector = (categories: readonly CheckCategory[]) => CheckCategory | undefined;
+export const highestUnupgradedBaseProduct: PrimaryCategorySelector = (categories) => [...categories].sort((a, b) => b.baseChips * b.baseMultiplier - a.baseChips * a.baseMultiplier || CHECK_CATEGORIES.indexOf(a) - CHECK_CATEGORIES.indexOf(b))[0];
+export const overlapPolicyDescription = 'Default, configurable policy: overlapping tags select the category with the highest level-1 (unupgraded) base chips × multiplier; only after selection does its purchased level apply. Cross Check is a tag; an en-passant Cross Check keeps both tags and En Passant wins the default product comparison.';
 
-export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>): CheckScoreBreakdown | null {
+export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct): CheckScoreBreakdown | null {
   const classified = classifyCheckMove(beforeFen, move);
   if (classified.status !== 'check') return null;
   const categories = classified.tags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoryForTag[tag])).filter((category): category is CheckCategory => !!category);
   if (!categories.length) return null;
-  const category = [...categories].sort((a, b) => b.baseChips * b.baseMultiplier - a.baseChips * a.baseMultiplier)[0];
+  const category = selectCategory(categories);
+  if (!category || !categories.includes(category)) return null;
   const after = new Chess(classified.move.after);
   const movingId = boardIds?.[move.from] ?? boardIds?.[move.to];
   let castlingRookId: string | undefined;
@@ -107,16 +115,31 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
     if (!piece || piece.type === 'k') return [];
     const pieceId = square === move.to ? movingId : square === castlingRookSquare ? castlingRookId : boardIds?.[square];
     const instance = pieceId ? army?.pieces[pieceId] : undefined;
-    const chips = (instance?.baseChips ?? PROVISIONAL_PIECE_CHIPS[piece.type]) + (piece.type === 'r' ? rookBonus : 0) + (piece.type === 'n' ? knightBonus : 0);
-    return [{ name: `${piece.type.toUpperCase()} on ${square}${pieceId ? ` · ${pieceId}` : ' (provisional)'}`, chips, ...(pieceId ? { pieceId, square } : {}) }];
+    const chips = instance?.baseChips ?? PROVISIONAL_PIECE_CHIPS[piece.type];
+    const target = pieceId ?? square;
+    const extraChipBonuses = [
+      ...(piece.type === 'r' && rookBonus > 0 ? [{ id: `run:rook-bonus:${target}`, label: 'Persistent Rook bonus', chips: rookBonus }] : []),
+      ...(piece.type === 'n' && knightBonus > 0 ? [{ id: `run:knight-bonus:${target}`, label: 'Persistent Knight bonus', chips: knightBonus }] : []),
+    ];
+    return [{ name: `${piece.type.toUpperCase()} on ${square}${pieceId ? ` · ${pieceId}` : ' (provisional)'}`, type: piece.type, chips, ...(extraChipBonuses.length ? { extraChipBonuses } : {}), ...(pieceId ? { pieceId, square } : {}), ...(instance?.editionId ?? instance?.modifierIds.includes('tempered') ? { editionId: (instance?.editionId ?? 'tempered') as 'tempered' } : {}), ...(instance?.auraId ? { auraId: instance.auraId } : {}), ...(instance?.headId ? { headId: instance.headId } : {}) }];
   });
-  return scoreCheck(category, levels[category.name] ?? 1, pieces);
+  return calculateCheckScore({ category, tags: classified.tags, level: levels[category.name] ?? 1, pieces, masterCards });
 }
 
 export function pieceChipBonus(run: AnteRun, piece: 'rook' | 'knight'): number {
   const cardId = piece === 'rook' ? 'rook-tempering' : 'knight-drill';
   const ownedCardBonus = run.masterCards.some((card) => card.cardId === cardId) ? 2 : 0;
   return run.permanentPieceChipBonus[piece] + ownedCardBonus;
+}
+
+export function reorderMasterCard(run: AnteRun, cardInstanceId: string, direction: -1 | 1): AnteRun {
+  const index = run.masterCards.findIndex((card) => card.id === cardInstanceId);
+  const destination = index + direction;
+  if (index < 0 || destination < 0 || destination >= run.masterCards.length) return run;
+  const cards = [...run.masterCards];
+  const [card] = cards.splice(index, 1);
+  cards.splice(destination, 0, card);
+  return { ...run, masterCards: cards };
 }
 
 function offersForShop(run: AnteRun, rerolls: number): { offers: readonly ShopOffer[]; randomCounters: AnteRun['randomCounters'] } {
@@ -208,7 +231,7 @@ export function recordEngineOutcome(run: AnteRun, outcome: EngineOutcome, eventI
   if (outcome === 'draw') return { ...next, phase: 'lost', message: 'The game ended in a draw. Run lost; restart to try again.' };
   if (next.score >= next.goal) return clearMatch(next, `Goal reached: ${next.score} / ${next.goal}. Match cleared!`);
   if (next.movesLeft <= 0) return { ...next, phase: 'lost', message: `Move allowance exhausted at ${next.score} / ${next.goal}. Run lost; restart to try again.` };
-  return { ...next, message: `Your move · ${next.score} / ${next.goal} chips · ${next.movesLeft} moves left.` };
+  return { ...next, message: `Your move · ${next.score} / ${next.goal} points · ${next.movesLeft} moves left.` };
 }
 
 export function setEngineTurnFailed(run: AnteRun): AnteRun {
@@ -305,6 +328,11 @@ export function purchaseShopOffer(run: AnteRun, offerId: string): AnteRun {
     return { ...run, cash: run.cash - offer.price, army: recruited.army, purchasedThisShop,
       message: `${recruited.piece.id} · ${TEMPERED_ROOK.displayName} recruited into reserve for $${offer.price}.` };
   }
+  if (offer.kind === 'master-card') {
+    if (run.masterCards.length >= 5 || run.masterCards.some((card) => card.cardId === offer.cardId)) return { ...run, message: 'Master Card inventory is full or already owns that effect.' };
+    const card: MasterCardInstance = { id: `${offer.cardId}:${run.encounterIndex}:${offerId}`, cardId: offer.cardId };
+    return { ...run, cash: run.cash - offer.price, masterCards: [...run.masterCards, card], purchasedThisShop: [...run.purchasedThisShop, offerId], message: `${offer.name} added to your ordered Master Card inventory.` };
+  }
   const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
   return { ...run, cash: run.cash - offer.price, masterCards: [...run.masterCards, { id: `${cardId}:${run.encounterIndex}`, cardId }], purchasedThisShop,
     message: `${offer.name} purchased for $${offer.price}. Checking ${offer.piece}s gain +${offer.bonus} provisional chips.` };
@@ -319,5 +347,5 @@ export function leaveShop(run: AnteRun): AnteRun {
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
   return { ...run, army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, goal: next.goal, movesLeft: MOVES_PER_ANTE,
     cashOut: 0, cashOutBreakdown: null, offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], lastScore: null,
-    message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${next.goal} chips · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
+    message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${next.goal} points · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }

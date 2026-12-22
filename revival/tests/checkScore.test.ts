@@ -8,7 +8,7 @@ describe('opt-in check category scoring', () => {
     expect(scoreCheck(direct, 1, [
       { name: 'checking rook', chips: 5 },
       { name: 'discovered bishop', chips: 3 },
-    ])).toEqual({
+    ])).toMatchObject({
       category: 'Direct Check', level: 1, categoryBaseChips: 5, categoryLevelChips: 0,
       pieceChips: [{ name: 'checking rook', chips: 5 }, { name: 'discovered bishop', chips: 3 }],
       pieceChipTotal: 8, chips: 13, multiplier: 1, total: 13,

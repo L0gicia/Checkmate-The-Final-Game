@@ -41,6 +41,21 @@ describe('pure legal check move classifier', () => {
     expect(classify(enPassantFen, 'e5', 'f6')).toMatchObject({status:'check',tags:['capture','discovered','en-passant'],checkers:['h5']});
   });
 
+  it('adds Cross Check independently when White answers check and checks back', () => {
+    const crossFen = '4k3/8/8/8/8/8/R3r3/4K3 w - - 0 1';
+    expect(classify(crossFen, 'a2', 'e2')).toMatchObject({ status: 'check', tags: ['direct','capture','cross'], checkers: ['e2'] });
+  });
+
+  it('finds two same-type Queens checking after a legal promotion clears a discovered line', () => {
+    const fen = '8/Q2Pk3/8/8/8/8/8/7K w - - 0 1';
+    expect(classify(fen, 'd7', 'd8', 'q')).toMatchObject({ status: 'check', tags: ['direct','discovered','double','promotion'], checkers: ['d8','a7'] });
+  });
+
+  it('classifies an en-passant cross as EP plus discovered plus cross, with EP preferred by default value', () => {
+    const fen = '4k3/8/8/4Pp2/6K1/8/8/4R3 w - f6 0 1';
+    expect(classify(fen, 'e5', 'f6')).toMatchObject({ status: 'check', tags: ['capture','discovered','en-passant','cross'], checkers: ['e1'] });
+  });
+
   it('returns no-check, illegal, or invalid-position without mutating any caller state', () => {
     const ordinaryFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     const noCheck = classify(ordinaryFen, 'e2', 'e4');

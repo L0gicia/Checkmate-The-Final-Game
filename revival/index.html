@@ -30,10 +30,11 @@
       </section>
       <section id="master-card-panel" class="master-card-panel" aria-labelledby="master-cards-heading" hidden>
         <div class="master-card-title"><h2 id="master-cards-heading">Master Cards</h2>
-          <label for="master-card-sort">Sort
+          <label for="master-card-sort">Display sort
             <select id="master-card-sort"><option value="name">Name</option><option value="effect">Effect</option></select>
           </label>
         </div>
+        <p class="master-card-order-help">Scoring follows trigger order. Use Earlier or Later on a card to change it; display sort does not change effects.</p>
         <div id="master-card-list" class="master-card-list"></div>
       </section>
       <section id="run-hud" class="run-hud" aria-labelledby="run-hud-heading" hidden>
@@ -41,10 +42,10 @@
         <h2 id="run-hud-heading" tabindex="-1">Small Blind · score quota</h2>
         <p id="dev-preview-note" class="dev-preview-label" hidden></p>
         <p id="run-progress-text" class="run-progress-text"></p>
-        <progress id="run-progress-meter" max="125" value="0" aria-label="Current blind score quota progress"></progress>
+        <progress id="run-progress-meter" max="125" value="0" aria-label="Current blind points quota progress"></progress>
         <p id="run-move-text" class="run-move-text"></p>
         <p id="run-live-status" role="status" aria-live="polite" aria-atomic="true"></p>
-        <p id="run-breakdown" class="run-breakdown"></p>
+        <p id="run-breakdown" class="run-breakdown" aria-live="polite" aria-atomic="true"></p>
         <p id="save-status" class="save-notice" role="status" aria-live="polite" hidden></p>
       </section>
       <div id="ante-footer" class="ante-footer"><strong>ANTE 1</strong><span id="ante-footer-stage">Small Blind</span></div>

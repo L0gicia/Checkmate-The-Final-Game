@@ -25,7 +25,8 @@ describe('single solo player move transaction', () => {
     const captureRun = { ...createAnteRun(), boardIds: { a1: 'white:r:a1', e1: 'black:0:back:e1', h1: 'white:k:h1' } };
     const captureResult = commitSoloPlayerMove(captureRun, capture, 'a1', 'e1', undefined, 'capture-check');
     expect(captureResult?.move.flags).toContain('c');
-    expect(captureResult?.score?.category).toBe('Capture Check');
+    expect(captureResult?.score?.category).toBe('Cross Check');
+    expect(captureResult?.score?.tags).toEqual(['direct','capture','cross']);
     expect(captureResult?.run.movesLeft).toBe(49);
   });
 
@@ -38,6 +39,7 @@ describe('single solo player move transaction', () => {
     expect(result?.move.flags).toContain('p');
     expect(result?.move.flags).toContain('c');
     expect(result?.score).toBeTruthy();
+    expect(result?.score?.category).toBe('Promotion Check');
     expect(result?.run).toMatchObject({ turn: 'engine', movesLeft: 49, processedEventIds: ['promotion:b7c8r'] });
     expect(game.history()).toEqual(['bxc8=R+']);
     expect(commitSoloPlayerMove(result!.run, game, 'e1', 'e2', undefined, 'promotion:b7c8r')).toBeNull();

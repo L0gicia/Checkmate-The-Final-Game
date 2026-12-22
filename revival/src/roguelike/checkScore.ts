@@ -1,10 +1,11 @@
 /**
- * A pure, opt-in check-category scoring slice.
+ * Category data and compatibility wrapper for the pure score engine.
  *
  * Category bases and per-level increments are transcribed from the active
  * Checks.createChecks catalog in legacy UserStats.cs. Piece chips are passed
  * explicitly: no legacy per-piece amount is silently baked into this rule.
  */
+import { calculateCheckScore as scoreEngine } from './scoreEngine';
 export interface CheckCategory {
   readonly name: string;
   readonly baseChips: number;
@@ -12,7 +13,6 @@ export interface CheckCategory {
   readonly chipsPerLevel: number;
   readonly multiplierPerLevel: number;
 }
-
 export const CHECK_CATEGORIES: readonly CheckCategory[] = [
   { name: 'Direct Check', baseChips: 5, baseMultiplier: 1, chipsPerLevel: 10, multiplierPerLevel: 1 },
   { name: 'Capture Check', baseChips: 20, baseMultiplier: 2, chipsPerLevel: 15, multiplierPerLevel: 1 },
@@ -42,6 +42,11 @@ export interface CheckScoreBreakdown {
   readonly chips: number;
   readonly multiplier: number;
   readonly total: number;
+  readonly points: number;
+  readonly primaryCategory: string;
+  readonly tags: readonly import('./classifyCheck').CheckTag[];
+  readonly secondaryTags: readonly import('./classifyCheck').CheckTag[];
+  readonly operations: readonly import('./scoreEngine').TraceOperation[];
 }
 
 /** Level 1 is the catalog base; each later level adds the legacy increment. */
@@ -54,19 +59,5 @@ export function scoreCheck(
   for (const piece of pieces) {
     if (!Number.isFinite(piece.chips)) throw new RangeError(`Chip input for ${piece.name} must be finite`);
   }
-  const categoryLevelChips = (level - 1) * category.chipsPerLevel;
-  const multiplier = category.baseMultiplier + (level - 1) * category.multiplierPerLevel;
-  const pieceChipTotal = pieces.reduce((sum, piece) => sum + piece.chips, 0);
-  const chips = category.baseChips + categoryLevelChips + pieceChipTotal;
-  return {
-    category: category.name,
-    level,
-    categoryBaseChips: category.baseChips,
-    categoryLevelChips,
-    pieceChips: pieces.map(({ name, chips: value, pieceId, square }) => ({ name, chips: value, ...(pieceId ? { pieceId } : {}), ...(square ? { square } : {}) })),
-    pieceChipTotal,
-    chips,
-    multiplier,
-    total: chips * multiplier,
-  };
+  return scoreEngine({ category, level, tags: [], pieces: pieces.map((piece) => ({ ...piece, type: '' })) });
 }

@@ -1,6 +1,6 @@
 import type { Square } from 'chess.js';
 import type { AnteRun } from './anteRun';
-import { applyRunMoveIdentity, pieceChipBonus, recordPlayerMove, scorePlayerCheck } from './anteRun';
+import { applyRunMoveIdentity, recordPlayerMove, scorePlayerCheck } from './anteRun';
 import type { MoveIdentityInput } from './army';
 
 export interface SoloMoveGame {
@@ -19,7 +19,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
   try {
     const identityRun = applyRunMoveIdentity(run, { from: move.from, to: move.to, color: 'w', flags: move.flags });
     if (!identityRun) { game.undo(); return null; }
-    const score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, pieceChipBonus(run, 'rook'), pieceChipBonus(run, 'knight'), run.army, identityRun.boardIds);
+    const score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight, run.army, identityRun.boardIds, run.masterCards);
     const gameOutcome = game.outcome();
     const nextRun = recordPlayerMove(identityRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId);
     if (nextRun === identityRun) { game.undo(); return null; }

@@ -1,6 +1,6 @@
 import { Chess, type Move, type Square } from 'chess.js';
 
-export type CheckTag = 'direct' | 'capture' | 'discovered' | 'double' | 'promotion' | 'castling' | 'en-passant';
+export type CheckTag = 'direct' | 'capture' | 'discovered' | 'double' | 'promotion' | 'castling' | 'en-passant' | 'cross';
 type LegalMoveInput = { from: Square; to: Square; promotion?: 'q' | 'r' | 'b' | 'n' };
 type ClassifiedMove = {
   move: Move;
@@ -19,6 +19,7 @@ export function classifyCheckMove(beforeFen: string, input: LegalMoveInput): Che
   try { position = new Chess(beforeFen); }
   catch { return { status: 'invalid-position', tags: [] }; }
 
+  const answeredExistingCheck = position.turn() === 'w' && position.isCheck();
   let move: Move | null;
   try { move = position.move(input); }
   catch { return { status: 'illegal', tags: [] }; }
@@ -47,6 +48,9 @@ export function classifyCheckMove(beforeFen: string, input: LegalMoveInput): Che
   if (move.isPromotion()) tags.push('promotion');
   if (move.isKingsideCastle() || move.isQueensideCastle()) tags.push('castling');
   if (move.isEnPassant()) tags.push('en-passant');
+  // A Cross Check is an answer to the opponent's existing check that gives
+  // check back on the same legal move. It is an independent descriptive tag.
+  if (answeredExistingCheck) tags.push('cross');
 
   return { status: 'check', move, checkers, tags };
 }

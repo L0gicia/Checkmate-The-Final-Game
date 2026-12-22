@@ -118,7 +118,7 @@ describe('persistent individual army and chess identity', () => {
     army = resultArmy(deployPiece(recruit.army, recruit.piece.id, 'a1'));
     const tempered = scorePlayerCheck(directFen, { from: 'a1', to: 'e1' }, {}, 0, 0, army, { ...directIds, a1: recruit.piece.id })!;
     expect(tempered.pieceChips).toMatchObject([{ pieceId: 'piece:17', square: 'e1', chips: 9 }]);
-    expect(tempered.total - base.total).toBe(3);
+    expect(tempered.total - base.total).toBe(5); // 3 base-chip difference plus the newly wired +2 Tempered edition.
   });
 
   it('integrates recruit, deploy and recovery through run transactions without charging invalid actions', () => {

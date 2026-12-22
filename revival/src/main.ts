@@ -4,11 +4,12 @@ import { getEncounterEngineConfig } from './engine/anteStrength';
 import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucher, choosePackConsumable, cloneRunPiece, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, purchaseShopOffer, rerollShop, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucher, choosePackConsumable, cloneRunPiece, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, purchaseShopOffer, reorderMasterCard, rerollShop, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
-import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY } from './roguelike/save';
+import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY } from './roguelike/save';
 import { deployedCount, legalDeploySquares, rosterCount } from './roguelike/army';
+import { recruitTemperedRook } from './roguelike/army';
 import './style.css';
 
 let mode: 'solo' | 'practice' | 'lab' = 'solo';
@@ -23,6 +24,7 @@ let saveNotice = '';
 let devPreviewSeeded = false;
 let devPromotionPreview = false;
 let devArmyPreview = false;
+let devScoreFixture = false;
 let engine: UciEngine | null = null;
 let engineReady = false;
 let engineBusy = false;
@@ -33,7 +35,7 @@ let masterCardSort: 'name' | 'effect' = 'name';
 
 try {
   const currentRaw = localStorage.getItem(SAVE_KEY);
-  const stored = readSave(currentRaw ?? localStorage.getItem(LEGACY_SAVE_KEY));
+  const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
   if (stored.kind === 'valid') { run = stored.value.run; soloGame = createGame(run.encounterStartFen); soloGame.loadPgn(stored.value.pgn); game = soloGame; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
@@ -84,7 +86,7 @@ function update() {
   const saveStatus = document.querySelector<HTMLElement>('#save-status');
   if (saveStatus) { saveStatus.textContent = saveNotice; saveStatus.hidden = !saveNotice; }
   renderLab();
-  if (mode === 'solo' && saveAllowed && (!devPreviewSeeded || devArmyPreview) && !devPromotionPreview) {
+  if (mode === 'solo' && saveAllowed && (!devPreviewSeeded || devArmyPreview) && !devPromotionPreview && !devScoreFixture) {
     try { localStorage.setItem(SAVE_KEY, serializeSave(createSave(run, soloGame))); saveNotice = ''; }
     catch { saveNotice = 'Save unavailable: browser storage is blocked or full.'; }
   }
@@ -281,18 +283,18 @@ function renderSolo() {
   document.querySelector<HTMLElement>('#ante-footer')!.querySelector('strong')!.textContent = `ANTE ${run.ante}`;
   document.querySelector<HTMLElement>('#run-hud')!.querySelector('.eyebrow')!.textContent = `ANTE ${run.ante} · ENCOUNTER ${run.encounterIndex + 1} / 24`;
   document.querySelector<HTMLElement>('#run-hud-heading')!.textContent = `${run.match} · Blind quota`;
-  document.querySelector<HTMLElement>('#run-progress-text')!.textContent = `Score: ${run.score} of ${run.goal} chips`;
+  document.querySelector<HTMLElement>('#run-progress-text')!.textContent = `Score: ${run.score} of ${run.goal} points`;
   const meter = document.querySelector<HTMLProgressElement>('#run-progress-meter')!;
   meter.max = run.goal;
   meter.value = Math.min(run.score, run.goal);
   document.querySelector<HTMLElement>('#run-move-text')!.textContent = `White moves remaining: ${run.movesLeft} of ${MOVES_PER_ANTE}`;
   const liveStatus = document.querySelector<HTMLElement>('#run-live-status')!;
   const phaseMessage = run.phase === 'lost' ? 'Run lost. Restart is available.'
-    : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal}); waiting for Stockfish’s reply.`
+    : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal} points); waiting for Stockfish’s reply.`
     : run.message;
   liveStatus.textContent = phaseMessage;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
-    ? `${run.lastScore.category} level ${run.lastScore.level}: ${run.lastScore.categoryBaseChips} base + ${run.lastScore.categoryLevelChips} level + ${run.lastScore.pieceChipTotal} provisional piece chips = ${run.lastScore.chips} × ${run.lastScore.multiplier} = ${run.lastScore.total}.`
+    ? `${run.lastScore.primaryCategory} · tags ${run.lastScore.tags.join(', ')} · ${run.lastScore.chips} chips × ${run.lastScore.multiplier} multiplier = ${run.lastScore.points} points. ${run.lastScore.operations.map((op) => `${op.sequence}. ${op.sourceLabel}${op.targetId ? ` [${op.targetId}]` : ''}: ${op.note}`).join(' · ')}`
     : 'Make a legal checking move to score. Checkmate clears the match immediately.';
   document.querySelector<HTMLElement>('#run-breakdown')!.hidden = run.phase === 'lost';
   document.querySelector<HTMLButtonElement>('#restart-run')!.textContent = run.phase === 'lost' ? 'Play again' : 'Restart run';
@@ -303,19 +305,29 @@ function renderMasterCards() {
   const panel = document.querySelector<HTMLElement>('#master-card-panel')!;
   const select = document.querySelector<HTMLSelectElement>('#master-card-sort')!;
   const list = document.querySelector<HTMLElement>('#master-card-list')!;
+  document.querySelector<HTMLElement>('#master-cards-heading')!.textContent = `Master Cards · ${run.masterCards.length}/5`;
   select.value = masterCardSort;
   select.onchange = () => { masterCardSort = select.value as 'name' | 'effect'; renderMasterCards(); document.querySelector<HTMLSelectElement>('#master-card-sort')?.focus(); };
-  const cards = run.masterCards.map((owned) => owned.cardId === 'rook-tempering'
-    ? { name: 'Rook Tempering', effect: 'Checking rooks add +2 provisional chips.' }
-    : { name: 'Knight Drill', effect: 'Checking knights add +2 provisional chips.' })
+  const cardData: Record<string, { name: string; effect: string }> = {
+    'rook-tempering': { name: 'Rook Tempering', effect: 'Each checking rook adds 2 chips.' },
+    'knight-drill': { name: 'Knight Drill', effect: 'Each checking knight adds 2 chips.' },
+    'file-scholar': { name: 'File Scholar', effect: 'Discovered checks add 2 multiplier.' },
+    'capture-focus': { name: 'Capture Focus', effect: 'Capture checks multiply chips by 1.5.' },
+  };
+  const cards = run.masterCards.map((owned, triggerIndex) => ({ owned, triggerIndex, ...cardData[owned.cardId] }))
     .sort((a, b) => masterCardSort === 'name' ? a.name.localeCompare(b.name) : a.effect.localeCompare(b.effect));
   list.replaceChildren();
   if (!cards.length) { const empty = document.createElement('p'); empty.className = 'master-card-empty'; empty.textContent = 'No Master Cards yet · find them in the market.'; list.append(empty); return; }
   for (const item of cards) {
     const card = document.createElement('article'); card.className = 'owned-master-card';
-    const title = document.createElement('h3'); title.textContent = item.name;
+    const title = document.createElement('h3'); title.textContent = `${item.name} · trigger ${item.triggerIndex + 1}`;
     const effect = document.createElement('p'); effect.textContent = item.effect;
-    card.append(title, effect); list.append(card);
+    const controls = document.createElement('div'); controls.className = 'master-card-order';
+    for (const [direction, label] of [[-1, 'Move earlier in trigger order'], [1, 'Move later in trigger order']] as const) {
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = direction < 0 ? 'Earlier' : 'Later'; button.setAttribute('aria-label', `${label}: ${item.name}`); button.disabled = item.triggerIndex + direction < 0 || item.triggerIndex + direction >= run.masterCards.length;
+      button.addEventListener('click', () => { run = reorderMasterCard(run, item.owned.id, direction); update(); document.querySelector<HTMLButtonElement>(`[aria-label="${label}: ${item.name}"]`)?.focus(); }); controls.append(button);
+    }
+    card.append(title, effect, controls); list.append(card);
   }
 }
 
@@ -428,9 +440,9 @@ function renderRunTransition(screen: HTMLElement) {
     const heading = document.createElement('h4'); heading.textContent = offer.name;
     const description = document.createElement('p'); description.textContent = offer.description;
     const bought = run.purchasedThisShop.includes(offer.id);
-    const owned = offer.kind === 'piece-bonus' && run.masterCards.some((card) => card.cardId === (offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill'));
-    const full = (offer.kind === 'consumable' && run.consumables.length >= 2) || (offer.kind === 'recruit' && rosterCount(run.army) >= run.army.rosterCapacity);
-    const buy = transitionButton(bought ? 'Bought this shop' : owned ? 'Already owned' : full && offer.kind === 'recruit' ? 'Roster full' : `Buy · $${offer.price}`, `buy-${offer.id}`, () => { run = purchaseShopOffer(run, offer.id); update(); focusTransition('#shop-heading'); }, bought || owned || full || run.cash < offer.price);
+    const owned = (offer.kind === 'piece-bonus' && run.masterCards.some((card) => card.cardId === (offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill'))) || (offer.kind === 'master-card' && run.masterCards.some((card) => card.cardId === offer.cardId));
+    const full = (offer.kind === 'consumable' && run.consumables.length >= 2) || (offer.kind === 'recruit' && rosterCount(run.army) >= run.army.rosterCapacity) || (offer.kind === 'master-card' && run.masterCards.length >= 5);
+    const buy = transitionButton(bought ? 'Bought this shop' : owned ? 'Already owned' : full && offer.kind === 'recruit' ? 'Roster full' : full && offer.kind === 'master-card' ? 'Master Card slots full' : `Buy · $${offer.price}`, `buy-${offer.id}`, () => { run = purchaseShopOffer(run, offer.id); update(); focusTransition('#shop-heading'); }, bought || owned || full || run.cash < offer.price);
     card.append(heading, description, buy); offers.append(card);
   });
   screen.append(offers);
@@ -475,8 +487,8 @@ function renderLab() {
   document.querySelector<HTMLElement>('#lab-policy')!.textContent = state.policyDescription;
   const score = state.result;
   document.querySelector<HTMLElement>('#lab-breakdown')!.textContent = score
-    ? `${state.finished ? 'Challenge complete. ' : ''}${score.category} level ${score.level}: ${score.categoryBaseChips} base chips + ${score.categoryLevelChips} level chips + ${score.pieceChipTotal} provisional piece chips = ${score.chips} × ${score.multiplier} = ${score.total}. Run total: ${state.total}${state.finished ? '. Restart to play again.' : '.'}`
-    : `Run total: ${state.total}. Make the highlighted check with the legal move cue above.`;
+    ? `${state.finished ? 'Challenge complete. ' : ''}${score.category} level ${score.level}: ${score.chips} chips × ${score.multiplier} multiplier = ${score.points} points. Run total: ${state.total} points${state.finished ? '. Restart to play again.' : '.'}`
+    : `Run total: ${state.total} points. Make the highlighted check with the legal move cue above.`;
 }
 
 function setMode(next: 'solo'|'practice'|'lab') {
@@ -546,6 +558,20 @@ try {
       { ...offerTwo, id: 'dev-army:knight-card' },
     ], packOfferId: 'dev-army:pack', packOfferSold: false,
       message: 'Development army fixture: buy the Tempered Rook, leave the market, bench the a1 rook, and deploy the new instance to a1. This is not an unseeded playthrough.' };
+  } else if (import.meta.env.DEV && search.has('dev-preview-score-trace')) {
+    devScoreFixture = true;
+    const base = createAnteRun('dev-preview-score-trace');
+    const recruit = recruitTemperedRook(base.army);
+    if (!('error' in recruit)) {
+      const fen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
+      const army = { ...recruit.army, pieces: { ...recruit.army.pieces,
+        'white:r:a1': { ...recruit.army.pieces['white:r:a1'], status: 'reserve' as const },
+        [recruit.piece.id]: { ...recruit.piece, status: 'deployed' as const },
+      }, lineup: { ...recruit.army.lineup, a1: recruit.piece.id }, reserveIds: [...recruit.army.reserveIds, 'white:r:a1'] };
+      run = { ...base, army, phase: 'playing', turn: 'player', encounterStartFen: fen, boardIds: { a1: recruit.piece.id, h1: 'white:k:h1', e8: 'black:0:back:e8' },
+        message: `Development scoring fixture: the recruited ${recruit.piece.id} Tempered Rook can check from a1 to e1. This is a controlled position, not a match result.` };
+      soloGame = createGame(fen); game = soloGame;
+    }
   }
   engine = createLocalEngine();
   void engine.initialize().then(() => {

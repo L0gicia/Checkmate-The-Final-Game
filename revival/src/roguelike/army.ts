@@ -10,6 +10,9 @@ export interface PieceInstance {
   acquisitionPrice: number;
   sellPrice: number;
   provenance: 'starter' | 'market' | 'clone';
+  editionId?: 'tempered' | 'glass' | 'plastic';
+  auraId?: 'natural' | 'laminated';
+  headId?: 'red';
 }
 export interface Army {
   pieces: Record<string, PieceInstance>;
@@ -65,7 +68,7 @@ export function validateArmy(army: Army): { valid: true } | { valid: false; reas
   if (!army || !army.pieces || !army.lineup || !Array.isArray(army.reserveIds) || !Array.isArray(army.capturedIds) || !Array.isArray(army.destroyedIds) || !Array.isArray(army.soldIds) || !Number.isInteger(army.rosterCapacity) || army.rosterCapacity < 1 || !Number.isInteger(army.deployCapacity) || army.deployCapacity < 2 || !Number.isInteger(army.nextSerial) || army.nextSerial < 1) return { valid: false, reason: 'Army structure or capacity is invalid.' };
   const ids = Object.keys(army.pieces);
   if (ids.length !== new Set(ids).size || Object.entries(army.pieces).some(([id, piece]) => id !== piece.id)) return { valid: false, reason: 'Piece instance IDs must be unique and match their records.' };
-  if (Object.values(army.pieces).some((piece) => !piece || !['p','n','b','r','q','k'].includes(piece.type) || !['deployed','reserve','captured','destroyed','sold'].includes(piece.status) || !Array.isArray(piece.modifierIds) || piece.modifierIds.some((id) => typeof id !== 'string') || !['starter','market','clone'].includes(piece.provenance) || !Number.isFinite(piece.baseChips) || piece.baseChips < 0 || !Number.isFinite(piece.acquisitionPrice) || piece.acquisitionPrice < 0 || !Number.isFinite(piece.sellPrice) || piece.sellPrice < 0)) return { valid: false, reason: 'Piece data contains an invalid type, state, modifier list or price/value.' };
+  if (Object.values(army.pieces).some((piece) => !piece || !['p','n','b','r','q','k'].includes(piece.type) || !['deployed','reserve','captured','destroyed','sold'].includes(piece.status) || !Array.isArray(piece.modifierIds) || piece.modifierIds.some((id) => typeof id !== 'string') || !['starter','market','clone'].includes(piece.provenance) || !Number.isSafeInteger(piece.baseChips) || piece.baseChips < 0 || !Number.isFinite(piece.acquisitionPrice) || piece.acquisitionPrice < 0 || !Number.isFinite(piece.sellPrice) || piece.sellPrice < 0 || (piece.editionId !== undefined && !['tempered','glass','plastic'].includes(piece.editionId)) || (piece.auraId !== undefined && !['natural','laminated'].includes(piece.auraId)) || (piece.headId !== undefined && piece.headId !== 'red'))) return { valid: false, reason: 'Piece data contains an invalid type, state, modifier slot or price/value.' };
   if (Object.entries(army.lineup).some(([square, id]) => !/^[a-h][12]$/.test(square) || typeof id !== 'string' || !id)) return { valid: false, reason: 'Lineup contains an invalid square or piece ID.' };
   if ([...army.reserveIds, ...army.capturedIds, ...army.destroyedIds, ...army.soldIds].some((id) => typeof id !== 'string' || !id)) return { valid: false, reason: 'Army state lists contain an invalid piece ID.' };
   if (rosterCount(army) > army.rosterCapacity) return { valid: false, reason: `Roster cap ${army.rosterCapacity} exceeded.` };
@@ -188,7 +191,7 @@ export function recruitTemperedRook(army: Army): { army: Army; piece: PieceInsta
   let serial = army.nextSerial;
   while (army.pieces[`piece:${serial}`]) serial++;
   const id = `piece:${serial}`;
-  const piece: PieceInstance = { id, type: TEMPERED_ROOK.type, baseChips: TEMPERED_ROOK.baseChips, modifierIds: [...TEMPERED_ROOK.modifierIds], status: 'reserve', acquisitionPrice: TEMPERED_ROOK.price, sellPrice: TEMPERED_ROOK.sellPrice, provenance: 'market' };
+  const piece: PieceInstance = { id, type: TEMPERED_ROOK.type, baseChips: TEMPERED_ROOK.baseChips, modifierIds: [...TEMPERED_ROOK.modifierIds], editionId: 'tempered', status: 'reserve', acquisitionPrice: TEMPERED_ROOK.price, sellPrice: TEMPERED_ROOK.sellPrice, provenance: 'market' };
   return { army: { ...army, pieces: { ...army.pieces, [id]: piece }, reserveIds: [...army.reserveIds, id], nextSerial: serial + 1 }, piece };
 }
 
