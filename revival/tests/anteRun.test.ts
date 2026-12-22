@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASE_PAYOUTS, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_OFFER,
-  beginEncounter, buyPack, buyVoucher, choosePackConsumable, continueCashOut, createAnteRun, leaveShop, pieceChipBonus, purchaseShopOffer, sellMasterCard,
+  BASE_PAYOUTS, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_OFFER, selectHierarchicalOffer,
+  beginEncounter, benchRunPiece, buyPack, buyVoucher, choosePackConsumable, continueCashOut, createAnteRun, leaveShop, offerRarity, pieceChipBonus, purchaseShopOffer, sellMasterCard,
   recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable,
   type Consumable,
 } from '../src/roguelike/anteRun';
@@ -58,7 +58,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const alphaB = fromSeed('alpha');
     const beta = fromSeed('beta');
     expect(alphaA.offers).toEqual(alphaB.offers);
-    expect(alphaA.randomCounters).toEqual({ shop: 3 });
+    expect(alphaA.randomCounters).toEqual({ shop: 9 });
     expect(alphaA.offers.map((offer) => offer.name)).not.toEqual(beta.offers.map((offer) => offer.name));
     expect(alphaA.randomCounters?.pack).toBeUndefined();
   });
@@ -133,6 +133,52 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(used.army.pieces['white:r:h1'].editionId).toBeUndefined();
     expect(used.consumables).toEqual([]);
     expect(useConsumable({ ...used, consumables: ['Chaturanga: Tempered Training'] }, 0, targetId).consumables).toEqual(['Chaturanga: Tempered Training']);
+  });
+
+  it('applies Laminated aura to one chosen non-king ID and keeps invalid use atomic', () => {
+    const start = { ...shopAfterSmall(20), consumables: ['Chaturanga: Laminated Polish'] as Consumable[] };
+    expect(useConsumable(start, 0)).toBe(start);
+    const used = useConsumable(start, 0, 'white:r:a1');
+    expect(used.army.pieces['white:r:a1'].auraId).toBe('laminated');
+    expect(used.army.pieces['white:r:h1'].auraId).toBeUndefined();
+    expect(used.consumables).toEqual([]);
+    expect(useConsumable(used, 0, 'white:r:a1')).toBe(used);
+  });
+
+  it('requires explicit confirmation and distinct reserve non-kings for Cards of Chess sacrifice, then pays once', () => {
+    const prep = createAnteRun('sacrifice', 'prep');
+    const first = benchRunPiece(prep, 'white:p:a2');
+    const second = benchRunPiece(first, 'white:p:b2');
+    const shop = { ...second, phase: 'shop' as const, cash: 3, consumables: ['Cards of Chess: Sacrifice Pair'] as Consumable[] };
+    expect(useConsumable(shop, 0, ['white:p:a2', 'white:p:b2'])).toBe(shop);
+    expect(useConsumable(shop, 0, ['white:p:a2', 'white:p:a2'], true)).toBe(shop);
+    expect(useConsumable(shop, 0, ['white:k:e1', 'white:p:b2'], true)).toBe(shop);
+    const used = useConsumable(shop, 0, ['white:p:a2', 'white:p:b2'], true);
+    expect(used.cash).toBe(13);
+    expect(used.consumables).toEqual([]);
+    expect(used.army.pieces['white:p:a2'].status).toBe('destroyed');
+    expect(used.army.pieces['white:p:b2'].status).toBe('destroyed');
+  });
+
+  it('uses hierarchical type, conditional rarity, then uniform eligible-item sampling', () => {
+    const categories = SHOP_OFFERS.filter((offer) => offer.kind === 'category');
+    const common = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offerRarity(offer) === 'common')!;
+    const uncommon = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offerRarity(offer) === 'uncommon')!;
+    const rare = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offerRarity(offer) === 'rare')!;
+    const consumable = common;
+    const pool = [...categories, consumable];
+    expect(selectHierarchicalOffer(pool, [0.39, 0.2, 0.1])?.kind).toBe('category');
+    expect(selectHierarchicalOffer(pool, [0.39, 0.2, 0.9])?.kind).toBe('category');
+    expect(selectHierarchicalOffer(pool, [0.7, 0.2, 0.9])?.kind).toBe('consumable');
+    const expandedCategoryPool = [...categories, { ...categories[0], id: 'extra-common-category' }, common, uncommon, rare];
+    expect(selectHierarchicalOffer(expandedCategoryPool, [0.39, 0.2, 0.2])?.kind).toBe('category');
+    expect(selectHierarchicalOffer([common, uncommon, rare], [0.2, 0.1, 0.5])?.id).toBe(common.id);
+    expect(selectHierarchicalOffer([common, uncommon, rare], [0.2, 0.6, 0.5])?.id).toBe(uncommon.id);
+    expect(selectHierarchicalOffer([common, uncommon, rare], [0.2, 0.9, 0.5])?.id).toBe(rare.id);
+    expect(selectHierarchicalOffer([categories[0], categories[1]], [0, 0, 0.1])?.id).toBe(categories[0].id);
+    expect(selectHierarchicalOffer([categories[0], categories[1]], [0, 0, 0.9])?.id).toBe(categories[1].id);
+    expect(selectHierarchicalOffer([categories[0], categories[1], { ...categories[0], id: 'extra-common' }], [0, 0, 0.5])?.id).toBe(categories[1].id);
+    expect(selectHierarchicalOffer([consumable], [0.99, 0.99, 0.99])?.id).toBe(consumable.id);
   });
 
   it('guards player/engine phase, stable event IDs and explicit engine failure recovery', () => {

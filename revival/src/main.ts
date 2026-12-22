@@ -4,7 +4,7 @@ import { getEncounterEngineConfig } from './engine/anteStrength';
 import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucher, choosePackConsumable, cloneRunPiece, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucher, choosePackConsumable, cloneRunPiece, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY } from './roguelike/save';
@@ -461,10 +461,10 @@ function renderRunTransition(screen: HTMLElement) {
   const evolutionHeading = document.createElement('h3'); evolutionHeading.textContent = 'Chessvolution'; collection.append(evolutionHeading);
   const evolutions = Object.entries(run.levels).map(([category, level]) => `${category} · level ${level}`);
   const evolutionText = document.createElement('p'); evolutionText.textContent = evolutions.join(' · ') || 'No category levels raised yet.'; collection.append(evolutionText);
-  const heldHeading = document.createElement('h3'); heldHeading.textContent = `Held Chaturanga Cards (${run.consumables.length}/2)`; collection.append(heldHeading);
+  const heldHeading = document.createElement('h3'); heldHeading.textContent = `Held Consumables (${run.consumables.length}/2)`; collection.append(heldHeading);
   if (run.consumables.length) run.consumables.forEach((card, index) => {
-    if (card === 'Chaturanga: Tempered Training') {
-      const eligible = Object.values(run.army.pieces).filter((piece) => piece.type !== 'k' && !piece.editionId && !['destroyed', 'sold'].includes(piece.status)).sort((a, b) => a.id.localeCompare(b.id));
+    if (card === 'Chaturanga: Tempered Training' || card === 'Chaturanga: Laminated Polish') {
+      const eligible = Object.values(run.army.pieces).filter((piece) => piece.type !== 'k' && !(card.endsWith('Laminated Polish') ? piece.auraId : piece.editionId) && !['destroyed', 'sold'].includes(piece.status)).sort((a, b) => a.id.localeCompare(b.id));
       const label = document.createElement('label'); label.className = 'held-target-label'; label.textContent = `${card} · choose a piece instance`;
       const select = document.createElement('select'); select.id = `consumable-target-${index}`; select.setAttribute('aria-label', `${card} target piece`);
       const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = eligible.length ? `Choose target (${eligible.length} eligible)` : 'No eligible target'; select.append(placeholder);
@@ -472,6 +472,24 @@ function renderRunTransition(screen: HTMLElement) {
       const use = transitionButton(`Use ${card}`, `use-consumable-${index}`, () => { run = useConsumable(run, index, select.value); update(); focusTransition('#shop-heading'); }, eligible.length === 0);
       select.addEventListener('change', () => { use.disabled = !select.value; }); use.disabled = true;
       collection.append(label, select, use);
+    } else if (card === 'Cards of Chess: Sacrifice Pair') {
+      const required = 2;
+      const eligible = Object.values(run.army.pieces).filter((piece) => piece.type !== 'k' && piece.status === 'reserve').sort((a, b) => a.id.localeCompare(b.id));
+      const label = document.createElement('label'); label.className = 'held-target-label'; label.textContent = `${card} · select exactly ${required} reserve non-king pieces. They will be permanently destroyed for a provisional payout.`;
+      const targets = document.createElement('div'); targets.className = 'sacrifice-targets'; targets.setAttribute('role', 'group'); targets.setAttribute('aria-label', `${card} reserve pieces to permanently sacrifice`);
+      const pieceChecks: HTMLInputElement[] = [];
+      eligible.forEach((piece, pieceIndex) => {
+        const pieceCheck = document.createElement('input'); pieceCheck.type = 'checkbox'; pieceCheck.id = `sacrifice-piece-${index}-${pieceIndex}`; pieceCheck.value = piece.id;
+        const pieceLabel = document.createElement('label'); pieceLabel.htmlFor = pieceCheck.id; pieceLabel.append(pieceCheck, document.createTextNode(` ${piece.type.toUpperCase()} · ${piece.id}`));
+        targets.append(pieceLabel); pieceChecks.push(pieceCheck);
+      });
+      const acknowledgement = document.createElement('input'); acknowledgement.type = 'checkbox'; acknowledgement.id = `confirm-sacrifice-${index}`; acknowledgement.setAttribute('aria-label', 'I understand these selected pieces will be permanently destroyed');
+      const acknowledgementLabel = document.createElement('label'); acknowledgementLabel.htmlFor = acknowledgement.id; acknowledgementLabel.textContent = 'I understand this permanently destroys the selected pieces.';
+      const use = transitionButton(`Confirm sacrifice · ${required} pieces`, `use-consumable-${index}`, () => { const ids = pieceChecks.filter((check) => check.checked).map((check) => check.value); if (ids.length === required && acknowledgement.checked) { run = useConsumable(run, index, ids, true); update(); focusTransition('#shop-heading'); } }, eligible.length < required);
+      const refreshDisabled = () => { use.disabled = pieceChecks.filter((check) => check.checked).length !== required || !acknowledgement.checked; };
+      for (const pieceCheck of pieceChecks) pieceCheck.addEventListener('change', refreshDisabled);
+      acknowledgement.addEventListener('change', refreshDisabled);
+      collection.append(label, targets, acknowledgement, acknowledgementLabel, use);
     } else collection.append(transitionButton(`Use ${card}`, `use-consumable-${index}`, () => { run = useConsumable(run, index); update(); focusTransition('#shop-heading'); }));
   });
   else { const none = document.createElement('p'); none.textContent = 'Empty. Packs and regular offers can add a one-use card.'; collection.append(none); }
@@ -483,13 +501,18 @@ function renderRunTransition(screen: HTMLElement) {
     const card = document.createElement('article'); card.className = 'market-card';
     const heading = document.createElement('h4'); heading.textContent = offer.name;
     const description = document.createElement('p'); description.textContent = offer.description;
+    const odds = document.createElement('p'); odds.className = 'market-odds'; odds.textContent = `Offer bucket: ${offerType(offer)} · ${offerRarity(offer)}. Three-stage provisional roll; eligible item chance is type × conditional rarity ÷ bucket size.`;
     const bought = run.purchasedThisShop.includes(offer.id);
     const owned = (offer.kind === 'piece-bonus' && run.masterCards.some((card) => card.cardId === (offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill'))) || (offer.kind === 'master-card' && run.masterCards.some((card) => card.cardId === offer.cardId));
     const full = (offer.kind === 'consumable' && run.consumables.length >= 2) || (offer.kind === 'recruit' && rosterCount(run.army) >= run.army.rosterCapacity) || (offer.kind === 'master-card' && run.masterCards.length >= 5);
     const buy = transitionButton(bought ? 'Bought this shop' : owned ? 'Already owned' : full && offer.kind === 'recruit' ? 'Roster full' : full && offer.kind === 'master-card' ? 'Master Card slots full' : `Buy · $${offer.price}`, `buy-${offer.id}`, () => { run = purchaseShopOffer(run, offer.id); update(); focusTransition('#shop-heading'); }, bought || owned || full || run.cash < offer.price);
-    card.append(heading, description, buy); offers.append(card);
+    card.append(heading, description, odds, buy); offers.append(card);
   });
   screen.append(offers);
+  const oddsNote = document.createElement('details'); oddsNote.className = 'market-odds-panel';
+  const oddsSummary = document.createElement('summary'); oddsSummary.textContent = 'Regular offer odds (provisional)';
+  const oddsText = document.createElement('p'); oddsText.textContent = `Type weights: ${Object.entries(SHOP_TYPE_WEIGHTS).map(([type, weight]) => `${type} ${weight}%`).join(' · ')}. Rarity weights are conditional by type: ${Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join(' · ')}. Empty buckets are removed and weights renormalized. Offers are sampled without replacement; later slots are conditional on earlier removals. Protected packs and vouchers use separate availability.`;
+  oddsNote.append(oddsSummary, oddsText); screen.append(oddsNote);
   const rerollCost = REROLL_START_COST + run.rerolls;
   screen.append(transitionButton(`Reroll regular offers · $${rerollCost}`, 'shop-reroll', () => { run = rerollShop(run); update(); focusTransition('#shop-heading'); }, run.cash < rerollCost));
 
@@ -602,6 +625,17 @@ try {
       { ...SHOP_OFFERS.find((offer) => offer.kind === 'category')!, id: 'dev-target:direct' },
       { ...SHOP_OFFERS.find((offer) => offer.kind === 'piece-bonus')!, id: 'dev-target:master' },
     ], message: 'Development targeted-card fixture: cancel by leaving the target selector unchanged, then choose an eligible non-king piece and use the card.' };
+  } else if (import.meta.env.DEV && search.has('dev-preview-sacrifice')) {
+    devPreviewSeeded = true;
+    const base = createAnteRun('dev-preview-sacrifice', 'prep');
+    const first = benchRunPiece(base, 'white:p:a2');
+    const second = benchRunPiece(first, 'white:p:b2');
+    const sacrifice = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offer.consumable === 'Cards of Chess: Sacrifice Pair')!;
+    run = { ...second, phase: 'shop', cash: 20, consumables: ['Cards of Chess: Sacrifice Pair'], offers: [
+      { ...sacrifice, id: 'dev-sacrifice:pair' },
+      { ...SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: Laminated Polish')!, id: 'dev-sacrifice:laminated' },
+      { ...SHOP_OFFERS.find((offer) => offer.kind === 'category')!, id: 'dev-sacrifice:category' },
+    ], message: 'Development Cards of Chess fixture: choose two reserve non-kings, confirm permanent destruction, and inspect the $10 provisional payoff. This is not an unseeded market.' };
   } else if (import.meta.env.DEV && search.has('dev-preview-promotion')) {
     devPromotionPreview = true;
     run = createAnteRun('dev-preview-promotion');

@@ -1,9 +1,9 @@
 import { CHECK_CATEGORIES } from './checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from './army';
 import { MASTER_CARD_DEFINITIONS, PIECE_EDITIONS, PIECE_AURAS, PIECE_HEADS } from './scoreEngine';
-import { CONSUMABLE_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, VOUCHER_OFFER } from './anteRun';
+import { CONSUMABLE_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER } from './anteRun';
 
-export type GuideSection = 'Pieces' | 'Check scoring' | 'Modifiers' | 'Master Cards' | 'Consumables' | 'Vouchers' | 'Packs' | 'Legacy / planned';
+export type GuideSection = 'Pieces' | 'Check scoring' | 'Modifiers' | 'Master Cards' | 'Consumables' | 'Vouchers' | 'Packs' | 'Shop' | 'Legacy / planned';
 export type GuideStatus = 'live' | 'prototype' | 'wired, not offered' | 'planned' | 'legacy-only';
 export interface FieldGuideEntry {
   id: string; section: GuideSection; name: string; effect: string; timing: string; target: string; risk: string;
@@ -23,10 +23,13 @@ export function buildFieldGuideEntries(): readonly FieldGuideEntry[] {
   for (const [id, def] of Object.entries(MASTER_CARD_DEFINITIONS)) entries.push({ id: `master-${id}`, section: 'Master Cards', name: def.name, effect: def.description, timing: 'After checker-piece effects, in owned trigger order.', target: 'Owned Master Card instance; cap 5.', risk: `Buy $${def.price}; sell exact instance for $${def.sellPrice}. Provisional balance.`, status: 'live' });
   for (const [name, definition] of Object.entries(CONSUMABLE_DEFINITIONS)) {
     const offer = SHOP_OFFERS.find((item) => item.kind === 'consumable' && item.consumable === name);
-    const availability = offer ? `Regular market offer: $${offer.price}; held-card cap is two.` : 'Not a regular offer; currently obtainable through a pack reveal.';
+    const availability = offer ? `Regular market offer: $${offer.price}; held-card cap is two.` : 'Not currently offered; held-card cap is two.';
     entries.push({ id: `consumable-${name}`, section: 'Consumables', name, effect: definition.effect, timing: definition.timing, target: definition.target, risk: `${availability} ${definition.risk}`, status: 'prototype' });
   }
   entries.push({ id: 'voucher-savings-mark', section: 'Vouchers', name: VOUCHER_OFFER.name, effect: VOUCHER_OFFER.description, timing: 'Persists after redemption; applies at future cash-outs.', target: 'Run interest cap.', risk: `Costs $${VOUCHER_OFFER.price}; one redemption per run.`, status: 'live' });
+  const typeOdds = Object.entries(SHOP_TYPE_WEIGHTS).map(([name, weight]) => `${name} ${weight}%`).join(', ');
+  const rarityOdds = Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join('; ');
+  entries.push({ id: 'shop-odds', section: 'Shop', name: 'Regular market offer odds', effect: `Provisional hierarchical odds. First choose type (${typeOdds}); then rarity conditional on type (${rarityOdds}); then uniform among eligible offers in that bucket. Item chance = type chance × conditional rarity chance ÷ eligible bucket size.`, timing: 'Each regular slot; no replacement within a generated shop.', target: 'Eligible regular offers only; protected packs and vouchers are excluded.', risk: 'Empty buckets are removed and remaining weights renormalized at each level. Later slots are conditional on earlier offers being removed. Provisional weights.', status: 'prototype' });
   entries.push({ id: 'pack-chaturanga', section: 'Packs', name: PACK_OFFER.name, effect: PACK_OFFER.description, timing: 'Buy, then choose one revealed study or skip.', target: 'One held consumable slot (maximum two).', risk: `Costs $${PACK_OFFER.price}; skip does not refund; this prototype has one protected pack slot.`, status: 'prototype', previousNames: ['Chaturanga Pack'], evidence: 'Current prototype uses the legacy Pack catalog family name; contents are original prototype studies.' });
   entries.push(...legacyEntries);
   return entries;
@@ -38,7 +41,7 @@ const legacyCategoryAlias: Record<string, string> = {
 };
 const legacyEntries: FieldGuideEntry[] = [
   { id: 'legacy-master-pack', section: 'Legacy / planned', name: 'Master Pack', effect: 'Legacy catalog name for a pack family; not implemented in the browser market.', timing: 'Not active.', target: 'Planned pack family.', risk: 'No current offer or effect.', status: 'legacy-only', previousNames: ['MC'], evidence: 'Consumables.cs Pack catalog.' },
-  { id: 'planned-cardsofchess', section: 'Legacy / planned', name: 'The Cards of Chess', effect: 'Legacy Spectral-equivalent family; browser effects are not implemented.', timing: 'Not active.', target: 'Planned rare-risk consumable family.', risk: 'Legacy entries include commented or inconsistent behavior; no current purchase/use.', status: 'planned', previousNames: ['CC'], evidence: 'Consumables.cs identifies the family; legacy implementation is not treated as live.' },
-  { id: 'planned-chaturanga', section: 'Legacy / planned', name: 'Chaturanga Cards · remaining legacy catalog', effect: 'Tempered Training is the current prototype utility. Other legacy Tarot-equivalent actions are not implemented in the browser.', timing: 'Tempered Training applies at shop use; remaining items are not active.', target: 'One eligible non-king piece ID for Tempered Training; other targets remain planned.', risk: 'Legacy actions have defects and edition definitions are unavailable; no additional effect is claimed.', status: 'planned', evidence: 'Consumables.cs family header and card definitions.' },
+  { id: 'planned-cardsofchess', section: 'Legacy / planned', name: 'The Cards of Chess · remaining legacy catalog', effect: 'The browser prototype now includes Sacrifice Pair/Trio; other legacy Spectral-equivalent effects remain unimplemented.', timing: 'Pair/Trio use in the shop; other legacy effects are not active.', target: 'Exactly two or three distinct reserve non-king pieces for the prototype actions.', risk: 'The reward is provisional; legacy entries include commented or inconsistent behavior and are not copied as live behavior.', status: 'planned', previousNames: ['CC'], evidence: 'Consumables.cs identifies the family; legacy implementation is not treated as a balance specification.' },
+  { id: 'planned-chaturanga', section: 'Legacy / planned', name: 'Chaturanga Cards · remaining legacy catalog', effect: 'Tempered Training and Laminated Polish are current prototype utilities. Other legacy Tarot-equivalent actions are not implemented in the browser.', timing: 'Targeted use in shop; remaining items are not active.', target: 'One eligible non-king piece ID with an empty matching modifier slot.', risk: 'Legacy actions have defects and edition definitions are unavailable; no additional effect is claimed.', status: 'planned', evidence: 'Consumables.cs family header and card definitions.' },
   { id: 'planned-packs', section: 'Legacy / planned', name: 'Piece / Evolution / Master / Cards of Chess Packs', effect: 'Legacy pack families are not yet wired as separate browser packs.', timing: 'Not active.', target: 'Planned market pack slots.', risk: 'Only the Chaturanga prototype pack is currently offered.', status: 'planned', evidence: 'Consumables.cs Pack catalog.' },
 ];

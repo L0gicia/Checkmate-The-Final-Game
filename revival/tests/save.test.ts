@@ -55,12 +55,14 @@ describe('versioned local run persistence', () => {
     expect(roundTrip({ ...active, phase: 'lost' }).run.phase).toBe('lost');
   });
 
-  it('round-trips the expanded Chessvolution and targeted Chaturanga inventory without changing the legacy pack transaction', () => {
+  it('round-trips new Chessvolution, Chaturanga and Cards of Chess inventory without changing the legacy pack transaction', () => {
     const shop = { ...continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('new-cards', 'prep')), turn: 'engine', score: 60 }, 'live', 'cards-clear')), consumables: ['Chessvolution: Castling Check Study'] as AnteRun['consumables'] };
     const restored = roundTrip(shop).run;
     expect(restored).toMatchObject({ cash: shop.cash, consumables: shop.consumables, packOfferId: shop.packOfferId, packOfferSold: false, offers: shop.offers });
     const fullInventory = { ...shop, consumables: ['Chessvolution: Castling Check Study', 'Chaturanga: Tempered Training'] as AnteRun['consumables'] };
     expect(roundTrip(fullInventory).run).toMatchObject({ cash: shop.cash, consumables: fullInventory.consumables, offers: shop.offers, packOfferId: shop.packOfferId });
+    const newFamilies = { ...shop, consumables: ['Chaturanga: Laminated Polish', 'Cards of Chess: Sacrifice Pair'] as AnteRun['consumables'] };
+    expect(roundTrip(newFamilies).run.consumables).toEqual(newFamilies.consumables);
     const packed = buyPack(restored, restored.packOfferId);
     const afterReload = roundTrip(packed).run;
     expect(afterReload).toMatchObject({ cash: packed.cash, packOfferId: packed.packOfferId, packOfferSold: true, packOffers: packed.packOffers, consumables: packed.consumables });

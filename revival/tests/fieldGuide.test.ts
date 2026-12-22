@@ -26,6 +26,9 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'pack-chaturanga')?.effect).toBe(PACK_OFFER.description);
     for (const category of CHECK_CATEGORIES) expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === `Chessvolution: ${category.name} Study`)).toBe(true);
     expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: Tempered Training')).toBe(true);
+    expect(entries.find((entry) => entry.name === 'Cards of Chess: Sacrifice Pair')?.risk).toContain('Regular market offer: $6');
+    expect(entries.find((entry) => entry.name === 'Chaturanga: Laminated Polish')?.effect).toContain('Laminated aura');
+    expect(entries.find((entry) => entry.id === 'shop-odds')?.effect).toContain('hierarchical odds');
   });
   it('maps only supported Chessvolution aliases and keeps legacy-only families separate', () => {
     expect(entries.find((entry) => entry.name === 'Direct Check')?.previousNames).toEqual(['Chaturanji']);
