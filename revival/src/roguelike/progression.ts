@@ -9,8 +9,11 @@ export function encounterAt(index: number): EncounterDefinition {
   if (!Number.isInteger(index) || index < 0 || index >= CONFIGURED_ENCOUNTER_COUNT) throw new RangeError(`Encounter index ${index} is outside this ${CONFIGURED_ANTE_COUNT}-ante run`);
   const ante = Math.floor(index / ENCOUNTERS_PER_ANTE) + 1;
   const slot = index % ENCOUNTERS_PER_ANTE;
-  // Preserve the exact first ante goals. Later values are structural placeholders, not calibrated balance.
-  const base = [60, 90, 125][slot];
+  // Provisional jackpot policy: ordinary level-one bishop checks (9 direct,
+  // 48 capture) stay below every baseline quota, while tactical overlaps and
+  // powered-up builds may still clear a blind in one move. Later values remain
+  // structural placeholders, not calibrated balance.
+  const base = [70, 105, 150][slot];
   const goal = ante === 1 ? base : Math.round(base * Math.pow(1.45, ante - 1));
   return { index, ante, slot, name: ENCOUNTER_NAMES[slot], goal, tier: ante === 1 ? 'configured' : 'placeholder' };
 }

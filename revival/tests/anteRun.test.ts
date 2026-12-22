@@ -44,7 +44,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const bishopCapture = scorePlayerCheck('4k3/8/2n5/1B6/8/8/8/K7 w - - 0 1', { from: 'b5', to: 'c6' }, {}, 0)!;
     const overlap = scorePlayerCheck('4k3/8/8/8/8/8/4B3/4R2K w - - 0 1', { from: 'e2', to: 'h5' }, {}, 0)!;
     expect([bishopDirect.total, bishopCapture.total, overlap.total]).toEqual([9, 48, 160]);
-    expect(MATCH_GOALS).toEqual([60, 90, 125]);
+    expect(MATCH_GOALS).toEqual([70, 105, 150]);
   });
 
   it('itemizes cash-out from the pre-payout bankroll and awards it exactly once', () => {
@@ -350,15 +350,15 @@ describe('Small → Big → Boss run and shop transactions', () => {
 
   it('progresses only after shop, with fresh match and persistent upgrades', () => {
     const afterSmall = leaveShop(shopAfterSmall());
-    expect(afterSmall).toMatchObject({ phase: 'prep', turn: 'done', ante: 1, encounterIndex: 1, match: MATCHES[1], goal: 90, score: 0, movesLeft: 50 });
+    expect(afterSmall).toMatchObject({ phase: 'prep', turn: 'done', ante: 1, encounterIndex: 1, match: MATCHES[1], goal: 105, score: 0, movesLeft: 50 });
     const big = beginEncounter(afterSmall);
     expect(big.phase).toBe('playing');
     expect(getAnteEngineConfig(2)).toMatchObject({ tierName: 'Rising Rival', mode: 'native-elo', targetElo: 1500 });
-    const afterBigShop = continueCashOut(engineReply({ ...big, turn: 'engine', score: 90 }));
+    const afterBigShop = continueCashOut(engineReply({ ...big, turn: 'engine', score: big.goal }));
     const afterBig = beginEncounter(leaveShop(afterBigShop));
     expect(afterBig).toMatchObject({ phase: 'playing', encounterIndex: 2, match: MATCHES[2], cash: afterBigShop.cash });
     expect(getAnteEngineConfig(3)).toMatchObject({ tierName: 'Boss Board', mode: 'native-elo', targetElo: 1900 });
-    const bossCashOut = engineReply({ ...afterBig, turn: 'engine', score: 125 });
+    const bossCashOut = engineReply({ ...afterBig, turn: 'engine', score: afterBig.goal });
     expect(bossCashOut.phase).toBe('cashout');
     expect(leaveShop(bossCashOut)).toBe(bossCashOut);
     let state = continueCashOut(bossCashOut);
@@ -377,12 +377,12 @@ describe('Small → Big → Boss run and shop transactions', () => {
 
   it('preserves mate/draw precedence and checks quota after an engine reply', () => {
     const run = createAnteRun();
-    expect(engineReply({ ...run, score: 60 }, 'checkmate').phase).toBe('lost');
-    expect(engineReply({ ...run, score: 60 }, 'draw').phase).toBe('lost');
-    expect(engineReply({ ...run, turn: 'engine', movesLeft: 0, score: 59 }).phase).toBe('lost');
-    expect(engineReply({ ...run, turn: 'engine', movesLeft: 0, score: 60 }).phase).toBe('cashout');
-    const quotaMove = recordPlayerMove({ ...run, score: 51, movesLeft: 1 }, check(), 'live', 'player:quota');
-    expect(quotaMove).toMatchObject({ phase: 'playing', turn: 'engine', score: 62, movesLeft: 0 });
+    expect(engineReply({ ...run, score: run.goal }, 'checkmate').phase).toBe('lost');
+    expect(engineReply({ ...run, score: run.goal }, 'draw').phase).toBe('lost');
+    expect(engineReply({ ...run, turn: 'engine', movesLeft: 0, score: run.goal - 1 }).phase).toBe('lost');
+    expect(engineReply({ ...run, turn: 'engine', movesLeft: 0, score: run.goal }).phase).toBe('cashout');
+    const quotaMove = recordPlayerMove({ ...run, score: run.goal - 9, movesLeft: 1 }, check(), 'live', 'player:quota');
+    expect(quotaMove).toMatchObject({ phase: 'playing', turn: 'engine', score: run.goal + 2, movesLeft: 0 });
     expect(engineReply(quotaMove).phase).toBe('cashout');
     expect(engineReply(quotaMove, 'checkmate').phase).toBe('lost');
     expect(engineReply(quotaMove, 'draw').phase).toBe('lost');

@@ -22,10 +22,11 @@ describe('seeded boss registry and tactic counters', () => {
   });
 
   it('snapshots the cash bonus once at clear and leaves ordinary scoring unchanged', () => {
-    const run = { ...createAnteRun('capture-boss'), phase: 'playing' as const, turn: 'player' as const, score: 60,
+    const initial = createAnteRun('capture-boss');
+    const run = { ...initial, phase: 'playing' as const, turn: 'player' as const, score: initial.goal,
       boss: initialBossState('capture-contract') };
     const afterCapture = recordPlayerMove(run, null, 'live', 'boss:capture:1', 'capture');
-    expect(afterCapture.score).toBe(60);
+    expect(afterCapture.score).toBe(initial.goal);
     expect(afterCapture.movesLeft).toBe(49);
     expect(afterCapture.boss?.counters.capture).toBe(1);
     const cleared = recordEngineOutcome(afterCapture, 'live', 'boss:engine:1');
@@ -45,7 +46,8 @@ describe('seeded boss registry and tactic counters', () => {
   });
 
   it('does not include a boss reward when a successful clear misses its tactic target', () => {
-    const run = { ...createAnteRun('capture-boss-miss'), phase: 'playing' as const, turn: 'engine' as const, score: 60,
+    const initial = createAnteRun('capture-boss-miss');
+    const run = { ...initial, phase: 'playing' as const, turn: 'engine' as const, score: initial.goal,
       boss: initialBossState('capture-contract') };
     const cleared = recordEngineOutcome(run, 'live', 'boss:miss:clear');
     expect(cleared.phase).toBe('cashout');

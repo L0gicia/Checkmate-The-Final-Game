@@ -1,10 +1,23 @@
 # Revival backlog and stage gates
 
+## Current checkpoint 28 — rare jackpot quota balance
+
+- Accepted policy: ordinary baseline checks should generally take multiple scoring moves; a rare tactical combination or powered-up build may clear a blind in one. Do not add a hard minimum or cap strong synergy.
+- First-ante quotas are provisionally 70/105/150 (from 60/90/125); the existing 1.45 growth remains. Exact fixtures are 9 direct, 48 capture, 160 double/discovered, 848 Cross, 1,512 En Passant Cross. The 848 fixture now reaches 18/24 goals; 1,512 reaches 23/24. These are fixture comparisons, not measured tactic frequency or clear rates.
+- Active and migrated saves keep their saved goal; newly started encounters use the revised target. Category values, increments, overlap selection, 50-move allowance, score transaction and terminal ordering are unchanged.
+- Deterministic test/build and cloud fixture evidence are recorded in `../STATUS.md` Checkpoint 28. Keep later quotas provisional. Do not add more boss effects or claim balance calibration from these fixtures.
+
+## Next queued checkpoint — ownership and lineup semantics (after Checkpoint 28)
+
+- No reserve or bench mechanic. Every owned, non-captured piece belongs to the encounter-start lineup; normal free removal is not allowed. Allow every existing piece to rearrange freely on legal White setup squares across ranks 1–3, including the king where the resulting position is legal; pawns remain on ranks 2–3; cap 24 and validate with chess.js.
+- Change roster only through paid shop recruitment or genuine one-use creation/clone/destruction consumables; target a legal vacant starting square. Invalid/cancel/full-capacity actions have no mutation, RNG advancement, or charge. Captures preserve identity until configured next-setup recovery. Remove direct normal clone/sell/destroy and bench/deploy controls at reducer and UI level; Master Card resale is separate.
+- Preserve old saves and board history. If reserve/bench state can't be migrated safely, keep the old save recoverable/exportable and report the blocker; never silently discard pieces or assign IDs. Validate starter, rank-3 purchase/create, king/pawn placement, capture/recovery, cancel, capacity, save migration, and stable IDs before release.
+
 ## Current checkpoint 26 — provisional progression and economy review
 
 - Later opponent settings now use a monotone provisional native UCI_Elo curve through Ante 8; the first ante and Skill 0 opener are unchanged. Native targets remain distinct from measured ratings; see `stage6-progression-balance.md`.
 - Match Purse is $1 for a one-use $3 next-successful-cash-out bonus. Deterministic cashout tests establish a positive net only when the next match succeeds; failure loses the $1.
-- Open design gate: Cross Check 848 points meets 21/24 current goals and En Passant Cross Check 1,512 meets 23/24. Decide whether this is a deliberate rare jackpot outcome or whether all matches should require multiple scoring moves. Do not tune quotas or nerf category values by guess; later quota values remain structural placeholders and clear rates remain unmeasured.
+- Historical note: Cross Check 848 met 21/24 goals and En Passant Cross Check 1,512 met 23/24 before David selected rare jackpot clears. The current provisional adjustment is recorded in Checkpoint 28 below; later quotas and clear rates remain uncalibrated.
 - Exact tests, build and limitations are in `../STATUS.md` Checkpoint 26. An isolated cloud UI check verified Roadmap and Field Guide labels, but no complete-match run or human Elo calibration was performed. Boss behavior is deferred.
 
 - Implemented the queued encounter-prep board, phase-aware shared consumable hand and registry-backed Ante Roadmap. Evidence and precise verification limits are in `../STATUS.md` Checkpoint 23.

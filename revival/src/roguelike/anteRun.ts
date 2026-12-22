@@ -80,7 +80,7 @@ export interface AnteRun {
   message: string;
 }
 
-export const MATCH_GOALS = [60, 90, 125] as const;
+export const MATCH_GOALS = [70, 105, 150] as const;
 export const MOVES_PER_ANTE = 50;
 export const PROVISIONAL_PIECE_CHIPS = { p: 2, n: 4, b: 4, r: 6, q: 8 } as const;
 export const BASE_PAYOUTS = [5, 7, 9] as const;
