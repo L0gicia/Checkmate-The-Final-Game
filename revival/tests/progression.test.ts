@@ -13,8 +13,10 @@ describe('data-driven encounter ladder', () => {
   });
 
   it('keeps the initial three engine settings while exposing a bounded later placeholder ladder', () => {
-    expect([0, 1, 2].map((i) => getEncounterEngineConfig(i).skillLevel)).toEqual([0, 5, 8]);
-    expect(getEncounterEngineConfig(23).skillLevel).toBe(20);
+    expect(getEncounterEngineConfig(0)).toMatchObject({ mode: 'skill', skillLevel: 0 });
+    expect([1, 2].map((i) => { const config = getEncounterEngineConfig(i); return config.mode === 'native-elo' ? config.targetElo : null; })).toEqual([1500, 1900]);
+    const last = getEncounterEngineConfig(23);
+    expect(last.mode === 'skill' ? last.skillLevel : null).toBe(20);
     expect(() => getEncounterEngineConfig(24)).toThrow(RangeError);
   });
 });

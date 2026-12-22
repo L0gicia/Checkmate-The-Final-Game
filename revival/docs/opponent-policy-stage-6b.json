@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "startedAt": "2026-12-22T20:56:20.047Z",
+  "elapsedSeconds": 267,
+  "engine": "Stockfish 19 Lite single-threaded WASM, exact bundled pair in independent processes",
+  "machine": {
+    "platform": "linux",
+    "release": "6.18.64",
+    "architecture": "x64",
+    "logicalCores": 3,
+    "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+    "node": "v24.22.3"
+  },
+  "control": "Paired colors, fixed two-opening suite, exact production candidate move time per comparator; 80-ply caps are excluded from completed-game scores. Four games per pair; Skill Level randomness is not seeded.",
+  "policy": "For gentle moves, search native UCI_Elo 1320 with MultiPV 3 at 200 ms. A deterministic per-run opponent stream chooses rank 2 or 3 on 50% of committed engine replies when at least two ranked candidates are returned; otherwise it uses rank 1. This is experimental and not a human Elo.",
+  "results": [
+    {
+      "id": "gentle-vs-old-skill-zero",
+      "candidate": {
+        "mode": "seeded-alternatives",
+        "targetElo": 1320,
+        "candidateCount": 3,
+        "alternativeProbability": 0.5,
+        "moveTimeMs": 200
+      },
+      "reference": {
+        "mode": "skill",
+        "skillLevel": 0,
+        "moveTimeMs": 200
+      },
+      "games": [
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "white",
+          "result": "capped",
+          "score": null,
+          "plies": 80,
+          "truncated": true,
+          "candidateMoves": 40,
+          "alternativesChosen": 16
+        },
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "black",
+          "result": "capped",
+          "score": null,
+          "plies": 80,
+          "truncated": true,
+          "candidateMoves": 40,
+          "alternativesChosen": 22
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "white",
+          "result": "capped",
+          "score": null,
+          "plies": 80,
+          "truncated": true,
+          "candidateMoves": 40,
+          "alternativesChosen": 17
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "black",
+          "result": "capped",
+          "score": null,
+          "plies": 80,
+          "truncated": true,
+          "candidateMoves": 40,
+          "alternativesChosen": 19
+        }
+      ],
+      "wins": 0,
+      "draws": 0,
+      "losses": 0,
+      "score": null,
+      "truncatedGames": 4,
+      "completedGames": 0,
+      "scorePercentCompleted": null
+    },
+    {
+      "id": "middle-vs-native-floor",
+      "candidate": {
+        "mode": "native-elo",
+        "targetElo": 1500,
+        "moveTimeMs": 350
+      },
+      "reference": {
+        "mode": "native-elo",
+        "targetElo": 1320,
+        "moveTimeMs": 350
+      },
+      "games": [
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "white",
+          "result": "win",
+          "score": 1,
+          "plies": 43,
+          "truncated": false,
+          "candidateMoves": 0,
+          "alternativesChosen": 0
+        },
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "black",
+          "result": "win",
+          "score": 1,
+          "plies": 70,
+          "truncated": false,
+          "candidateMoves": 0,
+          "alternativesChosen": 0
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "white",
+          "result": "capped",
+          "score": null,
+          "plies": 80,
+          "truncated": true,
+          "candidateMoves": 0,
+          "alternativesChosen": 0
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "black",
+          "result": "loss",
+          "score": 0,
+          "plies": 43,
+          "truncated": false,
+          "candidateMoves": 0,
+          "alternativesChosen": 0
+        }
+      ],
+      "wins": 2,
+      "draws": 0,
+      "losses": 1,
+      "score": 2,
+      "truncatedGames": 1,
+      "completedGames": 3,
+      "scorePercentCompleted": 66.66666666666666
+    },
+    {
+      "id": "late-vs-middle",
+      "candidate": {
+        "mode": "native-elo",
+        "targetElo": 1900,
+        "moveTimeMs": 450
+      },
+      "reference": {
+        "mode": "native-elo",
+        "targetElo": 1500,
+        "moveTimeMs": 450
+      },
+      "games": [
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "white",
+          "result": "capped",
+          "score": null,
+          "plies": 80,
+          "truncated": true,
+          "candidateMoves": 0,
+          "alternativesChosen": 0
+        },
+        {
+          "opening": "open-e4-e5-nf3-nc6",
+          "candidateColor": "black",
+          "result": "win",
+          "score": 1,
+          "plies": 50,
+          "truncated": false,
+          "candidateMoves": 0,
+          "alternativesChosen": 0
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "white",
+          "result": "capped",
+          "score": null,
+          "plies": 80,
+          "truncated": true,
+          "candidateMoves": 0,
+          "alternativesChosen": 0
+        },
+        {
+          "opening": "open-d4-d5-c4-e6",
+          "candidateColor": "black",
+          "result": "loss",
+          "score": 0,
+          "plies": 73,
+          "truncated": false,
+          "candidateMoves": 0,
+          "alternativesChosen": 0
+        }
+      ],
+      "wins": 1,
+      "draws": 0,
+      "losses": 1,
+      "score": 1,
+      "truncatedGames": 2,
+      "completedGames": 2,
+      "scorePercentCompleted": 50.0
+    }
+  ],
+  "limitations": [
+    "Four games per pair are diagnostic only and provide no rating interval.",
+    "A capped game is not a completed win/draw and is excluded from completed-game score.",
+    "The native UCI_Elo values are engine settings, not human/FIDE/online ratings.",
+    "This tests ordinary-chess win outcomes, not score-quota clears or a boss rule."
+  ]
+}

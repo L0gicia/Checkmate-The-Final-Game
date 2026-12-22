@@ -8,12 +8,16 @@ describe('read-only Ante Roadmap projection', () => {
     const { entries } = roadmapPosition(0);
     expect(entries).toHaveLength(24);
     for (const entry of entries) {
-      expect(entry).toMatchObject({ index: entry.index, ante: encounterAt(entry.index).ante, name: encounterAt(entry.index).name, goal: encounterAt(entry.index).goal, tierName: getEncounterEngineConfig(entry.index).tierName, skillLevel: getEncounterEngineConfig(entry.index).skillLevel, moveTimeMs: getEncounterEngineConfig(entry.index).moveTimeMs });
+      const config = getEncounterEngineConfig(entry.index);
+      expect(entry).toMatchObject({ index: entry.index, ante: encounterAt(entry.index).ante, name: encounterAt(entry.index).name, goal: encounterAt(entry.index).goal, tierName: config.tierName, strengthMode: config.mode, strengthSetting: config.mode === 'skill' ? config.skillLevel : config.targetElo, moveTimeMs: config.moveTimeMs });
       expect(entry.bossRule).toBeNull();
       expect(entry.status).toBe(encounterAt(entry.index).tier);
     }
-    expect(entries[0]).toMatchObject({ skillLevel: 0, status: 'configured' });
-    expect(entries[23]).toMatchObject({ skillLevel: 20, status: 'placeholder', name: 'Boss Blind' });
+    expect(entries[0]).toMatchObject({ strengthMode: 'skill', strengthSetting: 0, status: 'configured' });
+    expect(entries[1]).toMatchObject({ strengthMode: 'native-elo', strengthSetting: 1500 });
+    expect(entries[2]).toMatchObject({ strengthMode: 'native-elo', strengthSetting: 1900 });
+    expect(entries[1].strengthLabel).toContain('not a measured human rating');
+    expect(entries[23]).toMatchObject({ strengthMode: 'skill', strengthSetting: 20, status: 'placeholder', name: 'Boss Blind' });
   });
 
   it('reports current and next, and safely handles a finished run index', () => {

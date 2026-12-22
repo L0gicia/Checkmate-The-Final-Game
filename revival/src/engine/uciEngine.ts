@@ -7,6 +7,9 @@ export interface WorkerLike {
 }
 
 export interface EngineTimeouts { handshakeMs?: number; readyMs?: number; searchGraceMs?: number; cancelMs?: number }
+export type EngineStrengthSetting =
+  | { readonly mode: 'skill'; readonly skillLevel: number }
+  | { readonly mode: 'native-elo'; readonly targetElo: number };
 interface ReadyWaiter { resolve: () => void; reject: (error: Error) => void; timeout: ReturnType<typeof setTimeout> }
 interface SearchPending {
   resolve: (move: string | null) => void;
@@ -123,17 +126,25 @@ export class UciEngine {
     });
   }
 
-  async search(fen: string, moveTimeMs: number, skillLevel = 20): Promise<string | null> {
+  async search(fen: string, moveTimeMs: number, strength: EngineStrengthSetting | number = 20): Promise<string | null> {
     if (this.searchPending) throw new Error('The local chess engine is already searching.');
     const sequence = this.cancelSequence;
     const lines = await this.initialize();
     if (sequence !== this.cancelSequence) return null;
-    const skillOption = lines.find((line) => /^option name Skill Level\s/.test(line));
-    const skillRange = skillOption?.match(/\bmin (\d+) max (\d+)/);
-    if (!skillRange || !Number.isInteger(skillLevel) || skillLevel < Number(skillRange[1]) || skillLevel > Number(skillRange[2])) throw new RangeError(`Configured Skill Level ${skillLevel} is outside the engine's advertised range.`);
+    const setting: EngineStrengthSetting = typeof strength === 'number' ? { mode: 'skill', skillLevel: strength } : strength;
+    if (setting.mode === 'skill') {
+      const skillOption = lines.find((line) => /^option name Skill Level\s/.test(line));
+      const skillRange = skillOption?.match(/\bmin (\d+) max (\d+)/);
+      if (!skillRange || !Number.isInteger(setting.skillLevel) || setting.skillLevel < Number(skillRange[1]) || setting.skillLevel > Number(skillRange[2])) throw new RangeError(`Configured Skill Level ${setting.skillLevel} is outside the engine's advertised range.`);
+    } else {
+      const eloOption = lines.find((line) => /^option name UCI_Elo\s/.test(line));
+      const eloRange = eloOption?.match(/\bmin (\d+) max (\d+)/);
+      if (!eloRange || !Number.isInteger(setting.targetElo) || setting.targetElo < Number(eloRange[1]) || setting.targetElo > Number(eloRange[2])) throw new RangeError(`Configured native UCI_Elo target ${setting.targetElo} is outside the engine's advertised range.`);
+    }
     if (!Number.isFinite(moveTimeMs) || moveTimeMs <= 0) throw new RangeError('Engine search time must be a positive finite number.');
-    this.send('setoption name UCI_LimitStrength value false');
-    this.send(`setoption name Skill Level value ${skillLevel}`);
+    this.send(`setoption name UCI_LimitStrength value ${setting.mode === 'native-elo' ? 'true' : 'false'}`);
+    if (setting.mode === 'native-elo') this.send(`setoption name UCI_Elo value ${setting.targetElo}`);
+    else this.send(`setoption name Skill Level value ${setting.skillLevel}`);
     await this.ready();
     if (sequence !== this.cancelSequence) return null;
     this.send(`position fen ${fen}`);

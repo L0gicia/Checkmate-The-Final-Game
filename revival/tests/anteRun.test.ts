@@ -339,11 +339,11 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(afterSmall).toMatchObject({ phase: 'prep', turn: 'done', ante: 1, encounterIndex: 1, match: MATCHES[1], goal: 90, score: 0, movesLeft: 50 });
     const big = beginEncounter(afterSmall);
     expect(big.phase).toBe('playing');
-    expect(getAnteEngineConfig(2)).toMatchObject({ tierName: 'Rising Rival', skillLevel: 5 });
+    expect(getAnteEngineConfig(2)).toMatchObject({ tierName: 'Rising Rival', mode: 'native-elo', targetElo: 1500 });
     const afterBigShop = continueCashOut(engineReply({ ...big, turn: 'engine', score: 90 }));
     const afterBig = beginEncounter(leaveShop(afterBigShop));
     expect(afterBig).toMatchObject({ phase: 'playing', encounterIndex: 2, match: MATCHES[2], cash: afterBigShop.cash });
-    expect(getAnteEngineConfig(3)).toMatchObject({ tierName: 'Boss Board', skillLevel: 8 });
+    expect(getAnteEngineConfig(3)).toMatchObject({ tierName: 'Boss Board', mode: 'native-elo', targetElo: 1900 });
     const bossCashOut = engineReply({ ...afterBig, turn: 'engine', score: 125 });
     expect(bossCashOut.phase).toBe('cashout');
     expect(leaveShop(bossCashOut)).toBe(bossCashOut);

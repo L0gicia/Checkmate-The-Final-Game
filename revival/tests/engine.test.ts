@@ -25,19 +25,38 @@ class FakeWorker implements WorkerLike {
 
 describe('local engine ante settings and UCI bridge', () => {
   it('increases the configured Stockfish target across Small, Big and Boss', () => {
-    expect(ANTE_ENGINE_CONFIGS.slice(0, 3).map((config) => config.skillLevel)).toEqual([0, 5, 8]);
+    expect(ANTE_ENGINE_CONFIGS.slice(0, 3).map((config) => config.mode)).toEqual(['skill', 'native-elo', 'native-elo']);
+    expect(ANTE_ENGINE_CONFIGS[0]).toMatchObject({ skillLevel: 0, moveTimeMs: 200 });
+    expect(ANTE_ENGINE_CONFIGS.slice(1, 3).map((config) => config.mode === 'native-elo' ? config.targetElo : null)).toEqual([1500, 1900]);
     expect(ANTE_ENGINE_CONFIGS.slice(0, 3).map((config) => config.moveTimeMs)).toEqual([200, 400, 600]);
     expect(ANTE_ENGINE_CONFIGS).toHaveLength(24);
-    expect(getAnteEngineConfig(2).skillLevel).toBeGreaterThan(getAnteEngineConfig(1).skillLevel);
-    expect(getAnteEngineConfig(3).skillLevel).toBeGreaterThan(getAnteEngineConfig(2).skillLevel);
+    expect(getAnteEngineConfig(2).mode).toBe('native-elo');
+    expect(getAnteEngineConfig(3).mode).toBe('native-elo');
     expect(() => getAnteEngineConfig(25)).toThrow(RangeError);
   });
 
-  it('keeps configured search budgets progressive and does not alias them to native Elo targets', () => {
+  it('keeps the opener explicit and native targets monotone without claiming player ratings', () => {
     const configured = ANTE_ENGINE_CONFIGS.slice(0, 3);
     expect(configured.map((config) => config.moveTimeMs)).toEqual([200, 400, 600]);
-    expect(configured.map((config) => config.skillLevel)).toEqual([0, 5, 8]);
-    expect(configured.every((config) => !('uciElo' in config) && !('rating' in config))).toBe(true);
+    expect(configured[0]).toMatchObject({ mode: 'skill', skillLevel: 0 });
+    expect(configured.slice(1).every((config) => config.mode === 'native-elo')).toBe(true);
+    const targets = configured.slice(1).map((config) => config.mode === 'native-elo' ? config.targetElo : 0);
+    expect(targets[0]).toBeGreaterThanOrEqual(1320);
+    expect(targets[1]).toBeGreaterThan(targets[0]);
+    expect(ANTE_ENGINE_CONFIGS.slice(3).every((config) => config.status === 'placeholder')).toBe(true);
+  });
+
+  it('keeps every ladder setting inside the observed UCI option ranges', () => {
+    for (const config of ANTE_ENGINE_CONFIGS) {
+      expect(config.moveTimeMs).toBeGreaterThan(0);
+      if (config.mode === 'skill') {
+        expect(config.skillLevel).toBeGreaterThanOrEqual(0);
+        expect(config.skillLevel).toBeLessThanOrEqual(20);
+      } else {
+        expect(config.targetElo).toBeGreaterThanOrEqual(1320);
+        expect(config.targetElo).toBeLessThanOrEqual(3190);
+      }
+    }
   });
 
   it('sends the configured strength and returns the engine UCI move', async () => {
@@ -50,6 +69,28 @@ describe('local engine ante settings and UCI bridge', () => {
     expect(worker.commands).toContain('setoption name Skill Level value 6');
     expect(worker.commands.indexOf('setoption name UCI_LimitStrength value false')).toBeLessThan(worker.commands.indexOf('setoption name Skill Level value 6'));
     expect(worker.commands).toContain('go movetime 850');
+  });
+
+  it('uses the actual native UCI_Elo option and switches back safely to Skill Level', async () => {
+    const worker = new FakeWorker();
+    const engine = new UciEngine(worker);
+    const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1';
+    expect(await engine.search(fen, 400, { mode: 'native-elo', targetElo: 1500 })).toBe('e7e5');
+    expect(await engine.search(fen, 600, { mode: 'native-elo', targetElo: 1900 })).toBe('e7e5');
+    expect(await engine.search(fen, 200, { mode: 'skill', skillLevel: 0 })).toBe('e7e5');
+    expect(worker.commands).toContain('setoption name UCI_LimitStrength value true');
+    expect(worker.commands).toContain('setoption name UCI_Elo value 1500');
+    expect(worker.commands).toContain('setoption name UCI_Elo value 1900');
+    expect(worker.commands).toContain('setoption name UCI_LimitStrength value false');
+    expect(worker.commands).toContain('setoption name Skill Level value 0');
+    expect(worker.commands.indexOf('setoption name UCI_LimitStrength value true')).toBeLessThan(worker.commands.indexOf('setoption name UCI_Elo value 1500'));
+  });
+
+  it('rejects native targets outside the bundled engine advertised UCI range', async () => {
+    const worker = new FakeWorker();
+    const engine = new UciEngine(worker);
+    await expect(engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 300, { mode: 'native-elo', targetElo: 1319 })).rejects.toThrow(/outside the engine's advertised range/);
+    expect(worker.commands.some((command) => command.startsWith('go '))).toBe(false);
   });
 
   it('cancels a pending search so a stale ante cannot use its reply', async () => {

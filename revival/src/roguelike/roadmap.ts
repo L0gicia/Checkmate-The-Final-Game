@@ -1,4 +1,4 @@
-import { getEncounterEngineConfig } from '../engine/anteStrength';
+import { getEncounterEngineConfig, opponentSettingLabel } from '../engine/anteStrength';
 import { encounterAt, CONFIGURED_ENCOUNTER_COUNT } from './progression';
 
 export interface RoadmapEntry {
@@ -8,7 +8,9 @@ export interface RoadmapEntry {
   readonly goal: number;
   readonly status: 'configured' | 'placeholder';
   readonly tierName: string;
-  readonly skillLevel: number;
+  readonly strengthMode: 'skill' | 'native-elo';
+  readonly strengthSetting: number;
+  readonly strengthLabel: string;
   readonly moveTimeMs: number;
   readonly bossRule: string | null;
 }
@@ -18,8 +20,10 @@ export function buildAnteRoadmap(currentIndex: number): readonly RoadmapEntry[] 
   return Array.from({ length: CONFIGURED_ENCOUNTER_COUNT }, (_, index) => {
     const encounter = encounterAt(index);
     const engine = getEncounterEngineConfig(index);
+    const strengthSetting = engine.mode === 'skill' ? engine.skillLevel : engine.targetElo;
     return Object.freeze({ index, ante: encounter.ante, name: encounter.name, goal: encounter.goal,
-      status: encounter.tier, tierName: engine.tierName, skillLevel: engine.skillLevel,
+      status: encounter.tier, tierName: engine.tierName, strengthMode: engine.mode, strengthSetting,
+      strengthLabel: opponentSettingLabel(engine),
       moveTimeMs: engine.moveTimeMs, bossRule: encounter.slot === 2 ? null : null });
   });
 }

@@ -1,6 +1,6 @@
 import { type Square } from 'chess.js';
 import { createGame } from './game';
-import { getEncounterEngineConfig } from './engine/anteStrength';
+import { getEncounterEngineConfig, opponentSettingLabel } from './engine/anteStrength';
 import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
@@ -195,8 +195,8 @@ function renderRoadmap() {
   for (const entry of entries) {
     const article = document.createElement('article'); article.className = `roadmap-entry${entry.index === run.encounterIndex ? ' current' : ''}`;
     const title = document.createElement('h3'); title.textContent = `Ante ${entry.ante} · ${entry.name}`;
-    const details = document.createElement('p'); details.textContent = `Quota ${entry.goal} points · ${entry.tierName} · Stockfish Skill ${entry.skillLevel}/20 · ${entry.moveTimeMs} ms search`;
-    const status = document.createElement('p'); status.textContent = entry.status === 'configured' ? 'Configured opening tier; Elo uncalibrated.' : 'Placeholder opponent and quota; not balanced or Elo calibrated.';
+    const details = document.createElement('p'); details.textContent = `Quota ${entry.goal} points · ${entry.tierName} · ${entry.strengthLabel}`;
+    const status = document.createElement('p'); status.textContent = entry.status === 'placeholder' ? 'Placeholder opponent and quota; not calibrated.' : entry.strengthMode === 'native-elo' ? 'This is Stockfish’s native UCI_Elo target, not a measured human or player rating.' : 'Opening Skill Level is retained pending evidence for a weaker-than-floor opponent; rating is uncalibrated.';
     const boss = document.createElement('p'); boss.textContent = entry.name === 'Boss Blind' ? `Boss rule: ${entry.bossRule ?? 'none implemented; ordinary chess rules apply.'}` : '';
     article.append(title, details, status); if (boss.textContent) article.append(boss); host.append(article);
   }
@@ -276,10 +276,10 @@ async function requestEngineMove() {
   const beforeFen = soloGame.fen();
   const config = getEncounterEngineConfig(run.encounterIndex);
   engineBusy = true;
-  engineMessage = `${config.tierName} · Skill Level ${config.skillLevel}/20 · thinking…`;
+  engineMessage = `${config.tierName} · ${opponentSettingLabel(config)} · thinking…`;
   update();
   try {
-    const uciMove = await localEngine.search(beforeFen, config.moveTimeMs, config.skillLevel);
+    const uciMove = await localEngine.search(beforeFen, config.moveTimeMs, config);
     if (token !== soloEpoch || mode !== 'solo' || soloGame.fen() !== beforeFen || soloGame.turn() !== 'b') return;
     if (!uciMove) throw new Error('The engine cancelled or returned no move. Your turn is still pending; use Retry local engine.');
     const move = applyLegalUciMove(soloGame, uciMove);
@@ -386,7 +386,7 @@ function renderSolo() {
   const masterPanel = document.querySelector<HTMLElement>('#master-card-panel')!;
   masterPanel.hidden = false;
   document.querySelector<HTMLElement>('#engine-station-heading')!.textContent = config.tierName;
-  document.querySelector<HTMLElement>('#engine-strength')!.textContent = `Skill ${config.skillLevel}/20 · ${config.moveTimeMs} ms search`;
+  document.querySelector<HTMLElement>('#engine-strength')!.textContent = opponentSettingLabel(config);
   document.querySelector<HTMLElement>('#engine-message')!.textContent = engineMessage;
   const previewNote = document.querySelector<HTMLElement>('#dev-preview-note')!;
   previewNote.hidden = !devPromotionPreview;
@@ -530,7 +530,7 @@ function renderRunTransition(screen: HTMLElement) {
     const next = encounterAt(run.encounterIndex);
     const cfg = getEncounterEngineConfig(next.index);
     transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, `${next.name} preview`);
-    const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `Quota ${next.goal} · 50 White moves · ${cfg.tierName} (Skill ${cfg.skillLevel}/20). ${next.tier === 'placeholder' ? 'This later-ante ladder value is a structural placeholder, not calibrated balance.' : ''}`; screen.append(detail);
+    const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `Quota ${next.goal} · 50 White moves · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${next.tier === 'placeholder' ? 'This later-ante ladder value is a structural placeholder, not calibrated balance.' : ''}`; screen.append(detail);
     renderPrepBoard(screen);
     if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts deployed. Clicking a piece row is inspection; reserve changes require an explicit action and confirmation.'; screen.append(fixture); }
     if (saveNotice) { const notice = document.createElement('p'); notice.className='save-notice'; notice.textContent=saveNotice; screen.append(notice); }
@@ -753,6 +753,13 @@ try {
     devIdentityPreview = true;
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
+  } else if (import.meta.env.DEV && search.has('dev-preview-native-elo')) {
+    devPreviewSeeded = true;
+    saveNotice = '';
+    const base = createAnteRun('dev-preview-native-elo', 'prep');
+    const next = encounterAt(1);
+    run = { ...base, encounterIndex: 1, match: MATCHES[1], goal: next.goal, message: 'Development native-target fixture. This controller smoke is not a played match or balance result.' };
+    soloGame = createGame(base.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-live-hand')) {
     devArmyPreview = true;
     const base = createAnteRun('dev-preview-live-hand');
