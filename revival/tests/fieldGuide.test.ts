@@ -16,7 +16,12 @@ describe('Field Guide registry parity', () => {
   });
   it('describes current market consumables, voucher and pack from their authoritative registries', () => {
     for (const [name, definition] of Object.entries(CONSUMABLE_DEFINITIONS)) expect(entries.find((entry) => entry.name === name)?.effect).toContain(definition.effect);
-    expect(SHOP_OFFERS.filter((item) => item.kind === 'consumable').every((offer) => offer.kind === 'consumable' && !!CONSUMABLE_DEFINITIONS[offer.consumable])).toBe(true);
+    for (const offer of SHOP_OFFERS.filter((item) => item.kind === 'consumable')) {
+      if (offer.kind !== 'consumable') continue;
+      const entry = entries.find((item) => item.name === offer.consumable);
+      expect(entry?.effect).toContain(CONSUMABLE_DEFINITIONS[offer.consumable].effect);
+      expect(entry?.risk).toContain(`Regular market offer: $${offer.price}`);
+    }
     expect(entries.find((entry) => entry.id === 'voucher-savings-mark')?.effect).toBe(VOUCHER_OFFER.description);
     expect(entries.find((entry) => entry.id === 'pack-chaturanga')?.effect).toBe(PACK_OFFER.description);
     for (const category of CHECK_CATEGORIES) expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === `Chessvolution: ${category.name} Study`)).toBe(true);
