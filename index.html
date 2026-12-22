@@ -4,7 +4,7 @@
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#171918">
   <title>Checkmate — Local Chess</title>
   <script type="module" crossorigin src="./assets/checkmate-hosted.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-7hhYXhoR.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-CqqCCTsv.css">
 </head>
 <body>
 <main class="shell">
@@ -16,8 +16,16 @@
       <button id="practice-mode" class="mode-button" aria-pressed="false">Hotseat Practice</button>
       <button id="lab-mode" class="mode-button" aria-pressed="false">Scoring Lab (practice)</button>
       <button id="field-guide-open" class="mode-button">Field Guide</button>
+      <button id="roadmap-open" class="mode-button">Ante Roadmap</button>
     </nav>
+    <section id="consumable-hand" class="consumable-hand" aria-label="Held consumables" hidden></section>
   </header>
+  <dialog id="roadmap-dialog" aria-labelledby="roadmap-title">
+    <div class="field-guide-head"><div><div class="eyebrow">READ ONLY · ENCOUNTER CONFIGURATION</div><h2 id="roadmap-title" tabindex="-1">Ante Roadmap</h2></div><button id="roadmap-close" class="transition-button">Close</button></div>
+    <p class="field-guide-intro">Difficulty shows this build’s Stockfish Skill setting and search time, not Elo. These settings are not calibrated to human ratings. Later encounter tiers and quotas are structural placeholders. No boss rule is implemented yet.</p>
+    <p id="roadmap-position" class="roadmap-position"></p>
+    <div id="roadmap-entries" class="roadmap-entries"></div>
+  </dialog>
   <dialog id="field-guide-dialog" aria-labelledby="field-guide-title">
     <div class="field-guide-head"><div><div class="eyebrow">REFERENCE · NO GAME STATE CHANGES</div><h2 id="field-guide-title" tabindex="-1">Field Guide</h2></div><button id="field-guide-close" class="transition-button">Close</button></div>
     <p class="field-guide-intro">Live rules and prototype values are labeled separately from legacy-only names and planned families. Opening this guide never advances a turn or changes your run.</p>
