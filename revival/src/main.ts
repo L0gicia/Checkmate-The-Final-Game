@@ -33,6 +33,7 @@ let devArmyPreview = false;
 let devScoreFixture = false;
 let devIdentityPreview = false;
 let devBossFixture = false;
+let devBossCashoutFixture = false;
 let engine: UciEngine | null = null;
 let engineReady = false;
 let engineBusy = false;
@@ -98,7 +99,7 @@ function update() {
   const saveStatus = document.querySelector<HTMLElement>('#save-status');
   if (saveStatus) { saveStatus.textContent = saveNotice; saveStatus.hidden = !saveNotice; }
   renderLab();
-  if (mode === 'solo' && saveAllowed && (!devPreviewSeeded || devArmyPreview || devPersistentPackFixture) && !devPromotionPreview && !devScoreFixture) {
+  if (mode === 'solo' && saveAllowed && (!devPreviewSeeded || devArmyPreview || devPersistentPackFixture || devBossCashoutFixture) && !devPromotionPreview && !devScoreFixture) {
     try { localStorage.setItem(SAVE_KEY, serializeSave(createSave(run, soloGame))); saveNotice = ''; }
     catch { saveNotice = 'Save unavailable: browser storage is blocked or full.'; }
   }
@@ -573,6 +574,7 @@ function renderRunTransition(screen: HTMLElement) {
   if (run.phase === 'cashout' && run.cashOutBreakdown) {
     const total = run.cashOutBreakdown;
     if (import.meta.env.DEV && devPreviewSeeded) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development preview: this cash-out was seeded for UI testing; it is not a played match.'; screen.append(preview); }
+    if (import.meta.env.DEV && devBossCashoutFixture) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development Boss cash-out fixture: Capture Contract qualified; no match was played.'; screen.append(preview); }
     transitionHeading(screen, `ANTE ${run.ante} · ${run.match.toUpperCase()} CLEARED`, 'Cash-out');
     const intro = document.createElement('p'); intro.className = 'transition-lead'; intro.textContent = 'Match result confirmed. Cash is awarded when you continue to the shop.';
     const breakdown = document.createElement('dl'); breakdown.className = 'cashout-breakdown';
@@ -798,6 +800,21 @@ try {
     devPreviewSeeded = true;
     run = createAnteRun('dev-preview-cashout');
     run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:engine-reply');
+  } else if (import.meta.env.DEV && search.has('dev-preview-boss-cashout')) {
+    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    if (!hasStoredRun) {
+      devBossCashoutFixture = true;
+      const base = createAnteRun('dev-preview-boss-cashout', 'prep');
+      const position = buildEncounterPosition(base.army, 2);
+      if (!('reason' in position)) {
+        run = { ...base, encounterIndex: 2, ante: 1, match: MATCHES[2], goal: encounterAt(2).goal, encounterStartFen: position.fen, boardIds: position.boardIds,
+          phase: 'playing', turn: 'engine', score: encounterAt(2).goal, cash: 5, movesLeft: 30,
+          boss: { ...initialBossState('capture-contract'), counters: { capture: 1, castle: 0, quiet: 0 } }, bossOrdinal: 1,
+          message: 'Development Boss cash-out fixture: the capture tactic qualified; no match was played.' };
+        run = recordEngineOutcome(run, 'live', 'dev-preview:boss-cashout');
+      }
+      soloGame = createGame(run.encounterStartFen); game = soloGame;
+    }
   } else if (import.meta.env.DEV && search.has('dev-preview-targeted-card')) {
     devPreviewSeeded = true;
     const base = createAnteRun('dev-preview-targeted-card', 'prep');

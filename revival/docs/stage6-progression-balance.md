@@ -37,7 +37,7 @@ The first separable boss effects are cash-only and do not choose or change the u
 | Castle Dividend | Castle | 1 | +$2 | End of this Boss Blind |
 | Quiet Study | Non-checking legal move | 3 | +$2 | End of this Boss Blind |
 
-These are provisional prototypes, not tuned balance. The bonus is itemized at cash-out and included in its once-only snapshot. A lost match earns no bonus. Category-target rewards, suppressions, caps, taxes, check score or quota modifiers, three-check and all other candidate bosses remain deferred. Seeded selection/counters and payout are covered by unit tests; a real browser fixture is a smoke route for the pending review, not a played Boss Blind.
+These are provisional prototypes, not tuned balance or final six-boss content. The bonus is itemized at cash-out and included in its once-only snapshot. A lost match earns no bonus. Category-target rewards, suppressions, caps, taxes, check score or quota modifiers, three-check and all other candidate bosses remain deferred. Seeded selection/counters, missed targets, loss precedence, schema-4 migration and payout are covered by unit tests. Isolated cloud Chromium showed a fixture's Capture Contract +$2 / $15 cash-out, continued to $20 in the shop, and reloaded with $20 unchanged. This was not a played Boss Blind or a balance measurement.
 
 ## Match Purse correction
 

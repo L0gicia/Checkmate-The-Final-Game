@@ -43,4 +43,13 @@ describe('seeded boss registry and tactic counters', () => {
     expect(lost.cash).toBe(9);
     expect(lost.cashOut).toBe(0);
   });
+
+  it('does not include a boss reward when a successful clear misses its tactic target', () => {
+    const run = { ...createAnteRun('capture-boss-miss'), phase: 'playing' as const, turn: 'engine' as const, score: 60,
+      boss: initialBossState('capture-contract') };
+    const cleared = recordEngineOutcome(run, 'live', 'boss:miss:clear');
+    expect(cleared.phase).toBe('cashout');
+    expect(cleared.cashOutBreakdown?.bossBonus).toBe(0);
+    expect(cleared.cashOutBreakdown?.total).toBe(9);
+  });
 });

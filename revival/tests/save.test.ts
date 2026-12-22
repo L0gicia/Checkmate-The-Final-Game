@@ -143,6 +143,19 @@ describe('versioned local run persistence', () => {
     expect(restored.value.run.cash).toBe(base.cash);
   });
 
+  it('migrates a schema-4 cash-out without altering its amount or inventing a boss reward', () => {
+    const oldClear = recordEngineOutcome({ ...beginEncounter(createAnteRun('schema4-cashout', 'prep')), turn: 'engine', score: 60 }, 'live', 'schema4-cashout:clear');
+    const oldRun = structuredClone(oldClear) as unknown as Record<string, unknown>;
+    delete oldRun.boss; delete oldRun.bossOrdinal;
+    const breakdown = oldRun.cashOutBreakdown as Record<string, unknown>;
+    delete breakdown.bossBonus;
+    const restored = readSave(JSON.stringify({ schema: 4, savedAt: Date.now(), run: oldRun, pgn: '' }));
+    expect(restored.kind).toBe('valid');
+    if (restored.kind !== 'valid') return;
+    expect(restored.value.run.boss).toBeNull();
+    expect(restored.value.run.cashOutBreakdown).toMatchObject({ total: oldClear.cashOut, bossBonus: 0 });
+  });
+
   it('migrates schema-3 open legacy pack choice to slot one and adds slot two without charging', () => {
     const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('schema3-open', 'prep')), turn: 'engine', score: 60 }, 'live', 'schema3-open-clear'));
     const opened = buyPack(shop, shop.packOfferId);
