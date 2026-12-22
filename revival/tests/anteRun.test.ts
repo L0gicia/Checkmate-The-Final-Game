@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_OFFER, selectHierarchicalOffer,
   beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, continueCashOut, createAnteRun, leaveShop, offerRarity, pieceChipBonus, purchaseShopOffer, sellMasterCard,
-  recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable,
+  recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable, consumableUseReason, repositionRunPiece,
   type Consumable,
 } from '../src/roguelike/anteRun';
 import { getAnteEngineConfig } from '../src/engine/anteStrength';
@@ -16,6 +16,29 @@ const clearedSmall = (startingCash = 0, movesLeft = 40) => engineReply({ ...crea
 const shopAfterSmall = (startingCash = 0, movesLeft = 40) => continueCashOut(clearedSmall(startingCash, movesLeft));
 
 describe('Small → Big → Boss run and shop transactions', () => {
+  it('allows safe consumables on a stable White turn without spending a move and blocks engine-turn or roster effects', () => {
+    const playing = { ...createAnteRun('safe-hand'), phase: 'playing' as const, turn: 'player' as const, consumables: ['Chessvolution: Direct Check Study' as const], movesLeft: 50 };
+    expect(consumableUseReason(playing, playing.consumables[0])).toBeNull();
+    const used = useConsumable(playing, 0);
+    expect(used.levels['Direct Check']).toBe(2);
+    expect(used.movesLeft).toBe(50);
+    expect(used.turn).toBe('player');
+    expect(consumableUseReason({ ...playing, turn: 'engine' }, playing.consumables[0])).toContain('safe White turn');
+    expect(useConsumable({ ...playing, turn: 'engine' }, 0)).toMatchObject({ levels: {}, consumables: playing.consumables, movesLeft: 50 });
+    const destructive = { ...playing, consumables: ['Cards of Chess: Sacrifice Pair' as const] };
+    expect(consumableUseReason(destructive, destructive.consumables[0])).toContain('prep or in the market');
+    expect(useConsumable(destructive, 0, ['white:p:a2', 'white:p:b2'], true)).toBe(destructive);
+  });
+
+  it('keeps prep reposition transactions inside the same persistent piece IDs', () => {
+    const prep = createAnteRun('prep-reposition', 'prep');
+    expect(repositionRunPiece(prep, 'white:r:h1', 'h1')).toMatchObject({ phase: 'prep', army: prep.army, cash: prep.cash, movesLeft: prep.movesLeft });
+    const swapped = repositionRunPiece(prep, 'white:r:h1', 'a1');
+    expect(swapped.army.lineup.a1).toBe('white:r:h1');
+    expect(swapped.army.lineup.h1).toBe('white:r:a1');
+    expect(swapped.movesLeft).toBe(prep.movesLeft);
+  });
+
   it('preserves score examples and quota baseline', () => {
     const bishopDirect = scorePlayerCheck('4k3/8/8/1B6/8/8/8/K7 w - - 0 1', { from: 'b5', to: 'c6' }, {}, 0)!;
     const bishopCapture = scorePlayerCheck('4k3/8/2n5/1B6/8/8/8/K7 w - - 0 1', { from: 'b5', to: 'c6' }, {}, 0)!;

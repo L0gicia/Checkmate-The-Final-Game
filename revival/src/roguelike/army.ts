@@ -178,6 +178,38 @@ export function deployPiece(army: Army, id: string, square: Square): { army: Arm
   return buildEncounterPosition(next, 0).valid ? { army: next } : { error: 'Chess rules rejected that deployment.' };
 }
 
+/** Move a deployed White piece to another legal setup square, swapping with an occupied White square when valid. */
+export function repositionDeployedPiece(army: Army, id: string, square: Square): { army: Army; from: Square; swappedId?: string } | { error: string } {
+  const piece = army.pieces[id];
+  if (!piece || piece.status !== 'deployed') return { error: 'Select a deployed army piece to move.' };
+  const from = (Object.entries(army.lineup).find(([, pieceId]) => pieceId === id)?.[0] ?? '') as Square;
+  if (!from) return { error: 'This piece has no deployment square.' };
+  if (from === square) return { error: 'That piece is already on this square.' };
+  if (!/^[a-h][12]$/.test(square)) return { error: 'White setup moves stay on ranks 1 and 2.' };
+  if (piece.type === 'p' && square[1] !== '2') return { error: 'Pawns must stay on rank 2 during setup.' };
+  if (piece.type === 'k' && square[1] !== '1') return { error: 'The king must stay on rank 1.' };
+
+  const occupantId = army.lineup[square];
+  const lineup = { ...army.lineup };
+  if (occupantId) {
+    const occupant = army.pieces[occupantId];
+    if (!occupant || occupant.status !== 'deployed') return { error: 'That square is not occupied by a deployed army piece.' };
+    if (occupant.type === 'p' && from[1] !== '2') return { error: 'A pawn cannot be swapped onto rank 1.' };
+    if (occupant.type === 'k' && from[1] !== '1') return { error: 'The king must stay on rank 1.' };
+    lineup[from] = occupantId;
+    lineup[square] = id;
+  } else {
+    delete lineup[from];
+    lineup[square] = id;
+  }
+  const next = { ...army, lineup };
+  const validation = validateArmy(next);
+  if ('reason' in validation) return { error: validation.reason };
+  const position = buildEncounterPosition(next, 0);
+  if ('reason' in position) return { error: position.reason };
+  return { army: next, from, ...(occupantId ? { swappedId: occupantId } : {}) };
+}
+
 export function recoverCapturedPieces(army: Army): { army: Army; recoveredIds: string[] } {
   const recoveredIds = army.capturedIds.filter((id) => army.pieces[id]?.status === 'captured');
   if (!recoveredIds.length) return { army, recoveredIds };

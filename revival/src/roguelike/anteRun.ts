@@ -4,7 +4,7 @@ import { classifyCheckMove, type CheckTag } from './classifyCheck';
 import { calculateCheckScore, MASTER_CARD_DEFINITIONS, type MasterCardId } from './scoreEngine';
 import { consumeSeed } from './seeded';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
-import { benchPiece, buildEncounterPosition, clonePiece, createInitialArmy, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, TEMPERED_ROOK } from './army';
+import { benchPiece, buildEncounterPosition, clonePiece, createInitialArmy, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, repositionDeployedPiece, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, TEMPERED_ROOK } from './army';
 
 export const MATCHES = ['Small Blind', 'Big Blind', 'Boss Blind'] as const;
 export type MatchName = typeof MATCHES[number];
@@ -295,6 +295,16 @@ export function deployRunPiece(run: AnteRun, id: string, square: Square): AnteRu
   const result = deployPiece(run.army, id, square);
   return 'error' in result ? { ...run, message: result.error } : preparedArmyUpdate(run, result.army, `${result.army.pieces[id].type.toUpperCase()} · ${id} deployed on ${square}.`);
 }
+export function repositionRunPiece(run: AnteRun, id: string, square: Square): AnteRun {
+  if (run.phase !== 'prep') return run;
+  const result = repositionDeployedPiece(run.army, id, square);
+  if ('error' in result) return { ...run, message: result.error };
+  const piece = result.army.pieces[id];
+  const message = result.swappedId
+    ? `${id} swapped with ${result.swappedId} on ${square}; both IDs remain deployed.`
+    : `${id} moved from ${result.from} to ${square}; the same piece ID remains deployed.`;
+  return preparedArmyUpdate(run, result.army, message);
+}
 export function sellRunPiece(run: AnteRun, id: string): AnteRun {
   if (run.phase !== 'prep') return run;
   const result = sellReservePiece(run.army, id);
@@ -413,7 +423,7 @@ export function choosePackConsumable(run: AnteRun, offerInstanceId: string, cons
     message: consumable ? `${consumable} added to held consumables.` : 'Pack skipped; no consumable was added.' };
 }
 export function useConsumable(run: AnteRun, index: number, targetPieceId?: string | readonly string[], confirmed = false): AnteRun {
-  if (run.phase !== 'shop' || !Number.isInteger(index) || !run.consumables[index]) return run;
+  if (!Number.isInteger(index) || !run.consumables[index] || consumableUseReason(run, run.consumables[index])) return run;
   const consumable = run.consumables[index];
   if (consumable === 'Chaturanga: Knight Drill') return { ...run, permanentPieceChipBonus: { ...run.permanentPieceChipBonus, knight: run.permanentPieceChipBonus.knight + 2 },
     consumables: run.consumables.filter((_, i) => i !== index), message: 'Knight Drill used. Checking knights gain +2 provisional chips.' };
@@ -486,6 +496,17 @@ export function useConsumable(run: AnteRun, index: number, targetPieceId?: strin
   const level = (run.levels[category] ?? 1) + 1;
   return { ...run, levels: { ...run.levels, [category]: level }, consumables: run.consumables.filter((_, i) => i !== index),
     message: `${consumable} used. ${category} is now level ${level}.` };
+}
+
+/** Reasons an owned consumable cannot be activated in the current run phase/turn. */
+export function consumableUseReason(run: AnteRun, consumable: Consumable): string | null {
+  if (run.phase === 'prep' || run.phase === 'shop') return null;
+  if (run.phase === 'playing') {
+    if (run.turn !== 'player') return 'Wait for a safe White turn before using this item.';
+    if (consumable.startsWith('Recruitment:') || consumable.startsWith('Cards of Chess:')) return 'This item changes the roster or destroys pieces; use it during prep or in the market.';
+    return null;
+  }
+  return `Consumables are unavailable during the ${run.phase} screen.`;
 }
 
 export function purchaseShopOffer(run: AnteRun, offerId: string): AnteRun {

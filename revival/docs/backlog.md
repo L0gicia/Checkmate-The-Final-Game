@@ -1,5 +1,11 @@
 # Revival backlog and stage gates
 
+## Current checkpoint 23
+
+- Implemented the queued encounter-prep board, phase-aware shared consumable hand and registry-backed Ante Roadmap. Evidence and precise verification limits are in `../STATUS.md` Checkpoint 23.
+- Before public artifact refresh, complete a genuinely narrow viewport check and smoke the production package. The cloud tab exposed no viewport setter; do not claim mobile/narrow verification based on the 1180×757 measurement.
+- Stage 6 remains gated. Begin with reproducible no-cost strength calibration against credible anchors using the exact bundled Stockfish/controller, paired and color-balanced positions, sample size and uncertainty. Keep configured UCI Skill separate from calibrated strength; conventional chess playing strength and roguelike clear difficulty require separate reports. No direct Skill→Elo formula. If human anchors are unavailable, use a clearly named internal/reference pool and state what human evidence is missing.
+
 ## Release gate — board geometry and prep identity
 
 - A legal sparse board must still render 64 equal grid cells (8×8), with square cell boxes and no board overflow. Sparse left/right mirrored cases and available wide viewport measurements are recorded in `../STATUS.md` Checkpoint 19; narrow viewport remains unverified because the browser surface did not expose viewport resizing.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialArmy, validateArmy, buildEncounterPosition, benchPiece, deployPiece, legalDeploySquares, recruitTemperedRook, clonePiece, sellReservePiece, destroyReservePiece, activeBoardIds, applyMoveIdentity, recoverCapturedPieces, TEMPERED_ROOK } from '../src/roguelike/army';
+import { createInitialArmy, validateArmy, buildEncounterPosition, benchPiece, deployPiece, legalDeploySquares, recruitTemperedRook, clonePiece, sellReservePiece, destroyReservePiece, activeBoardIds, applyMoveIdentity, recoverCapturedPieces, TEMPERED_ROOK, repositionDeployedPiece } from '../src/roguelike/army';
 import { scorePlayerCheck } from '../src/roguelike/anteRun';
 import { createAnteRun, beginEncounter, leaveShop, purchaseShopOffer } from '../src/roguelike/anteRun';
 import { createGame } from '../src/game';
@@ -57,6 +57,25 @@ describe('persistent individual army and chess identity', () => {
     if ('error' in destroyed) return;
     expect(destroyed.army.pieces[recruited.piece.id].status).toBe('destroyed');
     expect(validateArmy(destroyed.army)).toEqual({ valid: true });
+  });
+
+  it('repositions and swaps setup pieces without changing IDs, while rejecting invalid zones', () => {
+    const initial = createInitialArmy();
+    const army = resultArmy(benchPiece(initial, 'white:p:h2'));
+    const moved = repositionDeployedPiece(army, 'white:r:h1', 'h2');
+    expect('error' in moved).toBe(false);
+    if ('error' in moved) return;
+    expect(moved.army.lineup.h1).toBeUndefined();
+    expect(moved.army.lineup.h2).toBe('white:r:h1');
+    expect(moved.army.pieces['white:r:h1'].status).toBe('deployed');
+    const swapped = repositionDeployedPiece(moved.army, 'white:r:h1', 'a1');
+    expect('error' in swapped).toBe(false);
+    if ('error' in swapped) return;
+    expect(swapped.army.lineup.a1).toBe('white:r:h1');
+    expect(swapped.army.lineup.h2).toBe('white:r:a1');
+    expect(repositionDeployedPiece(army, 'white:p:a2', 'a1')).toEqual({ error: 'Pawns must stay on rank 2 during setup.' });
+    expect(repositionDeployedPiece(army, 'white:k:e1', 'e2')).toEqual({ error: 'The king must stay on rank 1.' });
+    expect(army.lineup.h1).toBe('white:r:h1');
   });
 
   it('maps capture, en passant, castling rook movement, and promotion to stable IDs', () => {
