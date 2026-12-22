@@ -1,5 +1,5 @@
 Checkmate browser playtest build
 
-Source: L0gicia/Checkmate-The-Final-Game revival/browser-chess at 3f15fc986bd10e0362ada1b7bdba806127c45b6d
+Source: L0gicia/Checkmate-The-Final-Game revival/browser-chess at c3bf4dd766ba39b017872fe485bb54f3c4a60b88
 Build: revival/ npm ci; npm run build (Vite --base=./)
-Packaging: copied index.html, assets/, and engine/ from revival/dist. Replaced only the portable-ZIP startup recovery copy with hosted-page reload/report guidance and renamed the modified bundled JS asset to checkmate-hosted.js; no application source, chess logic, engine runtime, WASM, CSS, licensing, provenance, or source archive was changed.
+Packaging: copied index.html, assets/, and engine/ from revival/dist. Replaced only the portable-ZIP startup recovery copy in the built index.html and bundled JS with hosted-page reload/report guidance and renamed the modified bundled JS asset to checkmate-hosted.js; no application source, chess logic, engine runtime, WASM, CSS, licensing, provenance, or source archive was changed.
