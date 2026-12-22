@@ -1,5 +1,13 @@
 # Revival status
 
+## Checkpoint 25 — native UCI_Elo targets
+
+- Preserved the Stage 6B below-floor opener experiment as tracked raw JSON and a reproducible script. Its four candidate-vs-Skill-0 games all hit the 80-ply cap; they are censored, not draws, and provide no completed evidence that the candidate is weaker. The experimental weakening policy remains out of production.
+- Kept Opening Lessons at Skill Level 0. Big Blind and Boss Board now send the bundled engine's actual native options: `UCI_LimitStrength=true` with UCI_Elo targets 1500 and 1900, at 400/600 ms. Targets are provisional Stockfish settings, not measured human ratings. All later encounters stay labeled Skill placeholders.
+- The Roadmap and live engine panel show the exact controller. The engine adapter checks the target against the worker-advertised native option range, and returns to the Skill mode when configuration changes.
+- Validation: `npm run typecheck`, `npm test` (98/98), `npm run build`, `git diff --check`, and benchmark-script syntax check pass. Production build omits the dev-only native-target fixture. In isolated cloud Chromium, the Big Blind fixture at native target 1500 got a legal reply to e4; Roadmap showed provisional 1500/1900 native settings. A separate standard run reload preserved `e4 c5`. These are controller/entry-point checks, not balance calibration. No Mac Chrome/UI/Desktop was used.
+- Human-equivalent calibration remains unresolved: credible human anchors, enough complete outcomes, uncertainty and out-of-sample validation are still needed. Clear-rate difficulty is also unmeasured. Do not resume the expensive truncated match loop without a new bounded plan; next diagnostic for a weaker opener should be curated legal positions scored independently for move quality and check concessions.
+
 ## Checkpoint 24 — Stage 6A opponent calibration pilot
 
 - Reconciled exact source at `180ad43e53af416118614c97004ccd46894349de`, `origin/revival/browser-chess` unchanged; original `main` remains `4bfe289c38445ca845982475d43771054b87cb26`. The public artifact is still `d042e88933bbcd8b25e836a4af98793da9170441`; no public build was rolled forward because this pilot did not meet a rating-calibration gate.

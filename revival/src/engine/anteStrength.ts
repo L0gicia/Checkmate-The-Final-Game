@@ -50,7 +50,7 @@ export function getEncounterEngineConfig(encounterIndex: number): EncounterEngin
 }
 
 export function opponentSettingLabel(config: EncounterEngineConfig): string {
-  if (config.mode === 'native-elo') return `Stockfish native UCI_Elo target ${config.targetElo} · not a measured human rating · ${config.moveTimeMs} ms search`;
+  if (config.mode === 'native-elo') return `Stockfish native UCI_Elo target ${config.targetElo} (provisional) · not a measured human rating · ${config.moveTimeMs} ms search`;
   if (config.status === 'placeholder') return `Placeholder Skill Level ${config.skillLevel}/20 · ${config.moveTimeMs} ms search · not calibrated`;
   return `Skill Level ${config.skillLevel}/20 · ${config.moveTimeMs} ms search · rating uncalibrated`;
 }

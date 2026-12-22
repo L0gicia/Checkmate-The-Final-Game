@@ -19,8 +19,8 @@ The later configured early-game tiers now use the engine's actual native control
 | Encounter | Controller sent | Search budget | Roadmap wording |
 |---|---|---:|---|
 | Opening Lessons | `UCI_LimitStrength=false`, `Skill Level=0` | 200 ms | Skill Level 0/20; rating uncalibrated |
-| Rising Rival | `UCI_LimitStrength=true`, `UCI_Elo=1500` | 400 ms | native Stockfish UCI_Elo target 1500; not measured human rating |
-| Boss Board | `UCI_LimitStrength=true`, `UCI_Elo=1900` | 600 ms | native Stockfish UCI_Elo target 1900; not measured human rating |
+| Rising Rival | `UCI_LimitStrength=true`, `UCI_Elo=1500` | 400 ms | provisional native Stockfish UCI_Elo target 1500; not measured human rating |
+| Boss Board | `UCI_LimitStrength=true`, `UCI_Elo=1900` | 600 ms | provisional native Stockfish UCI_Elo target 1900; not measured human rating |
 | Encounters 4–24 | `UCI_LimitStrength=false`, prior Skill Level placeholders 9–20 | 650–1650 ms | labeled structural placeholders, not calibrated |
 
 The increasing native targets are controller settings, not human-equivalent ratings. No unsupported numbers below the bundled native floor are sent. The in-game Roadmap and live opponent label distinguish native targets from measured ratings. Match progression, save schema, move budget and outcome rules are unchanged.

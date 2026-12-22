@@ -16,6 +16,7 @@ describe('read-only Ante Roadmap projection', () => {
     expect(entries[0]).toMatchObject({ strengthMode: 'skill', strengthSetting: 0, status: 'configured' });
     expect(entries[1]).toMatchObject({ strengthMode: 'native-elo', strengthSetting: 1500 });
     expect(entries[2]).toMatchObject({ strengthMode: 'native-elo', strengthSetting: 1900 });
+    expect(entries[1].strengthLabel).toContain('provisional');
     expect(entries[1].strengthLabel).toContain('not a measured human rating');
     expect(entries[23]).toMatchObject({ strengthMode: 'skill', strengthSetting: 20, status: 'placeholder', name: 'Boss Blind' });
   });
