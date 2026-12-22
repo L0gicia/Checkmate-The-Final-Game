@@ -14,6 +14,12 @@
 - Evidence and limits: `../STATUS.md` Checkpoint 21. CLI typecheck, tests and build pass; no browser interaction was performed in this checkpoint. Release branch `public-playtest` remains frozen at `819b0e261f9da2b008bc98499c02b8a6fdd64113`, whose receipt maps to source `3f15fc986bd10e0362ada1b7bdba806127c45b6d`.
 - Stage 5B still needs review. Do not advance to Stage 6 before review. Keep the earlier open balance/effect questions and mobile-layout limitation visible.
 
+### Stage 5B review — checkpoint 22
+
+- Cloud-browser development-fixture gate passed for second pack purchase, open-pack reload, choice, ordinary reroll and persistence of sold protected slots; first-pack skip and post-skip reroll also passed. The 750×309 cloud viewport had no horizontal page overflow. No Mac interaction or unseeded match was performed. Exact evidence is in `../STATUS.md` Checkpoint 22.
+- Production artifact has not yet moved: release branch still maps to source `3f15fc986bd10e0362ada1b7bdba806127c45b6d`. Match Purse's $7 price for a one-time $3 payout is a flagged dominated-value question.
+- Before Stage 6, implement the requested interactive prep board, delayed modifier inspection and shared phase-aware consumable hand with safe play-turn use and atomic cancellation. Also add the read-only Ante Roadmap sourced from encounter/opponent registries, with every configured target/tier, current/next position and future boss-rule preview. Label placeholder tiers and uncalibrated difficulty plainly; don't invent human-equivalent Elo. Full criteria are recorded in `../STATUS.md` Checkpoint 22; none of these UI features are implemented yet.
+
 - The Field Guide is available from every mode and transition screen, generated from the authoritative game registries, section-filtered, read-only, and labels live/prototype/wired-not-offered/planned/legacy-only entries. Alias coverage and registry parity tests are in place. Exact evidence is recorded in `../STATUS.md` Checkpoint 17.
 - Master Cards remain visible and display-sortable during play, with trigger order separate. Shop inventory now exposes exact card instance, live effect, purchase/refund prices and exact-instance resale. Duplicate sale/refund is guarded.
 - The first Stage 5B slice adds held one-use Chessvolution studies for all eight categories and a targeted Chaturanga Tempered Training item that modifies one persistent non-king piece ID. Save validation accepts these items without resetting existing level/cash/offer/pack state. Browser and test evidence is in `../STATUS.md` Checkpoint 18.

@@ -24,6 +24,7 @@ let saveAllowed = true;
 let saveInvalid = false;
 let saveNotice = '';
 let devPreviewSeeded = false;
+let devPersistentPackFixture = false;
 let devPromotionPreview = false;
 let devArmyPreview = false;
 let devScoreFixture = false;
@@ -89,7 +90,7 @@ function update() {
   const saveStatus = document.querySelector<HTMLElement>('#save-status');
   if (saveStatus) { saveStatus.textContent = saveNotice; saveStatus.hidden = !saveNotice; }
   renderLab();
-  if (mode === 'solo' && saveAllowed && (!devPreviewSeeded || devArmyPreview) && !devPromotionPreview && !devScoreFixture) {
+  if (mode === 'solo' && saveAllowed && (!devPreviewSeeded || devArmyPreview || devPersistentPackFixture) && !devPromotionPreview && !devScoreFixture) {
     try { localStorage.setItem(SAVE_KEY, serializeSave(createSave(run, soloGame))); saveNotice = ''; }
     catch { saveNotice = 'Save unavailable: browser storage is blocked or full.'; }
   }
@@ -627,6 +628,14 @@ try {
     const mirrored = search.get('dev-preview-sparse-board') === 'mirror';
     practiceGame = createGame(mirrored ? 'k7/8/8/8/8/8/8/6RK w - - 0 1' : '7k/8/8/8/8/8/8/KR6 w - - 0 1');
     game = practiceGame;
+  } else if (import.meta.env.DEV && search.has('dev-preview-pack-reload')) {
+    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    if (!hasStoredRun) {
+      devPreviewSeeded = true;
+      devPersistentPackFixture = true;
+      run = createAnteRun('dev-preview-pack-reload');
+      run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:pack-reload-clear');
+    }
   } else if (import.meta.env.DEV && search.has('dev-preview-cashout')) {
     devPreviewSeeded = true;
     run = createAnteRun('dev-preview-cashout');
