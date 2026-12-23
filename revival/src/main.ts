@@ -220,18 +220,21 @@ guideDialog.addEventListener('close', () => document.querySelector<HTMLButtonEle
 
 const roadmapDialog = document.querySelector<HTMLDialogElement>('#roadmap-dialog')!;
 function renderRoadmap() {
-  const { current, next, entries } = roadmapPosition(run.encounterIndex, run.seed);
+  const { current, next, entries, bossCatalogue } = roadmapPosition(run.encounterIndex);
   const position = document.querySelector<HTMLElement>('#roadmap-position')!;
-  position.textContent = `Current: ${current ? `Ante ${current.ante} · ${current.name} · quota ${current.goal}` : 'Run complete'} · Next: ${next ? `Ante ${next.ante} · ${next.name} · quota ${next.goal}` : 'Final encounter'}.`;
+  const selected = current ? bossById(run.boss?.id) : null;
+  position.textContent = `Current: ${current ? `Ante ${current.ante} · ${run.match} · quota ${current.baseQuota}` : 'Run complete'} · Next ante: ${next ? next.ante : 'none'}. ${selected ? `This ante’s Boss is ${selected.name}: ${selected.description}` : ''}`;
   const host = document.querySelector<HTMLElement>('#roadmap-entries')!; host.replaceChildren();
   for (const entry of entries) {
-    const article = document.createElement('article'); article.className = `roadmap-entry${entry.index === run.encounterIndex ? ' current' : ''}`;
-    const title = document.createElement('h3'); title.textContent = `Ante ${entry.ante} · ${entry.name}`;
-    const details = document.createElement('p'); details.textContent = `Quota ${entry.goal} points · ${entry.tierName} · ${entry.strengthLabel}`;
-    const status = document.createElement('p'); status.textContent = `${entry.status === 'placeholder' ? 'Quota: provisional structural placeholder; not balance-tested. ' : 'Quota: configured first-ante baseline. '}${entry.strengthMode === 'native-elo' ? `Opponent: exact Stockfish native UCI_Elo target ${entry.strengthSetting}; provisional engine setting, not a measured human or player rating.` : 'Opponent: opening Skill Level 0; retained pending evidence for a weaker-than-floor setting, and uncalibrated.'}`;
-    const boss = document.createElement('p'); const selectedBoss = entry.index === run.encounterIndex ? run.boss : null; boss.textContent = entry.name === 'Boss Blind' ? `Boss rule: ${selectedBoss ? `${bossById(selectedBoss.id)?.name}: ${bossById(selectedBoss.id)?.description}` : entry.bossRule ?? 'boss rule is selected when this encounter is reached.'}` : '';
-    article.append(title, details, status); if (boss.textContent) article.append(boss); host.append(article);
+    const article = document.createElement('article'); article.className = `roadmap-entry${entry.ante === current?.ante ? ' current' : ''}`;
+    const title = document.createElement('h3'); title.textContent = `Ante ${entry.ante}`;
+    const details = document.createElement('p'); details.textContent = `Base quota ${entry.baseQuota} points · base target ${entry.baseTargetElo} · Big ${entry.bigBlindTargetElo} · Boss ${entry.bossBlindTargetElo}`;
+    const status = document.createElement('p'); status.textContent = `${entry.status === 'placeholder' ? 'Later quota is provisional. ' : 'Configured baseline. '}Boss target is an approximate target; this local engine uses UCI_Elo ${entry.effectiveBossEngineElo}${entry.effectiveBossEngineElo < entry.bossBlindTargetElo ? ' because the engine caps at 2850' : ''}. These are not measured human ratings.`;
+    article.append(title, details, status); host.append(article);
   }
+  const catalogue = document.createElement('section'); const catalogueTitle = document.createElement('h3'); catalogueTitle.textContent = 'Possible Boss rules'; catalogue.append(catalogueTitle);
+  for (const boss of bossCatalogue) { const item = document.createElement('p'); item.textContent = `${boss.name}: ${boss.description}`; catalogue.append(item); }
+  host.append(catalogue);
 }
 document.querySelector<HTMLButtonElement>('#roadmap-open')!.addEventListener('click', () => { renderRoadmap(); roadmapDialog.showModal(); document.querySelector<HTMLElement>('#roadmap-title')!.focus(); });
 document.querySelector<HTMLButtonElement>('#roadmap-close')!.addEventListener('click', () => roadmapDialog.close());

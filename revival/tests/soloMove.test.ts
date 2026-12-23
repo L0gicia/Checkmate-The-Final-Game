@@ -11,7 +11,7 @@ describe('single solo player move transaction', () => {
     const result = commitSoloPlayerMove(source, game, 'e2', 'e4', undefined, 'move:e2e4');
     expect(result?.run).toMatchObject({ movesLeft: 49, score: 0, turn: 'engine', processedEventIds: ['move:e2e4'] });
     expect(result?.score).toBeNull();
-    expect(result?.run.boss?.counters.quiet).toBe(1);
+    expect(result?.run.boss?.counters.quiet).toBe(0);
     expect(game.history()).toEqual(['e4']);
     expect(commitSoloPlayerMove(result!.run, game, 'd2', 'd4', undefined, 'move:d2d4')).toBeNull();
     expect(game.history()).toEqual(['e4']);
@@ -31,7 +31,7 @@ describe('single solo player move transaction', () => {
     expect(captureResult?.score?.category).toBe('Direct Check');
     expect(captureResult?.score?.tags).toEqual(['direct','capture']);
     expect(captureResult?.run.movesLeft).toBe(49);
-    expect(captureResult?.run.boss?.counters.capture).toBe(1);
+    expect(captureResult?.run.boss?.counters.capture).toBe(0);
   });
 
   it('routes capture underpromotion through scoring, move budget and engine turn exactly once', () => {

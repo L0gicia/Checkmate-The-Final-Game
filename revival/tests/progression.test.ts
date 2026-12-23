@@ -12,9 +12,9 @@ describe('data-driven encounter ladder', () => {
     expect(() => encounterAt(24)).toThrow(RangeError);
   });
 
-  it('keeps the initial three engine settings and provisions native targets for later antes', () => {
-    expect(getEncounterEngineConfig(0)).toMatchObject({ mode: 'skill', skillLevel: 0 });
-    expect([1, 2].map((i) => { const config = getEncounterEngineConfig(i); return config.mode === 'native-elo' ? config.targetElo : null; })).toEqual([1500, 1900]);
+  it('uses the historical base rating with the approved blind multipliers across eight antes', () => {
+    expect([0, 1, 2].map((i) => getEncounterEngineConfig(i).targetElo)).toEqual([500, 550, 600]);
+    expect([3, 4, 5].map((i) => getEncounterEngineConfig(i).targetElo)).toEqual([700, 770, 840]);
     const last = getEncounterEngineConfig(23);
     expect(last).toMatchObject({ mode: 'native-elo', targetElo: 2850, status: 'provisional' });
     expect(encounterAt(23).tier).toBe('placeholder');

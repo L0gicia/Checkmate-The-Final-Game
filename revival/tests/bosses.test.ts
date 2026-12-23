@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_REGISTRY, PLAYABLE_BOSS_REGISTRY, advanceBoss, bossForOrdinal, bossReward, initialBossState } from '../src/roguelike/bosses';
-import { beginEncounter, createAnteRun, recordEngineOutcome, recordPlayerMove } from '../src/roguelike/anteRun';
+import { beginEncounter, createAnteRun, leaveShop, recordEngineOutcome, recordPlayerMove } from '../src/roguelike/anteRun';
 import { bossOpponentPieces } from '../src/roguelike/bosses';
 import { buildEncounterPosition, createInitialArmy, recruitTemperedRook } from '../src/roguelike/army';
 import { readSave, createSave, serializeSave } from '../src/roguelike/save';
@@ -8,6 +8,27 @@ import { createGame } from '../src/game';
 import { encounterAt } from '../src/roguelike/progression';
 
 describe('seeded boss registry and tactic counters', () => {
+  it('draws and stores a deterministic current-ante boss before the first Small Blind', () => {
+    const first = createAnteRun('ante-boss-visible', 'prep');
+    expect(first.boss?.id).toBe(bossForOrdinal(first.seed, 0).id);
+    expect(first.bossOrdinal).toBe(1);
+    expect(createAnteRun(first.seed, 'prep').boss?.id).toBe(first.boss?.id);
+  });
+
+  it('keeps the revealed ante Boss stable through Small and Big and advances only at the next ante', () => {
+    const first = createAnteRun('ante-boss-visible', 'prep');
+    const selected = first.boss;
+    const afterSmall = leaveShop({ ...first, phase: 'shop' });
+    expect(afterSmall.boss).toEqual(selected);
+    expect(afterSmall.bossOrdinal).toBe(1);
+    const afterBig = leaveShop({ ...afterSmall, phase: 'shop' });
+    expect(afterBig.boss).toEqual(selected);
+    expect(afterBig.bossOrdinal).toBe(1);
+    const anteTwo = leaveShop({ ...afterBig, phase: 'shop' });
+    expect(anteTwo.ante).toBe(2);
+    expect(anteTwo.boss?.id).toBe(bossForOrdinal(first.seed, 1).id);
+    expect(anteTwo.bossOrdinal).toBe(2);
+  });
   it('selects deterministically without repeats until every registry entry is used', () => {
     const first = Array.from({ length: PLAYABLE_BOSS_REGISTRY.length }, (_, i) => bossForOrdinal('boss-seed', i).id);
     expect(new Set(first).size).toBe(PLAYABLE_BOSS_REGISTRY.length);
@@ -88,7 +109,7 @@ describe('seeded boss registry and tactic counters', () => {
 
   it('snapshots the cash bonus once at clear and leaves ordinary scoring unchanged', () => {
     const initial = createAnteRun('capture-boss');
-    const run = { ...initial, phase: 'playing' as const, turn: 'player' as const, score: initial.goal,
+    const run = { ...initial, encounterIndex: 2, match: 'Boss Blind' as const, phase: 'playing' as const, turn: 'player' as const, score: initial.goal,
       boss: initialBossState('capture-contract') };
     const afterCapture = recordPlayerMove(run, null, 'live', 'boss:capture:1', 'capture');
     expect(afterCapture.score).toBe(initial.goal);
@@ -96,7 +117,7 @@ describe('seeded boss registry and tactic counters', () => {
     expect(afterCapture.boss?.counters.capture).toBe(1);
     const cleared = recordEngineOutcome(afterCapture, 'live', 'boss:engine:1');
     expect(cleared.phase).toBe('cashout');
-    expect(cleared.cashOutBreakdown).toMatchObject({ bossBonus: 2, total: 11 });
+    expect(cleared.cashOutBreakdown).toMatchObject({ bossBonus: 2, total: 15 });
     expect(cleared.boss?.awarded).toBe(true);
     expect(recordPlayerMove(cleared, null, 'live', 'boss:capture:1', 'capture')).toBe(cleared);
   });

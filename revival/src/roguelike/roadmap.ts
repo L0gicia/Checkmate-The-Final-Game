@@ -1,36 +1,42 @@
-import { getEncounterEngineConfig, opponentSettingLabel } from '../engine/anteStrength';
-import { encounterAt, CONFIGURED_ENCOUNTER_COUNT } from './progression';
-
+import { getEncounterEngineConfig, HISTORICAL_ANTE_BASE_ELO, opponentSettingLabel, PINNED_ENGINE_MAX_ELO, STANDARD_ANTE_COUNT } from '../engine/anteStrength';
+import { encounterAt } from './progression';
+import { PLAYABLE_BOSS_REGISTRY } from './bosses';
 
 export interface RoadmapEntry {
   readonly index: number;
   readonly ante: number;
-  readonly name: string;
-  readonly goal: number;
+  readonly baseQuota: number;
+  readonly baseTargetElo: number;
+  readonly bigBlindTargetElo: number;
+  readonly bossBlindTargetElo: number;
+  readonly effectiveBossEngineElo: number;
   readonly status: 'configured' | 'placeholder';
-  readonly tierName: string;
-  readonly strengthMode: 'skill' | 'native-elo';
-  readonly strengthSetting: number;
   readonly strengthLabel: string;
-  readonly moveTimeMs: number;
-  readonly bossRule: string | null;
 }
+export interface BossCatalogueEntry { readonly name: string; readonly description: string }
 
-/** Read-only projection of authoritative encounter and bundled-engine configuration. */
-export function buildAnteRoadmap(currentIndex: number, seed = 'roadmap-preview'): readonly RoadmapEntry[] {
-  return Array.from({ length: CONFIGURED_ENCOUNTER_COUNT }, (_, index) => {
-    const encounter = encounterAt(index);
-    const engine = getEncounterEngineConfig(index);
-    const strengthSetting = engine.mode === 'skill' ? engine.skillLevel : engine.targetElo;
-    const bossRule = encounter.slot === 2 ? 'Boss rule is selected and revealed only when this encounter is reached.' : null;
-    return Object.freeze({ index, ante: encounter.ante, name: encounter.name, goal: encounter.goal,
-      status: encounter.tier, tierName: engine.tierName, strengthMode: engine.mode, strengthSetting,
-      strengthLabel: opponentSettingLabel(engine),
-      moveTimeMs: engine.moveTimeMs, bossRule });
+/** One public summary row per ante; boss assignments are intentionally absent. */
+export function buildAnteRoadmap(currentEncounterIndex: number): readonly RoadmapEntry[] {
+  return Array.from({ length: STANDARD_ANTE_COUNT }, (_, offset) => {
+    const ante = offset + 1;
+    const small = getEncounterEngineConfig((ante - 1) * 3);
+    const big = getEncounterEngineConfig((ante - 1) * 3 + 1);
+    const boss = getEncounterEngineConfig((ante - 1) * 3 + 2);
+    return Object.freeze({ index: offset, ante, baseQuota: encounterAt((ante - 1) * 3).goal,
+      baseTargetElo: small.baseRating, bigBlindTargetElo: big.approximateTargetElo,
+      bossBlindTargetElo: boss.approximateTargetElo, effectiveBossEngineElo: boss.targetElo,
+      status: ante === 1 ? 'configured' : 'placeholder', strengthLabel: opponentSettingLabel(boss) });
   });
 }
-
-export function roadmapPosition(currentIndex: number, seed = 'roadmap-preview'): { current: RoadmapEntry | null; next: RoadmapEntry | null; entries: readonly RoadmapEntry[] } {
-  const entries = buildAnteRoadmap(currentIndex, seed);
-  return { current: entries[currentIndex] ?? null, next: entries[currentIndex + 1] ?? null, entries };
+export function roadmapPosition(currentEncounterIndex: number): {
+  current: RoadmapEntry | null; next: RoadmapEntry | null; entries: readonly RoadmapEntry[]; bossCatalogue: readonly BossCatalogueEntry[];
+} {
+  const entries = buildAnteRoadmap(currentEncounterIndex);
+  const anteIndex = Math.floor(currentEncounterIndex / 3);
+  return { current: entries[anteIndex] ?? null, next: entries[anteIndex + 1] ?? null, entries,
+    bossCatalogue: PLAYABLE_BOSS_REGISTRY.map(({ name, description }) => ({ name, description })) };
 }
+
+/** Historical base values not currently assigned to the eight-ante standard run. */
+export const UNASSIGNED_HISTORICAL_ELO_VALUES = HISTORICAL_ANTE_BASE_ELO.slice(STANDARD_ANTE_COUNT);
+export const ROADMAP_ENGINE_CAP = PINNED_ENGINE_MAX_ELO;

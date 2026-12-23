@@ -6,7 +6,7 @@ import { armyAtEncounterStart, buildEncounterPosition, recruitTemperedRook } fro
 import { encounterAt } from '../src/roguelike/progression';
 import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
-import { initialBossState } from '../src/roguelike/bosses';
+import { bossForOrdinal, bossOpponentPieces, initialBossState } from '../src/roguelike/bosses';
 import { seededValue } from '../src/roguelike/seeded';
 
 function roundTrip(run: AnteRun, game = createGame()) {
@@ -191,7 +191,7 @@ describe('versioned local run persistence', () => {
     const mutation = run.glassShatterMutations[0];
     const pieces = { ...setup.pieces, [mutation.pieceId]: { ...setup.pieces[mutation.pieceId], status: 'deployed' as const } };
     const lineup = { ...setup.lineup, [mutation.startSquare]: mutation.pieceId };
-    const rebuilt = buildEncounterPosition({ ...setup, pieces, lineup, destroyedIds: setup.destroyedIds.filter((id) => id !== mutation.pieceId) }, run.encounterIndex);
+    const rebuilt = buildEncounterPosition({ ...setup, pieces, lineup, destroyedIds: setup.destroyedIds.filter((id) => id !== mutation.pieceId) }, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex));
     expect('reason' in rebuilt ? rebuilt.reason : rebuilt.fen).toBe(run.encounterStartFen);
     const restored = roundTrip(run, game);
     expect(restored.run.boardIds.f7).toBeUndefined();
@@ -468,16 +468,28 @@ describe('versioned local run persistence', () => {
     expect(restored.value.run.army.pieces['piece:17'].editionId).toBe('tempered');
   });
 
-  it('migrates a schema-4 prep save with its previous run data intact and initializes boss state', () => {
+  it('migrates a schema-4 prep save with its previous run data intact and assigns the current ante Boss', () => {
     const base = createAnteRun('schema4-boss', 'prep');
     const v4 = { ...base, boss: undefined, bossOrdinal: undefined };
     const restored = readSave(JSON.stringify({ schema: 4, savedAt: Date.now(), run: v4, pgn: '' }));
     expect(restored.kind).toBe('valid');
     if (restored.kind !== 'valid') return;
     expect(restored.migrated).toBe(true);
-    expect(restored.value.run.boss).toBeNull();
-    expect(restored.value.run.bossOrdinal).toBe(0);
+    expect(restored.value.run.boss?.id).toBe(bossForOrdinal(base.seed, 0).id);
+    expect(restored.value.run.bossOrdinal).toBe(1);
     expect(restored.value.run.cash).toBe(base.cash);
+  });
+
+  it('fills a missing current-ante Boss in schema-10 saves without rerolling other run state', () => {
+    const run = { ...createAnteRun('old-v10-no-boss', 'prep'), boss: null };
+    const saved = createSave(run, createGame(run.encounterStartFen));
+    const restored = readSave(serializeSave(saved));
+    expect(restored.kind).toBe('valid');
+    if (restored.kind !== 'valid') return;
+    expect(restored.value.run.boss?.id).toBe(bossForOrdinal(run.seed, 0).id);
+    expect(restored.value.run.bossOrdinal).toBe(1);
+    expect(restored.value.run.encounterIndex).toBe(0);
+    expect(restored.value.run.cash).toBe(run.cash);
   });
 
   it('migrates a schema-4 cash-out without altering its amount or inventing a boss reward', () => {
@@ -490,7 +502,7 @@ describe('versioned local run persistence', () => {
     const restored = readSave(JSON.stringify({ schema: 4, savedAt: Date.now(), run: oldRun, pgn: '' }));
     expect(restored.kind).toBe('valid');
     if (restored.kind !== 'valid') return;
-    expect(restored.value.run.boss).toBeNull();
+    expect(restored.value.run.boss?.id).toBe(bossForOrdinal(oldStart.seed, 0).id);
     expect(restored.value.run.goal).toBe(60);
     expect(restored.value.run.cashOutBreakdown).toMatchObject({ total: oldClear.cashOut, bossBonus: 0 });
   });

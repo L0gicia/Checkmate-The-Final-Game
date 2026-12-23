@@ -23,6 +23,7 @@ export const BOSS_REGISTRY: readonly BossDefinition[] = Object.freeze([
 export interface BossState { readonly id: BossId; readonly counters: Readonly<Record<BossTactic, number>>; readonly awarded: boolean }
 export function bossById(id: string | null | undefined): BossDefinition | null { return BOSS_REGISTRY.find((boss) => boss.id === id) ?? null; }
 export function bossOpponentPieces(id: string | null | undefined, encounterIndex: number): OpponentSetupPiece[] {
+  if (encounterIndex % 3 !== 2) return [];
   const type = id === 'the-crusader' ? 'n' : id === 'the-inquisition' ? 'b' : null;
   if (!type) return [];
   return (['a6', 'b6', 'g6', 'h6'] as const).map((square) => ({ square, type, id: `black:${encounterIndex}:boss:${id}:${square}` }));

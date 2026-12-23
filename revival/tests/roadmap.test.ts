@@ -2,30 +2,28 @@ import { describe, expect, it } from 'vitest';
 import { roadmapPosition } from '../src/roguelike/roadmap';
 import { encounterAt } from '../src/roguelike/progression';
 import { getEncounterEngineConfig } from '../src/engine/anteStrength';
+import { UNASSIGNED_HISTORICAL_ELO_VALUES } from '../src/roguelike/roadmap';
 
 describe('read-only Ante Roadmap projection', () => {
-  it('lists all 24 authoritative encounters and exact configured opponent settings without claiming Elo', () => {
+  it('shows one base-rating and Small Blind quota row per standard ante with a generic boss catalogue', () => {
     const { entries } = roadmapPosition(0);
-    expect(entries).toHaveLength(24);
+    expect(entries).toHaveLength(8);
     for (const entry of entries) {
-      const config = getEncounterEngineConfig(entry.index);
-      expect(entry).toMatchObject({ index: entry.index, ante: encounterAt(entry.index).ante, name: encounterAt(entry.index).name, goal: encounterAt(entry.index).goal, tierName: config.tierName, strengthMode: config.mode, strengthSetting: config.mode === 'skill' ? config.skillLevel : config.targetElo, moveTimeMs: config.moveTimeMs });
-      if (entry.name === 'Boss Blind') { expect(entry.bossRule).toContain('revealed only when this encounter is reached'); expect(entry.bossRule).not.toContain('Crusader'); expect(entry.bossRule).not.toContain('Inquisition'); }
-      else expect(entry.bossRule).toBeNull();
-      expect(entry.status).toBe(encounterAt(entry.index).tier);
+      const index = (entry.ante - 1) * 3;
+      const config = getEncounterEngineConfig(index);
+      expect(entry).toMatchObject({ ante: encounterAt(index).ante, baseQuota: encounterAt(index).goal, baseTargetElo: config.baseRating });
+      expect(entry).not.toHaveProperty('bossId');
     }
-    expect(entries[0]).toMatchObject({ strengthMode: 'skill', strengthSetting: 0, status: 'configured' });
-    expect(entries[1]).toMatchObject({ strengthMode: 'native-elo', strengthSetting: 1500 });
-    expect(entries[2]).toMatchObject({ strengthMode: 'native-elo', strengthSetting: 1900 });
-    expect(entries[1].strengthLabel).toContain('provisional');
-    expect(entries[1].strengthLabel).toContain('not a measured human rating');
-    expect(entries[23]).toMatchObject({ strengthMode: 'native-elo', strengthSetting: 2850, status: 'placeholder', name: 'Boss Blind' });
-    expect(entries[23].strengthLabel).toContain('native UCI_Elo target 2850');
-    expect(entries[23].strengthLabel).toContain('not a measured human rating');
+    expect(entries.map((entry) => entry.baseTargetElo)).toEqual([500, 700, 900, 1100, 1400, 1700, 2100, 2500]);
+    expect(entries[7]).toMatchObject({ ante: 8, baseTargetElo: 2500 });
+    expect(UNASSIGNED_HISTORICAL_ELO_VALUES).toEqual([3000]);
+    const catalogue = roadmapPosition(0).bossCatalogue;
+    expect(catalogue.map((boss) => boss.name)).toEqual(['The Crusader', 'The Inquisition']);
+    expect(catalogue.some((boss) => 'selected' in boss)).toBe(false);
   });
 
   it('reports current and next, and safely handles a finished run index', () => {
-    expect(roadmapPosition(3)).toMatchObject({ current: { index: 3, ante: 2 }, next: { index: 4, ante: 2 } });
-    expect(roadmapPosition(23)).toMatchObject({ current: { index: 23 }, next: null });
+    expect(roadmapPosition(3)).toMatchObject({ current: { ante: 2 }, next: { ante: 3 } });
+    expect(roadmapPosition(23)).toMatchObject({ current: { ante: 8 }, next: null });
   });
 });
