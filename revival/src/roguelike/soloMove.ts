@@ -48,6 +48,8 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
             activations.push({ pieceId, shattered: false, cancelledByKingSafety: true });
             continue;
           }
+          const startSquare = Object.entries(committedRun.army.lineup).find(([, id]) => id === pieceId)?.[0] as Square | undefined;
+          if (!startSquare) { activations.push({ pieceId, shattered: false, cancelledByKingSafety: true }); continue; }
           const ply = game.historyLength();
           const didRemove = game.removePiece(square);
           if (!didRemove) throw new Error(`Could not remove safely shattered Glass piece ${pieceId} from the live board.`);
@@ -57,8 +59,6 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
           delete boardIds[square];
           committedRun = { ...committedRun, army, boardIds };
           shatteredIds.push(pieceId);
-          const startSquare = Object.entries(committedRun.army.lineup).find(([, id]) => id === pieceId)?.[0] as Square | undefined;
-          if (!startSquare) throw new Error(`Safely shattered Glass piece ${pieceId} has no owned setup square.`);
           const lineup = { ...army.lineup }; delete lineup[startSquare];
           committedRun = { ...committedRun, army: { ...army, lineup } };
           mutations.push({ eventId, pieceId, square, startSquare, ply });
