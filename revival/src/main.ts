@@ -562,7 +562,6 @@ function renderRunTransition(screen: HTMLElement) {
     if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts on the setup board. Owned-piece movement preserves its stable identity.'; screen.append(fixture); }
     if (devInquisitionTerminalFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development-only Inquisition terminal fixture: ordinary roster and held source cards; no score, history, cash-out or outcome is preloaded. Apply the cards and earn every score and engine response in this UI.'; screen.append(fixture); }
     if (import.meta.env.DEV && devRecruitFixture) { const recruit = run.army.pieces['piece:17']; const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = `Development recruit QA record · phase ${run.phase} · encounter ${run.encounterIndex} · cash $${run.cash} · piece:17 ${recruit?.status ?? 'missing'} · square ${Object.entries(run.army.lineup).find(([, id]) => id === 'piece:17')?.[0] ?? 'none'} · FEN ${run.encounterStartFen}`; screen.append(fixture); }
-    if (import.meta.env.DEV && devLivePlayFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = `Development Glass safety fixture · phase ${run.phase} · score ${run.score} · Glass piece ${run.army.pieces['white:b:c1']?.status} · RNG glass draws ${run.randomCounters.glass ?? 0} · FEN ${run.encounterStartFen}`; screen.append(fixture); }
     else if (devLivePlayFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development live-play fixture: seeded prep inventory and Glass outcome seed only. All moves, scores, engine replies, purchases and outcomes must be earned through the visible game.'; screen.append(fixture); }
     if (saveNotice) { const notice = document.createElement('p'); notice.className='save-notice'; notice.textContent=saveNotice; screen.append(notice); }
     const roster = document.createElement('section'); roster.className = 'army-prep'; roster.setAttribute('aria-label', 'Persistent White army');
@@ -837,15 +836,6 @@ try {
     run = { ...continueCashOut(cleared), cash: 20,
       offers: [{ ...recruit, id: `${seed}:offer:recruit` }, { ...control, id: `${seed}:offer:control` }],
       message: 'Development-only paid recruitment transaction fixture: the synthetic cash-out only provides a valid shop snapshot; no browser gameplay or match victory is claimed.' };
-    history.replaceState(null, '', location.pathname);
-  } else if (import.meta.env.DEV && search.has('dev-glass-safe')) {
-    devLivePlayFixture = true;
-    const seed = Array.from({ length: 1000 }, (_, index) => `glass-activation-${index}`).find((candidate) => seededValue(candidate, 'glass', 0) < 0.2)!;
-    const base = createAnteRun(seed, 'prep');
-    const fen = '4r3/8/8/1B5k/8/8/8/4K3 w - - 0 1';
-    const id = 'white:b:c1';
-    run = { ...base, encounterStartFen: fen, boardIds: { b5: id, e1: 'white:k:e1', e8: 'black:0:back:e8', h5: 'black:0:back:h8' }, army: { ...base.army, pieces: { ...base.army.pieces, [id]: { ...base.army.pieces[id], editionId: 'glass', modifierIds: ['glass'] } } }, message: 'Development-only Glass safety fixture: legal Cross interposition on e2; this White Glass bishop blocks a rook line to the White king. No score or outcome is preloaded.' };
-    soloGame = createGame(fen); game = soloGame;
     history.replaceState(null, '', location.pathname);
   } else if (import.meta.env.DEV && search.has('dev-live-play')) {
     devLivePlayFixture = true;
