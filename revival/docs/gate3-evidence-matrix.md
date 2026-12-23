@@ -40,3 +40,9 @@ The Inquisition fixture's `bossOrdinal` is now 1, matching the first natural Bos
 ## Gate status and least-cost next action
 
 Gate 3 remains **open**. The prior paid-recruit persistence anomaly did not reproduce in the clean, single-tab origin: shop reload and next-prep reload both retained the purchase, cash, ID, square, phase and encounter FEN. The small development-only QA diagnostic now exposes those fields for repeatable observation; it is absent from production output. No production behavior changed. An interactive Glass safety fixture could not proceed because the local engine was not ready and disabled input; contract tests remain its only evidence. Do not broaden content or publish.
+
+## Current build attempt at `e2a7399`
+
+A fresh normal unseeded run at `127.0.0.1:4390/Checkmate-The-Final-Game/` reached Small Blind after legal setup repositioning `white:b:f1` from f1 to b3. The scoped page consistently displayed “Preparing the isolated local Fairy-Stockfish engine…” and disabled all board inputs; score remained 0/70 and White moves 50/50. No chess moves or outcome occurred. The first attempt at the origin root was refused for an origin-wide service-worker scope; the correct app path was then used and the built app/engine files were served beneath that path. Gate 3 remains open because no actual reply or gameplay cycle could be produced in this browser.
+
+Previous 504-point Glass/Red Head fixture evidence is at older code and is not a current score oracle after owner-selected historical base values at `52857b67`. Do not carry that total forward without recomputing from its exact checker inputs and sequence.
