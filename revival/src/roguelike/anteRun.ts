@@ -35,6 +35,7 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   ...Object.fromEntries(CHECK_CATEGORIES.map((category) => [`Chessvolution: ${category.name} Study`, { effect: `Raises ${category.name} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category.name} level.`, risk: 'Prototype one-use category upgrade; owned level persists across encounters.' }])) as Record<ChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
 };
 export interface MasterCardInstance { id: string; cardId: 'rook-tempering' | 'knight-drill' | 'file-scholar' | 'capture-focus' }
+export interface GlassShatterMutation { eventId: string; pieceId: string; square: Square; startSquare: Square; ply: number }
 export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' }
   | { id: string; name: string; price: number; description: string; kind: 'piece-bonus'; piece: 'rook' | 'knight'; bonus: number }
@@ -68,6 +69,8 @@ export interface AnteRun {
   masterCards: readonly MasterCardInstance[];
   voucherRedeemed: boolean;
   consumables: Consumable[];
+  heldConsumableIds: string[];
+  nextHeldConsumableSerial: number;
   purchasedThisShop: string[];
   offers: readonly ShopOffer[];
   rerolls: number;
@@ -78,8 +81,7 @@ export interface AnteRun {
   activePackId: string | null;
   cashoutVoucherRedeemed: boolean;
   cashoutVoucherPending: boolean;
-  glassPendingIds: string[];
-  glassShatteredPendingIds: string[];
+  glassShatterMutations: GlassShatterMutation[];
   boss: BossState | null;
   bossOrdinal: number;
   lastScore: CheckScoreBreakdown | null;
@@ -150,6 +152,13 @@ function freshPackSlots(seed: string, encounterIndex: number, counters: AnteRun[
   return { slots: [first, second], randomCounters: familyDraw.randomCounters };
 }
 
+function heldConsumableId(run: AnteRun, index: number): string {
+  return run.heldConsumableIds[index] ?? `${run.seed}:legacy-held:${index}:${run.consumables[index]}`;
+}
+function addHeldConsumable(run: AnteRun, consumable: Consumable): Pick<AnteRun, 'consumables' | 'heldConsumableIds' | 'nextHeldConsumableSerial'> {
+  const serial = run.nextHeldConsumableSerial ?? 0;
+  return { consumables: [...run.consumables, consumable], heldConsumableIds: [...(run.heldConsumableIds ?? []), `${run.seed}:held:${serial}`], nextHeldConsumableSerial: serial + 1 };
+}
 function withPackAliases(run: AnteRun, packSlots: ProtectedPackSlot[], activePackId: string | null): AnteRun {
   const first = packSlots[0];
   const active = activePackId ? packSlots.find((slot) => slot.id === activePackId) : undefined;
@@ -276,8 +285,8 @@ export function createAnteRun(seed = 'checkmate-default-seed', initialPhase: 'pl
   const start = buildEncounterPosition(army, 0);
   if ('reason' in start) throw new Error(start.reason);
   return { ante: 1, seed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
-    cash: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassPendingIds: [], glassShatteredPendingIds: [],
-    masterCards: [], consumables: [], purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
+    cash: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
+    masterCards: [], consumables: [], heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     boss: null, bossOrdinal: 0,
     message: 'Opening Match · Small Blind. Review the quota and opponent tier, then begin.' };
 }
@@ -347,12 +356,9 @@ export function recoverBetweenEncounters(run: AnteRun): { army: Army; recoveredI
 
 function withEvent(run: AnteRun, eventId: string): AnteRun { return { ...run, processedEventIds: [...run.processedEventIds, eventId].slice(-128) }; }
 function resolveDraw(run: AnteRun, eventId: string): AnteRun {
-  const shatteredIds = run.glassShatteredPendingIds;
-  const clearedArmy = shatteredIds.length ? { ...run.army, pieces: { ...run.army.pieces, ...Object.fromEntries(shatteredIds.map((id) => [id, { ...run.army.pieces[id], status: 'destroyed' as const }])) }, lineup: Object.fromEntries(Object.entries(run.army.lineup).filter(([, id]) => !shatteredIds.includes(id))), destroyedIds: [...new Set([...run.army.destroyedIds, ...shatteredIds])], capturedIds: run.army.capturedIds.filter((id) => !shatteredIds.includes(id)) } : run.army;
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
   const packed = withPackAliases(run, packs.slots, null);
-  const glassPendingIds = [...new Set([...run.glassPendingIds, ...clearedArmy.capturedIds.filter((id) => clearedArmy.pieces[id]?.editionId === 'glass' && !run.glassShatteredPendingIds.includes(id))])];
-  const drawResult = { ...packed, army: clearedArmy, randomCounters: packs.randomCounters, glassPendingIds, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
+  const drawResult = { ...packed, randomCounters: packs.randomCounters, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
     cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: run.cash, total: 0 }, cashOutCollected: false,
     cashoutVoucherPending: false, offers: [], rerolls: 0, purchasedThisShop: [] };
   const next = run.processedEventIds.includes(eventId) ? drawResult : withEvent(drawResult, eventId);
@@ -360,13 +366,7 @@ function resolveDraw(run: AnteRun, eventId: string): AnteRun {
 }
 export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw', eventId: string, tactic: BossTactic | null = null, captureValue = 0): AnteRun {
   if (run.phase !== 'playing' || run.turn !== 'player' || run.movesLeft <= 0 || !eventId || run.processedEventIds.includes(eventId)) return run;
-  let scoringRun = run;
-  if (score) {
-    const shattered = score.glassActivations.filter((activation) => activation.shattered).map((activation) => activation.pieceId);
-    if (shattered.length) {
-      scoringRun = { ...scoringRun, glassShatteredPendingIds: [...new Set([...scoringRun.glassShatteredPendingIds, ...shattered])], message: `${shattered.length} Glass scoring activation(s) shattered. Removal is committed before the next encounter setup.` };
-    }
-  }
+  const scoringRun = run;
   const resolvedScore = outcome === 'checkmate' && score ? { ...score, total: score.total * 2, points: score.total * 2,
     operations: [...score.operations, { sequence: score.operations.length + 1, phase: 'final' as const, kind: 'double-points' as const, sourceId: 'final:checkmate-double', sourceLabel: 'Checkmate', targetId: 'run-points', beforeChips: score.chips, afterChips: score.chips, beforeMultiplier: score.multiplier, afterMultiplier: score.multiplier, note: `Checkmate doubles the fully resolved score from ${score.total} to ${score.total * 2} points.` }] } : score;
   const next = withEvent({ ...scoringRun, cash: scoringRun.cash + captureValue, turn: outcome === 'live' ? 'engine' : 'done', score: scoringRun.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, scoringRun.checksLeft - (score ? 1 : 0)), movesLeft: scoringRun.movesLeft - 1, lastScore: resolvedScore ?? scoringRun.lastScore, boss: advanceBoss(scoringRun.boss, tactic) }, eventId);
@@ -404,44 +404,18 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
   return { base, unusedMoves, interest, cashoutVoucherBonus, bossBonus, prePayoutBankroll, total: base + unusedMoves + interest + cashoutVoucherBonus + bossBonus };
 }
 function clearMatch(run: AnteRun, message: string): AnteRun {
-  const shatteredIds = run.glassShatteredPendingIds;
-  const clearedArmy = shatteredIds.length ? { ...run.army, pieces: { ...run.army.pieces, ...Object.fromEntries(shatteredIds.map((id) => [id, { ...run.army.pieces[id], status: 'destroyed' as const }])) }, lineup: Object.fromEntries(Object.entries(run.army.lineup).filter(([, id]) => !shatteredIds.includes(id))), destroyedIds: [...new Set([...run.army.destroyedIds, ...shatteredIds])], capturedIds: run.army.capturedIds.filter((id) => !shatteredIds.includes(id)) } : run.army;
-  const glassPendingIds = [...new Set([...run.glassPendingIds, ...run.army.capturedIds.filter((id) => run.army.pieces[id]?.editionId === 'glass' && !run.glassShatteredPendingIds.includes(id))])];
   const cashOutBreakdown = calculateCashOut(run);
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
-  return { ...withPackAliases(run, packs.slots, null), army: clearedArmy, phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, glassPendingIds, glassShatteredPendingIds: [], cashoutVoucherPending: false, cashOutBreakdown, cashOut: cashOutBreakdown.total, cashOutCollected: false, purchasedThisShop: [], offers: [], rerolls: 0,
+  return { ...withPackAliases(run, packs.slots, null), phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, cashoutVoucherPending: false, cashOutBreakdown, cashOut: cashOutBreakdown.total, cashOutCollected: false, purchasedThisShop: [], offers: [], rerolls: 0,
     boss: run.boss ? { ...run.boss, awarded: cashOutBreakdown.bossBonus > 0 } : null,
     message: `${message} Cash-out is ready; continue to collect $${cashOutBreakdown.total}.` };
 }
-
 export function continueCashOut(run: AnteRun): AnteRun {
-  const pendingGlass = [...new Set([...run.glassPendingIds, ...run.army.capturedIds.filter((id) => run.army.pieces[id]?.editionId === 'glass')])];
-  if (run.phase !== 'cashout' || !run.cashOutBreakdown || pendingGlass.length) return run;
+  if (run.phase !== 'cashout' || !run.cashOutBreakdown) return run;
   const cash = run.cashOutCollected ? run.cash : run.cash + run.cashOutBreakdown.total;
   const generated = offersForShop(run, 0);
   return { ...run, phase: 'shop', cash, cashOutCollected: true, offers: generated.offers, randomCounters: generated.randomCounters, rerolls: 0,
     message: `${run.match} payout of $${run.cashOutBreakdown.total} collected. Shop is open with $${cash}.` };
-}
-
-export function resolveGlassReconstruction(run: AnteRun, id: string, choice: 'pay' | 'decline' | boolean, eventId = ''): AnteRun {
-  const shouldPay = choice === true || choice === 'pay';
-  if (eventId && run.processedEventIds.includes(eventId)) return run;
-  const pendingIds = run.glassPendingIds.includes(id) ? run.glassPendingIds : run.army.capturedIds.filter((candidate) => run.army.pieces[candidate]?.editionId === 'glass');
-  if (run.phase !== 'cashout' || !pendingIds.includes(id)) return run;
-  const piece = run.army.pieces[id];
-  if (!piece || piece.status !== 'captured' || piece.editionId !== 'glass') return run;
-  const price = priceGlassReconstruction(currentPurchaseValue(piece));
-  const availableAtCashout = run.cashOutCollected ? run.cash : run.cash + (run.cashOutBreakdown?.total ?? 0);
-  if (shouldPay && availableAtCashout < price) return run;
-  const pieces = { ...run.army.pieces, [id]: shouldPay ? { ...piece, status: 'deployed' as const } : { ...piece, status: 'destroyed' as const } };
-  const army = shouldPay
-    ? { ...run.army, pieces, capturedIds: run.army.capturedIds.filter((candidate) => candidate !== id) }
-    : { ...run.army, pieces, capturedIds: run.army.capturedIds.filter((candidate) => candidate !== id), destroyedIds: [...run.army.destroyedIds, id], lineup: Object.fromEntries(Object.entries(run.army.lineup).filter(([, pieceId]) => pieceId !== id)) };
-  const next = { ...run, army, cash: shouldPay ? Math.max(0, availableAtCashout - price) : run.cash, cashOutCollected: shouldPay ? true : run.cashOutCollected, glassPendingIds: pendingIds.filter((candidate) => candidate !== id), message: shouldPay ? `${id} reconstructed for $${price}.` : `${id} reconstruction declined; it is permanently forfeited.` };
-  return eventId ? withEvent(next, eventId) : next;
-}
-export function priceGlassReconstruction(currentPurchaseValue: number): number {
-  return Math.floor(currentPurchaseValue * 0.2);
 }
 
 export function rerollShop(run: AnteRun): AnteRun {
@@ -485,29 +459,36 @@ export function choosePackConsumable(run: AnteRun, offerInstanceId: string, cons
   const slot = run.packSlots.find((offer) => offer.id === offerInstanceId);
   if (run.phase !== 'pack' || !slot || slot.status !== 'open' || offerInstanceId !== run.activePackId) return run;
   if (consumable && (!slot.offers.includes(consumable) || run.consumables.length >= 2)) return run;
-  const inventory = consumable ? [...run.consumables, consumable] : run.consumables;
+  const held = consumable ? addHeldConsumable(run, consumable) : { consumables: run.consumables, heldConsumableIds: run.heldConsumableIds, nextHeldConsumableSerial: run.nextHeldConsumableSerial };
+  const inventory = held.consumables;
   const packSlots = run.packSlots.map((candidate) => candidate.id === offerInstanceId ? { ...candidate, status: 'sold' as const, choice: consumable } : candidate);
-  return { ...withPackAliases(run, packSlots, null), phase: 'shop', consumables: inventory,
+  return { ...withPackAliases(run, packSlots, null), phase: 'shop', consumables: inventory, heldConsumableIds: held.heldConsumableIds, nextHeldConsumableSerial: held.nextHeldConsumableSerial,
     message: consumable ? `${consumable} added to held consumables.` : 'Pack skipped; no consumable was added.' };
 }
-export function useConsumable(run: AnteRun, index: number, targetPieceId?: string | readonly string[], confirmed = false): AnteRun {
-  if (!Number.isInteger(index) || !run.consumables[index] || consumableUseReason(run, run.consumables[index])) return run;
+export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targetPieceId?: string | readonly string[], confirmed = false, eventId?: string, heldInstanceId?: string): AnteRun {
+  const index = typeof indexOrHeldId === 'number' ? indexOrHeldId : (run.heldConsumableIds ?? []).indexOf(indexOrHeldId);
+  if (!Number.isInteger(index) || index < 0 || !run.consumables[index]) return run;
+  const heldId = heldConsumableId(run, index);
+  if (typeof indexOrHeldId === 'string' && indexOrHeldId !== heldId) return run;
+  if (heldInstanceId && heldInstanceId !== heldId) return run;
+  const transactionId = eventId || `consume-held:${heldId}`;
+  if (run.processedEventIds.includes(transactionId) || consumableUseReason(run, run.consumables[index])) return run;
   const consumable = run.consumables[index];
-  if (consumable === 'Chaturanga: Knight Drill') return { ...run, permanentPieceChipBonus: { ...run.permanentPieceChipBonus, knight: run.permanentPieceChipBonus.knight + 2 },
-    consumables: run.consumables.filter((_, i) => i !== index), message: 'Knight Drill used. Checking knights gain +2 provisional chips.' };
+  const finish = (next: AnteRun): AnteRun => withEvent({ ...next, consumables: run.consumables.filter((_, i) => i !== index), heldConsumableIds: run.consumables.map((_, i) => heldConsumableId(run, i)).filter((_, i) => i !== index) }, transactionId);
+  if (consumable === 'Chaturanga: Knight Drill') return finish({ ...run, permanentPieceChipBonus: { ...run.permanentPieceChipBonus, knight: run.permanentPieceChipBonus.knight + 2 }, message: 'Knight Drill used. Checking knights gain +2 provisional chips.' });
   if (consumable === 'Chaturanga: Tempered Training') {
     const pieceId = typeof targetPieceId === 'string' ? targetPieceId : undefined;
     const piece = pieceId ? run.army.pieces[pieceId] : undefined;
     if (!piece || piece.type === 'k' || ['destroyed', 'sold'].includes(piece.status) || piece.editionId) return run;
     const army = { ...run.army, pieces: { ...run.army.pieces, [pieceId!]: { ...piece, editionId: 'tempered' as const, modifierIds: piece.modifierIds.filter((id) => id !== 'tempered') } } };
-    return { ...run, army, consumables: run.consumables.filter((_, i) => i !== index), message: `Tempered Training applied to ${piece.id}; that piece gains +2 checker chips.` };
+    return finish({ ...run, army, message: `Tempered Training applied to ${piece.id}; that piece gains +2 checker chips.` });
   }
   if (consumable === 'Chaturanga: Laminated Polish') {
     const pieceId = typeof targetPieceId === 'string' ? targetPieceId : undefined;
     const piece = pieceId ? run.army.pieces[pieceId] : undefined;
     if (!piece || piece.type === 'k' || ['destroyed', 'sold'].includes(piece.status) || piece.auraId) return run;
     const army = { ...run.army, pieces: { ...run.army.pieces, [pieceId!]: { ...piece, auraId: 'laminated' as const } } };
-    return { ...run, army, consumables: run.consumables.filter((_, i) => i !== index), message: `Laminated Polish applied to ${piece.id}; that piece adds +2 multiplier when checking.` };
+    return finish({ ...run, army, message: `Laminated Polish applied to ${piece.id}; that piece adds +2 multiplier when checking.` });
   }
   if (consumable === 'Cards of Chess: Sacrifice Pair') {
     return { ...run, message: 'Sacrifice Pair is unavailable because reserve pieces are not part of the approved army rules. The card was kept.' };
@@ -526,13 +507,13 @@ export function useConsumable(run: AnteRun, index: number, targetPieceId?: strin
     if (!source || source.type === 'k' || ['destroyed', 'sold'].includes(source.status)) return run;
     const cloned = clonePiecesAt(run.army, sourceId, [firstSquare, secondSquare]);
     if ('error' in cloned) return { ...run, message: cloned.error };
-    return { ...run, army: cloned.army, consumables: run.consumables.filter((_, i) => i !== index), message: `Apocalypse created ${cloned.pieces[0].id} and ${cloned.pieces[1].id} at ${firstSquare} and ${secondSquare}.` };
+    return finish({ ...run, army: cloned.army, message: `Apocalypse created ${cloned.pieces[0].id} and ${cloned.pieces[1].id} at ${firstSquare} and ${secondSquare}.` });
   }
   if (consumable === 'Recruitment: Tempered Rook') {
     const square = typeof targetPieceId === 'string' ? targetPieceId as Square : undefined;
     const recruited = recruitTemperedRook(run.army, square);
     if ('error' in recruited) return run;
-    return preparedArmyUpdate({ ...run, army: recruited.army, consumables: run.consumables.filter((_, i) => i !== index) }, recruited.army, `${TEMPERED_ROOK.displayName} placed on ${square} as ${recruited.piece.id}.`);
+    return finish(preparedArmyUpdate({ ...run, army: recruited.army }, recruited.army, `${TEMPERED_ROOK.displayName} placed on ${square} as ${recruited.piece.id}.`));
   }
   if (consumable === 'Recruitment: Reserve Knight') {
     return { ...run, message: 'Reserve Knight recruitment is unavailable under the approved no-reserve rules. The card was kept.' };
@@ -544,19 +525,18 @@ export function useConsumable(run: AnteRun, index: number, targetPieceId?: strin
   if (strategyCard) {
     if (run.masterCards.length >= 5 || run.masterCards.some((card) => card.cardId === strategyCard)) return run;
     const instance = { id: `${strategyCard}:study:${run.encounterIndex}:${run.processedEventIds.length}:${run.masterCards.length}`, cardId: strategyCard };
-    return { ...run, masterCards: [...run.masterCards, instance], consumables: run.consumables.filter((_, i) => i !== index), message: `${MASTER_CARD_DEFINITIONS[strategyCard].name} added to your Master Card inventory.` };
+    return finish({ ...run, masterCards: [...run.masterCards, instance], message: `${MASTER_CARD_DEFINITIONS[strategyCard].name} added to your Master Card inventory.` });
   }
   if (consumable === 'Chessvolution: Chaturanga') {
     const level = (run.levels['Capture Bonus'] ?? 1) + 1;
-    return { ...run, levels: { ...run.levels, 'Capture Bonus': level, 'Capture Check': level }, consumables: run.consumables.filter((_, i) => i !== index), message: `Chaturanga raised the Capture bonus to level ${level}.` };
+    return finish({ ...run, levels: { ...run.levels, 'Capture Bonus': level, 'Capture Check': level }, message: `Chaturanga raised the Capture bonus to level ${level}.` });
   }
   const category = consumable === 'Chaturanga: Direct Study' ? 'Direct Check'
     : consumable === 'Chaturanga: Capture Study' ? 'Capture Check'
       : consumable.startsWith('Chessvolution: ') ? consumable.slice('Chessvolution: '.length, -' Study'.length) : null;
   if (!category || !CHECK_CATEGORIES.some((item) => item.name === category)) return run;
   const level = (run.levels[category] ?? 1) + 1;
-  return { ...run, levels: { ...run.levels, [category]: level }, consumables: run.consumables.filter((_, i) => i !== index),
-    message: `${consumable} used. ${category} is now level ${level}.` };
+  return finish({ ...run, levels: { ...run.levels, [category]: level }, message: `${consumable} used. ${category} is now level ${level}.` });
 }
 
 /** Reasons an owned consumable cannot be activated in the current run phase/turn. */
@@ -571,7 +551,7 @@ export function consumableUseReason(run: AnteRun, consumable: Consumable): strin
 }
 
 export function purchaseRecruitAt(run: AnteRun, offerId: string, targetSquare: Square, eventId: string): AnteRun {
-  if (!eventId || run.processedEventIds.includes(eventId) || run.phase !== 'shop') return run;
+  if (!eventId || run.processedEventIds.includes(eventId) || run.phase !== 'shop' || run.purchasedThisShop.includes(offerId)) return run;
   const offer = run.offers.find((candidate) => candidate.id === offerId);
   if (!offer || offer.kind !== 'recruit' || offer.definitionId !== TEMPERED_ROOK.definitionId || offer.price !== TEMPERED_ROOK.price || run.cash < offer.price || rosterCount(run.army) >= run.army.rosterCapacity) return run;
   const recruited = recruitTemperedRook(run.army, targetSquare);
@@ -598,7 +578,7 @@ export function purchaseShopOffer(run: AnteRun, offerId: string, targetSquare?: 
     return { ...run, cash: run.cash - offer.price, levels: { ...run.levels, [offer.category]: level }, purchasedThisShop,
       message: `${offer.name} purchased for $${offer.price}. ${offer.category} is now level ${level}.` };
   }
-  if (offer.kind === 'consumable') return { ...run, cash: run.cash - offer.price, consumables: [...run.consumables, offer.consumable], purchasedThisShop,
+  if (offer.kind === 'consumable') return { ...run, cash: run.cash - offer.price, ...addHeldConsumable(run, offer.consumable), purchasedThisShop,
     message: `${offer.name} purchased for $${offer.price} and added to held consumables.` };
   if (offer.kind === 'recruit') {
     return targetSquare ? purchaseRecruitAt(run, offerId, targetSquare, `shop-recruit:${run.encounterIndex}:${offerId}`) : run;
@@ -623,7 +603,7 @@ export function leaveShop(run: AnteRun): AnteRun {
   const isBoss = next.slot === 2;
   const boss = isBoss ? initialBossState(bossForOrdinal(run.seed, run.bossOrdinal).id) : null;
   return { ...run, boss, bossOrdinal: run.bossOrdinal + (isBoss ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: 4, goal: next.goal, movesLeft: MOVES_PER_ANTE,
-    cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
+    cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${next.goal} points · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }
 

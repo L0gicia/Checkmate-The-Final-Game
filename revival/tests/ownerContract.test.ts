@@ -166,7 +166,7 @@ describe('approved scoring contract', () => {
             return { before: moved.before, from: moved.from, to: moved.to, promotion: moved.promotion, captured: moved.captured, san: moved.san, flags: moved.flags };
           } catch { return null; }
         },
-        undo: () => board.undo(),
+        removePiece: (square: Square) => Boolean(board.remove(square)), historyLength: () => board.history().length, undo: () => board.undo(),
       };
       const run = { ...createAnteRun(`capture-${piece}`, 'playing'), encounterStartFen: fen, boardIds: { d1: 'white:r:h1', d2: `black:0:${piece}:d2` } };
       const committed = commitSoloPlayerMove(run, game, 'd1', 'd2', undefined, `capture-${piece}-event`);
@@ -190,7 +190,7 @@ describe('approved scoring contract', () => {
         move: (from: Square, to: Square, promotion?: 'q'|'r'|'b'|'n') => {
           try { const moved = board.move({ from, to, ...(promotion ? { promotion } : {}) }); return { before: moved.before, from: moved.from, to: moved.to, promotion: moved.promotion, captured: moved.captured, san: moved.san, flags: moved.flags }; }
           catch { return null; }
-        }, undo: () => board.undo(),
+        }, removePiece: (square: Square) => Boolean(board.remove(square)), historyLength: () => board.history().length, undo: () => board.undo(),
       };
       const run = { ...createAnteRun(`captured-type-${i}`, 'playing'), boardIds: { [fixture.from]: fixture.fen.includes('d6') ? 'white:p:e2' : 'white:r:h1', [fixture.to]: fixture.fen.includes('d6') ? undefined as never : fixture.id, ...(fixture.fen.includes('d6') ? { d5: fixture.id } : {}) } };
       const committed = commitSoloPlayerMove(run, game, fixture.from, fixture.to, undefined, `captured-type-event-${i}`);
@@ -320,6 +320,19 @@ describe('approved lineup and Glass contract', () => {
     expect(duplicate.cash).toBe(2);
     expect(duplicate.army.lineup.g3).toBeUndefined();
     expect(Object.keys(duplicate.army.pieces)).toHaveLength(17);
+    const newEventDuplicate = purchase(bought, offer.id, 'g3', 'different-event-same-offer');
+    expect(newEventDuplicate).toBe(bought);
+  });
+
+  it('uses a stable held-item ID and event ID so replay cannot consume the next card', () => {
+    const use = (anteRunModule as unknown as { useConsumable: (run: ReturnType<typeof createAnteRun>, heldId: string, target: undefined, confirmed: boolean, eventId: string) => ReturnType<typeof createAnteRun> }).useConsumable;
+    const base = createAnteRun('held-item-identity', 'prep');
+    const run = { ...base, phase: 'shop' as const, consumables: ['Chaturanga: Knight Drill', 'Chessvolution: Chaturanga'] as never[], heldConsumableIds: ['held:one', 'held:two'] };
+    const used = use(run, 'held:one', undefined, false, 'use:one');
+    expect(used.consumables).toEqual(['Chessvolution: Chaturanga']);
+    expect(used.heldConsumableIds).toEqual(['held:two']);
+    const replayed = use(used, 'held:one', undefined, false, 'use:one');
+    expect(replayed).toBe(used);
   });
 
   it('offers Apocalypse as an explicit two-clone Cards of Chess consumable', () => {
@@ -411,16 +424,22 @@ describe('approved lineup and Glass contract', () => {
     expect(recovered.capturedIds).not.toContain(id);
   });
 
-  it('does not let Continue bypass an unresolved Glass cash-out choice', () => {
+  it('returns captured Glass with its exact ID and modifiers without a cash-out choice or fee', () => {
     const army = createInitialArmy();
     const id = 'white:r:h1';
-    const glassArmy = { ...army, pieces: { ...army.pieces, [id]: { ...army.pieces[id], editionId: 'glass' as const } } };
+    const glassArmy = { ...army, pieces: { ...army.pieces, [id]: { ...army.pieces[id], editionId: 'glass' as const, modifierIds: ['glass'], headId: 'red' as const } } };
     const game = new Chess('4k2r/8/8/8/8/8/8/4K2R b - - 0 1');
     const move = game.move({ from: 'h8', to: 'h1' });
     const capture = applyMoveIdentity(glassArmy, activeBoardIds(glassArmy, 0), move!);
     const cashout = { ...createAnteRun('glass-choice-block', 'prep'), phase: 'cashout' as const, army: capture!.army,
-      cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: 0, total: 0 } };
-    expect(continueCashOut(cashout)).toBe(cashout);
+      cashOutBreakdown: { base: 5, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: 0, total: 5 } };
+    expect(cashout.cash).toBe(0);
+    expect(cashout.army.capturedIds).toContain(id);
+    const continued = continueCashOut(cashout);
+    expect(continued.phase).toBe('shop');
+    expect(continued.cash).toBe(5);
+    const recovered = armyAtEncounterStart(continued.army);
+    expect(recovered.pieces[id]).toMatchObject({ status: 'deployed', editionId: 'glass', modifierIds: ['glass'], headId: 'red' });
   });
 
   it('uses Glass ×3 and exposes a deterministic 20% scoring-shatter outcome', () => {
@@ -443,11 +462,11 @@ describe('approved lineup and Glass contract', () => {
       }
       throw new Error('Could not find a deterministic Glass fixture seed');
     };
-    const fen = '4k3/8/8/8/8/8/3R4/K7 w - - 0 1';
+    const fen = '4k3/8/8/8/8/8/3R4/4K3 w - - 0 1';
     const runMove = (seed: string, eventId: string) => {
       const start = createAnteRun(seed, 'playing');
       const rookId = 'white:r:h1';
-      const run = { ...start, encounterStartFen: fen, boardIds: { d2: rookId }, army: {
+      const run = { ...start, encounterStartFen: fen, boardIds: { d2: rookId, e1: 'white:k:e1', e8: 'black:0:back:e8' }, army: {
         ...start.army,
         pieces: { ...start.army.pieces, [rookId]: { ...start.army.pieces[rookId], editionId: 'glass' as const, modifierIds: ['glass'] } },
       } };
@@ -464,17 +483,18 @@ describe('approved lineup and Glass contract', () => {
             return { before: moved.before, from: moved.from, to: moved.to, promotion: moved.promotion, captured: moved.captured, san: moved.san, flags: moved.flags };
           } catch { return null; }
         },
-        undo: () => board.undo(),
+        removePiece: (square: Square) => Boolean(board.remove(square)),
+        historyLength: () => board.history().length, undo: () => board.undo(),
       };
       return { run, game, result: commitSoloPlayerMove(run, game, 'd2', 'e2', undefined, eventId) };
     };
     const shattered = runMove(findSeed(true), 'glass-check-once');
     expect(shattered.result?.score).not.toBeNull();
-    // Owner is deciding whether shatter removes immediately or at a safe boundary.
-    // Preserve the legal active board and persist the pending destruction identity.
-    expect(shattered.result?.run.army.pieces['white:r:h1'].status).toBe('deployed');
-    expect(shattered.result?.run.glassShatteredPendingIds).toContain('white:r:h1');
-    expect(shattered.result?.run.boardIds.e2).toBe('white:r:h1');
+    expect(shattered.result?.run.army.pieces['white:r:h1'].status).toBe('destroyed');
+    expect(shattered.result?.run.army.destroyedIds).toContain('white:r:h1');
+    expect(shattered.result?.run.boardIds.e2).toBeUndefined();
+    expect(shattered.result?.run.glassShatterMutations).toHaveLength(1);
+    expect(shattered.game.fen()).not.toContain('R');
     expect(shattered.result?.run.randomCounters.glass).toBe(1);
     const replayBoard = new Chess(fen);
     const replayGame = {
@@ -486,6 +506,7 @@ describe('approved lineup and Glass contract', () => {
           return { before: moved.before, from: moved.from, to: moved.to, promotion: moved.promotion, captured: moved.captured, san: moved.san, flags: moved.flags };
         } catch { return null; }
       },
+      removePiece: (square: Square) => Boolean(replayBoard.remove(square)), historyLength: () => replayBoard.history().length,
       undo: () => replayBoard.undo(),
     };
     const replay = commitSoloPlayerMove({ ...shattered.result!.run, turn: 'player' }, replayGame, 'd2', 'e2', undefined, 'glass-check-once');
@@ -495,50 +516,31 @@ describe('approved lineup and Glass contract', () => {
     expect(survives.result?.run.randomCounters.glass).toBe(1);
   });
 
-  it('quotes Glass reconstruction at floor(20% of the current modified purchase value)', () => {
-    const quote = (anteRunModule as unknown as { priceGlassReconstruction?: (currentPurchaseValue: number) => number }).priceGlassReconstruction;
-    expect(quote).toBeTypeOf('function');
-    if (!quote) return;
-    expect(quote(14)).toBe(2); // historical $10 piece cost plus the $4 Glass purchase addon
-    expect(quote(18)).toBe(3); // $5 Rook + $4 Glass + $5 Red Head + $4 Laminated Aura
-    expect(quote(4)).toBe(0); // preserve the source formula's natural floor; never invent a minimum
+  it('cancels a rolled shatter when removing the checking Glass interposition exposes White king', () => {
+    let seed = '';
+    for (let i = 0; i < 1000; i++) if (seededValue(`glass-cross-${i}`, 'glass', 0) < 0.2) { seed = `glass-cross-${i}`; break; }
+    expect(seed).not.toBe('');
+    const fen = '4r3/8/8/1B5k/8/8/8/4K3 w - - 0 1';
+    const board = new Chess(fen);
+    const base = createAnteRun(seed, 'playing');
+    const glassId = 'white:b:c1';
+    const run = { ...base, encounterStartFen: fen, boardIds: { b5: glassId, e1: 'white:k:e1', e8: 'black:0:back:e8', h5: 'black:0:back:h8' }, army: {
+      ...base.army, pieces: { ...base.army.pieces, [glassId]: { ...base.army.pieces[glassId], editionId: 'glass' as const, modifierIds: ['glass'] } },
+    } };
+    const game = {
+      fen: () => board.fen(), turn: () => board.turn(), inCheck: () => board.isCheck(),
+      outcome: () => board.isCheckmate() ? 'checkmate' as const : board.isDraw() ? 'draw' as const : null,
+      move: (from: Square, to: Square) => { try { const moved = board.move({ from, to }); return { before: moved.before, from: moved.from, to: moved.to, promotion: moved.promotion, captured: moved.captured, san: moved.san, flags: moved.flags }; } catch { return null; } },
+      removePiece: (square: Square) => Boolean(board.remove(square)), historyLength: () => board.history().length, undo: () => board.undo(),
+    };
+    const result = commitSoloPlayerMove(run, game, 'b5', 'e2', undefined, 'glass-cross-safety');
+    expect(result?.score?.tags).toContain('cross');
+    expect(result?.run.army.pieces[glassId].status).toBe('deployed');
+    expect(result?.run.boardIds.e2).toBe(glassId);
+    expect(result?.run.glassShatterMutations).toEqual([]);
+    expect(result?.run.randomCounters.glass).toBe(1);
+    expect(result?.score?.operations.some((op) => op.kind === 'glass-activation' && op.note.includes('expose the White king'))).toBe(true);
+    expect(board.get('e2')).toMatchObject({ type: 'b', color: 'w' });
   });
 
-  it('resolves a legal opponent capture before offering exact-identity Glass reconstruction at cash-out', () => {
-    const resolve = (anteRunModule as unknown as { resolveGlassReconstruction?: (run: ReturnType<typeof createAnteRun>, pieceId: string, accept: boolean, eventId: string) => ReturnType<typeof createAnteRun> }).resolveGlassReconstruction;
-    expect(resolve).toBeTypeOf('function');
-    if (!resolve) return;
-    const army = createInitialArmy();
-    const source = army.pieces['white:r:h1'];
-    const glass = { ...source, editionId: 'glass' as const, auraId: 'laminated' as const, acquisitionPrice: 5, modifierIds: ['glass', 'red-head', 'laminated'], headId: 'red' as const };
-    const captureGame = new Chess('4k2r/8/8/8/8/8/8/4K2R b - - 0 1');
-    const legalCapture = captureGame.move({ from: 'h8', to: 'h1' });
-    expect(legalCapture?.flags).toContain('c');
-    const ids = { ...activeBoardIds(army, 0), h8: 'black:0:back:h8', h1: glass.id };
-    const identity = applyMoveIdentity({ ...army, pieces: { ...army.pieces, [glass.id]: glass } }, ids, legalCapture!);
-    expect(identity?.army.capturedIds).toContain(glass.id);
-    expect(identity?.boardIds.h1).toBe('black:0:back:h8');
-    const capturedArmy = identity!.army;
-    const cashout = { ...createAnteRun('glass-restore', 'prep'), phase: 'cashout' as const, cash: 0, cashOut: 5, cashOutCollected: false, cashOutBreakdown: { base: 5, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: 0, total: 5 }, glassPendingIds: [glass.id], army: capturedArmy };
-    const restored = resolve(cashout, glass.id, true, 'restore-glass-1');
-    expect(restored.cash).toBe(2); // base $5 + Glass $4 + Red Head $5 + Laminated Aura $4 = $18; floor(20%) = $3.
-    expect(restored.cashOutCollected).toBe(true);
-    expect(restored.army.pieces[glass.id]).toMatchObject({ status: 'deployed', editionId: 'glass', auraId: 'laminated', acquisitionPrice: 5, modifierIds: ['glass', 'red-head', 'laminated'], headId: 'red' });
-    expect(restored.army.capturedIds).not.toContain(glass.id);
-    expect(restored.army.reserveIds).not.toContain(glass.id);
-    expect(resolve(restored, glass.id, true, 'restore-glass-1').cash).toBe(2);
-    expect(continueCashOut(restored).cash).toBe(2);
-    const declined = resolve(cashout, glass.id, false, 'decline-glass-1');
-    expect(declined.cash).toBe(0); // Declining forfeits Glass; the payout remains unsettled until Continue.
-    expect(continueCashOut(declined).cash).toBe(5);
-    expect(declined.army.pieces[glass.id].status).toBe('destroyed');
-    const broke = resolve({ ...cashout, cashOut: 1, cashOutBreakdown: { ...cashout.cashOutBreakdown, total: 1 } }, glass.id, true, 'unaffordable-glass-1');
-    expect(broke.cash).toBe(0);
-    expect(broke.cashOutCollected).toBe(false);
-    expect(broke.army.pieces[glass.id].status).toBe('captured'); // cannot afford is not an implicit decline
-    expect(broke.army.capturedIds).toContain(glass.id);
-    expect(resolve(broke, glass.id, false, 'decline-after-unaffordable').army.pieces[glass.id].status).toBe('destroyed');
-    const atNextEncounter = armyAtEncounterStart(declined.army);
-    expect(atNextEncounter.pieces[glass.id].status).toBe('destroyed');
-  });
 });

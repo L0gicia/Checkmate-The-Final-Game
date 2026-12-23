@@ -1,4 +1,4 @@
-import type { Square } from 'chess.js';
+import { Chess, type Square } from 'chess.js';
 import type { AnteRun } from './anteRun';
 import { applyRunMoveIdentity, recordPlayerMove, scorePlayerCheck } from './anteRun';
 import { consumeSeed } from './seeded';
@@ -11,6 +11,8 @@ export interface SoloMoveGame {
   outcome(): 'checkmate' | 'stalemate' | 'draw' | null;
   inCheck(): boolean;
   undo(): unknown;
+  removePiece(square: Square): boolean;
+  historyLength(): number;
 }
 
 export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Square, to: Square, promotion: 'q' | 'r' | 'b' | 'n' | undefined, eventId: string) {
@@ -26,14 +28,48 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
     let committedRun = identityRun;
     if (initialScore) {
       const glassIds = [...new Set(initialScore.pieceChips.map((piece) => piece.pieceId).filter((id): id is string => !!id && run.army.pieces[id]?.editionId === 'glass'))];
-      const glassActivations = glassIds.map((pieceId) => {
-        const draw = consumeSeed(run.seed, committedRun.randomCounters, 'glass');
-        committedRun = { ...committedRun, randomCounters: draw.counters };
-        return { pieceId, shattered: draw.value < 0.2 };
-      });
-      score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight, run.army, identityRun.boardIds, run.masterCards, undefined, glassActivations);
+      const activations: Array<{ pieceId: string; shattered: boolean; cancelledByKingSafety?: boolean }> = [];
+      const shatteredIds: string[] = [];
+      const mutations = [...run.glassShatterMutations];
+      for (const pieceId of glassIds) {
+        const activationCount = initialScore.operations.filter((op) => op.kind === 'multiply-multiplier' && (op.sourceId === `edition:${pieceId}` || op.sourceId.startsWith(`edition:${pieceId}:red-retrigger:`))).length;
+        for (let activationIndex = 0; activationIndex < activationCount; activationIndex++) {
+          if (shatteredIds.includes(pieceId)) break;
+          const draw = consumeSeed(run.seed, committedRun.randomCounters, 'glass');
+          committedRun = { ...committedRun, randomCounters: draw.counters };
+          if (draw.value >= 0.2) { activations.push({ pieceId, shattered: false }); continue; }
+          const square = Object.entries(committedRun.boardIds).find(([, id]) => id === pieceId)?.[0] as Square | undefined;
+          const kingId = Object.values(committedRun.army.pieces).find((piece) => piece.type === 'k' && piece.status === 'deployed')?.id;
+          const kingSquare = kingId ? Object.entries(committedRun.boardIds).find(([, id]) => id === kingId)?.[0] as Square | undefined : undefined;
+          if (!square || !kingSquare) { activations.push({ pieceId, shattered: false, cancelledByKingSafety: true }); continue; }
+          const probe = new Chess(game.fen());
+          probe.remove(square);
+          if (probe.attackers(kingSquare, 'b').length) {
+            activations.push({ pieceId, shattered: false, cancelledByKingSafety: true });
+            continue;
+          }
+          const ply = game.historyLength();
+          const didRemove = game.removePiece(square);
+          if (!didRemove) throw new Error(`Could not remove safely shattered Glass piece ${pieceId} from the live board.`);
+          const pieces = { ...committedRun.army.pieces, [pieceId]: { ...committedRun.army.pieces[pieceId], status: 'destroyed' as const } };
+          const army = { ...committedRun.army, pieces, destroyedIds: [...new Set([...committedRun.army.destroyedIds, pieceId])] };
+          const boardIds = { ...committedRun.boardIds };
+          delete boardIds[square];
+          committedRun = { ...committedRun, army, boardIds };
+          shatteredIds.push(pieceId);
+          const startSquare = Object.entries(committedRun.army.lineup).find(([, id]) => id === pieceId)?.[0] as Square | undefined;
+          if (!startSquare) throw new Error(`Safely shattered Glass piece ${pieceId} has no owned setup square.`);
+          const lineup = { ...army.lineup }; delete lineup[startSquare];
+          committedRun = { ...committedRun, army: { ...army, lineup } };
+          mutations.push({ eventId, pieceId, square, startSquare, ply });
+          activations.push({ pieceId, shattered: true });
+        }
+      }
+      committedRun = { ...committedRun, glassShatterMutations: mutations };
+      score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight, run.army, identityRun.boardIds, run.masterCards, undefined, activations);
     }
-    const gameOutcome = game.outcome();
+    const outcomeBoard = committedRun.glassShatterMutations.length !== run.glassShatterMutations.length ? new Chess(game.fen()) : null;
+    const gameOutcome = outcomeBoard ? (outcomeBoard.isCheckmate() ? 'checkmate' as const : outcomeBoard.isStalemate() ? 'stalemate' as const : outcomeBoard.isDraw() ? 'draw' as const : null) : game.outcome();
     const tactic = move.flags.includes('c') || move.flags.includes('e') ? 'capture' : move.flags.includes('k') || move.flags.includes('q') ? 'castle' : !game.inCheck() ? 'quiet' : null;
     const captureValue = move.flags.includes('c') || move.flags.includes('e') ? ({ p: 1, n: 3, b: 3, r: 5, q: 9 } as Record<string, number>)[move.flags.includes('e') ? 'p' : move.captured ?? ''] ?? 0 : 0;
     const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue);

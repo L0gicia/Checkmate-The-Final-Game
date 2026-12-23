@@ -73,15 +73,42 @@ describe('versioned local run persistence', () => {
     expect(roundTrip({ ...active, phase: 'lost' }).run.phase).toBe('lost');
   });
 
-  it('round-trips an unresolved Glass cash-out and its collected payout ledger exactly once', () => {
+  it('migrates legacy paid-reconstruction state without charging cash or losing captured Glass', () => {
     const base = createAnteRun('glass-ledger-save', 'prep');
     const id = 'white:r:h1';
     const pieces = { ...base.army.pieces, [id]: { ...base.army.pieces[id], editionId: 'glass' as const, status: 'captured' as const } };
     const army = { ...base.army, pieces, capturedIds: [id] };
-    const pending = { ...recordEngineOutcome({ ...beginEncounter(base), turn: 'engine', score: base.goal }, 'live', 'glass-save-clear'), army, glassPendingIds: [id], cash: 0, cashOut: 5, cashOutCollected: false,
-      cashOutBreakdown: { base: 5, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: 0, total: 5 } };
-    const restored = roundTrip(pending).run;
-    expect(restored).toMatchObject({ glassPendingIds: [id], cash: 0, cashOut: 5, cashOutCollected: false });
+    const clear = recordEngineOutcome({ ...beginEncounter(base), turn: 'engine', score: base.goal }, 'live', 'glass-save-clear');
+    const prior = { ...clear, army, cash: 0 };
+    const legacy = createSave(prior, createGame(prior.encounterStartFen)) as unknown as Record<string, unknown>;
+    legacy.schema = 6;
+    const oldRun = legacy.run as Record<string, unknown>;
+    oldRun.glassPendingIds = [id];
+    delete oldRun.glassShatterMutations;
+    delete oldRun.heldConsumableIds;
+    delete oldRun.nextHeldConsumableSerial;
+    const result = readSave(JSON.stringify(legacy));
+    expect(result.kind).toBe('valid');
+    if (result.kind !== 'valid') return;
+    expect(result.migrated).toBe(true);
+    expect(result.value.run.cash).toBe(0);
+    expect(result.value.run.army.pieces[id]).toMatchObject({ status: 'captured', editionId: 'glass' });
+    expect(result.value.run.army.capturedIds).toContain(id);
+    expect('glassPendingIds' in result.value.run).toBe(false);
+    expect(continueCashOut(result.value.run).phase).toBe('shop');
+  });
+
+  it('replays an immediate Glass shatter mutation at its exact legal move boundary', () => {
+    const game = createGame('4k3/8/8/8/8/8/3R4/K7 w - - 0 1');
+    expect(game.move('d2', 'e2')?.san).toBe('Re2+');
+    const pgn = game.pgn();
+    expect(game.removePiece('e2')).toBe(true);
+    const run = { ...createAnteRun('glass-replay', 'playing'), encounterStartFen: '4k3/8/8/8/8/8/3R4/K7 w - - 0 1', glassShatterMutations: [{ eventId: 'glass:re2', pieceId: 'white:r:h1', square: 'e2' as const, startSquare: 'h1' as const, ply: 1 }] };
+    const saved = { schema: 7, savedAt: 1, run, pgn } as Parameters<typeof restoreGame>[0];
+    const restored = restoreGame(saved);
+    expect(restored.fen()).toBe(game.fen());
+    expect(restored.history()).toEqual(['Re2+']);
+    expect(restored.get('e2')).toBeUndefined();
   });
 
   it('round-trips new Chessvolution, Chaturanga and Cards of Chess inventory without changing the legacy pack transaction', () => {
@@ -124,7 +151,7 @@ describe('versioned local run persistence', () => {
     delete oldRun.checksLeft;
     const old = JSON.stringify({ schema: 5, savedAt: Date.now(), run: oldRun, pgn: game.pgn() });
     const migrated = readSave(old);
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 6, run: { checksLeft: 3 } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 7, run: { checksLeft: 3 } } });
     expect(migrated.kind === 'valid' && migrated.value.pgn).toBe(game.pgn());
     expect(readSave(JSON.stringify({ schema: 5, savedAt: Date.now(), run: { ...oldRun, checksLeft: 99 }, pgn: game.pgn() })).kind).toBe('invalid');
   });
@@ -160,7 +187,7 @@ describe('versioned local run persistence', () => {
     expect(restored.kind).toBe('valid');
     if (restored.kind !== 'valid') return;
     expect(restored.migrated).toBe(true);
-    expect(restored.value.schema).toBe(6);
+    expect(restored.value.schema).toBe(7);
     expect(restored.value.run.masterCards).toEqual([{ id: 'old-rook-card', cardId: 'rook-tempering' }]);
     expect(restored.value.run.army.pieces['piece:17'].editionId).toBe('tempered');
   });
