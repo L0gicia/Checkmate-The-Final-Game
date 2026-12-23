@@ -16,6 +16,7 @@
 - Partial edits touch `src/roguelike/checkScore.ts`, `classifyCheck.ts`, `scoreEngine.ts`, and `anteRun.ts`: ten category declarations, fixed-priority selection, SAN disambiguation tags, a distinct Cross predicate attempt, and independent Capture bonus score trace are present.
 - Verification at this checkpoint: typecheck passes; full suite is **102 passed / 36 failed / 138 total**. Baseline was **116 passed / 22 expected-red / 138 total**. Existing Scoring Lab and solo-move assertions regressed; do not accept this checkpoint as Stage 2 complete.
 - Not yet implemented: four-check accounting, mate score doubling, approved draw continuation/cash preservation, actual capture-income credit, random ordinary skip and Boss skip rejection, Chaturanga named upgrade. The Stage 2 checkpoint remains open. Roster, Glass, market, and boss implementation have not been expanded.
+- Follow-up attempt to correct eligibility in `anteRun.ts` retained the typecheck but did not recover the suite: **103 passed / 35 failed / 138 total**. Remaining failures include overlapping category priority, Scoring Lab assumptions, and all not-yet-implemented outcome/economy contracts. This remains explicitly incomplete.
 
 ## Checkpoint 28 — rare jackpot quota balance (release preparation)
 

@@ -161,7 +161,11 @@ export const overlapPolicyDescription = 'Default, configurable policy: overlappi
 export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct): CheckScoreBreakdown | null {
   const classified = classifyCheckMove(beforeFen, move);
   if (classified.status !== 'check') return null;
-  const categories = classified.tags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoryForTag[tag])).filter((category): category is CheckCategory => !!category);
+  const eligibleTags = classified.tags.filter((tag) => {
+    if (tag === 'direct' && (classified.tags.includes('double') || classified.tags.includes('cross') || classified.tags.includes('promotion') || classified.tags.includes('castling') || classified.tags.includes('en-passant') || classified.tags.includes('disambiguated-single') || classified.tags.includes('disambiguated-double'))) return false;
+    return true;
+  });
+  const categories = eligibleTags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoryForTag[tag])).filter((category): category is CheckCategory => !!category);
   if (!categories.length) return null;
   const after = new Chess(classified.move.after);
   const bishopMate = classified.tags.includes('disambiguated-double') && classified.tags.includes('capture') && after.isCheckmate() && classified.checkers.some((square) => after.get(square)?.type === 'b');
