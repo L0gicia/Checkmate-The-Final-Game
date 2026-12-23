@@ -57,13 +57,14 @@ describe('approved scoring contract', () => {
       { fen: '5k2/8/8/8/8/8/8/4K2R w K - 0 1', from: 'e1', to: 'g1', category: 'Castling Check' },
       { fen: '4r3/8/8/1B5k/8/8/8/4K3 w - - 0 1', from: 'b5', to: 'e2', category: 'Cross Check' },
       { fen: '8/8/8/k3Pp1R/8/8/8/K7 w - f6 0 1', from: 'e5', to: 'f6', category: 'En Passant Check' },
-      { fen: 'NK2N3/8/N3k3/8/8/8/8/8 w - - 0 1', from: 'a8', to: 'c7', category: 'Singly Disambiguated Check' },
+      { fen: '8/8/8/8/4k3/8/8/KN1N4 w - - 0 1', from: 'b1', to: 'c3', category: 'Singly Disambiguated Check' },
       { fen: '7k/B7/6K1/8/3p4/8/8/B5B1 w - - 0 1', from: 'a1', to: 'd4', category: 'Doubly Disambiguated Check' },
       { fen: '7k/B3N3/6K1/8/3p4/8/8/B5B1 w - - 0 1', from: 'a1', to: 'd4', category: 'Doubly Disambiguated Bishop Capture Mate' },
     ];
     for (const item of cases) {
       const classified = classifyCheckMove(item.fen, { from: item.from, to: item.to, ...(item.promotion ? { promotion: item.promotion } : {}) });
       expect.soft(classified.status, `${item.category} legal classifier case`).toBe('check');
+      if (classified.status === 'check' && item.category === 'Singly Disambiguated Check') expect.soft(classified.move.san).toBe('Nbc3+');
       if (classified.status === 'check' && item.category === 'Doubly Disambiguated Check') {
         expect.soft(classified.move.san).toBe('Ba1xd4+');
         expect.soft(new Chess(classified.move.after).isCheckmate()).toBe(false);
@@ -384,7 +385,10 @@ describe('approved lineup and Glass contract', () => {
       pieces: [{ name: 'Rook', type: 'r', pieceId: 'glass-rook', square: 'e2', chips: 6, editionId: 'glass' }],
     });
     expect(PIECE_EDITIONS.glass).toMatchObject({ multiplier: 3, shatterProbability: 0.2 });
-    expect(scored.operations).toContainEqual(expect.objectContaining({ sourceId: 'edition:glass-rook', kind: 'multiply-chips', targetId: 'glass-rook' }));
+    expect(scored.operations).toContainEqual(expect.objectContaining({ sourceId: 'edition:glass-rook', kind: 'multiply-multiplier', targetId: 'glass-rook', beforeMultiplier: 1, afterMultiplier: 3 }));
+    expect(scored.chips).toBe(11); // category 5 + actual rook chips 6; Glass does not multiply chips
+    expect(scored.multiplier).toBe(3);
+    expect(scored.total).toBe(33); // final points are not doubled until an actual mate outcome
   });
 
   it('applies a deterministic Glass shatter only on a committed legal score and not on preview/replay', () => {
