@@ -4,7 +4,7 @@ import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from '../src/roguelike/army';
 import { MASTER_CARD_DEFINITIONS } from '../src/roguelike/scoreEngine';
 import { BOSS_REGISTRY } from '../src/roguelike/bosses';
-import { CASHOUT_VOUCHER_OFFER, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
+import { CASHOUT_VOUCHER_OFFER, CHESSVOLUTION_CARDS, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
 
 describe('Field Guide registry parity', () => {
   const entries = buildFieldGuideEntries();
@@ -34,9 +34,9 @@ describe('Field Guide registry parity', () => {
       for (const item of new Set(pack.reveals.flat())) expect(entries.some((guide) => guide.name === item)).toBe(true);
     }
     expect(VOUCHER_OFFERS).toHaveLength(2);
-    for (const category of CHECK_CATEGORIES) expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === `Chessvolution: ${category.name} Study`)).toBe(true);
-    expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: Tempered Training')).toBe(true);
-    expect(entries.find((entry) => entry.name === 'Cards of Chess: Sacrifice Pair')?.risk).toContain('Regular market offer: $6');
+    for (const card of CHESSVOLUTION_CARDS) expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === `Chessvolution: ${card.name} Study`)).toBe(true);
+    expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: The Princess')).toBe(true);
+    expect(entries.find((entry) => entry.name === 'Cards of Chess: Sacrifice!')?.risk).toContain('The Cards of Chess Pack');
     expect(entries.find((entry) => entry.name === 'Chaturanga: Laminated Polish')?.effect).toContain('Laminated aura');
     expect(entries.find((entry) => entry.id === 'shop-odds')?.effect).toContain('hierarchical odds');
   });

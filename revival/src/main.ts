@@ -118,15 +118,15 @@ function renderSharedConsumables() {
   run.consumables.forEach((item, index) => {
     const card = document.createElement('article'); card.className = 'hand-card';
     const name = document.createElement('h3'); name.textContent = item; card.append(name);
-    const metadata = { 'Chaturanga: Tempered Training': 'Choose one eligible non-king piece; add its durable Tempered edition.', 'Chaturanga: Laminated Polish': 'Choose one eligible non-king piece without an aura.', 'Recruitment: Reserve Knight': 'Unavailable under approved no-reserve rules; the card is retained.', 'Cards of Chess: Sacrifice Pair': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Sacrifice Trio': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Apocalypse': 'Choose one owned non-king and two vacant setup squares. Both distinct copies are created together.' } as Record<string, string>;
+    const metadata = { 'Chaturanga: Tempered Training': 'Choose one eligible non-king piece; add its durable Tempered edition.', 'Chaturanga: Laminated Polish': 'Choose one eligible non-king piece without an aura.', 'Chaturanga: The Princess': 'Choose one eligible non-king piece; apply the source-defined Glass edition.', 'Cards of Chess: Sacrifice!': 'Choose one eligible non-king piece; apply the source-defined Red Head.', 'Cards of Chess: Greed': 'Permanently destroy three randomly selected active non-kings and receive $25 total.', 'Recruitment: Reserve Knight': 'Unavailable under approved no-reserve rules; the card is retained.', 'Cards of Chess: Sacrifice Pair': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Sacrifice Trio': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Apocalypse': 'Choose one owned non-king and two vacant setup squares. Both distinct copies are created together.' } as Record<string, string>;
     const description = document.createElement('p'); description.textContent = metadata[item] ?? (item.includes('Study') ? 'Raise the named check category one level; does not alter the board.' : 'One-use effect. See the Field Guide for exact rules.'); card.append(description);
     const reason = mode !== 'solo' ? 'Solo run only.' : run.phase === 'playing' && (engineBusy || !engineReady || pendingPromotion || run.turn !== 'player')
       ? pendingPromotion ? 'Choose a promotion first.' : engineBusy || !engineReady ? 'Wait for the local engine to be ready.' : 'Available on a stable White turn only.'
       : consumableUseReason(run, item);
     if (reason) { const note = document.createElement('p'); note.className = 'hand-unavailable'; note.textContent = reason; card.append(note); }
     let target: HTMLSelectElement | null = null;
-    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
-      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId)).sort((a,b)=>a.id.localeCompare(b.id));
+    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Cards of Chess: Sacrifice!' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
+      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : item === 'Cards of Chess: Sacrifice!' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !piece.headId : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId)).sort((a,b)=>a.id.localeCompare(b.id));
       target = document.createElement('select'); target.setAttribute('aria-label', `Target for ${item}`);
       const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = eligible.length ? `Choose target (${eligible.length} eligible)` : 'No eligible target'; target.append(placeholder);
       for (const piece of eligible) { const option = document.createElement('option'); option.value = piece.id; option.textContent = `${piece.type.toUpperCase()} · ${piece.id} · ${piece.status}`; target.append(option); }
@@ -148,7 +148,12 @@ function renderSharedConsumables() {
       card.append(group, confirmLabel);
       refreshHandButton = () => { selectedTargets = checks.filter((check) => check.checked).map((check) => check.value); if (button) button.disabled = !!reason || selectedTargets.length !== required || !acknowledge!.checked; };
     }
-    button = document.createElement('button'); button.type = 'button'; button.className = 'transition-button'; button.textContent = 'Use';
+    if (item === 'Cards of Chess: Greed') {
+      const eligibleCount = Object.values(run.army.pieces).filter((piece) => piece.type !== 'k' && piece.status === 'deployed' && Object.values(run.army.lineup).includes(piece.id)).length;
+      const note = document.createElement('p'); note.textContent = `Randomly destroys three eligible active non-kings and pays $25 total. ${eligibleCount} eligible piece(s).`; card.append(note);
+      refreshHandButton = () => { if (button) button.disabled = !!reason || eligibleCount < 3; };
+    }
+    button = document.createElement('button'); button.type = 'button'; button.className = 'transition-button'; button.textContent = item === 'Cards of Chess: Greed' ? 'Use Greed · destroy 3 · +$25' : 'Use';
     let apocalypseSquares: HTMLSelectElement[] = [];
     if (item === 'Cards of Chess: Apocalypse') {
       for (let n = 0; n < 2; n++) {
@@ -159,7 +164,7 @@ function renderSharedConsumables() {
       }
       refreshHandButton = () => { if (button) button.disabled = !!reason || !target?.value || !apocalypseSquares[0].value || !apocalypseSquares[1].value || apocalypseSquares[0].value === apocalypseSquares[1].value; };
     }
-    button.disabled = !!reason || !!target || item.startsWith('Cards of Chess:');
+    button.disabled = !!reason || !!target || item.startsWith('Cards of Chess:') && item !== 'Cards of Chess: Sacrifice!' && item !== 'Cards of Chess: Greed';
     if (item.startsWith('Cards of Chess:')) refreshHandButton();
     const heldId = run.heldConsumableIds[index];
     button.addEventListener('click', () => { const payload = item === 'Cards of Chess: Apocalypse' ? [target?.value ?? '', ...apocalypseSquares.map((select) => select.value)] : selectedTargets.length ? selectedTargets : target?.value || undefined; run = useConsumable(run, index, payload, !!acknowledge?.checked, `consume:${run.encounterIndex}:${heldId}`, heldId); update(); });
@@ -570,7 +575,7 @@ function renderRunTransition(screen: HTMLElement) {
     const rows: Array<[string, string]> = [
       ['Base payout', `$${total.base}`],
       [`Unused moves (${run.movesLeft} left · $1 per ${10} · cap $4)`, `+$${total.unusedMoves}`],
-      [`Interest on pre-payout bankroll ($${total.prePayoutBankroll}: $1 per $5, cap $${INTEREST_CAP + (run.voucherRedeemed ? VOUCHER_INTEREST_CAP_BONUS : 0)})`, `+$${total.interest}`],
+      [`Interest on pre-payout bankroll ($${total.prePayoutBankroll}: proposed $1 per $10, cap $${INTEREST_CAP + (run.voucherRedeemed ? VOUCHER_INTEREST_CAP_BONUS : 0)})`, `+$${total.interest}`],
       ...(total.cashoutVoucherBonus ? [['Match Purse · one-use voucher' as string, `+$${total.cashoutVoucherBonus}`] as [string, string]] : []),
       ...(run.boss && !bossById(run.boss.id)?.sourceGrounded ? [[`Boss reward · ${bossById(run.boss.id)?.name ?? 'Boss'}`, total.bossBonus ? `+$${total.bossBonus}` : '+$0 · target not met'] as [string, string]] : []),
       ['Total to collect', `$${total.total}`],
@@ -640,10 +645,16 @@ function renderRunTransition(screen: HTMLElement) {
   const offersHeading = document.createElement('h3'); offersHeading.textContent = 'Regular offers · rerollable'; screen.append(offersHeading);
   const offers = document.createElement('div'); offers.className = 'market-offers';
   run.offers.forEach((offer) => {
-    const card = document.createElement('article'); card.className = 'market-card';
+    const card = document.createElement('article'); card.className = 'market-card market-tile';
+    card.dataset.offerType = offerType(offer);
+    const art = document.createElement('div'); art.className = 'market-card-art'; art.setAttribute('aria-hidden', 'true');
+    art.textContent = offer.kind === 'recruit' ? '♜' : offer.kind === 'master-card' || offer.kind === 'piece-bonus' ? '✦' : offer.kind === 'consumable' && offer.consumable.startsWith('Chessvolution:') ? '♛' : '♞';
     const heading = document.createElement('h4'); heading.textContent = offer.name;
+    const detail = document.createElement('details'); detail.className = 'market-card-detail';
+    const detailSummary = document.createElement('summary'); detailSummary.textContent = 'Effect details';
     const description = document.createElement('p'); description.textContent = offer.description;
-    const odds = document.createElement('p'); odds.className = 'market-odds'; odds.textContent = `Offer bucket: ${offerType(offer)} · ${offerRarity(offer)}. Three-stage provisional roll; eligible item chance is type × conditional rarity ÷ bucket size.`;
+    detail.append(detailSummary, description);
+    const odds = document.createElement('p'); odds.className = 'market-odds'; odds.textContent = `${offerType(offer)} · ${offerRarity(offer)} · provisional hierarchy`;
     const bought = run.purchasedThisShop.includes(offer.id);
     const owned = (offer.kind === 'piece-bonus' && run.masterCards.some((card) => card.cardId === (offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill'))) || (offer.kind === 'master-card' && run.masterCards.some((card) => card.cardId === offer.cardId));
     const full = (offer.kind === 'consumable' && run.consumables.length >= 2) || (offer.kind === 'recruit' && rosterCount(run.army) >= run.army.rosterCapacity) || (offer.kind === 'master-card' && run.masterCards.length >= 5);
@@ -655,7 +666,8 @@ function renderRunTransition(screen: HTMLElement) {
       card.append(recruitSquare);
     }
     const buy = transitionButton(bought ? 'Bought this shop' : owned ? 'Already owned' : full && offer.kind === 'recruit' ? 'Roster full' : full && offer.kind === 'master-card' ? 'Master Card slots full' : `Buy · $${offer.price}`, `buy-${offer.id}`, () => { run = purchaseShopOffer(run, offer.id, recruitSquare?.value as Square | undefined); update(); focusTransition('#shop-heading'); }, bought || owned || full || run.cash < offer.price || (offer.kind === 'recruit' && !recruitSquare?.value));
-    card.append(heading, description, odds, buy); offers.append(card);
+    const price = document.createElement('div'); price.className = 'market-price'; price.textContent = `$${offer.price}`;
+    card.append(art, heading, detail, odds, price, buy); offers.append(card);
   });
   screen.append(offers);
   const oddsNote = document.createElement('details'); oddsNote.className = 'market-odds-panel';
@@ -790,7 +802,7 @@ try {
   } else if (import.meta.env.DEV && search.has('dev-preview-live-hand')) {
     devArmyPreview = true;
     const base = createAnteRun('dev-preview-live-hand');
-    run = { ...base, phase: 'playing', turn: 'player', consumables: ['Chessvolution: Direct Check Study'], message: 'Development integration fixture: try the non-board-changing study on a stable White turn. No human match result is represented.' };
+    run = { ...base, phase: 'playing', turn: 'player', consumables: ['Chessvolution: Chaturanji Study'], message: 'Development integration fixture: try the non-board-changing study on a stable White turn. No human match result is represented.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-sparse-board')) {
     mode = 'practice';

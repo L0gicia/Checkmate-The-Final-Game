@@ -63,7 +63,7 @@ Historic registry groups Common, Uncommon, Rare, and Legendary; constructor pric
 
 `Consumables.cs` explicitly labels The Cards of Chess as Spectral-equivalent, Chaturanga Cards as Tarot-equivalent, and Chessvolution as a category-level upgrade family. Names/effects are uneven:
 
-- **The Cards of Chess** names: Sacrifice!, Deja Vu, Talent, Gold, Apocalypse (source typo “Apcoalypse”), Royalty, Greed, Double Trouble, Cassia the God of Chess, Ascension (`Consumables.cs` lines 54–117). Implemented-looking branches assign Heads; copy target piece twice; Greed destroys three random non-kings and grants money (comment says $25, code appears to add $25 per iteration); duplicate one Master Card and clear hand (internally inconsistent); increment every check level; several are commented/empty. Royalty is commented. This is an explicit catalog draft, not a safe balance table.
+- **The Cards of Chess** names: Sacrifice!, Deja Vu, Talent, Gold, Apocalypse (source typo “Apcoalypse”), Royalty, Greed, Double Trouble, Cassia the God of Chess, Ascension (`Consumables.cs` lines 54–117). Implemented-looking branches assign Heads; copy target piece twice; Greed destroys three random non-kings and grants money (comment says $25, code adds $25 per iteration); duplicate one Master Card and clear hand (internally inconsistent); increment every check level; several are commented/empty. Royalty is commented. Owner resolved Greed on Dec 22, 2026, 22:10 Central: destroy exactly three eligible active non-kings atomically, pay $25 total once; the $25-per-piece source loop is a defect. The runtime follows the source random selection/retry-king semantics while limiting candidates to deployed pieces under the approved no-reserve contract.
 - **Chaturanga utility** names: The Copier, The Prodigy, The Wheat and Chessboard Problem, Sissa the Inventor, King Shirham, The Turk, Spanish Royal Coffers, Swiss Gold Reserves, The Gambler, The Princess, Time, Pollution, Magnetic (`Consumables.cs` lines 121–187). Targeted effects assign editions, make a Master Card, create two cards, copy last-used, or grant cash. Several use nonexistent/inconsistent APIs or wrong descriptions; e.g. Swiss Gold Reserves says doubles money up to $15 and implementation adds min(15,current cash), not literal doubling. Preserve names only where owner confirms they remain desired; clearly mark unimplemented.
 - **Chessvolution** eight names above; intended +1 category level on use (lines 191–232).
 - Generic consumable model has buy/sell value fields (lines 7–24), but family-specific constructors and transactions are incomplete/inconsistent.
@@ -142,10 +142,10 @@ Registry/rarity/prices are `MasterCard.cs:14–50`; named registry blocks `69–
 | The False Pawn | Same for Pawn, +10 mult (`201–204`). | Attempted. |
 | The False Rook | Same for Rook, +4 mult (`205–208`). | Attempted. |
 | The False Queen | Same for Queen, +3 mult (`209–212`). | Attempted. |
-| The True Knight | On Check by Knight, +30 chips (`213–216`). | Attempted. |
+| The True Knight | On Check by Knight, +30 chips (`213–216`). | Source-backed common $4 card; implemented in the bounded market/scorer slice. |
 | The True Bishop | On Check by Bishop, +30 chips (`217–220`). | Attempted. |
 | The True Pawn | On Check by Pawn, +50 chips (`221–224`). | Attempted. |
-| The True Rook | On Check by Rook, +20 chips (`225–228`). | Attempted; uses differing `getPieceName()` API. |
+| The True Rook | On Check by Rook, +20 chips (`225–228`). | Source-backed common $4 card; implemented in the bounded market/scorer slice. |
 | The True Queen | On Check by Queen, +15 chips (`229–232`). | Attempted. |
 | Emanuel Lasker | On Check: random integer 0–24 added to mult (`234–237`). | Attempted; unseeded. |
 | Overtime | No effect body (`82`, `238`). | Registered, no-op. |
@@ -194,7 +194,7 @@ Catalog/effect lines `Consumables.cs:54–119`. Each constructor sets buy cost 4
 | Gold | Assign Head index 3 (Gold) (`83–84`). | Attempted. |
 | Apcoalypse | Calls copy helper twice and adds both copies (`85–89`). | Attempted: explicitly two clones; no capacity/ID transaction. Source spelling is “Apcoalypse.” |
 | Royalty | Comment says destroy one random nonking and add a randomly modified queen and rook (`90`). | Comment-only; branch commented. |
-| Greed | Comment says destroy 3 nonkings and gain $25; loop adds $25 per destruction (`91–101`). | Contradiction: three removals could add $75, assuming loop succeeds. |
+| Greed | Comment says destroy 3 nonkings and gain $25; loop adds $25 per destruction (`91–101`). | Owner resolved Dec 22, 2026, 22:10 Central: exactly three eligible active non-kings destroyed atomically for $25 total once. The per-loop $25 source behavior is a defect. Runtime selection retains the source random-list/retry-King rule over deployed candidates, filtered by the no-reserve contract. |
 | Double Trouble | Comment says duplicate one random Master Card and destroy the others; code creates a clone, adds original+clone, then sets hand to empty list (`102–109`). | Attempted but contradictory/inconsistent hand mutation. |
 | Cassia the God of Chess | Increment every check level by 1 (`110–113`). | Attempted global level-up; slot/state/transaction not shown. |
 | Ascension | Empty commented branch (`114–116`). | Comment-only/no effect. |

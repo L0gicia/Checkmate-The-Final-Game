@@ -39,4 +39,16 @@ describe('local chess domain adapter', () => {
     const promotion = new Chess('4k3/P7/8/8/8/8/8/4K3 w - - 0 1');
     expect(promotion.move({from:'a7',to:'a8',promotion:'n'})?.promotion).toBe('n');
   });
+  it('tracks threefold repetition from the position after a permanent board mutation', () => {
+    const game = createGame('r3k1n1/8/8/8/8/8/R7/4K1N1 w q - 0 1');
+    expect(game.move('g1', 'f3')).not.toBeNull();
+    expect(game.removePiece('a2')).toBe(true);
+    for (let cycle = 0; cycle < 2; cycle++) {
+      for (const [from, to] of [['g8', 'f6'], ['f3', 'g1'], ['f6', 'g8'], ['g1', 'f3']]) expect(game.move(from, to)).not.toBeNull();
+    }
+    expect(game.outcome()).toBe('draw');
+    const restored = createGame('r3k1n1/8/8/8/8/8/R7/4K1N1 w q - 0 1');
+    restored.loadPgn(game.pgn(), [{ eventId: 'glass:1', pieceId: 'white:r:a2', square: 'a2', startSquare: 'a2', ply: 1 }]);
+    expect(restored.outcome()).toBe('draw');
+  });
 });

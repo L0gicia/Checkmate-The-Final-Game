@@ -237,7 +237,7 @@ describe('approved scoring contract', () => {
       pieces: [{ name: 'Rook', type: 'r', pieceId: 'red-rook', square: 'e2', chips: 6, editionId: 'tempered', auraId: 'laminated', headId: 'red' }],
       masterCards: [{ id: 'rook-card', cardId: 'rook-tempering' }, { id: 'scholar-card', cardId: 'file-scholar' }] });
     const repeated = result.operations.filter((operation) => operation.sourceId.includes(':red-retrigger:red-rook'));
-    expect(repeated.map((operation) => operation.sourceLabel)).toEqual(expect.arrayContaining(['Rook', 'Tempered edition', 'Laminated aura', 'Rook Tempering', 'File Scholar']));
+    expect(repeated.map((operation) => operation.sourceLabel)).toEqual(expect.arrayContaining(['Rook', 'Tempered edition', 'Laminated aura', 'The True Rook', 'File Scholar']));
     expect(repeated.filter((operation) => operation.sourceId.startsWith('rook-card:'))).toHaveLength(1);
     expect(repeated.filter((operation) => operation.sourceId.startsWith('scholar-card:'))).toHaveLength(1);
   });
@@ -249,16 +249,16 @@ describe('approved scoring contract', () => {
       masterCards: [{ id: 'card-one', cardId: 'rook-tempering' }, { id: 'card-two', cardId: 'rook-tempering' }],
     });
     expect(result.operations.filter((operation) => operation.phase === 'master-card' && operation.targetId === 'rook-a')).toHaveLength(2);
-    expect(result.total).toBe(5 + 6 + 2 + 2);
+    expect(result.total).toBe(5 + 6 + 20 + 20);
   });
 
-  it('uses the named Chaturanga Chessvolution card to raise the capture bonus level once', () => {
+  it('offers the source-named Chessvolution Chaturanga card as the approved independent Capture bonus level upgrade', () => {
     const use = (anteRunModule as unknown as { useConsumable: typeof import('../src/roguelike/anteRun').useConsumable }).useConsumable;
-    const run = { ...createAnteRun('chaturanga-level', 'prep'), phase: 'shop' as const, consumables: ['Chessvolution: Chaturanga'] as never[] };
-    expect.soft(CONSUMABLE_DEFINITIONS).toHaveProperty('Chessvolution: Chaturanga');
-    expect(SHOP_OFFERS).toContainEqual(expect.objectContaining({ kind: 'consumable', consumable: 'Chessvolution: Chaturanga' }));
+    const run = { ...createAnteRun('chaturanga-level', 'prep'), phase: 'shop' as const, consumables: ['Chessvolution: Chaturanga Study'] as never[] };
+    expect.soft(CONSUMABLE_DEFINITIONS).toHaveProperty('Chessvolution: Chaturanga Study');
+    expect(SHOP_OFFERS).toContainEqual(expect.objectContaining({ kind: 'consumable', consumable: 'Chessvolution: Chaturanga Study' }));
     const upgraded = use(run, 0);
-    expect.soft(upgraded.levels['Capture Check']).toBe(2);
+    expect.soft(upgraded.levels['Capture Bonus']).toBe(2);
     expect.soft(upgraded.consumables).toEqual([]);
   });
 });

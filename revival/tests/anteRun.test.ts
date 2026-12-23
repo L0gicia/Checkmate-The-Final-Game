@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, VOUCHER_OFFER, selectHierarchicalOffer,
+  BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, eligiblePackConsumables, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, selectHierarchicalOffer,
   beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, pieceChipBonus, purchaseShopOffer, sellMasterCard,
   recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable, consumableUseReason, repositionRunPiece,
   type Consumable,
@@ -18,8 +18,44 @@ const clearedSmall = (startingCash = 0, movesLeft = 40) => engineReply({ ...crea
 const shopAfterSmall = (startingCash = 0, movesLeft = 40) => continueCashOut(clearedSmall(startingCash, movesLeft));
 
 describe('Small → Big → Boss run and shop transactions', () => {
+  it('uses two ordinary offers, source default reroll price, and the declared type weights', () => {
+    const shop = shopAfterSmall(20);
+    expect(shop.offers).toHaveLength(2);
+    expect(new Set(shop.offers.map((offer) => offer.id)).size).toBe(2);
+    expect(new Set(SHOP_OFFERS.map((offer) => offer.id)).size).toBe(SHOP_OFFERS.length);
+    expect(REROLL_START_COST).toBe(5);
+    expect(SHOP_TYPE_WEIGHTS).toEqual({ piece: 4, 'master-card': 20, chessvolution: 4, chaturanga: 4 });
+    expect(SHOP_OFFERS.some((offer) => offer.name === 'Chessvolution · Chaturanga')).toBe(true);
+    expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Cards of Chess: Apocalypse')).toBe(false);
+    expect(shopAfterSmall(20).offers).toHaveLength(2);
+  });
+
+  it('makes source-grounded Glass and Red Head consumables obtainable through protected packs', () => {
+    expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: The Princess')).toBe(true);
+    expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Apocalypse');
+    expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Sacrifice!');
+    const base = { ...createAnteRun('source-card'), phase: 'shop' as const, consumables: ['Cards of Chess: Sacrifice!'] as Consumable[] };
+    const red = useConsumable(base, 0, 'white:n:b1');
+    expect(red.army.pieces['white:n:b1'].headId).toBe('red');
+    expect(red.consumables).toEqual([]);
+  });
+
+  it('Greed destroys exactly three seeded active non-kings and pays the approved $25 once', () => {
+    const base = { ...createAnteRun('owner-greed', 'prep'), phase: 'shop' as const, cash: 4, consumables: ['Cards of Chess: Greed'] as Consumable[] };
+    const greed = useConsumable(base, 0, undefined, false, 'greed:ante1:use1');
+    const destroyed = greed.army.destroyedIds.filter((id) => base.army.pieces[id]?.status !== 'destroyed');
+    expect(destroyed).toHaveLength(3);
+    expect(destroyed.every((id) => base.army.pieces[id].type !== 'k')).toBe(true);
+    expect(greed.cash).toBe(29);
+    expect(greed.consumables).toEqual([]);
+    expect(greed.randomCounters.effects).toBe(3);
+    expect(useConsumable(greed, 0, undefined, false, 'greed:ante1:use1')).toBe(greed);
+    const tooFew = { ...base, army: { ...base.army, lineup: { a1: 'white:k:e1' }, pieces: { 'white:k:e1': base.army.pieces['white:k:e1'] } } };
+    expect(useConsumable(tooFew, 0, undefined, false, 'greed:too-few')).toBe(tooFew);
+  });
+
   it('allows safe consumables on a stable White turn without spending a move and blocks engine-turn or roster effects', () => {
-    const playing = { ...createAnteRun('safe-hand'), phase: 'playing' as const, turn: 'player' as const, consumables: ['Chessvolution: Direct Check Study' as const], movesLeft: 50 };
+    const playing = { ...createAnteRun('safe-hand'), phase: 'playing' as const, turn: 'player' as const, consumables: ['Chessvolution: Chaturanji Study' as const], movesLeft: 50 };
     expect(consumableUseReason(playing, playing.consumables[0])).toBeNull();
     const used = useConsumable(playing, 0);
     expect(used.levels['Direct Check']).toBe(2);
@@ -52,8 +88,8 @@ describe('Small → Big → Boss run and shop transactions', () => {
 
   it('itemizes cash-out from the pre-payout bankroll and awards it exactly once', () => {
     const cleared = clearedSmall(20, 30);
-    expect(cleared).toMatchObject({ phase: 'cashout', cash: 20, cashOut: 11, cashOutBreakdown: { base: BASE_PAYOUTS[0], unusedMoves: 3, interest: 3, prePayoutBankroll: 20, total: 11 } });
-    expect(continueCashOut(cleared)).toMatchObject({ phase: 'shop', cash: 31 });
+    expect(cleared).toMatchObject({ phase: 'cashout', cash: 20, cashOut: 10, cashOutBreakdown: { base: BASE_PAYOUTS[0], unusedMoves: 3, interest: 2, prePayoutBankroll: 20, total: 10 } });
+    expect(continueCashOut(cleared)).toMatchObject({ phase: 'shop', cash: 30 });
     const collected = continueCashOut(cleared);
     expect(continueCashOut(collected)).toBe(collected);
     expect(engineReply({ ...createAnteRun(), score: 20 }, 'checkmate')).toMatchObject({ phase: 'lost', cashOut: 0, cash: 0 });
@@ -64,7 +100,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const seed = Array.from({ length: 100 }, (_, i) => `savings-seed-${i}`).find((value) => seededValue(value, 'voucher', 0) < 0.5)!;
     const shop = continueCashOut(engineReply({ ...createAnteRun(seed), cash: 20, score: MATCH_GOALS[0] }));
     const voucher = buyVoucherOffer(shop, getAnteVoucherOffer(shop)!.id);
-    expect(voucher).toMatchObject({ cash: 26, voucherRedeemed: true });
+    expect(voucher).toMatchObject({ cash: 25, voucherRedeemed: true });
     expect(buyVoucher(voucher)).toBe(voucher);
     const packId = shop.packOfferId;
     const rerolled = rerollShop(shop);
@@ -73,10 +109,10 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(rerolled.packOfferId).toBe(packId);
     expect(rerolled.packOfferSold).toBe(false);
     expect(rerolled.message).toContain('The seeded voucher and both protected pack slots stayed in place');
-    expect(rerollShop(rerolled).cash).toBe(rerolled.cash - 3);
+    expect(rerollShop(rerolled).cash).toBe(rerolled.cash - 6);
     const nextMatch = beginEncounter(leaveShop(voucher));
     const cleared = engineReply({ ...nextMatch, cash: 20, score: MATCH_GOALS[1], movesLeft: 40 });
-    expect(cleared.cashOutBreakdown).toMatchObject({ base: 7, unusedMoves: 4, interest: 4, prePayoutBankroll: 20, total: 15 });
+    expect(cleared.cashOutBreakdown).toMatchObject({ base: 7, unusedMoves: 4, interest: 2, prePayoutBankroll: 20, total: 13 });
     expect(continueCashOut(cleared).packOfferId).not.toBe(packId);
   });
 
@@ -86,7 +122,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const alphaB = fromSeed('alpha');
     const beta = fromSeed('beta');
     expect(alphaA.offers).toEqual(alphaB.offers);
-    expect(alphaA.randomCounters).toEqual({ 'pack-market': 1, shop: 9, voucher: 1, 'pack-size': 2 });
+    expect(alphaA.randomCounters).toEqual({ 'pack-market': 2, shop: 6, voucher: 1, 'pack-size': 2 });
     expect(alphaA.offers.map((offer) => offer.name)).not.toEqual(beta.offers.map((offer) => offer.name));
     expect(alphaA.randomCounters?.pack).toBeUndefined();
   });
@@ -94,8 +130,9 @@ describe('Small → Big → Boss run and shop transactions', () => {
   it('marks a stable pack instance sold at payment; skip and reroll cannot reopen or refund it', () => {
     const shop = shopAfterSmall(20);
     const id = shop.packOfferId;
+    const price = shop.packSlots[0].price;
     const bought = buyPack(shop, id);
-    expect(bought).toMatchObject({ phase: 'pack', packOfferId: id, packOfferSold: true, cash: shop.cash - PACK_OFFER.price });
+    expect(bought).toMatchObject({ phase: 'pack', packOfferId: id, packOfferSold: true, cash: shop.cash - price });
     expect(buyPack(shop, 'stale-id')).toBe(shop);
     expect(choosePackConsumable(bought, 'stale-id', null)).toBe(bought);
     const skipped = choosePackConsumable(bought, id, null);
@@ -109,7 +146,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
   it('keeps two independent protected packs stable across reroll, purchase, skip and repeat attempts', () => {
     const shop = shopAfterSmall(25);
     expect(shop.packSlots).toHaveLength(2);
-    expect(shop.packSlots.map((slot) => slot.family)).toContain('chaturanga');
+    expect(shop.packSlots).toHaveLength(2);
     const initial = structuredClone(shop.packSlots);
     const rerolled = rerollShop(shop);
     expect(rerolled.packSlots).toEqual(initial);
@@ -131,8 +168,8 @@ describe('Small → Big → Boss run and shop transactions', () => {
 
   it('offers seeded type-specific choices for all five protected pack families', () => {
     const fromSeed = (seed: string) => continueCashOut(engineReply({ ...createAnteRun(seed), score: MATCH_GOALS[0] }));
-    const secondFamilies = new Set(Array.from({ length: 100 }, (_, index) => fromSeed(`family-seed-${index}`).packSlots[1].family));
-    expect(secondFamilies).toEqual(new Set(['recruitment', 'strategy', 'chessvolution', 'cards-of-chess']));
+    const allFamilies = new Set(Array.from({ length: 100 }, (_, index) => fromSeed(`family-seed-${index}`).packSlots.map((slot) => slot.family)).flat());
+    expect(allFamilies).toEqual(new Set(['recruitment', 'strategy', 'chessvolution', 'chaturanga', 'cards-of-chess']));
     expect(fromSeed('same-family-seed').packSlots).toEqual(fromSeed('same-family-seed').packSlots);
     for (const [family, pack] of Object.entries(PACK_FAMILY_DEFINITIONS)) {
       expect(pack.reveals.length).toBeGreaterThan(0);
@@ -215,9 +252,9 @@ describe('Small → Big → Boss run and shop transactions', () => {
 
   it('holds targeted consumables with one atomic charge and rejects a full-slot purchase', () => {
     const base = { ...shopAfterSmall(20), offers: SHOP_OFFERS };
-    const offer = SHOP_OFFERS.find((item) => item.kind === 'consumable' && item.consumable === 'Chaturanga: Tempered Training')!;
+    const offer = SHOP_OFFERS.find((item) => item.kind === 'consumable' && item.consumable === 'Chaturanga: The Princess')!;
     const purchased = purchaseShopOffer(base, offer.id);
-    expect(purchased).toMatchObject({ cash: base.cash - offer.price, consumables: ['Chaturanga: Tempered Training'] });
+    expect(purchased).toMatchObject({ cash: base.cash - offer.price, consumables: ['Chaturanga: The Princess'] });
     const full = { ...base, consumables: ['Chaturanga: Direct Study', 'Chaturanga: Capture Study'] as Consumable[] };
     expect(purchaseShopOffer(full, offer.id)).toBe(full);
   });
@@ -288,18 +325,15 @@ describe('Small → Big → Boss run and shop transactions', () => {
   });
 
   it('uses hierarchical type, conditional rarity, then uniform eligible-item sampling', () => {
-    const categories = [SHOP_OFFERS.find((offer) => offer.kind === 'category')!];
-    categories.push({ ...categories[0], id: 'second-category-offer' });
-    const common = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offerRarity(offer) === 'common')!;
-    const uncommon = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offerRarity(offer) === 'uncommon')!;
-    const rare = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offerRarity(offer) === 'rare')!;
+    const categories = SHOP_OFFERS.filter((offer) => offer.kind === 'consumable' && offer.consumable.startsWith('Chessvolution:'));
+    const common = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: The Princess')!;
+    const uncommon = { ...common, id: 'uncommon', consumable: 'Chaturanga: Laminated Polish' as Consumable };
+    const rare = { ...common, id: 'rare', consumable: 'Cards of Chess: Apocalypse' as Consumable };
     const consumable = common;
     const pool = [...categories, consumable];
-    expect(selectHierarchicalOffer(pool, [0.39, 0.2, 0.1])?.kind).toBe('category');
-    expect(selectHierarchicalOffer(pool, [0.39, 0.2, 0.9])?.kind).toBe('category');
-    expect(selectHierarchicalOffer(pool, [0.7, 0.2, 0.9])?.kind).toBe('consumable');
-    const expandedCategoryPool = [...categories, { ...categories[0], id: 'extra-common-category' }, common, uncommon, rare];
-    expect(selectHierarchicalOffer(expandedCategoryPool, [0.39, 0.2, 0.2])?.kind).toBe('category');
+    expect(selectHierarchicalOffer(pool, [0.8, 0.2, 0.1])?.kind).toBe('consumable');
+    expect(selectHierarchicalOffer(pool, [0.8, 0.2, 0.9])?.kind).toBe('consumable');
+    expect(selectHierarchicalOffer(pool, [0.95, 0.2, 0.9])?.kind).toBe('consumable');
     expect(selectHierarchicalOffer([common, uncommon, rare], [0.2, 0.1, 0.5])?.id).toBe(common.id);
     expect(selectHierarchicalOffer([common, uncommon, rare], [0.2, 0.6, 0.5])?.id).toBe(uncommon.id);
     expect(selectHierarchicalOffer([common, uncommon, rare], [0.2, 0.9, 0.5])?.id).toBe(rare.id);

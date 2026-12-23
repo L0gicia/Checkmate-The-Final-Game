@@ -59,6 +59,8 @@ Chaturanga names: The Copier, The Prodigy, The Wheat and Chessboard Problem, Sis
 
 Cards of Chess: Sacrifice!, Deja Vu, Talent, Gold, Apcoalypse, Royalty, Greed, Double Trouble, Cassia the God of Chess, Ascension. Royalty and Ascension are commented; Greed’s “gain $25” comment conflicts with $25 per destruction iteration.
 
+**Superseding owner decision, Dec 22, 2026, 22:10 Central:** Greed's payout is $25 total for the three-piece destruction. The source's per-loop $25 credit is a defect, not current behavior. Its source random-list selection/retry-on-King intent is retained, filtered to deployed pieces by the owner's no-reserve contract. Runtime commits exactly three destroyed IDs and one $25 credit atomically and idempotently. The bounded market now exposes source-backed common The True Knight (+30 chips, $4) and The True Rook (+20 chips, $4); both map to score operations, including Red Head retriggers. This does not claim the broader Master Card catalog or full market parity is complete.
+
 Chessvolution: Chaturanji, Chaturanga, Courier Chess, Shatranj, Xiangqi, Shogi, Makruk, Sittuyin; Grant Acedrex, Short Assize and Tamerlane are commented candidates. Heads: Purple/Blue/Red/Gold; Editions: Ancient/Gold/Glass/Metal/Plastic/Magnetic/Glitched; Auras: Natural/Rainbow/Laminated. Boss constructor names include The Punisher, The Creator, The Volcano, The Atomizer, The Crusader, The Inquisition, Stalingrad, Viva la Revolution. Ticket names/pairs are comments only, with no effects.
 
 ### Source-to-Balatro functional-role comparison

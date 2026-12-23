@@ -13,17 +13,21 @@ export interface SoloMoveGame {
   undo(): unknown;
   removePiece(square: Square): boolean;
   historyLength(): number;
+  checkpoint?(): { pgn: string; mutations: readonly { square: Square; ply: number }[] };
+  restore?(checkpoint: { pgn: string; mutations: readonly { square: Square; ply: number }[] }): void;
 }
 
 export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Square, to: Square, promotion: 'q' | 'r' | 'b' | 'n' | undefined, eventId: string) {
   if (run.phase !== 'playing' || run.turn !== 'player' || game.turn() !== 'w' || !eventId || run.processedEventIds.includes(eventId)) return null;
   const beforeFen = game.fen();
+  const checkpoint = game.checkpoint?.();
+  const rollback = () => { if (checkpoint && game.restore) game.restore(checkpoint); else game.undo(); };
   const move = game.move(from, to, promotion);
   if (!move) return null;
   const deliveredOutcome = game.outcome();
   try {
     const identityRun = applyRunMoveIdentity(run, { from: move.from, to: move.to, color: 'w', flags: move.flags });
-    if (!identityRun) { game.undo(); return null; }
+    if (!identityRun) { rollback(); return null; }
     const initialScore = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight, run.army, identityRun.boardIds, run.masterCards);
     let score = initialScore;
     let committedRun = identityRun;
@@ -74,10 +78,10 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
     const tactic = move.flags.includes('c') || move.flags.includes('e') ? 'capture' : move.flags.includes('k') || move.flags.includes('q') ? 'castle' : !game.inCheck() ? 'quiet' : null;
     const captureValue = move.flags.includes('c') || move.flags.includes('e') ? ({ p: 1, n: 3, b: 3, r: 5, q: 9 } as Record<string, number>)[move.flags.includes('e') ? 'p' : move.captured ?? ''] ?? 0 : 0;
     const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue);
-    if (nextRun === committedRun) { game.undo(); return null; }
+    if (nextRun === committedRun) { rollback(); return null; }
     return { move, score, run: nextRun };
   } catch (error) {
-    game.undo();
+    rollback();
     throw error;
   }
 }

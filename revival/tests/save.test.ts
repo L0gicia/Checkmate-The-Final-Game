@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
-import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, PACK_FAMILY_DEFINITIONS, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, recordEngineOutcome, repositionRunPiece, type AnteRun } from '../src/roguelike/anteRun';
+import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, PACK_FAMILY_DEFINITIONS, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, recordEngineOutcome, repositionRunPiece, useConsumable, type AnteRun, type Consumable } from '../src/roguelike/anteRun';
 import { armyAtEncounterStart, buildEncounterPosition, recruitTemperedRook } from '../src/roguelike/army';
 import { encounterAt } from '../src/roguelike/progression';
 import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
@@ -16,6 +16,18 @@ function roundTrip(run: AnteRun, game = createGame()) {
 }
 
 describe('versioned local run persistence', () => {
+  it('persists the exact three Greed destructions and one $25 credit across reload', () => {
+    const base = { ...createAnteRun('greed-save', 'prep'), phase: 'prep' as const, cash: 7, consumables: ['Cards of Chess: Greed'] as Consumable[] };
+    const used = useConsumable(base, 0, undefined, false, 'greed-save:event');
+    const ids = used.army.destroyedIds.filter((id) => base.army.pieces[id]?.status !== 'destroyed');
+    const restored = roundTrip(used, createGame(used.encounterStartFen)).run;
+    expect(restored.cash).toBe(32);
+    expect(restored.army.destroyedIds.filter((id) => ids.includes(id))).toEqual(expect.arrayContaining(ids));
+    expect(ids).toHaveLength(3);
+    expect(restored.consumables).toEqual([]);
+    expect(restored.processedEventIds).toContain('greed-save:event');
+    expect(useConsumable(restored, 0, undefined, false, 'greed-save:event')).toBe(restored);
+  });
   it('round-trips prep, player turn and a pending engine move without duplicating score or move use', () => {
     const prep = { ...createAnteRun('persist-seed'), phase: 'prep' as const, turn: 'done' as const };
     expect(roundTrip(prep).run.phase).toBe('prep');
@@ -141,10 +153,10 @@ describe('versioned local run persistence', () => {
 
   it('round-trips new Chessvolution, Chaturanga and Cards of Chess inventory without changing the legacy pack transaction', () => {
     const packSeed = Array.from({ length: 100 }, (_, i) => `new-cards-${i}`).find((seed) => Math.floor(seededValue(seed, 'pack-size', 0) * 3) !== 2)!;
-    const shop = { ...continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun(packSeed, 'prep')), turn: 'engine', score: 70 }, 'live', 'cards-clear')), consumables: ['Chessvolution: Castling Check Study'] as AnteRun['consumables'] };
+    const shop = { ...continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun(packSeed, 'prep')), turn: 'engine', score: 70 }, 'live', 'cards-clear')), consumables: ['Chessvolution: Shogi Study'] as AnteRun['consumables'] };
     const restored = roundTrip(shop).run;
     expect(restored).toMatchObject({ cash: shop.cash, consumables: shop.consumables, packOfferId: shop.packOfferId, packOfferSold: false, offers: shop.offers });
-    const fullInventory = { ...shop, consumables: ['Chessvolution: Castling Check Study', 'Chaturanga: Tempered Training'] as AnteRun['consumables'] };
+    const fullInventory = { ...shop, consumables: ['Chessvolution: Shogi Study', 'Chaturanga: Tempered Training'] as AnteRun['consumables'] };
     expect(roundTrip(fullInventory).run).toMatchObject({ cash: shop.cash, consumables: fullInventory.consumables, offers: shop.offers, packOfferId: shop.packOfferId });
     const newFamilies = { ...shop, consumables: ['Chaturanga: Laminated Polish', 'Cards of Chess: Sacrifice Pair'] as AnteRun['consumables'] };
     expect(roundTrip(newFamilies).run.consumables).toEqual(newFamilies.consumables);

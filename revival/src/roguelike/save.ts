@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { createGame, pgnSanTokens, replayPgnWithMutations } from '../game';
-import { CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, seededPackFamily, type AnteRun, type Consumable, type ProtectedPackSlot, type ShopOffer } from './anteRun';
+import { CONSUMABLE_DEFINITIONS, eligiblePackConsumables, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, seededPackFamily, type AnteRun, type Consumable, type ProtectedPackSlot, type ShopOffer } from './anteRun';
 import { encounterAt } from './progression';
 import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, migrateReservePiecesToSetup, validateArmy, applyMoveIdentity } from './army';
 import { BOSS_REGISTRY, bossForOrdinal, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
@@ -44,9 +44,16 @@ function validPackSlot(value: unknown): value is ProtectedPackSlot {
   if (!['sealed', 'open', 'sold'].includes(String(slot.status)) || !Array.isArray(slot.offers) || slot.offers.some((card) => !consumableIds.has(card)) || !(slot.choice === null || consumableIds.has(slot.choice as Consumable)) || !Array.isArray(slot.choices) || slot.choices.some((card) => !consumableIds.has(card))) return false;
   const size = PACK_SIZE_DEFINITIONS.find((item) => item.id === slot.sizeId);
   const expectedCount = size?.offerCount ?? 2;
-  if (slot.status === 'sealed') return slot.offers.length === 0 && slot.choice === null;
+  if (slot.sizeId !== 'legacy' && slot.offers.some((card) => !eligiblePackConsumables(slot.family).includes(card))) return false;
+  if (slot.status === 'sealed') return slot.offers.length === 0 && slot.choice === null && slot.choices.length === 0;
   if (slot.status === 'open') return (slot.offers.length === expectedCount || slot.sizeId === 'legacy' && [2, 3, 5].includes(slot.offers.length)) && slot.choice === null && slot.choices.length === 0;
-  return (slot.offers.length === 0 || slot.offers.length === expectedCount || slot.sizeId === 'legacy' && [2, 3, 5].includes(slot.offers.length)) && (slot.choice === null || slot.offers.includes(slot.choice)) && (slot.sizeId === 'legacy' || slot.choices.length === (slot.choice ? slot.choices.length : 0));
+  const requiredPicks = size?.chooseCount ?? 1;
+  if (!(slot.offers.length === 0 || slot.offers.length === expectedCount || slot.sizeId === 'legacy' && [2, 3, 5].includes(slot.offers.length))) return false;
+  if (slot.choices.length === 0) return slot.choice === null;
+  if (slot.choices.length !== requiredPicks || slot.choice !== slot.choices[0] || !slot.offers.length) return false;
+  const remaining = [...slot.offers];
+  for (const card of slot.choices) { const index = remaining.indexOf(card); if (index < 0) return false; remaining.splice(index, 1); }
+  return true;
 }
 export function createSave(run: AnteRun, game: { pgn(): string }): SavedRun { const copy = structuredClone(run); if (!Array.isArray(copy.heldConsumableIds) || copy.heldConsumableIds.length !== copy.consumables.length) copy.heldConsumableIds = copy.consumables.map((card, index) => `${copy.seed}:held:${index}:${card}`); if (!Number.isInteger(copy.nextHeldConsumableSerial) || copy.nextHeldConsumableSerial < copy.heldConsumableIds.length) copy.nextHeldConsumableSerial = copy.heldConsumableIds.length; return { schema: SAVE_VERSION, savedAt: Date.now(), run: copy, pgn: game.pgn() }; }
 export function serializeSave(save: SavedRun): string { return JSON.stringify(save); }
@@ -258,7 +265,7 @@ export function readSave(raw: string | null): SaveRead {
         if (openSlots.length !== 1 || !active || active.status !== 'open' || JSON.stringify(run.packOffers) !== JSON.stringify(active.offers)) return { kind: 'invalid', reason: 'Saved open pack choice is incomplete; the saved copy was preserved.' };
       } else if (run.activePackId !== null || openSlots.length !== 0 || run.packOffers.length !== 0) return { kind: 'invalid', reason: 'Saved pack is open in the wrong phase; the saved copy was preserved.' };
     } else if (['cashout', 'shop', 'pack', 'won'].includes(run.phase)) return { kind: 'invalid', reason: 'Saved protected pack slots are missing; the saved copy was preserved.' };
-    if (run.phase === 'shop' && (run.offers.length !== 3 || new Set(run.offers.map((offer) => offer.id)).size !== 3)) return { kind: 'invalid', reason: 'Saved shop offers are incomplete; the saved copy was preserved.' };
+    if (run.phase === 'shop' && (run.offers.length !== 2 || new Set(run.offers.map((offer) => offer.id)).size !== 2 || run.purchasedThisShop.some((id) => !run.offers.some((offer) => offer.id === id)))) return { kind: 'invalid', reason: 'Saved shop offers or purchase identities are incomplete; the saved copy was preserved.' };
     if (run.phase === 'cashout' && (!run.cashOutBreakdown || !Number.isFinite(run.cashOutBreakdown.total) || run.cashOutBreakdown.total !== run.cashOut || run.cashOutBreakdown.base < 0 || run.cashOutBreakdown.unusedMoves < 0 || run.cashOutBreakdown.interest < 0 || ![0, 3].includes(run.cashOutBreakdown.cashoutVoucherBonus) || ![0, 2].includes(run.cashOutBreakdown.bossBonus) || run.cashoutVoucherPending || run.cashOutBreakdown.total !== run.cashOutBreakdown.base + run.cashOutBreakdown.unusedMoves + run.cashOutBreakdown.interest + run.cashOutBreakdown.cashoutVoucherBonus + run.cashOutBreakdown.bossBonus)) return { kind: 'invalid', reason: 'Saved payout transaction is incomplete; the saved copy was preserved.' };
     return { kind: 'valid', value: value as SavedRun, ...(migrated ? { migrated: true } : {}) };
   } catch { return { kind: 'invalid', reason: 'Save could not be parsed as a legal game; the saved copy was preserved.' }; }

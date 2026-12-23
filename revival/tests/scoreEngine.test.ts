@@ -34,8 +34,8 @@ describe('typed attributed scoring engine', () => {
     const first = calculateCheckScore({ ...input, masterCards: [{ id: 'rook-1', cardId: 'rook-tempering' }, { id: 'capture-1', cardId: 'capture-focus' }, { id: 'scholar-1', cardId: 'file-scholar' }] });
     const reverse = calculateCheckScore({ ...input, masterCards: [{ id: 'capture-1', cardId: 'capture-focus' }, { id: 'rook-1', cardId: 'rook-tempering' }, { id: 'scholar-1', cardId: 'file-scholar' }] });
     expect(first.operations.find((op) => op.sourceId === 'scholar-1')).toMatchObject({ beforeMultiplier: 2, afterMultiplier: 4 });
-    expect(first).toMatchObject({ chips: 39, multiplier: 4, points: 156 });
-    expect(reverse).toMatchObject({ chips: 38, multiplier: 4, points: 152 });
+    expect(first).toMatchObject({ chips: 66, multiplier: 4, points: 264 });
+    expect(reverse).toMatchObject({ chips: 56, multiplier: 4, points: 224 });
     expect(Object.isFrozen(first.operations)).toBe(true);
     expect(input.pieces[0].chips).toBe(4);
   });

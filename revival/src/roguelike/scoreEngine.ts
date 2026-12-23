@@ -73,8 +73,8 @@ export const PIECE_AURAS = {
 export const PIECE_HEADS = { red: { label: 'Red Head', repeat: true } } as const;
 
 export const MASTER_CARD_DEFINITIONS = {
-  'rook-tempering': { name: 'Rook Tempering', description: 'Each checking rook adds 2 chips.', price: 5, sellPrice: 2 },
-  'knight-drill': { name: 'Knight Drill', description: 'Each checking knight adds 2 chips.', price: 5, sellPrice: 2 },
+  'rook-tempering': { name: 'The True Rook', description: 'Each checking rook adds 20 chips.', price: 4, sellPrice: 2 },
+  'knight-drill': { name: 'The True Knight', description: 'Each checking knight adds 30 chips.', price: 4, sellPrice: 2 },
   'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', price: 6, sellPrice: 3 },
   'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', price: 6, sellPrice: 3 },
 } as const;
@@ -143,7 +143,8 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   for (const card of input.masterCards ?? []) {
     if (card.cardId === 'rook-tempering' || card.cardId === 'knight-drill') {
       const wanted = card.cardId === 'rook-tempering' ? 'r' : 'n';
-      for (const piece of orderedPieces.filter((p) => p.type === wanted)) add('master-card', 'add-chips', card.id, MASTER_CARD_DEFINITIONS[card.cardId].name, piece.pieceId ?? piece.square ?? piece.name, 2, 0, 'Checking-piece bonus');
+      const bonus = card.cardId === 'rook-tempering' ? 20 : 30;
+      for (const piece of orderedPieces.filter((p) => p.type === wanted)) add('master-card', 'add-chips', card.id, MASTER_CARD_DEFINITIONS[card.cardId].name, piece.pieceId ?? piece.square ?? piece.name, bonus, 0, 'Checking-piece bonus');
     } else if (card.cardId === 'file-scholar' && tags.includes('discovered')) {
       add('master-card', 'add-multiplier', card.id, MASTER_CARD_DEFINITIONS['file-scholar'].name, `category:${category.name}`, 0, 2 * MULT_SCALE, 'Discovered check bonus');
     } else if (card.cardId === 'capture-focus' && tags.includes('capture')) {
@@ -167,7 +168,7 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     if (p.auraId === 'laminated') repeatAdd('add-multiplier', `aura:${id}`, 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplier * MULT_SCALE, 'aura multiplier');
     for (const card of input.masterCards ?? []) {
       const matches = (card.cardId === 'rook-tempering' && p.type === 'r') || (card.cardId === 'knight-drill' && p.type === 'n');
-      if (matches) repeatAdd('add-chips', card.id, MASTER_CARD_DEFINITIONS[card.cardId].name, id, 2, 0, 'checking-piece Master Card bonus');
+      if (matches) repeatAdd('add-chips', card.id, MASTER_CARD_DEFINITIONS[card.cardId].name, id, card.cardId === 'rook-tempering' ? 20 : 30, 0, 'checking-piece Master Card bonus');
       if (card.cardId === 'file-scholar' && tags.includes('discovered')) repeatAdd('add-multiplier', card.id, MASTER_CARD_DEFINITIONS['file-scholar'].name, `category:${category.name}`, 0, 2 * MULT_SCALE, 'discovered-check Master Card bonus');
       if (card.cardId === 'capture-focus' && tags.includes('capture')) repeatAdd('multiply-chips', card.id, MASTER_CARD_DEFINITIONS['capture-focus'].name, `category:${category.name}`, factor(1.5, 'Capture multiplier'), 0, 'capture-check Master Card bonus');
     }
