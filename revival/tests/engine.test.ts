@@ -14,7 +14,7 @@ class FakeWorker implements WorkerLike {
     this.commands.push(message);
     queueMicrotask(() => {
       if (message === 'uci') {
-        if (this.autoUci) for (const line of ['id name Test Stockfish', 'option name UCI_Elo type spin default 1320 min 1320 max 3190', 'option name Skill Level type spin default 20 min 0 max 20', 'option name UCI_LimitStrength type check default false', 'uciok']) this.onmessage?.({ data: line });
+        if (this.autoUci) for (const line of ['id name Test Stockfish', 'option name UCI_Elo type spin default 1320 min 500 max 2850', 'option name Skill Level type spin default 20 min 0 max 20', 'option name Threads type spin default 1 min 1 max 4', 'option name UCI_LimitStrength type check default false', 'uciok']) this.onmessage?.({ data: line });
       } else if (message === 'isready' && this.autoReady) this.onmessage?.({ data: 'readyok' });
       else if (message.startsWith('go ') && this.autoBestMove) this.onmessage?.({ data: `bestmove ${this.bestMove}` });
       else if (message === 'stop') this.onmessage?.({ data: 'bestmove e7e5' });
@@ -49,13 +49,13 @@ describe('local engine ante settings and UCI bridge', () => {
       return config.mode === 'native-elo' ? config.targetElo : -1;
     }));
     expect(laterTargets[0]).toEqual([1320, 1650, 2050]);
-    expect(laterTargets[6]).toEqual([2220, 2550, 2950]);
+    expect(laterTargets[6]).toEqual([2220, 2550, 2850]);
     for (let slot = 0; slot < 3; slot++) {
       const curve = slot === 0 ? laterTargets.map((ante) => ante[slot]) : [targets[slot - 1], ...laterTargets.map((ante) => ante[slot])];
       for (let index = 1; index < curve.length; index++) expect(curve[index]).toBeGreaterThan(curve[index - 1]);
     }
-    expect(Math.max(...laterTargets.flat())).toBeLessThanOrEqual(3190);
-    expect(ANTE_ENGINE_CONFIGS[23]).toMatchObject({ status: 'provisional', mode: 'native-elo', targetElo: 2950 });
+    expect(Math.max(...laterTargets.flat())).toBeLessThanOrEqual(2850);
+    expect(ANTE_ENGINE_CONFIGS[23]).toMatchObject({ status: 'provisional', mode: 'native-elo', targetElo: 2850 });
   });
 
   it('keeps every ladder setting inside the observed UCI option ranges', () => {
@@ -66,7 +66,7 @@ describe('local engine ante settings and UCI bridge', () => {
         expect(config.skillLevel).toBeLessThanOrEqual(20);
       } else {
         expect(config.targetElo).toBeGreaterThanOrEqual(1320);
-        expect(config.targetElo).toBeLessThanOrEqual(3190);
+        expect(config.targetElo).toBeLessThanOrEqual(2850);
       }
     }
   });
@@ -101,7 +101,7 @@ describe('local engine ante settings and UCI bridge', () => {
   it('rejects native targets outside the bundled engine advertised UCI range', async () => {
     const worker = new FakeWorker();
     const engine = new UciEngine(worker);
-    await expect(engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 300, { mode: 'native-elo', targetElo: 1319 })).rejects.toThrow(/outside the engine's advertised range/);
+    await expect(engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 300, { mode: 'native-elo', targetElo: 499 })).rejects.toThrow(/outside the engine's advertised range/);
     expect(worker.commands.some((command) => command.startsWith('go '))).toBe(false);
   });
 
@@ -114,9 +114,19 @@ describe('local engine ante settings and UCI bridge', () => {
       if (config.mode === 'native-elo') await engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', config.moveTimeMs, config);
     }
     expect(worker.commands).toContain('setoption name UCI_Elo value 1320');
-    expect(worker.commands).toContain('setoption name UCI_Elo value 2950');
+    expect(worker.commands).toContain('setoption name UCI_Elo value 2850');
     expect(worker.commands).toContain('go movetime 650');
     expect(worker.commands).toContain('go movetime 1650');
+  });
+
+  it('pins the local WASM engine to one advertised worker thread without changing strength controls', async () => {
+    const worker = new FakeWorker();
+    const engine = new UciEngine(worker, {}, { threads: 1 });
+    expect(await engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 400, { mode: 'native-elo', targetElo: 1500 })).toBe('e7e5');
+    expect(worker.commands).toContain('setoption name Threads value 1');
+    expect(worker.commands).toContain('setoption name UCI_LimitStrength value true');
+    expect(worker.commands).toContain('setoption name UCI_Elo value 1500');
+    expect(worker.commands.indexOf('setoption name Threads value 1')).toBeLessThan(worker.commands.indexOf('isready'));
   });
 
   it('cancels a pending search so a stale ante cannot use its reply', async () => {
@@ -135,6 +145,20 @@ describe('local engine ante settings and UCI bridge', () => {
     const engine = new UciEngine(worker);
     await expect(engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 300, 21)).rejects.toThrow(RangeError);
     expect(worker.commands.some((command) => command.startsWith('go '))).toBe(false);
+  });
+
+  it('accepts the signed Skill Level range advertised by pinned Fairy-Stockfish', async () => {
+    const worker = new FakeWorker();
+    worker.postMessage = (message: string) => {
+      worker.commands.push(message);
+      queueMicrotask(() => {
+        if (message === 'uci') for (const line of ['option name UCI_Elo type spin default 1350 min 500 max 2850', 'option name Skill Level type spin default 20 min -20 max 20', 'option name Threads type spin default 1 min 1 max 512', 'option name UCI_LimitStrength type check default false', 'uciok']) worker.onmessage?.({ data: line });
+        else if (message === 'isready') worker.onmessage?.({ data: 'readyok' });
+        else if (message.startsWith('go ')) worker.onmessage?.({ data: 'bestmove e7e5' });
+      });
+    };
+    expect(await new UciEngine(worker, {}, { threads: 1 }).search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 200, { mode: 'skill', skillLevel: 0 })).toBe('e7e5');
+    expect(worker.commands).toContain('setoption name Skill Level value 0');
   });
 
   it('settles UCI handshake and ready failures with bounded errors', async () => {

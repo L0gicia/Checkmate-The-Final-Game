@@ -3,6 +3,7 @@ import { createGame } from './game';
 import { getEncounterEngineConfig, opponentSettingLabel } from './engine/anteStrength';
 import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
+import { ensureAppIsolation } from './engine/crossOriginIsolation';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
 import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
@@ -40,7 +41,7 @@ let engine: UciEngine | null = null;
 let engineReady = false;
 let engineBusy = false;
 let engineError: string | null = null;
-let engineMessage = 'Loading the local Stockfish engine…';
+let engineMessage = 'Preparing the isolated local Fairy-Stockfish engine…';
 let soloEpoch = 0;
 let masterCardSort: 'name' | 'effect' = 'name';
 let prepSelectedId: string | null = null;
@@ -347,9 +348,20 @@ function startSoloRun() {
   update();
 }
 
-function createLocalEngine() {
-  const worker = new Worker(new URL('./engine/stockfish-19-lite-single.js', document.baseURI));
-  return new UciEngine(worker as unknown as WorkerLike);
+async function createLocalEngine() {
+  type FairyInstance = { postMessage(message: string): void; addMessageListener(listener: (line: string) => void): void; terminate(): void };
+  const factory = (window as Window & { Stockfish?: (options?: { mainScriptUrlOrBlob?: string }) => Promise<FairyInstance> }).Stockfish;
+  if (!factory) throw new Error('The pinned local Fairy-Stockfish factory did not load.');
+  const scriptUrl = new URL('engine/fairy-stockfish-1.1.12/stockfish.js', new URL('./', document.baseURI)).href;
+  const instance = await factory({ mainScriptUrlOrBlob: scriptUrl });
+  const worker: WorkerLike = {
+    onmessage: null,
+    onerror: null,
+    postMessage(message) { instance.postMessage(message); },
+    terminate() { instance.terminate(); },
+  };
+  instance.addMessageListener((line) => worker.onmessage?.({ data: line }));
+  return new UciEngine(worker, {}, { threads: 1 });
 }
 
 async function recoverLocalEngine() {
@@ -357,17 +369,18 @@ async function recoverLocalEngine() {
   const token = soloEpoch;
   engineBusy = true;
   engineReady = false;
-  engineMessage = 'Restarting the local Stockfish worker…';
+  engineMessage = 'Restarting the local Fairy-Stockfish worker…';
   update();
   engine?.terminate();
   try {
-    engine = createLocalEngine();
+    if (!await ensureAppIsolation()) return;
+    engine = await createLocalEngine();
     await engine.initialize();
     engineReady = true;
     engineError = null;
     document.querySelector<HTMLElement>('#launch-help')!.hidden = true;
     if (token === soloEpoch) {
-      engineMessage = 'Local Stockfish recovered. The pending board position is unchanged.';
+      engineMessage = 'Local Fairy-Stockfish recovered. The pending board position is unchanged.';
       if (run.turn === 'engine-error') run = resumeFailedEngineTurn(run);
     }
   } catch (error) {
@@ -913,15 +926,18 @@ try {
       soloGame = createGame(fen); game = soloGame;
     }
   }
-  engine = createLocalEngine();
-  void engine.initialize().then(() => {
+  void ensureAppIsolation().then((isolated) => {
+    if (!isolated) return null;
+    return createLocalEngine().then((created) => { engine = created; return created.initialize(); });
+  }).then((lines) => {
+    if (!lines) return;
     engineReady = true;
     document.querySelector<HTMLElement>('#launch-help')!.hidden = true;
-    engineMessage = 'Local Stockfish is ready. You play White.';
+    engineMessage = 'Local Fairy-Stockfish is ready. You play White.';
     update();
     if (mode === 'solo' && run.phase === 'playing' && run.turn === 'engine') void requestEngineMove();
   }).catch((error: unknown) => {
-    engineError = error instanceof Error ? error.message : 'The local engine did not start.';
+    engineError = error instanceof Error ? error.message : 'The local isolated engine did not start.';
     engineMessage = engineError;
     document.querySelector<HTMLElement>('#launch-help')!.hidden = false;
     document.querySelector<HTMLButtonElement>('#recover-engine')!.hidden = false;

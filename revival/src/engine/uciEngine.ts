@@ -7,6 +7,7 @@ export interface WorkerLike {
 }
 
 export interface EngineTimeouts { handshakeMs?: number; readyMs?: number; searchGraceMs?: number; cancelMs?: number }
+export interface EngineOptions { threads?: number }
 export type EngineStrengthSetting =
   | { readonly mode: 'skill'; readonly skillLevel: number }
   | { readonly mode: 'native-elo'; readonly targetElo: number };
@@ -34,7 +35,7 @@ export class UciEngine {
   private failure: Error | null = null;
   private readonly timeouts: Required<EngineTimeouts>;
 
-  constructor(private readonly worker: WorkerLike, timeouts: EngineTimeouts = {}) {
+  constructor(private readonly worker: WorkerLike, timeouts: EngineTimeouts = {}, private readonly options: EngineOptions = {}) {
     this.timeouts = { ...DEFAULT_TIMEOUTS, ...timeouts };
     worker.onmessage = ({ data }) => this.receive(String(data));
     worker.onerror = (event) => this.fail(new Error(event.message || 'The local chess engine worker failed. Retry the local engine.'));
@@ -105,6 +106,12 @@ export class UciEngine {
       }).then(async (lines) => {
         if (!lines.some((line) => /^option name Skill Level\s/.test(line))) throw new Error('The bundled engine does not provide the required Skill Level control.');
         if (!lines.some((line) => /^option name UCI_LimitStrength\s/.test(line))) throw new Error('The bundled engine does not provide the required UCI_LimitStrength control.');
+        if (this.options.threads !== undefined) {
+          const threadOption = lines.find((line) => /^option name Threads\s/.test(line));
+          const threadRange = threadOption?.match(/\bmin (\d+) max (\d+)/);
+          if (!threadRange || !Number.isInteger(this.options.threads) || this.options.threads < Number(threadRange[1]) || this.options.threads > Number(threadRange[2])) throw new RangeError(`Configured thread count ${this.options.threads} is outside the engine's advertised range.`);
+          this.send(`setoption name Threads value ${this.options.threads}`);
+        }
         await this.ready();
         return lines;
       });
@@ -134,11 +141,11 @@ export class UciEngine {
     const setting: EngineStrengthSetting = typeof strength === 'number' ? { mode: 'skill', skillLevel: strength } : strength;
     if (setting.mode === 'skill') {
       const skillOption = lines.find((line) => /^option name Skill Level\s/.test(line));
-      const skillRange = skillOption?.match(/\bmin (\d+) max (\d+)/);
+      const skillRange = skillOption?.match(/\bmin (-?\d+) max (-?\d+)/);
       if (!skillRange || !Number.isInteger(setting.skillLevel) || setting.skillLevel < Number(skillRange[1]) || setting.skillLevel > Number(skillRange[2])) throw new RangeError(`Configured Skill Level ${setting.skillLevel} is outside the engine's advertised range.`);
     } else {
       const eloOption = lines.find((line) => /^option name UCI_Elo\s/.test(line));
-      const eloRange = eloOption?.match(/\bmin (\d+) max (\d+)/);
+      const eloRange = eloOption?.match(/\bmin (-?\d+) max (-?\d+)/);
       if (!eloRange || !Number.isInteger(setting.targetElo) || setting.targetElo < Number(eloRange[1]) || setting.targetElo > Number(eloRange[2])) throw new RangeError(`Configured native UCI_Elo target ${setting.targetElo} is outside the engine's advertised range.`);
     }
     if (!Number.isFinite(moveTimeMs) || moveTimeMs <= 0) throw new RangeError('Engine search time must be a positive finite number.');

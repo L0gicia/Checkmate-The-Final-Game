@@ -1,41 +1,43 @@
-# Local engine provenance
+# Local engine provenance and browser isolation
 
-The browser opponent uses Stockfish.js 19 Lite single-threaded. The exact files in `public/engine/` were selected from npm package `stockfish@19.0.2`:
+## Fairy-Stockfish browser engine
 
-- `stockfish-19-lite-single.js` — SHA-256 `2ecba87750dc4dbd47085c1975610980f0cedba87ebab2e47a91f43ba5c3404c`
-- `stockfish-19-lite-single.wasm` — SHA-256 `ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de`
-- Registry tarball SHA-1: `da072f6e74474a29e980e210e50cd1fd9d26098e`
+The app pins the published package `fairy-stockfish-nnue.wasm@1.1.12`, GPL-3.0, from npm integrity `sha512-E0z5fvgZgIK0NoLmI6krWt5g362G4mZguANy8obTXL7EFPzyOyQn9A8OmBcjRe/s4see2s9okfULTGVnCu+1XQ==`. Its source is `fairy-stockfish/fairy-stockfish.wasm` at exact commit `b2e693ef1e111233ce3fb40685921708b3276ed6`. `public/engine/FAIRY-STOCKFISH-SOURCE-1.1.12.tar.gz` is a Git archive of that exact commit (SHA-256 `6fd0f6cbe78b3a245507c51b0fe99bb44a4ac354ea63ce2d9ae8855629cbee4d`); it includes upstream source, build recipes and notices. `Copying.txt` and `AUTHORS` from the package are included beside the runtime artifacts.
 
-The full v19.0.2 GPL source release archive is included at `public/engine/stockfish-js-v19.0.2-source.tar.gz` (SHA-256 `f0b23385f49b2352ea2625324736d0feaa74857dba8d7d5cfcceccb3723c8e3e`). `Stockfish-Copying.txt` contains the GPLv3 terms, and `Stockfish-README.md` documents the upstream build flavors and browser requirements. This is a single-threaded build; it does not require cross-origin isolation or shared memory.
+The runtime files are the package's `stockfish.js` (SHA-256 `9080a62e3133e50da0c47b88b186d9c29ed37cc5129401bdeed8bffb5b9a4ca9`), `stockfish.wasm` (`7cea742b8ca1a324fbc500f89112f168134cf68eb49475df23be6c42336255c6`) and `stockfish.worker.js` (`067be484ac62f728b0dad28496997e5862f3c61f9091f59bb35d9d1b1ed14573`). They are not locally modified. The exact published CI artifact is the no-embedded-NNUE build; it includes no neural network file. It uses classical evaluation when no `EvalFile` is supplied. No external network or remote runtime is requested. The app retains UCI Skill Level and `UCI_Elo` controls, pins `Threads=1`, and uses the package's page factory plus its own pthread worker. The available ranges are Skill Level −20–20 and `UCI_Elo` 500–2850. Later provisional settings are capped at 2850. These values are engine settings, not measured human ratings.
 
-Stockfish UCI advertises `UCI_Elo` range 1320–3190 and `Skill Level` range 0–20 in the packaged engine. The opponent sets `UCI_LimitStrength` false, which disables the UCI_Elo cap so Skill Level controls move quality. Opening Lessons uses Skill Level 0 with a 200 ms search; Rising Rival uses Skill Level 6 with a 500 ms search. These are named, uncalibrated tiers, not human ratings. The app verifies and sets the mode before each search.
+The app's UCI protocol adapter (`src/engine/uciEngine.ts`) validates the engine's advertised options, controls and returns moves through the app's `WorkerLike` boundary. The upstream package's supported browser factory runs in the page and starts `stockfish.worker.js` for engine work; running the factory in an additional outer dedicated worker did not return UCI output in Chromium, so the adapter uses the upstream-supported factory boundary. Direct browser verification showed the UCI handshake, `Threads=1`, native strength control and legal searches. TypeScript/chess.js still validates every returned move before commit.
 
-The app pins `chess.js` 1.4.0 in its npm lockfile for legal move validation. The Stockfish runtime files are vendored in the source tree with source/license documentation so `npm ci` does not download the much larger multi-flavor npm package.
+## Checkmate-only cross-origin isolation
 
-All tested runtime resources were served by localhost: page, CSS, JS, Stockfish worker and matching WASM. The app has no API or remote engine dependency.
+The packaged WASM requires shared WebAssembly memory before any UCI setting can be sent. It fails to initialize in ordinary non-isolated pages. `public/coi-serviceworker.js` is a small project-authored worker, not a copied `coi-serviceworker` distribution. It has no cache, cross-origin interception, credential rewriting, external resource access or `Service-Worker-Allowed` override. It passes requests through unchanged and adds `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` only to same-origin responses beneath its own registration scope. SHA-256: `c0b2064b88d6bf84da330ac87ffb2b19b7775e142fe0d6f3e00219708db9c370`.
 
-## Boss position compatibility blocker
+Registration derives the app folder from the current document and refuses `/`, so it cannot create an origin-wide worker. GitHub Pages and the portable launcher serve the app beneath `/Checkmate-The-Final-Game/`; `Start-Checkmate.py` redirects the local root there and serves other paths as 404. The startup gate registers only `coi-serviceworker.js` at the exact app folder, allows one controlled reload using a session marker and fails closed if isolation remains unavailable. The engine and board stay unavailable until the browser reports `crossOriginIsolated`. `unregister-isolation.html` removes only the exact registration matching both app scope and script URL.
 
-The source archive for the bundled v19.0.2 engine contains an explicit FEN parser limit at `src/position.cpp:262–263`: it rejects any position with more than 32 total pieces (`Invalid FEN. More than 32 pieces on the board.`). A live browser worker probe confirmed the source behavior. With the current native strength protocol (`UCI_LimitStrength=true`, `UCI_Elo=1900`, `go movetime 600`), the standard post-e4 control FEN
+The static response itself does not need custom origin headers; the service worker supplies them on the controlled navigation and app resources. Chromium verification on the built loopback artifact observed one initial navigation, one SW-controlled reload with the two required headers, `crossOriginIsolated=true`, and `SharedArrayBuffer` present. A later user reload kept the same save and did not trigger another bootstrap reload. The app's service-worker registration scope was exactly `/Checkmate-The-Final-Game/`; `/unrelated-check` was outside it and had no isolation headers. The explicit removal page unregistered the exact worker. Firefox and WebKit are not verified in this environment.
+
+## Position and move verification
+
+In Chromium with `Threads=1`, `UCI_LimitStrength=true`, `UCI_Elo=1900` and `go movetime 600`, the packaged browser engine returned moves for the standard board and four source-grounded test positions. The visible unseeded UI run played `e4`, received legal `...d5`, wrote the local save and restored `e4 d5` after a user reload.
+
+**Correction to the initial feasibility sample:** the first manually entered samples used uppercase `NN4NN` / `BB4BB`, which encode White pieces and therefore did not test the actual Black Boss additions. Those results are withdrawn as Boss evidence. The corrected rank-6 fields are lowercase and are generated/checked against `buildEncounterPosition` and `bossOpponentPieces`; tests assert the four source IDs resolve to Black pieces at a6, b6, g6 and h6. The 36-piece sample below begins with the production builder's FEN and a legal White `e2-e4` move. The 44-piece sample is a controlled roster fixture generated through eight `recruitTemperedRook` calls and the same production Boss builder. Since that fixture fills all rank-3 setup squares, its side is changed to Black for the engine probe; it is a valid Chess.js board with legal Black moves, but it is not a claimed reachable White gameplay turn.
+
+The 36-piece Boss FENs after White `e4` were:
 
 ```text
-rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1
+Crusader:   rnbqkbnr/pppppppp/nn4nn/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
+Inquisition:rnbqkbnr/pppppppp/bb4bb/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
 ```
 
-returned `bestmove c7c5`. The actual 36-piece post-e4 Crusader FEN
+The controlled 44-piece positions add eight White Rooks on rank 3 using the production recruit and Boss position builders:
 
 ```text
-rnbqkbnr/pppppppp/NN4NN/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1
+Crusader:   rnbqkbnr/pppppppp/nn4nn/8/8/RRRRRRRR/PPPPPPPP/RNBQKBNR b kqKQ - 0 1
+Inquisition:rnbqkbnr/pppppppp/bb4bb/8/8/RRRRRRRR/PPPPPPPP/RNBQKBNR b kqKQ - 0 1
 ```
 
-and matching Inquisition FEN (replace `NN4NN` with `BB4BB`) each emitted `CRITICAL ERROR: ... Invalid FEN. More than 32 pieces on the board.`, raised the worker event `Uncaught [object Object]` at the bundled worker script, and ended with `bestmove (none)`. This reproduces the observed Boss failure; it is not a strength-setting issue.
+On the final browser run Chromium returned `g8f6`, `g6e4`, `h6f5`, and `h6e3`, respectively. Earlier 600 ms searches returned different moves, as expected because the package does not expose an engine random seed. Each position was confirmed out of check with a legal Black move before search; every observed reply was replayed and accepted by the pinned `chess.js` 1.4.0 validator. The 44-piece positions are controlled engine probes, not a claim of a full normal-browser Boss encounter, reachable 24-piece roster turn, win or human-Elo calibration.
 
-This checkout also includes Fairy-Stockfish source under `Fairy-Stockfish-master/`, licensed GPL-3.0. Its source documents `largeboards=yes` and UCI strength options, and its `Makefile_js` builds an Embind `ffish.js` library. No Emscripten compiler or prebuilt Fairy UCI worker is installed in the revival bundle. The separately published npm WASM candidate is tested below: it accepts the Boss positions under Node, but its browser build cannot start without shared-memory support. No engine was swapped or Boss pieces were omitted.
+## Previous engine diagnosis
 
-## Published Fairy-Stockfish WASM feasibility probe
-
-The exact published candidate [`fairy-stockfish-nnue.wasm@1.1.12`](https://www.npmjs.com/package/fairy-stockfish-nnue.wasm) was inspected with `npm view` and `npm pack`. Registry metadata reports GPL-3.0, source repository [`fairy-stockfish/fairy-stockfish.wasm`](https://github.com/fairy-stockfish/fairy-stockfish.wasm), and source `gitHead` `b2e693ef1e111233ce3fb40685921708b3276ed6`. The tarball integrity is `sha512-E0z5fvgZgIK0NoLmI6krWt5g362G4mZguANy8obTXL7EFPzyOyQn9A8OmBcjRe/s4see2s9okfULTGVnCu+1XQ==` (532,807 bytes). It includes `stockfish.js`, `stockfish.wasm`, `stockfish.worker.js`, Node UCI wrapper `uci.js`, `Copying.txt`, and `AUTHORS`.
-
-Using the included Node UCI wrapper with `Threads=1`, `UCI_LimitStrength=true`, `UCI_Elo=1900`, and `go movetime 600`, the published binary returned best moves for both 36-piece Boss positions and both 44-piece positions with eight additional White pieces. The tested 44-piece FENs were `rnbqkbnr/pppppppp/NN4NN/8/4P3/RRBBQQNN/PPPP1PPP/RNBQKBNR b KQkq e3 0 1` and its Inquisition counterpart with `BB4BB` in place of `NN4NN`. The moves were legal when replayed through the project’s pinned chess.js 1.4.0: Crusader 36 `a7b6`, Inquisition 36 `h7g6`, Crusader 44 `g8h6`, Inquisition 44 `g8h6`. The binary advertises `UCI_Elo` 500–2850 and `Skill Level` −20–20, so 1900 is supported. The Node wrapper needed a test-only preload that disables Node 24’s global `fetch`, because its file-based WASM path was otherwise passed to `fetch` as an invalid URL; this was not a project change.
-
-The browser portion is incompatible with the current no-header target. The published WASM requests shared WebAssembly memory during startup, before a `Threads=1` UCI command can be sent. In a real browser tab served locally without COOP/COEP, `crossOriginIsolated` was `false`, `SharedArrayBuffer` was undefined, and `Stockfish()` threw `ReferenceError: SharedArrayBuffer is not defined` at `stockfish.js:23`. Thus `Threads=1` does not make this published build usable on ordinary, non-isolated GitHub Pages. [GitHub’s Pages header discussion](https://github.com/orgs/community/discussions/54257) records that custom response headers are not supported; the upstream [Emscripten README](https://github.com/fairy-stockfish/fairy-stockfish.wasm/blob/nnue/src/emscripten/README.md) confirms its browser UCI wrapper and build path, but the tested release is pthread/shared-memory based. The npm package proves legal position and UCI strength compatibility in Node, not the required local browser deployment compatibility. No engine files or dependencies were added. A separate single-threaded browser build or a different non-SAB browser UCI engine would need to be selected and independently verified before integration.
+The prior Stockfish.js 19 Lite artifact rejected more than 32 pieces and could not serve the original expanded Boss setup. Its package remains present for historical/source compatibility but is no longer selected by `src/main.ts`. The published Fairy-Stockfish package solved the piece-count limit in Node and Chromium. All source and notices for the selected GPL engine are local; the project itself has no top-level license declaration, so this evidence documents artifact provenance and included obligations rather than making a legal interpretation of the overall project.

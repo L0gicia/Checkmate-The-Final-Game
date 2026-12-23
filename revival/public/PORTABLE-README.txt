@@ -11,7 +11,7 @@ Manual local-only steps, if you prefer them:
   python3 Start-Checkmate.py --no-open
 
 Run that command from this folder, then open:
-  http://127.0.0.1:8765/
+  http://127.0.0.1:8765/Checkmate-The-Final-Game/
 
 The default port is intentionally stable because browser saves belong to the
 origin and browser profile. If port 8765 is occupied, the launcher will stop
@@ -26,7 +26,7 @@ Directly opening index.html from file:// can leave the startup help visible
 because browser security blocks module workers or WebAssembly for local files.
 Follow this note or use a launcher; do not remove browser security protections.
 
-The first mode is Solo Ante Run. You play White. Stockfish replies locally.
+The first mode is Solo Ante Run. You play White. Fairy-Stockfish replies locally.
 The solo run includes an eight-ante structural ladder, a persistent individual
 White roster, market cash-out and shop transitions. Later encounter quotas and
 engine settings remain placeholders, not calibrated balance. The Chess Market
@@ -39,5 +39,9 @@ Hotseat Practice and Scoring Lab are optional practice modes. The Scoring Lab
 uses a labeled provisional +6 rook fixture and a visible highest-base-category
 overlap policy. Neither practice mode affects the solo ante run.
 
-All files under engine/ are local. Stockfish 19 Lite single-threaded UCI
-engine files and full GPLv3 license/source notice are included there.
+All files under engine/ are local. Fairy-Stockfish 1.1.12 single-threaded UCI
+files, full GPLv3 notice and exact upstream source archive are included there.
+The app installs a service worker only under the app folder to provide the
+cross-origin isolation required by its shared-memory WebAssembly build. It
+does not cache requests. “Remove this app’s isolation worker” in the engine
+panel unregisters that exact app-scoped worker.

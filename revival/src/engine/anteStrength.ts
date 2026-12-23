@@ -26,7 +26,8 @@ const LATER_ANTES: readonly EncounterEngineConfig[] = Array.from({ length: 7 * E
     tierName: `Ante ${ante} · ${['Small Blind', 'Big Blind', 'Boss Blind'][blindIndex]}`,
     status: 'provisional',
     mode: 'native-elo',
-    targetElo: NATIVE_TARGETS_AT_ANTE_TWO[blindIndex] + (ante - 2) * NATIVE_TARGET_STEP_PER_ANTE,
+    // The pinned Fairy-Stockfish UCI build advertises a maximum of 2850.
+    targetElo: Math.min(2850, NATIVE_TARGETS_AT_ANTE_TWO[blindIndex] + (ante - 2) * NATIVE_TARGET_STEP_PER_ANTE),
     // Keep the previously established increasing search budget as a separate tuning axis.
     moveTimeMs: 650 + offset * 50,
   };

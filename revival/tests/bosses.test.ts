@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BOSS_REGISTRY, PLAYABLE_BOSS_REGISTRY, advanceBoss, bossForOrdinal, bossReward, initialBossState } from '../src/roguelike/bosses';
 import { beginEncounter, createAnteRun, recordEngineOutcome, recordPlayerMove } from '../src/roguelike/anteRun';
 import { bossOpponentPieces } from '../src/roguelike/bosses';
-import { buildEncounterPosition, createInitialArmy } from '../src/roguelike/army';
+import { buildEncounterPosition, createInitialArmy, recruitTemperedRook } from '../src/roguelike/army';
 import { readSave, createSave, serializeSave } from '../src/roguelike/save';
 import { createGame } from '../src/game';
 import { encounterAt } from '../src/roguelike/progression';
@@ -23,6 +23,40 @@ describe('seeded boss registry and tactic counters', () => {
       if ('reason' in built) continue;
       expect(extras.map((piece) => built.boardIds[piece.square])).toEqual(extras.map((piece) => piece.id));
       expect(extras.every((piece) => piece.type === type)).toBe(true);
+      const game = createGame(built.fen);
+      for (const piece of extras) expect(game.get(piece.square)).toMatchObject({ type, color: 'b' });
+      expect(built.fen.split('/')[2]).toBe(type === 'n' ? 'nn4nn' : 'bb4bb');
+      expect(game.inCheck()).toBe(false);
+      expect(game.outcome()).toBeNull();
+      expect(game.move('e2', 'e4')).not.toBeNull();
+      expect(game.turn()).toBe('b');
+      expect(game.fen()).toBe(`${type === 'n' ? 'rnbqkbnr/pppppppp/nn4nn' : 'rnbqkbnr/pppppppp/bb4bb'}/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1`);
+      expect(game.inCheck()).toBe(false);
+      expect(game.outcome()).toBeNull();
+    }
+  });
+
+  it('builds correctly colored 44-piece controlled engine positions from the production roster and Boss builder', () => {
+    for (const [id, type] of [['the-crusader', 'n'], ['the-inquisition', 'b']] as const) {
+      let army = createInitialArmy();
+      for (const square of ['a3', 'b3', 'c3', 'd3', 'e3', 'f3', 'g3', 'h3'] as const) {
+        const recruit = recruitTemperedRook(army, square);
+        expect(recruit).not.toHaveProperty('error');
+        if ('error' in recruit) continue;
+        army = recruit.army;
+      }
+      const built = buildEncounterPosition(army, 2, bossOpponentPieces(id, 2));
+      expect(built).toHaveProperty('valid', true);
+      if ('reason' in built) continue;
+      expect(built.fen).toBe(`${type === 'n' ? 'rnbqkbnr/pppppppp/nn4nn' : 'rnbqkbnr/pppppppp/bb4bb'}/8/8/RRRRRRRR/PPPPPPPP/RNBQKBNR w kqKQ - 0 1`);
+      expect(built.fen.split('/')[2]).toBe(type === 'n' ? 'nn4nn' : 'bb4bb');
+      expect(built.fen.split('/')[5]).toBe('RRRRRRRR');
+      for (const square of ['a6', 'b6', 'g6', 'h6'] as const) expect(createGame(built.fen).get(square)).toMatchObject({ type, color: 'b' });
+      const blackToMoveFen = built.fen.replace(' w ', ' b ');
+      const game = createGame(blackToMoveFen);
+      expect(game.inCheck()).toBe(false);
+      expect(game.outcome()).toBeNull();
+      expect(game.legalMoves('a6').length).toBeGreaterThan(0);
     }
   });
 

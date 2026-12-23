@@ -36,12 +36,13 @@
         <div class="eyebrow">LOCAL OPPONENT</div><h2 id="engine-station-heading">Opening Lessons</h2>
         <p id="engine-strength" class="engine-settings"></p>
         <p id="engine-rating">Elo estimate: uncalibrated</p>
-        <p id="engine-message" class="engine-message" aria-live="polite">Loading the local Stockfish engine…</p>
+        <p id="engine-message" class="engine-message" aria-live="polite">Preparing the isolated local Fairy-Stockfish engine…</p>
         <button id="recover-engine" class="undo" hidden>Retry local engine</button>
         <div id="launch-help" role="status" hidden>
           <strong>Starting the local engine?</strong>
-          <p>Extract this ZIP first. Double-click <code>Start-Checkmate.bat</code> on Windows or <code>Start-Checkmate.command</code> on macOS/Linux. Or follow the local-only steps in <a href="./PORTABLE-README.txt">PORTABLE-README.txt</a>.</p>
+          <p>Extract this ZIP first. Fairy-Stockfish needs the app-scoped isolation worker. Double-click <code>Start-Checkmate.bat</code> on Windows or <code>Start-Checkmate.command</code> on macOS/Linux. Or follow the local-only steps in <a href="./PORTABLE-README.txt">PORTABLE-README.txt</a>.</p>
         </div>
+        <p class="engine-settings"><a href="./unregister-isolation.html">Remove this app’s isolation worker</a></p>
       </section>
       <section id="master-card-panel" class="master-card-panel" aria-labelledby="master-cards-heading" hidden>
         <div class="master-card-title"><h2 id="master-cards-heading">Master Cards</h2>
@@ -103,6 +104,7 @@
   <footer>Original charcoal, stone, green and gold identity. All game code and engine assets run locally.</footer>
   <div id="promotion" class="promotion" role="dialog" aria-modal="true" aria-labelledby="promotion-title" hidden><div class="promotion-card"><div class="eyebrow">PROMOTION</div><h2 id="promotion-title">Choose a piece</h2><p>Use the buttons or press Q, R, B, or N.</p><div id="promotion-options" class="promotion-options"></div></div></div>
 </main>
+<script src="./engine/fairy-stockfish-1.1.12/stockfish.js"></script>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

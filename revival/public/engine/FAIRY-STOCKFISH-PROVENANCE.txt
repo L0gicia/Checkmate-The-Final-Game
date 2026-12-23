@@ -1,0 +1,21 @@
+Fairy-Stockfish browser UCI package
+===================================
+
+Published package: fairy-stockfish-nnue.wasm@1.1.12
+Exact upstream source commit: b2e693ef1e111233ce3fb40685921708b3276ed6
+Source: https://github.com/fairy-stockfish/fairy-stockfish.wasm/tree/b2e693ef1e111233ce3fb40685921708b3276ed6
+Package integrity (npm): sha512-E0z5fvgZgIK0NoLmI6krWt5g362G4mZguANy8obTXL7EFPzyOyQn9A8OmBcjRe/s4see2s9okfULTGVnCu+1XQ==
+Upstream license and author attribution: Copying.txt and AUTHORS in this directory.
+Corresponding complete source and build recipes: FAIRY-STOCKFISH-SOURCE-1.1.12.tar.gz.
+
+The exact published npm package contains the UCI JavaScript, worker and WASM
+artifacts; its CI publishes the no-embedded-NNUE build. It contains no NNUE
+network. The binary advertises Skill Level 0–20 and UCI_Elo 500–2850. A 1-thread
+worker retains these controls. No external network, remote runtime or service is
+used. The UCI Elo value is an engine setting, not a measured human rating.
+
+The Checkmate adapter is project-authored and kept separate from these upstream
+artifacts. The app's isolation service worker is also project-authored rather
+than a copied coi-serviceworker distribution; it only adds COOP/COEP to same-
+origin responses within the exact Checkmate app scope and does not cache or
+rewrite credentials.

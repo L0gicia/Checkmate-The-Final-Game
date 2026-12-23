@@ -16,7 +16,7 @@ describe('data-driven encounter ladder', () => {
     expect(getEncounterEngineConfig(0)).toMatchObject({ mode: 'skill', skillLevel: 0 });
     expect([1, 2].map((i) => { const config = getEncounterEngineConfig(i); return config.mode === 'native-elo' ? config.targetElo : null; })).toEqual([1500, 1900]);
     const last = getEncounterEngineConfig(23);
-    expect(last).toMatchObject({ mode: 'native-elo', targetElo: 2950, status: 'provisional' });
+    expect(last).toMatchObject({ mode: 'native-elo', targetElo: 2850, status: 'provisional' });
     expect(encounterAt(23).tier).toBe('placeholder');
     expect(() => getEncounterEngineConfig(24)).toThrow(RangeError);
   });

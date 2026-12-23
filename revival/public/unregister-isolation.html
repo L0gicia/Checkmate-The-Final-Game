@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Remove Checkmate isolation worker</title>
+<body><main><h1>Remove Checkmate isolation worker</h1><p>This only removes the exact worker registered for this app folder.</p><button id="remove">Unregister this app worker</button><p id="result" role="status"></p><script>
+document.querySelector('#remove').addEventListener('click', async () => {
+  const root = new URL('./', location.href);
+  const script = new URL('coi-serviceworker.js', root).href;
+  let removed = false;
+  for (const registration of await navigator.serviceWorker.getRegistrations()) {
+    if (registration.scope === root.href && registration.active?.scriptURL === script) removed = (await registration.unregister()) || removed;
+  }
+  document.querySelector('#result').textContent = removed ? 'The Checkmate app worker was removed. Reload to return to normal browser isolation.' : 'No exact Checkmate worker was registered at this app path.';
+});
+</script></main></body></html>
