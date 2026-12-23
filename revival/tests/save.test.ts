@@ -56,9 +56,12 @@ describe('versioned local run persistence', () => {
     white('g1', 'f3', 'qa:nf3');
     black('c8', 'h3', 'qa:bh3');
     white('d2', 'd3', 'qa:d3');
-    black('h3', 'c8', 'qa:bxc1');
+    black('h6', 'c1', 'qa:bxc1');
     expect(run).toMatchObject({ phase: 'playing', match: 'Boss Blind', score: 144, movesLeft: 45, checksLeft: 3, turn: 'player' });
     expect(run.army.pieces[bishopId]).toMatchObject({ status: 'captured', editionId: 'glass' });
+    expect(run.army.capturedIds).toEqual(['white:b:f1', 'white:q:d1', 'white:b:c1']);
+    expect(game.history()).toEqual(['Bxf7+', 'Bxf7', 'e4', 'd6', 'Qh5', 'Bxh5', 'Nf3', 'Bh3', 'd3', 'Bxc1']);
+    expect(game.fen()).toBe('rn1qkbnr/ppp1p1pp/bb1p4/7b/4P3/3P1N1b/PPP2PPP/RNb1K2R w KQkq - 0 6');
     expect(run.masterCards).toContainEqual({ id: 'qa:true-rook', cardId: 'rook-tempering' });
     const raw = serializeSave(createSave(run, game));
     const read = readSave(raw);
@@ -67,10 +70,13 @@ describe('versioned local run persistence', () => {
     const restored = restoreGame(read.value);
     expect(read.value.run).toMatchObject({ phase: 'playing', match: 'Boss Blind', score: 144, movesLeft: 45, checksLeft: 3, turn: 'player' });
     expect(read.value.run.army.pieces[bishopId]).toMatchObject({ status: 'captured', editionId: 'glass' });
+    expect(read.value.run.army.capturedIds).toEqual(['white:b:f1', 'white:q:d1', 'white:b:c1']);
     expect(read.value.run.masterCards).toContainEqual({ id: 'qa:true-rook', cardId: 'rook-tempering' });
     expect(read.value.run.processedEventIds).toContain('qa:previous-ordinary-skip');
     expect(restored.history()).toEqual(game.history());
+    expect(restored.history()).toEqual(['Bxf7+', 'Bxf7', 'e4', 'd6', 'Qh5', 'Bxh5', 'Nf3', 'Bh3', 'd3', 'Bxc1']);
     expect(restored.fen()).toBe(game.fen());
+    expect(restored.fen()).toBe('rn1qkbnr/ppp1p1pp/bb1p4/7b/4P3/3P1N1b/PPP2PPP/RNb1K2R w KQkq - 0 6');
   });
 
   it('persists the exact three Greed destructions and one $25 credit across reload', () => {
