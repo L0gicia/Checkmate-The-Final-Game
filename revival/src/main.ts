@@ -36,6 +36,7 @@ let devArmyPreview = false;
 let devScoreFixture = false;
 let devIdentityPreview = false;
 let devLivePlayFixture = false;
+let devInquisitionTerminalFixture = false;
 let devBossFixture = false;
 let devBossCashoutFixture = false;
 let engine: UciEngine | null = null;
@@ -558,7 +559,8 @@ function renderRunTransition(screen: HTMLElement) {
     if (import.meta.env.DEV && devBossFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development boss fixture: no match was played to reach this preview.'; screen.append(fixture); }
     renderPrepBoard(screen);
     if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts on the setup board. Owned-piece movement preserves its stable identity.'; screen.append(fixture); }
-    if (devLivePlayFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development live-play fixture: seeded prep inventory and Glass outcome seed only. All moves, scores, engine replies, purchases and outcomes must be earned through the visible game.'; screen.append(fixture); }
+    if (devInquisitionTerminalFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development-only Inquisition terminal fixture: ordinary roster and held source cards; no score, history, cash-out or outcome is preloaded. Apply the cards and earn every score and engine response in this UI.'; screen.append(fixture); }
+    else if (devLivePlayFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development live-play fixture: seeded prep inventory and Glass outcome seed only. All moves, scores, engine replies, purchases and outcomes must be earned through the visible game.'; screen.append(fixture); }
     if (saveNotice) { const notice = document.createElement('p'); notice.className='save-notice'; notice.textContent=saveNotice; screen.append(notice); }
     const roster = document.createElement('section'); roster.className = 'army-prep'; roster.setAttribute('aria-label', 'Persistent White army');
     const rosterHeading = document.createElement('h3'); rosterHeading.textContent = `White army · ${rosterCount(run.army)}/${run.army.rosterCapacity} roster · ${deployedCount(run.army)}/${run.army.deployCapacity} deployed`; roster.append(rosterHeading);
@@ -800,7 +802,23 @@ document.addEventListener('keydown', (e) => {
 
 try {
   const search = new URLSearchParams(location.search);
-  if (import.meta.env.DEV && search.has('dev-live-play')) {
+  if (import.meta.env.DEV && search.has('dev-inquisition-terminal')) {
+    devLivePlayFixture = true;
+    devInquisitionTerminalFixture = true;
+    const seed = 'qa-inquisition-terminal-8';
+    const base = createAnteRun(seed, 'prep');
+    const position = buildEncounterPosition(base.army, 2, bossOpponentPieces('the-inquisition', 2));
+    if (!('reason' in position)) {
+      run = { ...base, encounterIndex: 2, ante: 1, match: MATCHES[2], goal: encounterAt(2).goal,
+        encounterStartFen: position.fen, boardIds: position.boardIds, boss: initialBossState('the-inquisition'), bossOrdinal: 0,
+        cash: 0, score: 0, phase: 'prep', turn: 'player', movesLeft: MOVES_PER_ANTE, checksLeft: 4,
+        consumables: ['Chaturanga: The Princess', 'Cards of Chess: Deja Vu'],
+        heldConsumableIds: [`${seed}:held:princess`, `${seed}:held:deja-vu`], nextHeldConsumableSerial: 2,
+        message: 'Development-only Inquisition terminal fixture: ordinary 16-piece roster, four source-defined Inquisition bishops, two held source cards, no score, outcome, cash-out or move history. Seeded Glass rolls are non-shattering.' };
+      soloGame = createGame(run.encounterStartFen); game = soloGame;
+    }
+    history.replaceState(null, '', location.pathname);
+  } else if (import.meta.env.DEV && search.has('dev-live-play')) {
     devLivePlayFixture = true;
     const seed = Array.from({ length: 1000 }, (_, index) => `qa-live-play-${index}`).find((candidate) => seededValue(candidate, 'glass', 0) < 0.2)!;
     const base = createAnteRun(seed, 'prep');
