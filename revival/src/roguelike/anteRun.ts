@@ -149,12 +149,13 @@ function withPackAliases(run: AnteRun, packSlots: ProtectedPackSlot[], activePac
 }
 
 const categoryForTag: Partial<Record<CheckTag, string>> = {
-  direct: 'Direct Check', capture: 'Capture Check', discovered: 'Discovered Check', double: 'Double Check',
+  direct: 'Direct Check', discovered: 'Discovered Check', double: 'Double Check',
   promotion: 'Promotion Check', castling: 'Castling Check', 'en-passant': 'En Passant Check',
   cross: 'Cross Check',
+  'disambiguated-single': 'Singly Disambiguated Check', 'disambiguated-double': 'Doubly Disambiguated Check',
 };
 export type PrimaryCategorySelector = (categories: readonly CheckCategory[]) => CheckCategory | undefined;
-export const highestUnupgradedBaseProduct: PrimaryCategorySelector = (categories) => [...categories].sort((a, b) => b.baseChips * b.baseMultiplier - a.baseChips * a.baseMultiplier || CHECK_CATEGORIES.indexOf(a) - CHECK_CATEGORIES.indexOf(b))[0];
+export const highestUnupgradedBaseProduct: PrimaryCategorySelector = (categories) => [...categories].sort((a, b) => CHECK_CATEGORIES.indexOf(a) - CHECK_CATEGORIES.indexOf(b))[0];
 export const overlapPolicyDescription = 'Default, configurable policy: overlapping tags select the category with the highest level-1 (unupgraded) base chips × multiplier; only after selection does its purchased level apply. Cross Check is a tag; an en-passant Cross Check keeps both tags and En Passant wins the default product comparison.';
 
 export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct): CheckScoreBreakdown | null {
@@ -162,9 +163,11 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
   if (classified.status !== 'check') return null;
   const categories = classified.tags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoryForTag[tag])).filter((category): category is CheckCategory => !!category);
   if (!categories.length) return null;
+  const after = new Chess(classified.move.after);
+  const bishopMate = classified.tags.includes('disambiguated-double') && classified.tags.includes('capture') && after.isCheckmate() && classified.checkers.some((square) => after.get(square)?.type === 'b');
+  if (bishopMate) categories.push(CHECK_CATEGORIES.find((item) => item.name === 'Doubly Disambiguated Bishop Capture Mate')!);
   const category = selectCategory(categories);
   if (!category || !categories.includes(category)) return null;
-  const after = new Chess(classified.move.after);
   const movingId = boardIds?.[move.from] ?? boardIds?.[move.to];
   let castlingRookId: string | undefined;
   let castlingRookSquare: string | undefined;
@@ -187,7 +190,7 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
     ];
     return [{ name: `${piece.type.toUpperCase()} on ${square}${pieceId ? ` · ${pieceId}` : ' (provisional)'}`, type: piece.type, chips, ...(extraChipBonuses.length ? { extraChipBonuses } : {}), ...(pieceId ? { pieceId, square } : {}), ...(instance?.editionId ?? instance?.modifierIds.includes('tempered') ? { editionId: (instance?.editionId ?? 'tempered') as 'tempered' } : {}), ...(instance?.auraId ? { auraId: instance.auraId } : {}), ...(instance?.headId ? { headId: instance.headId } : {}) }];
   });
-  return calculateCheckScore({ category, tags: classified.tags, level: levels[category.name] ?? 1, pieces, masterCards });
+  return calculateCheckScore({ category, tags: classified.tags, level: levels[category.name] ?? 1, pieces, masterCards, captureLevel: levels['Capture Bonus'] ?? 1 });
 }
 
 export function pieceChipBonus(run: AnteRun, piece: 'rook' | 'knight'): number {

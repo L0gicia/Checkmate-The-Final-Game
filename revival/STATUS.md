@@ -10,6 +10,13 @@
 
 # Revival status
 
+## Stage 2 checkpoint — partial and not accepted
+
+- Saved forward on `restoration/original-vision` from baseline `fd75743f771b73deb09143fcd76f344d1acb0bdc`. This is a durability checkpoint only, not a release or review acceptance.
+- Partial edits touch `src/roguelike/checkScore.ts`, `classifyCheck.ts`, `scoreEngine.ts`, and `anteRun.ts`: ten category declarations, fixed-priority selection, SAN disambiguation tags, a distinct Cross predicate attempt, and independent Capture bonus score trace are present.
+- Verification at this checkpoint: typecheck passes; full suite is **102 passed / 36 failed / 138 total**. Baseline was **116 passed / 22 expected-red / 138 total**. Existing Scoring Lab and solo-move assertions regressed; do not accept this checkpoint as Stage 2 complete.
+- Not yet implemented: four-check accounting, mate score doubling, approved draw continuation/cash preservation, actual capture-income credit, random ordinary skip and Boss skip rejection, Chaturanga named upgrade. The Stage 2 checkpoint remains open. Roster, Glass, market, and boss implementation have not been expanded.
+
 ## Checkpoint 28 — rare jackpot quota balance (release preparation)
 
 - Baseline was source `1e8573c122824c8ed21c34193eac4d92c65086e9`; original main is `4bfe289c38445ca845982475d43771054b87cb26`; public artifact was `b35649238aa28d28fd2bad6e1e37e629cd3c5935`. David selected rare jackpot clears: ordinary baseline checks should generally need multiple scoring moves, while exceptional tactical combinations and powered-up builds may clear in one. No hard minimum or synergy cap was added.

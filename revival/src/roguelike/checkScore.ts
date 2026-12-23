@@ -15,13 +15,15 @@ export interface CheckCategory {
 }
 export const CHECK_CATEGORIES: readonly CheckCategory[] = [
   { name: 'Direct Check', baseChips: 5, baseMultiplier: 1, chipsPerLevel: 10, multiplierPerLevel: 1 },
-  { name: 'Capture Check', baseChips: 20, baseMultiplier: 2, chipsPerLevel: 15, multiplierPerLevel: 1 },
-  { name: 'Double Check', baseChips: 30, baseMultiplier: 3, chipsPerLevel: 20, multiplierPerLevel: 2 },
-  { name: 'Discovered Check', baseChips: 30, baseMultiplier: 4, chipsPerLevel: 30, multiplierPerLevel: 3 },
+  { name: 'Discovered Check', baseChips: 30, baseMultiplier: 3, chipsPerLevel: 20, multiplierPerLevel: 2 },
+  { name: 'Double Check', baseChips: 30, baseMultiplier: 4, chipsPerLevel: 30, multiplierPerLevel: 3 },
   { name: 'Promotion Check', baseChips: 35, baseMultiplier: 4, chipsPerLevel: 15, multiplierPerLevel: 2 },
   { name: 'Castling Check', baseChips: 60, baseMultiplier: 7, chipsPerLevel: 30, multiplierPerLevel: 3 },
   { name: 'Cross Check', baseChips: 100, baseMultiplier: 8, chipsPerLevel: 40, multiplierPerLevel: 4 },
   { name: 'En Passant Check', baseChips: 120, baseMultiplier: 12, chipsPerLevel: 35, multiplierPerLevel: 3 },
+  { name: 'Singly Disambiguated Check', baseChips: 140, baseMultiplier: 14, chipsPerLevel: 40, multiplierPerLevel: 4 },
+  { name: 'Doubly Disambiguated Check', baseChips: 160, baseMultiplier: 16, chipsPerLevel: 50, multiplierPerLevel: 3 },
+  { name: 'Doubly Disambiguated Bishop Capture Mate', baseChips: 200, baseMultiplier: 20, chipsPerLevel: 100, multiplierPerLevel: 10 },
 ] as const;
 
 export interface PieceChipInput {
@@ -47,6 +49,7 @@ export interface CheckScoreBreakdown {
   readonly tags: readonly import('./classifyCheck').CheckTag[];
   readonly secondaryTags: readonly import('./classifyCheck').CheckTag[];
   readonly operations: readonly import('./scoreEngine').TraceOperation[];
+  readonly captureBonus?: { readonly chips: number; readonly multiplier: number; readonly level: number };
 }
 
 /** Level 1 is the catalog base; each later level adds the legacy increment. */

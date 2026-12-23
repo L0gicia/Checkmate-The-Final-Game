@@ -42,6 +42,7 @@ export interface ScoreEngineResult {
   readonly pieceChipTotal: number;
   readonly categoryBaseChips: number;
   readonly categoryLevelChips: number;
+  readonly captureBonus: { readonly chips: number; readonly multiplier: number; readonly level: number };
 }
 
 // Multipliers are held in thousandths so every state transition is deterministic.
@@ -83,6 +84,7 @@ export interface ScoreEngineInput {
   readonly level: number;
   readonly pieces: readonly PieceScoreSource[];
   readonly masterCards?: readonly ScoreCardSource[];
+  readonly captureLevel?: number;
 }
 
 /** Pure ordered calculation. Card inventory/order is input data; no event, cash or RNG is consumed. */
@@ -108,6 +110,14 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   if (level > 1) add('category', 'add-chips', `category:${category.name}:level:${level}`, category.name, `category:${category.name}`, (level - 1) * category.chipsPerLevel, 0, `Chessvolution level ${level}`);
   const levelMult = (level - 1) * category.multiplierPerLevel;
   if (levelMult) add('category', 'add-multiplier', `category:${category.name}`, category.name, undefined, 0, levelMult * MULT_SCALE, `Chessvolution level ${level}`);
+
+  const captureLevel = tags.includes('capture') ? Math.max(1, input.captureLevel ?? 1) : 0;
+  const captureChips = captureLevel ? 15 * captureLevel : 0;
+  const captureMultiplier = captureLevel;
+  if (captureLevel) {
+    add('category', 'add-chips', 'capture-bonus', 'Capture bonus', 'capture-bonus', captureChips, 0, `Independent Capture bonus level ${captureLevel}`);
+    add('category', 'add-multiplier', 'capture-bonus', 'Capture bonus', 'capture-bonus', 0, captureMultiplier * MULT_SCALE, `Independent Capture bonus level ${captureLevel}`);
+  }
 
   const orderedPieces = [...input.pieces].sort((a, b) => (a.square ?? '').localeCompare(b.square ?? '') || (a.pieceId ?? '').localeCompare(b.pieceId ?? ''));
   const seenIds = new Set<string>();
@@ -146,5 +156,5 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   const categoryLevelChips = (level - 1) * category.chipsPerLevel;
   const frozenPieces = Object.freeze(orderedPieces.map((p) => Object.freeze({ name: p.name, chips: p.chips, ...(p.pieceId ? { pieceId: p.pieceId } : {}), ...(p.square ? { square: p.square } : {}) })));
   const categoryTag: Partial<Record<string, CheckTag>> = { 'Direct Check': 'direct', 'Capture Check': 'capture', 'Double Check': 'double', 'Discovered Check': 'discovered', 'Promotion Check': 'promotion', 'Castling Check': 'castling', 'Cross Check': 'cross', 'En Passant Check': 'en-passant' };
-  return Object.freeze({ category: category.name, primaryCategory: category.name, tags: Object.freeze([...tags]), secondaryTags: Object.freeze(tags.filter((tag) => tag !== categoryTag[category.name])), level, chips, multiplier: mult / MULT_SCALE, points, total: points, operations: Object.freeze(finalOps), pieceChips: frozenPieces, pieceChipTotal, categoryBaseChips: category.baseChips, categoryLevelChips });
+  return Object.freeze({ category: category.name, primaryCategory: category.name, tags: Object.freeze([...tags]), secondaryTags: Object.freeze(tags.filter((tag) => tag !== categoryTag[category.name])), level, chips, multiplier: mult / MULT_SCALE, points, total: points, operations: Object.freeze(finalOps), pieceChips: frozenPieces, pieceChipTotal, categoryBaseChips: category.baseChips, categoryLevelChips, captureBonus: Object.freeze({ chips: captureChips, multiplier: captureMultiplier, level: captureLevel }) });
 }

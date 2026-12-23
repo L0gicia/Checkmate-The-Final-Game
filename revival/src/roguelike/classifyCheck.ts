@@ -1,6 +1,6 @@
 import { Chess, type Move, type Square } from 'chess.js';
 
-export type CheckTag = 'direct' | 'capture' | 'discovered' | 'double' | 'promotion' | 'castling' | 'en-passant' | 'cross';
+export type CheckTag = 'direct' | 'capture' | 'discovered' | 'double' | 'promotion' | 'castling' | 'en-passant' | 'cross' | 'disambiguated-single' | 'disambiguated-double';
 type LegalMoveInput = { from: Square; to: Square; promotion?: 'q' | 'r' | 'b' | 'n' };
 type ClassifiedMove = {
   move: Move;
@@ -50,7 +50,18 @@ export function classifyCheckMove(beforeFen: string, input: LegalMoveInput): Che
   if (move.isEnPassant()) tags.push('en-passant');
   // A Cross Check is an answer to the opponent's existing check that gives
   // check back on the same legal move. It is an independent descriptive tag.
-  if (answeredExistingCheck) tags.push('cross');
+  // Capture of a checking piece is not an interposition. Cross requires a
+  // non-capturing move that answers the existing line and itself checks.
+  if (answeredExistingCheck && !move.isCapture() && !move.isEnPassant() && movedPieceChecks) tags.push('cross');
+
+  // SAN disambiguation is the legal-move rule: count same-type alternatives
+  // to the destination before the move, then retain the discriminator width.
+  const alternatives = position.moves({ verbose: true }).filter((candidate) => candidate.to === move!.to && candidate.piece === move!.piece && candidate.from !== move!.from);
+  if (alternatives.length) {
+    const fileUnique = alternatives.every((candidate) => candidate.from[0] !== move!.from[0]);
+    const rankUnique = alternatives.every((candidate) => candidate.from[1] !== move!.from[1]);
+    tags.push(fileUnique || rankUnique ? 'disambiguated-single' : 'disambiguated-double');
+  }
 
   return { status: 'check', move, checkers, tags };
 }
