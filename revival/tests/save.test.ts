@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { Chess } from 'chess.js';
 import { createGame } from '../src/game';
-import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, PACK_FAMILY_DEFINITIONS, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, recordEngineOutcome, repositionRunPiece, useConsumable, type AnteRun, type Consumable } from '../src/roguelike/anteRun';
+import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, PACK_FAMILY_DEFINITIONS, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, purchaseRecruitAt, recordEngineOutcome, repositionRunPiece, SHOP_OFFERS, useConsumable, type AnteRun, type Consumable } from '../src/roguelike/anteRun';
 import { armyAtEncounterStart, buildEncounterPosition, recruitTemperedRook } from '../src/roguelike/army';
 import { encounterAt } from '../src/roguelike/progression';
 import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
@@ -138,13 +139,74 @@ describe('versioned local run persistence', () => {
     expect(restored.run.randomCounters.glass).toBe(1);
   });
 
+  it('keeps the completed Glass match replay separate from an edited post-cashout shop army', () => {
+    const seed = Array.from({ length: 1000 }, (_, i) => `qa-shatter-${i}`).find((value) => seededValue(value, 'glass', 0) < 0.2)!;
+    let run = beginEncounter(createAnteRun(seed, 'prep'));
+    const bishopId = 'white:b:f1';
+    run = { ...run, army: { ...run.army, pieces: { ...run.army.pieces, [bishopId]: { ...run.army.pieces[bishopId], editionId: 'glass', modifierIds: ['glass'] } } } };
+    const game = createGame(run.encounterStartFen);
+    for (const [from, to, eventId] of [['e2','e4','qa:e4'], ['f1','c4','qa:bc4']] as const) {
+      const result = commitSoloPlayerMove(run, game, from, to, undefined, eventId)!; run = result.run;
+      if (game.turn() === 'b') {
+        const reply = from === 'e2' ? game.move('e7','e5')! : game.move('b8','c6')!;
+        run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: reply.from, to: reply.to, color: 'b', flags: reply.flags })!;
+        run = recordEngineOutcome({ ...run, turn: 'engine' }, 'live', `${eventId}:reply`);
+      }
+    }
+    run = commitSoloPlayerMove(run, game, 'c4', 'f7', undefined, 'qa:bxf7')!.run;
+    expect(run.glassShatterMutations.map((mutation) => mutation.pieceId)).toContain(bishopId);
+    const nf6 = game.move('g8','f6')!;
+    run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: nf6.from, to: nf6.to, color: 'b', flags: nf6.flags })!;
+    run = continueCashOut(recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'qa:nf6'));
+    run = { ...run, consumables: ['Cards of Chess: Greed'], heldConsumableIds: ['qa:greed'], nextHeldConsumableSerial: 1 };
+    const beforeIds = new Set(run.army.destroyedIds);
+    run = useConsumable(run, 0, undefined, false, 'qa:greed-use');
+    const greedIds = run.army.destroyedIds.filter((id) => !beforeIds.has(id));
+    expect(greedIds).toHaveLength(3);
+    expect(run.cash).toBeGreaterThan(0);
+    const restored = roundTrip(run, game);
+    expect(restored.run.phase).toBe('shop');
+    expect(restored.run.cash).toBe(run.cash);
+    expect(restored.run.army.destroyedIds).toEqual(run.army.destroyedIds);
+    expect(restored.run.glassShatterMutations).toEqual(run.glassShatterMutations);
+    expect(restored.game.history()).toEqual(game.history());
+    expect(restored.game.fen()).toBe(game.fen());
+  });
+
+  it('round-trips paid recruitment and Apocalypse from shop through fresh next prep and encounter', () => {
+    const seed = 'shop-recruit-apocalypse-boundary';
+    const game = createGame();
+    const cleared = recordEngineOutcome({ ...beginEncounter(createAnteRun(seed, 'prep')), turn: 'engine', score: 70 }, 'live', 'boundary:clear');
+    let shop = continueCashOut(cleared);
+    const recruit = SHOP_OFFERS.find((offer) => offer.kind === 'recruit');
+    if (!recruit || recruit.kind !== 'recruit') throw new Error('Expected a source-backed recruit offer.');
+    const otherOffer = SHOP_OFFERS.find((offer) => offer.id !== recruit.id)!;
+    shop = purchaseRecruitAt({ ...shop, cash: Math.max(20, shop.cash), offers: [recruit, otherOffer] }, recruit.id, 'a3', 'boundary:recruit');
+    shop = { ...shop, consumables: ['Cards of Chess: Apocalypse'], heldConsumableIds: ['boundary:apocalypse'], nextHeldConsumableSerial: 1 };
+    shop = useConsumable(shop, 0, ['white:n:b1', 'b3', 'c3'], true, 'boundary:apocalypse-use');
+    const restoredShop = roundTrip(shop, game);
+    expect(restoredShop.run.phase).toBe('shop');
+    expect(restoredShop.run.army.lineup.a3).toMatch(/^piece:/);
+    expect(restoredShop.run.army.lineup.b3).toMatch(/^piece:/);
+    expect(restoredShop.run.army.lineup.c3).toMatch(/^piece:/);
+    expect(restoredShop.game.history()).toEqual([]);
+    const nextPrep = leaveShop(restoredShop.run);
+    expect(nextPrep.phase).toBe('prep');
+    expect(roundTrip(nextPrep, restoredShop.game).run.encounterStartFen).toBe(nextPrep.encounterStartFen);
+    const next = beginEncounter(nextPrep);
+    const freshGame = createGame(next.encounterStartFen);
+    const active = roundTrip(next, freshGame);
+    expect(active.run.phase).toBe('playing');
+    expect(new Chess(active.game.fen()).fen()).toBe(new Chess(next.encounterStartFen).fen());
+  });
+
   it('replays an immediate Glass shatter mutation at its exact legal move boundary', () => {
     const game = createGame('4k3/8/8/8/8/8/3R4/K7 w - - 0 1');
     expect(game.move('d2', 'e2')?.san).toBe('Re2+');
     const pgn = game.pgn();
     expect(game.removePiece('e2')).toBe(true);
     const run = { ...createAnteRun('glass-replay', 'playing'), encounterStartFen: '4k3/8/8/8/8/8/3R4/K7 w - - 0 1', glassShatterMutations: [{ eventId: 'glass:re2', pieceId: 'white:r:h1', square: 'e2' as const, startSquare: 'h1' as const, ply: 1 }] };
-    const saved = { schema: 8, savedAt: 1, run, pgn } as Parameters<typeof restoreGame>[0];
+    const saved = { schema: 9, savedAt: 1, run, pgn, pgnStartFen: run.encounterStartFen } as Parameters<typeof restoreGame>[0];
     const restored = restoreGame(saved);
     expect(restored.fen()).toBe(game.fen());
     expect(restored.history()).toEqual(['Re2+']);
@@ -175,18 +237,29 @@ describe('versioned local run persistence', () => {
     expect(readSave(serializeSave(createSave(wrongTurn, createGame()))).kind).toBe('invalid');
   });
 
-  it('migrates schema 7 protected packs and voucher into schema 8 without charging or rerolling old choices', () => {
+  it('migrates schema 7 protected packs and voucher into schema 9 without charging or rerolling old choices', () => {
     const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('schema-seven-market', 'prep')), turn: 'engine', score: 70 }, 'live', 'schema-seven:clear'));
     const oldRun = structuredClone(shop) as unknown as Record<string, unknown>;
     delete oldRun.anteVoucherOfferId; delete oldRun.anteVoucherSold;
     const packSlots = oldRun.packSlots as Array<Record<string, unknown>>;
     for (const slot of packSlots) { slot.price = PACK_FAMILY_DEFINITIONS[slot.family as keyof typeof PACK_FAMILY_DEFINITIONS].price; delete slot.sizeId; delete slot.choices; }
     const result = readSave(JSON.stringify({ schema: 7, savedAt: Date.now(), run: oldRun, pgn: '' }));
-    expect(result, result.kind === 'invalid' ? result.reason : '').toMatchObject({ kind: 'valid', migrated: true, value: { schema: 8 } });
+    expect(result, result.kind === 'invalid' ? result.reason : '').toMatchObject({ kind: 'valid', migrated: true, value: { schema: 9 } });
     if (result.kind !== 'valid') return;
     expect(result.value.run.cash).toBe(shop.cash);
     expect(result.value.run.anteVoucherOfferId).toMatch(/:ante:1$/);
     expect(result.value.run.packSlots.every((slot) => slot.sizeId === 'legacy')).toBe(true);
+  });
+
+  it('migrates schema 8 replay start without relabeling already-applied Red Heads', () => {
+    const base = createAnteRun('schema-eight-head', 'prep');
+    const id = 'white:n:b1';
+    const run = { ...base, army: { ...base.army, pieces: { ...base.army.pieces, [id]: { ...base.army.pieces[id], headId: 'red' as const } } } };
+    const prior = { ...createSave(run, createGame(run.encounterStartFen)), schema: 8 as const } as Record<string, unknown>;
+    delete prior.pgnStartFen;
+    const migrated = readSave(JSON.stringify(prior));
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 9 } });
+    if (migrated.kind === 'valid') expect(migrated.value.run.army.pieces[id].headId).toBe('red');
   });
 
   it('migrates schema 5 check allowance from legal replay without resetting spent checks', () => {
@@ -206,7 +279,7 @@ describe('versioned local run persistence', () => {
     delete oldRun.checksLeft;
     const old = JSON.stringify({ schema: 5, savedAt: Date.now(), run: oldRun, pgn: game.pgn() });
     const migrated = readSave(old);
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 8, run: { checksLeft: 3 } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 9, run: { checksLeft: 3 } } });
     expect(migrated.kind === 'valid' && migrated.value.pgn).toBe(game.pgn());
     expect(readSave(JSON.stringify({ schema: 5, savedAt: Date.now(), run: { ...oldRun, checksLeft: 99 }, pgn: game.pgn() })).kind).toBe('invalid');
   });
@@ -242,7 +315,7 @@ describe('versioned local run persistence', () => {
     expect(restored.kind).toBe('valid');
     if (restored.kind !== 'valid') return;
     expect(restored.migrated).toBe(true);
-    expect(restored.value.schema).toBe(8);
+    expect(restored.value.schema).toBe(9);
     expect(restored.value.run.masterCards).toEqual([{ id: 'old-rook-card', cardId: 'rook-tempering' }]);
     expect(restored.value.run.army.pieces['piece:17'].editionId).toBe('tempered');
   });
@@ -355,7 +428,7 @@ describe('versioned local run persistence', () => {
     run = repositionRunPiece(run, rook.piece.id, 'a3');
     const prepared = beginEncounter(run);
     expect(prepared.encounterStartFen).not.toBe(beginEncounter(createAnteRun('plain-setup', 'prep')).encounterStartFen);
-    const restored = roundTrip(prepared).run;
+    const restored = roundTrip(prepared, createGame(prepared.encounterStartFen)).run;
     expect(restored.boardIds.a3).toBe(rook.piece.id);
     expect(restored.encounterStartFen).toBe(prepared.encounterStartFen);
   });

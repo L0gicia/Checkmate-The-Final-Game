@@ -5,16 +5,17 @@ import { encounterAt } from './progression';
 import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, migrateReservePiecesToSetup, validateArmy, applyMoveIdentity } from './army';
 import { BOSS_REGISTRY, bossForOrdinal, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
 
-export const SAVE_VERSION = 8;
-export const SAVE_KEY = 'checkmate.ante-run.v8';
+export const SAVE_VERSION = 9;
+export const SAVE_KEY = 'checkmate.ante-run.v9';
 export const LEGACY_SAVE_KEY = 'checkmate.ante-run.v1';
-export const PREVIOUS_SAVE_KEY = 'checkmate.ante-run.v7';
-export const OLDER_SAVE_KEY = 'checkmate.ante-run.v6';
-export const THIRD_SAVE_KEY = 'checkmate.ante-run.v5';
-export const FOURTH_SAVE_KEY = 'checkmate.ante-run.v4';
-export const FIFTH_SAVE_KEY = 'checkmate.ante-run.v3';
-export const SIXTH_SAVE_KEY = 'checkmate.ante-run.v2';
-export interface SavedRun { schema: typeof SAVE_VERSION; savedAt: number; run: AnteRun; pgn: string }
+export const PREVIOUS_SAVE_KEY = 'checkmate.ante-run.v8';
+export const OLDER_SAVE_KEY = 'checkmate.ante-run.v7';
+export const THIRD_SAVE_KEY = 'checkmate.ante-run.v6';
+export const FOURTH_SAVE_KEY = 'checkmate.ante-run.v5';
+export const FIFTH_SAVE_KEY = 'checkmate.ante-run.v4';
+export const SIXTH_SAVE_KEY = 'checkmate.ante-run.v3';
+export const SEVENTH_SAVE_KEY = 'checkmate.ante-run.v2';
+export interface SavedRun { schema: typeof SAVE_VERSION; savedAt: number; run: AnteRun; pgn: string; pgnStartFen: string }
 export type SaveRead = { kind: 'empty' } | { kind: 'valid'; value: SavedRun; migrated?: boolean } | { kind: 'invalid'; reason: string };
 
 const phases = new Set(['prep', 'playing', 'cashout', 'shop', 'pack', 'won', 'lost']);
@@ -55,7 +56,7 @@ function validPackSlot(value: unknown): value is ProtectedPackSlot {
   for (const card of slot.choices) { const index = remaining.indexOf(card); if (index < 0) return false; remaining.splice(index, 1); }
   return true;
 }
-export function createSave(run: AnteRun, game: { pgn(): string }): SavedRun { const copy = structuredClone(run); if (!Array.isArray(copy.heldConsumableIds) || copy.heldConsumableIds.length !== copy.consumables.length) copy.heldConsumableIds = copy.consumables.map((card, index) => `${copy.seed}:held:${index}:${card}`); if (!Number.isInteger(copy.nextHeldConsumableSerial) || copy.nextHeldConsumableSerial < copy.heldConsumableIds.length) copy.nextHeldConsumableSerial = copy.heldConsumableIds.length; return { schema: SAVE_VERSION, savedAt: Date.now(), run: copy, pgn: game.pgn() }; }
+export function createSave(run: AnteRun, game: { pgn(): string; initialFen(): string }): SavedRun { const copy = structuredClone(run); if (!Array.isArray(copy.heldConsumableIds) || copy.heldConsumableIds.length !== copy.consumables.length) copy.heldConsumableIds = copy.consumables.map((card, index) => `${copy.seed}:held:${index}:${card}`); if (!Number.isInteger(copy.nextHeldConsumableSerial) || copy.nextHeldConsumableSerial < copy.heldConsumableIds.length) copy.nextHeldConsumableSerial = copy.heldConsumableIds.length; return { schema: SAVE_VERSION, savedAt: Date.now(), run: copy, pgn: game.pgn(), pgnStartFen: game.initialFen() }; }
 export function serializeSave(save: SavedRun): string { return JSON.stringify(save); }
 
 function migratedChecksLeft(pgn: string): number {
@@ -82,7 +83,7 @@ function migrateVersionOne(value: Record<string, unknown>): SavedRun {
     : previousQuotaForEncounter(encounterIndex);
   const run = migrateRunData({ ...oldRun, encounterIndex, ante: encounter.ante, match: encounter.name, goal: legacyGoal, army: identity.army, boardIds: identity.boardIds, encounterStartFen: start.fen }, history);
   delete (run as unknown as Record<string, unknown>).matchIndex;
-  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run, pgn: history };
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run, pgn: history, pgnStartFen: inferPgnStartFen(history) };
 }
 
 function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
@@ -145,20 +146,20 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
 
 function migrateVersionTwo(value: Record<string, unknown>): SavedRun {
   if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
-  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn };
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn, pgnStartFen: inferPgnStartFen(value.pgn) };
 }
 
 function migrateVersionThree(value: Record<string, unknown>): SavedRun {
   if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
-  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn };
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn, pgnStartFen: inferPgnStartFen(value.pgn) };
 }
 function migrateVersionFour(value: Record<string, unknown>): SavedRun {
   if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
-  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn };
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn, pgnStartFen: inferPgnStartFen(value.pgn) };
 }
 function migrateVersionFive(value: Record<string, unknown>): SavedRun {
   if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
-  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn };
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn, pgnStartFen: inferPgnStartFen(value.pgn) };
 }
 function migrateVersionSix(value: Record<string, unknown>): SavedRun {
   if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
@@ -168,7 +169,7 @@ function migrateVersionSix(value: Record<string, unknown>): SavedRun {
   // only IDs already explicitly destroyed remain destroyed. No cash is minted.
   delete (run as unknown as Record<string, unknown>).glassPendingIds;
   delete (run as unknown as Record<string, unknown>).glassShatteredPendingIds;
-  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run, pgn: value.pgn };
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run, pgn: value.pgn, pgnStartFen: inferPgnStartFen(value.pgn) };
 }
 
 function reconstructPlayingRun(run: AnteRun, pgn: string): { chess: Chess; army: AnteRun['army']; boardIds: AnteRun['boardIds'] } {
@@ -217,7 +218,12 @@ function reconstructPlayingRun(run: AnteRun, pgn: string): { chess: Chess; army:
 function migrateVersionSeven(value: Record<string, unknown>): SavedRun {
   if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
   const run = migrateRunData(value.run as Record<string, unknown>, value.pgn);
-  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run, pgn: value.pgn };
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run, pgn: value.pgn, pgnStartFen: typeof value.pgnStartFen === 'string' ? value.pgnStartFen : inferPgnStartFen(value.pgn) };
+}
+function migrateVersionEight(value: Record<string, unknown>): SavedRun { return migrateVersionSeven(value); }
+function inferPgnStartFen(pgn: string): string {
+  const fenHeader = pgn.match(/^\[FEN "([^"]+)"\]$/m)?.[1];
+  return fenHeader ?? new Chess().fen();
 }
 
 export function readSave(raw: string | null): SaveRead {
@@ -232,6 +238,8 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 5) { value = migrateVersionFive(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 6) { value = migrateVersionSix(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 7) { value = migrateVersionSeven(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 8) { value = migrateVersionEight(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    if (typeof value.pgnStartFen !== 'string' && typeof value.pgn === 'string') value.pgnStartFen = inferPgnStartFen(value.pgn);
     if (value.schema !== SAVE_VERSION) return { kind: 'invalid', reason: `Save version ${String(value.schema)} is unsupported; the saved copy was preserved.` };
     const run = value.run as AnteRun | undefined;
     const bossIds = new Set(BOSS_REGISTRY.map((boss) => boss.id));
@@ -240,7 +248,7 @@ export function readSave(raw: string | null): SaveRead {
     const armyResult = validateArmy(run.army);
     if ('reason' in armyResult) return { kind: 'invalid', reason: `Saved army is invalid (${armyResult.reason}); the saved copy was preserved.` };
     const setupArmy = armyAtEncounterStart(run.army);
-    if (run.glassShatterMutations.length) {
+    if (run.phase === 'playing' && run.glassShatterMutations.length) {
       const pieces = { ...setupArmy.pieces }; const lineup = { ...setupArmy.lineup };
       for (const mutation of run.glassShatterMutations) { pieces[mutation.pieceId] = { ...pieces[mutation.pieceId], status: 'deployed' }; lineup[mutation.startSquare] = mutation.pieceId; }
       setupArmy.pieces = pieces; setupArmy.lineup = lineup;
@@ -249,7 +257,8 @@ export function readSave(raw: string | null): SaveRead {
     }
     const encounterPosition = buildEncounterPosition(setupArmy, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex));
     if ('reason' in encounterPosition || encounterPosition.fen !== run.encounterStartFen) return { kind: 'invalid', reason: 'Saved army does not match its legal encounter setup; the saved copy was preserved.' };
-    const chess = run.phase === 'playing' ? reconstructPlayingRun(run, value.pgn).chess : replayPgnWithMutations(new Chess(run.encounterStartFen), value.pgn, run.glassShatterMutations);
+    if (typeof value.pgnStartFen !== 'string' || run.phase === 'playing' && new Chess(value.pgnStartFen).fen() !== new Chess(run.encounterStartFen).fen()) return { kind: 'invalid', reason: 'Saved encounter replay start does not match its active board; the saved copy was preserved.' };
+    const chess = run.phase === 'playing' ? reconstructPlayingRun(run, value.pgn).chess : replayPgnWithMutations(new Chess(value.pgnStartFen), value.pgn, run.glassShatterMutations);
     if (run.phase === 'playing' && ((run.turn === 'engine' || run.turn === 'engine-error') !== (chess.turn() === 'b') || (run.turn === 'player' && chess.turn() !== 'w') || run.turn === 'done')) return { kind: 'invalid', reason: `Saved board (${chess.turn()} to move) and pending turn (${run.turn}) disagree; the saved copy was preserved.` };
     if (run.phase === 'playing') {
       const reconstructed = reconstructPlayingRun(run, value.pgn);
@@ -270,4 +279,4 @@ export function readSave(raw: string | null): SaveRead {
     return { kind: 'valid', value: value as SavedRun, ...(migrated ? { migrated: true } : {}) };
   } catch { return { kind: 'invalid', reason: 'Save could not be parsed as a legal game; the saved copy was preserved.' }; }
 }
-export function restoreGame(saved: SavedRun) { const game = createGame(saved.run.encounterStartFen); game.loadPgn(saved.pgn, saved.run.glassShatterMutations); return game; }
+export function restoreGame(saved: SavedRun) { const game = createGame(saved.pgnStartFen); game.loadPgn(saved.pgn, saved.run.glassShatterMutations); return game; }

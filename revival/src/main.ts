@@ -5,10 +5,10 @@ import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
-import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY } from './roguelike/save';
+import { readSave, createSave, serializeSave, restoreGame, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY } from './roguelike/save';
 import { buildEncounterPosition, currentPurchaseValue, deployedCount, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
 import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
@@ -47,8 +47,8 @@ let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 
 try {
   const currentRaw = localStorage.getItem(SAVE_KEY);
-  const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
-  if (stored.kind === 'valid') { run = stored.value.run; soloGame = createGame(run.encounterStartFen); soloGame.loadPgn(stored.value.pgn, run.glassShatterMutations); game = soloGame; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
+  const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(SEVENTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
+  if (stored.kind === 'valid') { run = stored.value.run; soloGame = restoreGame(stored.value); game = soloGame; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
 
@@ -118,15 +118,15 @@ function renderSharedConsumables() {
   run.consumables.forEach((item, index) => {
     const card = document.createElement('article'); card.className = 'hand-card';
     const name = document.createElement('h3'); name.textContent = item; card.append(name);
-    const metadata = { 'Chaturanga: Tempered Training': 'Choose one eligible non-king piece; add its durable Tempered edition.', 'Chaturanga: Laminated Polish': 'Choose one eligible non-king piece without an aura.', 'Chaturanga: The Princess': 'Choose one eligible non-king piece; apply the source-defined Glass edition.', 'Cards of Chess: Sacrifice!': 'Choose one eligible non-king piece; apply the source-defined Red Head.', 'Cards of Chess: Greed': 'Permanently destroy three randomly selected active non-kings and receive $25 total.', 'Recruitment: Reserve Knight': 'Unavailable under approved no-reserve rules; the card is retained.', 'Cards of Chess: Sacrifice Pair': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Sacrifice Trio': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Apocalypse': 'Choose one owned non-king and two vacant setup squares. Both distinct copies are created together.' } as Record<string, string>;
+    const metadata = { 'Chaturanga: Tempered Training': 'Choose one eligible non-king piece; add its durable Tempered edition.', 'Chaturanga: Laminated Polish': 'Choose one eligible non-king piece without an aura.', 'Chaturanga: The Princess': 'Choose one eligible non-king piece; apply the source-defined Glass edition.', 'Cards of Chess: Sacrifice!': 'Choose one eligible non-king piece; apply the source-defined Purple Head.', 'Cards of Chess: Deja Vu': 'Choose one eligible non-king piece; apply the source-defined Red Head.', 'Cards of Chess: Greed': 'Permanently destroy three randomly selected active non-kings and receive $25 total.', 'Recruitment: Reserve Knight': 'Unavailable under approved no-reserve rules; the card is retained.', 'Cards of Chess: Sacrifice Pair': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Sacrifice Trio': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Apocalypse': 'Choose one owned non-king and two vacant setup squares. Both distinct copies are created together.' } as Record<string, string>;
     const description = document.createElement('p'); description.textContent = metadata[item] ?? (item.includes('Study') ? 'Raise the named check category one level; does not alter the board.' : 'One-use effect. See the Field Guide for exact rules.'); card.append(description);
     const reason = mode !== 'solo' ? 'Solo run only.' : run.phase === 'playing' && (engineBusy || !engineReady || pendingPromotion || run.turn !== 'player')
       ? pendingPromotion ? 'Choose a promotion first.' : engineBusy || !engineReady ? 'Wait for the local engine to be ready.' : 'Available on a stable White turn only.'
       : consumableUseReason(run, item);
     if (reason) { const note = document.createElement('p'); note.className = 'hand-unavailable'; note.textContent = reason; card.append(note); }
     let target: HTMLSelectElement | null = null;
-    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Cards of Chess: Sacrifice!' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
-      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : item === 'Cards of Chess: Sacrifice!' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !piece.headId : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId)).sort((a,b)=>a.id.localeCompare(b.id));
+    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Cards of Chess: Sacrifice!' || item === 'Cards of Chess: Deja Vu' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
+      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : item === 'Cards of Chess: Sacrifice!' || item === 'Cards of Chess: Deja Vu' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !piece.headId : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId)).sort((a,b)=>a.id.localeCompare(b.id));
       target = document.createElement('select'); target.setAttribute('aria-label', `Target for ${item}`);
       const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = eligible.length ? `Choose target (${eligible.length} eligible)` : 'No eligible target'; target.append(placeholder);
       for (const piece of eligible) { const option = document.createElement('option'); option.value = piece.id; option.textContent = `${piece.type.toUpperCase()} · ${piece.id} · ${piece.status}`; target.append(option); }
@@ -164,7 +164,7 @@ function renderSharedConsumables() {
       }
       refreshHandButton = () => { if (button) button.disabled = !!reason || !target?.value || !apocalypseSquares[0].value || !apocalypseSquares[1].value || apocalypseSquares[0].value === apocalypseSquares[1].value; };
     }
-    button.disabled = !!reason || !!target || item.startsWith('Cards of Chess:') && item !== 'Cards of Chess: Sacrifice!' && item !== 'Cards of Chess: Greed';
+    button.disabled = !!reason || !!target || item.startsWith('Cards of Chess:') && item !== 'Cards of Chess: Sacrifice!' && item !== 'Cards of Chess: Deja Vu' && item !== 'Cards of Chess: Greed';
     if (item.startsWith('Cards of Chess:')) refreshHandButton();
     const heldId = run.heldConsumableIds[index];
     button.addEventListener('click', () => { const payload = item === 'Cards of Chess: Apocalypse' ? [target?.value ?? '', ...apocalypseSquares.map((select) => select.value)] : selectedTargets.length ? selectedTargets : target?.value || undefined; run = useConsumable(run, index, payload, !!acknowledge?.checked, `consume:${run.encounterIndex}:${heldId}`, heldId); update(); });
@@ -561,6 +561,17 @@ function renderRunTransition(screen: HTMLElement) {
       roster.append(row);
     }
     screen.append(roster);
+    if (run.match !== 'Boss Blind') {
+      const skip = transitionButton(`Skip ${run.match}`, 'skip-ordinary-blind', () => {
+        run = skipBlind(run, `${run.seed}:skip:${run.encounterIndex}`);
+        engineMessage = run.message;
+        update();
+        focusTransition('#transition-title');
+      });
+      skip.setAttribute('aria-label', `Skip ${run.match} for its random skip reward; forfeit the normal match payout`);
+      const skipNote = document.createElement('p'); skipNote.className = 'transition-note'; skipNote.textContent = 'Skipping grants a random skip reward and no regular match payout. Boss blinds cannot be skipped.';
+      screen.append(skip, skipNote);
+    }
     screen.append(transitionButton('Begin encounter', 'begin-encounter', () => { run=beginEncounter(run); if (run.phase !== 'playing') { update(); return; } soloEpoch += 1; soloGame=createGame(run.encounterStartFen); game=soloGame; engineError=null; engineMessage=run.message; update(); focusTransition('#run-hud-heading'); }, saveInvalid));
     screen.append(transitionButton('Restart run', 'prep-restart', () => { startSoloRun(); focusTransition('#transition-title'); }));
     return;
@@ -672,7 +683,8 @@ function renderRunTransition(screen: HTMLElement) {
   screen.append(offers);
   const oddsNote = document.createElement('details'); oddsNote.className = 'market-odds-panel';
   const oddsSummary = document.createElement('summary'); oddsSummary.textContent = 'Regular offer odds (provisional)';
-  const oddsText = document.createElement('p'); oddsText.textContent = `Type weights: ${Object.entries(SHOP_TYPE_WEIGHTS).map(([type, weight]) => `${type} ${weight}%`).join(' · ')}. Rarity weights are conditional by type: ${Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join(' · ')}. Empty buckets are removed and weights renormalized. Offers are sampled without replacement; later slots are conditional on earlier removals. Protected packs and vouchers use separate availability.`;
+  const typeWeightTotal = Object.values(SHOP_TYPE_WEIGHTS).reduce((sum, weight) => sum + weight, 0);
+  const oddsText = document.createElement('p'); oddsText.textContent = `Type odds from source weights (${Object.entries(SHOP_TYPE_WEIGHTS).map(([type, weight]) => `${type} ${weight}/${typeWeightTotal} (${(weight * 100 / typeWeightTotal).toFixed(1)}%)`).join(' · ')}). Rarity weights are conditional by type: ${Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join(' · ')}. Empty buckets are removed and weights renormalized; later slots are conditional on earlier removals. Protected packs and vouchers use separate availability.`;
   oddsNote.append(oddsSummary, oddsText); screen.append(oddsNote);
   const rerollCost = REROLL_START_COST + run.rerolls;
   screen.append(transitionButton(`Reroll regular offers · $${rerollCost}`, 'shop-reroll', () => { run = rerollShop(run); update(); focusTransition('#shop-heading'); }, run.cash < rerollCost));
@@ -783,7 +795,7 @@ try {
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-boss')) {
-    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossFixture = true;
       const base = createAnteRun('dev-preview-boss', 'prep');
@@ -810,7 +822,7 @@ try {
     practiceGame = createGame(mirrored ? 'k7/8/8/8/8/8/8/6RK w - - 0 1' : '7k/8/8/8/8/8/8/KR6 w - - 0 1');
     game = practiceGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-pack-reload')) {
-    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devPreviewSeeded = true;
       devPersistentPackFixture = true;
@@ -822,7 +834,7 @@ try {
     run = createAnteRun('dev-preview-cashout');
     run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:engine-reply');
   } else if (import.meta.env.DEV && search.has('dev-preview-boss-cashout')) {
-    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossCashoutFixture = true;
       const base = createAnteRun('dev-preview-boss-cashout', 'prep');

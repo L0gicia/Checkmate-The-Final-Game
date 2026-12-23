@@ -47,8 +47,14 @@ describe('local chess domain adapter', () => {
       for (const [from, to] of [['g8', 'f6'], ['f3', 'g1'], ['f6', 'g8'], ['g1', 'f3']]) expect(game.move(from, to)).not.toBeNull();
     }
     expect(game.outcome()).toBe('draw');
+    expect(game.isGameOver()).toBe(true);
+    const drawnPgn = game.pgn();
+    game.undo();
+    expect(game.outcome()).toBeNull();
+    expect(game.isGameOver()).toBe(false);
     const restored = createGame('r3k1n1/8/8/8/8/8/R7/4K1N1 w q - 0 1');
-    restored.loadPgn(game.pgn(), [{ eventId: 'glass:1', pieceId: 'white:r:a2', square: 'a2', startSquare: 'a2', ply: 1 }]);
+    restored.loadPgn(drawnPgn, [{ eventId: 'glass:1', pieceId: 'white:r:a2', square: 'a2', startSquare: 'a2', ply: 1 }]);
     expect(restored.outcome()).toBe('draw');
+    expect(restored.isGameOver()).toBe(true);
   });
 });

@@ -25,17 +25,24 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(new Set(SHOP_OFFERS.map((offer) => offer.id)).size).toBe(SHOP_OFFERS.length);
     expect(REROLL_START_COST).toBe(5);
     expect(SHOP_TYPE_WEIGHTS).toEqual({ piece: 4, 'master-card': 20, chessvolution: 4, chaturanga: 4 });
+    expect(SHOP_OFFERS.find((offer) => offer.id === 'rook-tempering')).toMatchObject({ name: 'Master Card · The True Rook', price: 4, bonus: 20 });
+    expect(SHOP_OFFERS.find((offer) => offer.id === 'knight-drill')).toMatchObject({ name: 'Master Card · The True Knight', price: 4, bonus: 30 });
     expect(SHOP_OFFERS.some((offer) => offer.name === 'Chessvolution · Chaturanga')).toBe(true);
     expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Cards of Chess: Apocalypse')).toBe(false);
     expect(shopAfterSmall(20).offers).toHaveLength(2);
   });
 
-  it('makes source-grounded Glass and Red Head consumables obtainable through protected packs', () => {
+  it('maps Sacrifice! to Purple and Deja Vu to Red through the source-named pack cards', () => {
     expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: The Princess')).toBe(true);
     expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Apocalypse');
     expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Sacrifice!');
+    expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Deja Vu');
     const base = { ...createAnteRun('source-card'), phase: 'shop' as const, consumables: ['Cards of Chess: Sacrifice!'] as Consumable[] };
-    const red = useConsumable(base, 0, 'white:n:b1');
+    const purple = useConsumable(base, 0, 'white:n:b1');
+    expect(purple.army.pieces['white:n:b1'].headId).toBe('purple');
+    expect(purple.consumables).toEqual([]);
+    const deja = { ...base, consumables: ['Cards of Chess: Deja Vu'] as Consumable[] };
+    const red = useConsumable(deja, 0, 'white:n:b1');
     expect(red.army.pieces['white:n:b1'].headId).toBe('red');
     expect(red.consumables).toEqual([]);
   });

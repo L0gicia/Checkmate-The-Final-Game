@@ -4,7 +4,7 @@ import type { PieceSymbol } from 'chess.js';
 
 export type PieceEditionId = 'tempered' | 'glass' | 'plastic';
 export type PieceAuraId = 'natural' | 'laminated';
-export type PieceHeadId = 'red';
+export type PieceHeadId = 'purple' | 'red';
 export type MasterCardId = 'rook-tempering' | 'knight-drill' | 'file-scholar' | 'capture-focus';
 export interface PieceScoreSource extends PieceChipInput {
   readonly type: PieceSymbol | '';
@@ -70,7 +70,7 @@ export const PIECE_AURAS = {
   natural: { label: 'Natural', chips: 5 },
   laminated: { label: 'Laminated', multiplier: 2 },
 } as const;
-export const PIECE_HEADS = { red: { label: 'Red Head', repeat: true } } as const;
+export const PIECE_HEADS = { purple: { label: 'Purple Head', onCapture: true }, red: { label: 'Red Head', repeat: true } } as const;
 
 export const MASTER_CARD_DEFINITIONS = {
   'rook-tempering': { name: 'The True Rook', description: 'Each checking rook adds 20 chips.', price: 4, sellPrice: 2 },

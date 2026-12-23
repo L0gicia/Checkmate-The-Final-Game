@@ -83,6 +83,7 @@ export function createGame(fen?: string) {
     return `${headers}${tokens.join(' ')}${tokens.length ? ' ' : ''}*`;
   };
   return {
+    initialFen: () => initialFen,
     fen: () => chess.fen(),
     turn: () => chess.turn(),
     board: () => chess.board(),
@@ -92,9 +93,9 @@ export function createGame(fen?: string) {
     move: (from: string, to: string, promotion: string = 'q') => {
       try { const move = chess.move({ from: from as Square, to: to as Square, promotion: promotion as 'q' | 'r' | 'b' | 'n' }); moveSans.push(move.san); addPosition(repetitionCounts, chess); return move; } catch { return null; }
     },
-    undo: () => { const move = chess.undo(); if (move) { moveSans.pop(); if (hasBoardMutation) restoreHistory(pgn(), mutationLedger.filter((mutation) => mutation.ply <= moveSans.length)); else { const key = repetitionKey(chess); const count = repetitionCounts.get(key) ?? 0; if (count <= 1) repetitionCounts.delete(key); else repetitionCounts.set(key, count - 1); } } return move; },
+    undo: () => { const departedKey = repetitionKey(chess); const move = chess.undo(); if (move) { moveSans.pop(); if (hasBoardMutation) restoreHistory(pgn(), mutationLedger.filter((mutation) => mutation.ply <= moveSans.length)); else { const count = repetitionCounts.get(departedKey) ?? 0; if (count <= 1) repetitionCounts.delete(departedKey); else repetitionCounts.set(departedKey, count - 1); } } return move; },
     inCheck: () => chess.isCheck(),
-    isGameOver: () => outcomeBoard().isGameOver(),
+    isGameOver: () => { const board = outcomeBoard(); return board.isGameOver() || (repetitionCounts.get(repetitionKey(chess)) ?? 0) >= 3; },
     outcome: () => { const board = outcomeBoard(); return board.isCheckmate() ? 'checkmate' as const : board.isStalemate() ? 'stalemate' as const : (repetitionCounts.get(repetitionKey(chess)) ?? 0) >= 3 || board.isDraw() ? 'draw' as const : null; },
     history: () => [...moveSans],
     historyLength: () => moveSans.length,

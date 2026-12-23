@@ -20,7 +20,7 @@ export const CHESSVOLUTION_CARDS = [
 type ChessvolutionStudy = `Chessvolution: ${typeof CHESSVOLUTION_CARDS[number]['name']} Study`;
 type LegacyChessvolutionStudy = `Chessvolution: ${CheckCategory['name']} Study`;
 export type PackFamily = 'recruitment' | 'strategy' | 'chessvolution' | 'chaturanga' | 'cards-of-chess';
-export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
+export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Deja Vu' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
 export type PackSizeId = 'normal' | 'jumbo' | 'mega' | 'legacy';
 export interface ProtectedPackSlot { id: string; family: PackFamily; sizeId: PackSizeId; price: number; status: 'sealed' | 'open' | 'sold'; offers: readonly Consumable[]; choice: Consumable | null; choices: readonly Consumable[] }
 export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>> = {
@@ -31,7 +31,8 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   'Chaturanga: Tempered Training': { effect: 'Applies the Tempered edition (+2 checker chips) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty edition slot.', risk: 'Consumes the held card only after a valid target is selected; the modifier stays on that piece ID.' },
   'Chaturanga: Laminated Polish': { effect: 'Applies the Laminated aura (+2 multiplier) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty aura slot.', risk: 'Consumes the held card only after a valid target is selected; the aura stays on that piece ID.' },
   'Chaturanga: The Princess': { effect: 'Applies the Glass edition to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty edition slot.', risk: 'Source effect; the piece can permanently shatter on a safe scoring check.' },
-  'Cards of Chess: Sacrifice!': { effect: 'Applies the Red Head to one eligible non-king piece instance.', timing: 'Choose a target in the shop.', target: 'One owned non-king piece without a Head.', risk: 'Source-named Cards of Chess effect; adds the implemented Red Head scoring effect.' },
+  'Cards of Chess: Sacrifice!': { effect: 'Applies the Purple Head to one eligible non-king piece instance.', timing: 'Choose a target in the shop.', target: 'One owned non-king piece without a Head.', risk: 'Source mapping is confirmed. Purple Head’s capture-time random Chaturanga effect remains unwired because the eligible historical pool is unresolved.' },
+  'Cards of Chess: Deja Vu': { effect: 'Applies the Red Head to one eligible non-king piece instance.', timing: 'Choose a target in the shop.', target: 'One owned non-king piece without a Head.', risk: 'Source-named Cards of Chess effect; adds the implemented Red Head scoring effect.' },
   'Cards of Chess: Greed': { effect: 'Permanently destroys three randomly selected eligible non-king pieces and pays $25 total.', timing: 'Use during prep or shop.', target: 'Three active owned non-king pieces.', risk: 'Irreversible. Source loop payout was corrected by owner to one $25 payment total.' },
   'Cards of Chess: Sacrifice Pair': { effect: 'Permanently destroys two distinct reserve non-king pieces and pays $10.', timing: 'In shop, after explicit confirmation.', target: 'Exactly two distinct eligible reserve pieces.', risk: 'Destructive and irreversible; no charge/reward/card consumption unless every target is eligible and confirmed. Provisional payout.' },
   'Cards of Chess: Sacrifice Trio': { effect: 'Permanently destroys three distinct reserve non-king pieces and pays $18.', timing: 'In shop, after explicit confirmation.', target: 'Exactly three distinct eligible reserve pieces.', risk: 'Destructive and irreversible; no reward/card consumption unless every target is eligible and confirmed. Provisional payout.' },
@@ -150,7 +151,7 @@ export const PACK_FAMILY_DEFINITIONS: Readonly<Record<PackFamily, { name: string
   strategy: { name: 'Strategy Pack', price: 6, description: 'Choose one Master Card effect to add to inventory.', reveals: [['Strategy: File Scholar', 'Strategy: Capture Focus'], ['Strategy: Rook Tempering', 'Strategy: Knight Drill']] },
   chessvolution: { name: 'Chessvolution Pack', price: 5, description: 'Choose one source-named category-level study.', reveals: [['Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study'], ['Chessvolution: Courier Chess Study', 'Chessvolution: Shatranj Study'], ['Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study'], ['Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study']] },
   chaturanga: { name: PACK_OFFER.name, price: PACK_OFFER.price, description: 'Offers source-named Chaturanga cards with implemented effects only.', reveals: [['Chaturanga: The Princess', 'Chaturanga: The Princess']] },
-  'cards-of-chess': { name: 'The Cards of Chess Pack', price: 7, description: 'Offers supported Cards of Chess effects; reserve-only sacrifice cards are excluded.', reveals: [['Cards of Chess: Sacrifice!', 'Cards of Chess: Apocalypse'], ['Cards of Chess: Greed', 'Cards of Chess: Sacrifice!']] },
+  'cards-of-chess': { name: 'The Cards of Chess Pack', price: 7, description: 'Offers supported Cards of Chess effects; reserve-only sacrifice cards are excluded.', reveals: [['Cards of Chess: Sacrifice!', 'Cards of Chess: Deja Vu'], ['Cards of Chess: Greed', 'Cards of Chess: Apocalypse']] },
 };
 const PACK_FAMILY_ORDER: readonly PackFamily[] = ['recruitment', 'strategy', 'chessvolution', 'chaturanga', 'cards-of-chess'];
 export function eligiblePackConsumables(family: PackFamily): readonly Consumable[] {
@@ -158,7 +159,7 @@ export function eligiblePackConsumables(family: PackFamily): readonly Consumable
   if (family === 'strategy') return ['Strategy: Rook Tempering', 'Strategy: Knight Drill', 'Strategy: File Scholar', 'Strategy: Capture Focus'];
   if (family === 'chessvolution') return CHESSVOLUTION_CARDS.map(({ name }) => `Chessvolution: ${name} Study` as ChessvolutionStudy);
   if (family === 'chaturanga') return ['Chaturanga: The Princess'];
-  return ['Cards of Chess: Sacrifice!', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse'];
+  return ['Cards of Chess: Sacrifice!', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse'];
 }
 export function seededPackFamily(seed: string, counters: AnteRun['randomCounters']): { family: PackFamily; randomCounters: AnteRun['randomCounters'] } {
   const draw = consumeSeed(seed, counters, 'pack-market');
@@ -557,12 +558,13 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     const army = { ...run.army, pieces: { ...run.army.pieces, [pieceId!]: { ...piece, editionId: 'glass' as const } } };
     return finish({ ...run, army, message: `The Princess applied the Glass edition to ${piece.id}.` });
   }
-  if (consumable === 'Cards of Chess: Sacrifice!') {
+  if (consumable === 'Cards of Chess: Sacrifice!' || consumable === 'Cards of Chess: Deja Vu') {
     const pieceId = typeof targetPieceId === 'string' ? targetPieceId : undefined;
     const piece = pieceId ? run.army.pieces[pieceId] : undefined;
     if (!piece || piece.type === 'k' || ['destroyed', 'sold'].includes(piece.status) || piece.headId) return run;
-    const army = { ...run.army, pieces: { ...run.army.pieces, [pieceId!]: { ...piece, headId: 'red' as const } } };
-    return finish({ ...run, army, message: `Sacrifice! applied the Red Head to ${piece.id}.` });
+    const headId = consumable === 'Cards of Chess: Sacrifice!' ? 'purple' as const : 'red' as const;
+    const army = { ...run.army, pieces: { ...run.army.pieces, [pieceId!]: { ...piece, headId } } };
+    return finish({ ...run, army, message: `${consumable.slice('Cards of Chess: '.length)} applied the ${headId === 'purple' ? 'Purple' : 'Red'} Head to ${piece.id}.` });
   }
   if (consumable === 'Cards of Chess: Greed') {
     const candidates = Object.values(run.army.pieces).filter((piece) => piece.type !== 'k' && piece.status === 'deployed' && Object.values(run.army.lineup).includes(piece.id)).sort((a, b) => a.id.localeCompare(b.id));
@@ -601,7 +603,9 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     if (!source || source.type === 'k' || ['destroyed', 'sold'].includes(source.status)) return run;
     const cloned = clonePiecesAt(run.army, sourceId, [firstSquare, secondSquare]);
     if ('error' in cloned) return { ...run, message: cloned.error };
-    return finish({ ...run, army: cloned.army, message: `Apocalypse created ${cloned.pieces[0].id} and ${cloned.pieces[1].id} at ${firstSquare} and ${secondSquare}.` });
+    const prepared = preparedArmyUpdate({ ...run, army: cloned.army }, cloned.army, `Apocalypse created ${cloned.pieces[0].id} and ${cloned.pieces[1].id} at ${firstSquare} and ${secondSquare}.`);
+    if (prepared.army !== cloned.army) return run;
+    return finish(prepared);
   }
   if (consumable === 'Recruitment: Tempered Rook') {
     const square = typeof targetPieceId === 'string' ? targetPieceId as Square : undefined;

@@ -12,7 +12,7 @@ export interface PieceInstance {
   provenance: 'starter' | 'market' | 'clone';
   editionId?: 'tempered' | 'glass' | 'plastic';
   auraId?: 'natural' | 'laminated';
-  headId?: 'red';
+  headId?: 'purple' | 'red';
 }
 export interface Army {
   pieces: Record<string, PieceInstance>;
