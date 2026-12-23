@@ -38,3 +38,4 @@ pyffish.egg-info
 # Browser revival generated files
 revival/node_modules/
 revival/dist/
+revival/bench-dist/

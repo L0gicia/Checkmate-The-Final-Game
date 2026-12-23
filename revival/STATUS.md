@@ -1,5 +1,12 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Standalone consumable QA bench — current checkpoint
+
+- Starting head: `a94d26a673171606fa8a4cc6aeed972878b80838`. The 22-item bench now has exact reducer-effect assertions, including category levels, modifiers, cash and destroyed identities, two distinct Apocalypse clones and placement, paid recruitment identity/attributes, and exact Strategy Card acquisition. A replayed event ID must return the already-committed run unchanged. Unavailable legacy items remain held without mutating cash/roster or consuming an event.
+- Separate static owner-only build: `npm run build:bench` writes `revival/bench-dist/` from `consumable-bench.html`, `src/dev/consumableBenchEntry.ts`, and shared `src/style.css`. It imports the same `mountConsumableBench` as the prior dev route, with no game entry, engine, normal save, or other fixtures. `publicDir:false` keeps ordinary project assets out. The default `npm run build` does not include the bench. Both outputs were built and scanned: no localStorage/save-key/game/engine references in bench output; no bench route or strings in normal app output.
+- Actual static-page browser check at `http://127.0.0.1:4176/consumable-bench.html`: granted and used Chaturanji Study twice, observing Direct Check level 2 then 3 and distinct use events; Reset returned to the initial fixture with no held cards or levels. At a narrow ~500px browser window, the page remained readable and its board retained eight columns; this is a viewport check, not physical touch-device testing. No production build or public site was deployed.
+- Validation: `npm run typecheck`, `npm test -- --run tests/devConsumableBench.test.ts` (5 passed), `npm run build`, `npm run build:bench`, and `git diff --check` pass. This is bounded consumable QA evidence, not completion of the separate Gate 3 representative-cycle requirement.
+
 ## Piece readability and developer consumable QA bench — current checkpoint
 
 - Starting checkpoint: `a284aac4ed3443663cf2f34606812fe738ac4aa9` on `restoration/original-vision`. The isolated bench is a Vite development-only route: `/?dev-consumable-bench`. It removes the query from the address bar, skips normal run-save reads/writes and engine initialization, and keeps all actions in a deterministic in-memory Ante 1 prep fixture. Its code and injected styles are loaded by a development-only dynamic import; the production build scan found no bench strings or route code.
