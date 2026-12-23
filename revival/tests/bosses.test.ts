@@ -52,8 +52,11 @@ describe('seeded boss registry and tactic counters', () => {
       expect(built.fen.split('/')[2]).toBe(type === 'n' ? 'nn4nn' : 'bb4bb');
       expect(built.fen.split('/')[5]).toBe('RRRRRRRR');
       for (const square of ['a6', 'b6', 'g6', 'h6'] as const) expect(createGame(built.fen).get(square)).toMatchObject({ type, color: 'b' });
-      const blackToMoveFen = built.fen.replace(' w ', ' b ');
-      const game = createGame(blackToMoveFen);
+      const game = createGame(built.fen);
+      expect(game.turn()).toBe('w');
+      expect(game.move('a3', 'a4')).not.toBeNull();
+      expect(game.turn()).toBe('b');
+      expect(game.fen()).toBe(`${type === 'n' ? 'rnbqkbnr/pppppppp/nn4nn' : 'rnbqkbnr/pppppppp/bb4bb'}/8/R7/1RRRRRRR/PPPPPPPP/RNBQKBNR b KQkq - 1 1`);
       expect(game.inCheck()).toBe(false);
       expect(game.outcome()).toBeNull();
       expect(game.legalMoves('a6').length).toBeGreaterThan(0);

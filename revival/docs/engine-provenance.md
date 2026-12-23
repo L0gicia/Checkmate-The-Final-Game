@@ -20,7 +20,7 @@ The static response itself does not need custom origin headers; the service work
 
 In Chromium with `Threads=1`, `UCI_LimitStrength=true`, `UCI_Elo=1900` and `go movetime 600`, the packaged browser engine returned moves for the standard board and four source-grounded test positions. The visible unseeded UI run played `e4`, received legal `...d5`, wrote the local save and restored `e4 d5` after a user reload.
 
-**Correction to the initial feasibility sample:** the first manually entered samples used uppercase `NN4NN` / `BB4BB`, which encode White pieces and therefore did not test the actual Black Boss additions. Those results are withdrawn as Boss evidence. The corrected rank-6 fields are lowercase and are generated/checked against `buildEncounterPosition` and `bossOpponentPieces`; tests assert the four source IDs resolve to Black pieces at a6, b6, g6 and h6. The 36-piece sample below begins with the production builder's FEN and a legal White `e2-e4` move. The 44-piece sample is a controlled roster fixture generated through eight `recruitTemperedRook` calls and the same production Boss builder. Since that fixture fills all rank-3 setup squares, its side is changed to Black for the engine probe; it is a valid Chess.js board with legal Black moves, but it is not a claimed reachable White gameplay turn.
+**Correction to the initial feasibility sample:** the first manually entered samples used uppercase `NN4NN` / `BB4BB`, which encode White pieces and therefore did not test the actual Black Boss additions. Those results are withdrawn as Boss evidence. The corrected rank-6 fields are lowercase and are generated/checked against `buildEncounterPosition` and `bossOpponentPieces`; tests assert the four source IDs resolve to Black pieces at a6, b6, g6 and h6. The 36-piece sample below begins with the production builder's FEN and a legal White `e2-e4` move. The 44-piece sample is a controlled roster fixture generated through eight `recruitTemperedRook` calls and the same production Boss builder. It starts with White to move; the legal White move `a3-a4` (Ra4) yields a reachable Black-to-move position without changing the 44-piece count.
 
 The 36-piece Boss FENs after White `e4` were:
 
@@ -29,14 +29,14 @@ Crusader:   rnbqkbnr/pppppppp/nn4nn/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
 Inquisition:rnbqkbnr/pppppppp/bb4bb/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1
 ```
 
-The controlled 44-piece positions add eight White Rooks on rank 3 using the production recruit and Boss position builders:
+The controlled 44-piece positions add eight White Rooks on rank 3 using the production recruit and Boss position builders. After the actual legal White `a3-a4` move, the position passed to Black is:
 
 ```text
-Crusader:   rnbqkbnr/pppppppp/nn4nn/8/8/RRRRRRRR/PPPPPPPP/RNBQKBNR b kqKQ - 0 1
-Inquisition:rnbqkbnr/pppppppp/bb4bb/8/8/RRRRRRRR/PPPPPPPP/RNBQKBNR b kqKQ - 0 1
+Crusader:   rnbqkbnr/pppppppp/nn4nn/8/R7/1RRRRRRR/PPPPPPPP/RNBQKBNR b KQkq - 1 1
+Inquisition:rnbqkbnr/pppppppp/bb4bb/8/R7/1RRRRRRR/PPPPPPPP/RNBQKBNR b KQkq - 1 1
 ```
 
-On the final browser run Chromium returned `g8f6`, `g6e4`, `h6f5`, and `h6e3`, respectively. Earlier 600 ms searches returned different moves, as expected because the package does not expose an engine random seed. Each position was confirmed out of check with a legal Black move before search; every observed reply was replayed and accepted by the pinned `chess.js` 1.4.0 validator. The 44-piece positions are controlled engine probes, not a claim of a full normal-browser Boss encounter, reachable 24-piece roster turn, win or human-Elo calibration.
+The prior browser probe returned `g8f6` and `g6e4` for the 36-piece Crusader and Inquisition positions. Dot then independently ran the exact shipped Fairy binary in Node and validated legal Black replies for the corrected 44-piece post-`a3-a4` positions: Crusader `...Nxa4` and Inquisition `...Baxd3`; chess.js accepted both. Those 44-piece positions are controlled roster fixtures, not a claim of a full normal-browser Boss encounter, a normally attainable 24-piece roster, a win or human-Elo calibration. The engine does not expose a deterministic random seed, so replies can differ by runtime/search time.
 
 ## Previous engine diagnosis
 
