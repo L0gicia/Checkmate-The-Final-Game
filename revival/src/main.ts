@@ -5,6 +5,7 @@ import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine } from './engine/uciEngine';
 import { ensureAppIsolation } from './engine/crossOriginIsolation';
 import { IframeUciTransport } from './engine/iframeUciTransport';
+import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
 import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
@@ -556,6 +557,10 @@ function renderRunTransition(screen: HTMLElement) {
     const cfg = getEncounterEngineConfig(next.index);
     transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, `${next.name} preview`);
     const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `Quota ${next.goal} · 50 White moves · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${next.tier === 'placeholder' ? 'This later-ante ladder value is a structural placeholder, not calibrated balance.' : ''}`; screen.append(detail);
+    const readiness = document.createElement('p'); readiness.className = 'transition-note'; readiness.setAttribute('role', 'status');
+    readiness.textContent = engineReady ? 'Local Fairy-Stockfish is ready.' : `${engineError ?? 'Local Fairy-Stockfish is still starting.'} The encounter cannot begin until the local engine is ready.`;
+    screen.append(readiness);
+    if (!engineReady && !engineBusy) screen.append(transitionButton('Retry local engine', 'prep-recover-engine', () => { void recoverLocalEngine(); }, saveInvalid));
     if (run.boss) { const def = bossById(run.boss.id)!; const boss = document.createElement('p'); boss.className = 'boss-preview'; boss.textContent = def.sourceGrounded ? `Boss rule · ${def.name}: ${def.description}` : `Boss rule · ${def.name}: ${def.description} Progress ${run.boss.counters[def.tactic]} / ${def.required}.`; screen.append(boss); }
     if (import.meta.env.DEV && devBossFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development boss fixture: no match was played to reach this preview.'; screen.append(fixture); }
     renderPrepBoard(screen);
@@ -586,7 +591,7 @@ function renderRunTransition(screen: HTMLElement) {
       const skipNote = document.createElement('p'); skipNote.className = 'transition-note'; skipNote.textContent = 'Skipping grants a random skip reward and no regular match payout. Boss blinds cannot be skipped.';
       screen.append(skip, skipNote);
     }
-    screen.append(transitionButton('Begin encounter', 'begin-encounter', () => { run=beginEncounter(run); if (run.phase !== 'playing') { update(); return; } soloEpoch += 1; soloGame=createGame(run.encounterStartFen); game=soloGame; engineError=null; engineMessage=run.message; update(); focusTransition('#run-hud-heading'); }, saveInvalid));
+    screen.append(transitionButton('Begin encounter', 'begin-encounter', () => { if (!canBeginEncounter(engineReady, saveInvalid)) { update(); focusTransition('#transition-title'); return; } run=beginEncounter(run); if (run.phase !== 'playing') { update(); return; } soloEpoch += 1; soloGame=createGame(run.encounterStartFen); game=soloGame; engineError=null; engineMessage=run.message; update(); focusTransition('#run-hud-heading'); }, !canBeginEncounter(engineReady, saveInvalid)));
     screen.append(transitionButton('Restart run', 'prep-restart', () => { startSoloRun(); focusTransition('#transition-title'); }));
     return;
   }
