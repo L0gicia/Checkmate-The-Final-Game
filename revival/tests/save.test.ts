@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Chess, type Square } from 'chess.js';
 import { createGame } from '../src/game';
-import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, PACK_FAMILY_DEFINITIONS, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, purchaseRecruitAt, recordEngineOutcome, repositionRunPiece, SHOP_OFFERS, useConsumable, type AnteRun, type Consumable } from '../src/roguelike/anteRun';
+import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, PACK_FAMILY_DEFINITIONS, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, purchaseRecruitAt, purchaseShopOffer, recordEngineOutcome, repositionRunPiece, SHOP_OFFERS, useConsumable, type AnteRun, type Consumable } from '../src/roguelike/anteRun';
 import { armyAtEncounterStart, buildEncounterPosition, recruitTemperedRook } from '../src/roguelike/army';
 import { encounterAt } from '../src/roguelike/progression';
 import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
@@ -278,12 +278,33 @@ describe('versioned local run persistence', () => {
     expect(restoredShop.game.history()).toEqual([]);
     const nextPrep = leaveShop(restoredShop.run);
     expect(nextPrep.phase).toBe('prep');
+    expect(nextPrep.army.lineup.a3).toMatch(/^piece:/);
+    expect(nextPrep.army.lineup.b3).toMatch(/^piece:/);
+    expect(nextPrep.army.lineup.c3).toMatch(/^piece:/);
     expect(roundTrip(nextPrep, restoredShop.game).run.encounterStartFen).toBe(nextPrep.encounterStartFen);
+    expect(roundTrip(nextPrep, restoredShop.game).run.army.lineup.a3).toBe(nextPrep.army.lineup.a3);
     const next = beginEncounter(nextPrep);
     const freshGame = createGame(next.encounterStartFen);
     const active = roundTrip(next, freshGame);
     expect(active.run.phase).toBe('playing');
     expect(new Chess(active.game.fen()).fen()).toBe(new Chess(next.encounterStartFen).fen());
+  });
+
+  it('keeps a UI-path paid recruit through shop reload and next-prep reload', () => {
+    const seed = 'qa-gate3-recruit';
+    const base = createAnteRun(seed, 'prep');
+    const cleared = recordEngineOutcome({ ...base, phase: 'playing', turn: 'engine', score: base.goal, cash: 20 }, 'live', `${seed}:fixture-clear`);
+    const recruit = SHOP_OFFERS.find((offer) => offer.kind === 'recruit');
+    const control = SHOP_OFFERS.find((offer) => offer.kind === 'piece-bonus');
+    if (!recruit || recruit.kind !== 'recruit' || !control) throw new Error('Expected source-backed recruit and control offers.');
+    const shop = { ...continueCashOut(cleared), cash: 20, offers: [{ ...recruit, id: `${seed}:offer:recruit` }, { ...control, id: `${seed}:offer:control` }] };
+    const purchased = purchaseShopOffer(shop, `${seed}:offer:recruit`, 'a3');
+    expect(purchased.cash).toBe(12);
+    expect(purchased.army.lineup.a3).toBe('piece:17');
+    const restoredShop = roundTrip(purchased).run;
+    const nextPrep = leaveShop(restoredShop);
+    expect(nextPrep.army.lineup.a3).toBe('piece:17');
+    expect(roundTrip(nextPrep).run.army.lineup.a3).toBe('piece:17');
   });
 
   it('replays an immediate Glass shatter mutation at its exact legal move boundary', () => {

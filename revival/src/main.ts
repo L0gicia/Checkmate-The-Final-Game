@@ -37,6 +37,7 @@ let devScoreFixture = false;
 let devIdentityPreview = false;
 let devLivePlayFixture = false;
 let devInquisitionTerminalFixture = false;
+let devRecruitFixture = false;
 let devBossFixture = false;
 let devBossCashoutFixture = false;
 let engine: UciEngine | null = null;
@@ -53,7 +54,7 @@ let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 try {
   const currentRaw = localStorage.getItem(SAVE_KEY);
   const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(SEVENTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
-  if (stored.kind === 'valid') { run = stored.value.run; soloGame = restoreGame(stored.value); game = soloGame; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
+  if (stored.kind === 'valid') { run = stored.value.run; soloGame = restoreGame(stored.value); game = soloGame; if (import.meta.env.DEV && run.seed === 'qa-inquisition-terminal-8') { devLivePlayFixture = true; devInquisitionTerminalFixture = true; } if (import.meta.env.DEV && run.seed === 'qa-gate3-recruit') devRecruitFixture = true; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
 
@@ -560,6 +561,7 @@ function renderRunTransition(screen: HTMLElement) {
     renderPrepBoard(screen);
     if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts on the setup board. Owned-piece movement preserves its stable identity.'; screen.append(fixture); }
     if (devInquisitionTerminalFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development-only Inquisition terminal fixture: ordinary roster and held source cards; no score, history, cash-out or outcome is preloaded. Apply the cards and earn every score and engine response in this UI.'; screen.append(fixture); }
+    if (import.meta.env.DEV && devRecruitFixture) { const recruit = run.army.pieces['piece:17']; const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = `Development recruit QA record · cash $${run.cash} · piece:17 ${recruit?.status ?? 'missing'} · square ${Object.entries(run.army.lineup).find(([, id]) => id === 'piece:17')?.[0] ?? 'none'}`; screen.append(fixture); }
     else if (devLivePlayFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development live-play fixture: seeded prep inventory and Glass outcome seed only. All moves, scores, engine replies, purchases and outcomes must be earned through the visible game.'; screen.append(fixture); }
     if (saveNotice) { const notice = document.createElement('p'); notice.className='save-notice'; notice.textContent=saveNotice; screen.append(notice); }
     const roster = document.createElement('section'); roster.className = 'army-prep'; roster.setAttribute('aria-label', 'Persistent White army');
@@ -590,6 +592,11 @@ function renderRunTransition(screen: HTMLElement) {
   }
   if (run.phase === 'cashout' && run.cashOutBreakdown) {
     const total = run.cashOutBreakdown;
+    if (import.meta.env.DEV && devInquisitionTerminalFixture) {
+      const qa = document.createElement('p'); qa.className = 'dev-preview-label';
+      qa.textContent = `Development QA record · score ${run.score} · state ${run.phase}/${run.turn} · SAN ${soloGame.history().join(' ')}`;
+      screen.append(qa);
+    }
     if (import.meta.env.DEV && devPreviewSeeded) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development preview: this cash-out was seeded for UI testing; it is not a played match.'; screen.append(preview); }
     if (import.meta.env.DEV && devBossCashoutFixture) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development Boss cash-out fixture: Capture Contract qualified; no match was played.'; screen.append(preview); }
     transitionHeading(screen, `ANTE ${run.ante} · ${run.match.toUpperCase()} CLEARED`, 'Cash-out');
@@ -638,6 +645,7 @@ function renderRunTransition(screen: HTMLElement) {
   if (import.meta.env.DEV && devPreviewSeeded) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development preview: seeded integration-test state.'; screen.append(preview); }
   const shopHeading = transitionHeading(screen, `ANTE ${run.ante} · ${run.match.toUpperCase()} SHOP`, 'Chess Market');
   shopHeading.id = 'shop-heading';
+  if (import.meta.env.DEV && devRecruitFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development-only paid recruitment check: synthetic cash-out initializes a valid market snapshot; the recruit still requires its visible price and vacant-square selection.'; screen.append(fixture); }
   const cash = document.createElement('p'); cash.className = 'market-cash'; cash.textContent = `Cash: $${run.cash}`; screen.append(cash);
   const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; the seeded voucher and two protected pack slots stay fixed.`; screen.append(subtitle);
 
@@ -810,13 +818,24 @@ try {
     const position = buildEncounterPosition(base.army, 2, bossOpponentPieces('the-inquisition', 2));
     if (!('reason' in position)) {
       run = { ...base, encounterIndex: 2, ante: 1, match: MATCHES[2], goal: encounterAt(2).goal,
-        encounterStartFen: position.fen, boardIds: position.boardIds, boss: initialBossState('the-inquisition'), bossOrdinal: 0,
+        encounterStartFen: position.fen, boardIds: position.boardIds, boss: initialBossState('the-inquisition'), bossOrdinal: 1,
         cash: 0, score: 0, phase: 'prep', turn: 'player', movesLeft: MOVES_PER_ANTE, checksLeft: 4,
         consumables: ['Chaturanga: The Princess', 'Cards of Chess: Deja Vu'],
         heldConsumableIds: [`${seed}:held:princess`, `${seed}:held:deja-vu`], nextHeldConsumableSerial: 2,
         message: 'Development-only Inquisition terminal fixture: ordinary 16-piece roster, four source-defined Inquisition bishops, two held source cards, no score, outcome, cash-out or move history. Seeded Glass rolls are non-shattering.' };
       soloGame = createGame(run.encounterStartFen); game = soloGame;
     }
+    history.replaceState(null, '', location.pathname);
+  } else if (import.meta.env.DEV && search.has('dev-gate3-recruit')) {
+    devRecruitFixture = true;
+    const seed = 'qa-gate3-recruit';
+    const base = createAnteRun(seed, 'prep');
+    const recruit = SHOP_OFFERS.find((offer) => offer.kind === 'recruit')!;
+    const control = SHOP_OFFERS.find((offer) => offer.kind === 'piece-bonus')!;
+    const cleared = recordEngineOutcome({ ...base, phase: 'playing', turn: 'engine', score: base.goal, cash: 20 }, 'live', `${seed}:fixture-clear`);
+    run = { ...continueCashOut(cleared), cash: 20,
+      offers: [{ ...recruit, id: `${seed}:offer:recruit` }, { ...control, id: `${seed}:offer:control` }],
+      message: 'Development-only paid recruitment transaction fixture: the synthetic cash-out only provides a valid shop snapshot; no browser gameplay or match victory is claimed.' };
     history.replaceState(null, '', location.pathname);
   } else if (import.meta.env.DEV && search.has('dev-live-play')) {
     devLivePlayFixture = true;
