@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { CHECK_CATEGORIES, scoreCheck } from '../src/roguelike/checkScore';
-import { createInitialArmy, repositionDeployedPiece, benchPiece, clonePiece, sellReservePiece, destroyReservePiece } from '../src/roguelike/army';
-import { createAnteRun, recordPlayerMove, scorePlayerCheck, SHOP_OFFERS, CONSUMABLE_DEFINITIONS } from '../src/roguelike/anteRun';
+import { createInitialArmy, repositionDeployedPiece, benchPiece, clonePiece, sellReservePiece, destroyReservePiece, applyMoveIdentity, activeBoardIds, armyAtEncounterStart } from '../src/roguelike/army';
+import * as armyModule from '../src/roguelike/army';
+import { createAnteRun, recordPlayerMove, recordEngineOutcome, continueCashOut, scorePlayerCheck, SHOP_OFFERS, CONSUMABLE_DEFINITIONS } from '../src/roguelike/anteRun';
 import { PIECE_EDITIONS } from '../src/roguelike/scoreEngine';
 import * as anteRunModule from '../src/roguelike/anteRun';
 import { calculateCheckScore } from '../src/roguelike/scoreEngine';
+import { classifyCheckMove } from '../src/roguelike/classifyCheck';
+import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
+import { seededValue } from '../src/roguelike/seeded';
 import { Chess, type Square } from 'chess.js';
 
 /**
@@ -32,46 +36,92 @@ describe('approved scoring contract', () => {
   });
 
   it('uses the approved ten-category priority and exact level-one profiles', () => {
-    expect(CHECK_CATEGORIES.map((x) => x.name)).toEqual([
+    expect.soft(CHECK_CATEGORIES.map((x) => x.name)).toEqual([
       'Direct Check', 'Discovered Check', 'Double Check', 'Promotion Check',
       'Castling Check', 'Cross Check', 'En Passant Check',
       'Singly Disambiguated Check', 'Doubly Disambiguated Check',
       'Doubly Disambiguated Bishop Capture Mate',
     ]);
-    expect(CHECK_CATEGORIES.find((x) => x.name === 'Discovered Check')).toMatchObject({ baseChips: 30, baseMultiplier: 3, chipsPerLevel: 20, multiplierPerLevel: 2 });
-    expect(CHECK_CATEGORIES.find((x) => x.name === 'Double Check')).toMatchObject({ baseChips: 30, baseMultiplier: 4, chipsPerLevel: 30, multiplierPerLevel: 3 });
-    expect(CHECK_CATEGORIES.find((x) => x.name === 'Doubly Disambiguated Bishop Capture Mate')).toMatchObject({ baseChips: 200, baseMultiplier: 20, chipsPerLevel: 100, multiplierPerLevel: 10 });
+    expect.soft(CHECK_CATEGORIES.map(({ baseChips, baseMultiplier, chipsPerLevel, multiplierPerLevel }) => [baseChips, baseMultiplier, chipsPerLevel, multiplierPerLevel])).toEqual([
+      [5, 1, 10, 1], [30, 3, 20, 2], [30, 4, 30, 3], [35, 4, 15, 2], [60, 7, 30, 3],
+      [100, 8, 40, 4], [120, 12, 35, 3], [140, 14, 40, 4], [160, 16, 50, 3], [200, 20, 100, 10],
+    ]);
+  });
+
+  it('routes legal examples through classification and scoring for each of the ten approved profiles', () => {
+    const cases: Array<{ fen: string; from: Square; to: Square; promotion?: 'q'; category: string }> = [
+      { fen: '4k3/8/8/8/8/8/3R4/K7 w - - 0 1', from: 'd2', to: 'e2', category: 'Direct Check' },
+      { fen: '4k3/8/8/8/8/8/4N3/4R2K w - - 0 1', from: 'e2', to: 'd4', category: 'Discovered Check' },
+      { fen: '4k3/8/8/8/8/8/4B3/4R2K w - - 0 1', from: 'e2', to: 'h5', category: 'Double Check' },
+      { fen: '4k3/P7/8/8/8/8/8/4K3 w - - 0 1', from: 'a7', to: 'a8', promotion: 'q', category: 'Promotion Check' },
+      { fen: '5k2/8/8/8/8/8/8/4K2R w K - 0 1', from: 'e1', to: 'g1', category: 'Castling Check' },
+      { fen: '4r3/8/8/1B5k/8/8/8/4K3 w - - 0 1', from: 'b5', to: 'e2', category: 'Cross Check' },
+      { fen: '8/8/8/k3Pp1R/8/8/8/K7 w - f6 0 1', from: 'e5', to: 'f6', category: 'En Passant Check' },
+      { fen: 'NK2N3/8/N3k3/8/8/8/8/8 w - - 0 1', from: 'a8', to: 'c7', category: 'Singly Disambiguated Check' },
+      { fen: '7k/B7/6K1/8/3p4/8/8/B5B1 w - - 0 1', from: 'a1', to: 'd4', category: 'Doubly Disambiguated Check' },
+      { fen: '7k/B3N3/6K1/8/3p4/8/8/B5B1 w - - 0 1', from: 'a1', to: 'd4', category: 'Doubly Disambiguated Bishop Capture Mate' },
+    ];
+    for (const item of cases) {
+      const classified = classifyCheckMove(item.fen, { from: item.from, to: item.to, ...(item.promotion ? { promotion: item.promotion } : {}) });
+      expect.soft(classified.status, `${item.category} legal classifier case`).toBe('check');
+      if (classified.status === 'check' && item.category === 'Doubly Disambiguated Check') {
+        expect.soft(classified.move.san).toBe('Ba1xd4+');
+        expect.soft(new Chess(classified.move.after).isCheckmate()).toBe(false);
+      }
+      if (classified.status === 'check' && item.category === 'Doubly Disambiguated Bishop Capture Mate') expect.soft(new Chess(classified.move.after).isCheckmate()).toBe(true);
+      const scored = scorePlayerCheck(item.fen, { from: item.from, to: item.to, ...(item.promotion ? { promotion: item.promotion } : {}) }, {});
+      expect.soft(scored?.primaryCategory, item.category).toBe(item.category);
+    }
   });
 
   it('keeps capture as an independent +15 chips/+1 multiplier bonus at level one', () => {
     const scored = scorePlayerCheck(
       '3k4/8/8/8/8/8/3p4/K2R4 w - - 0 1', { from: 'd1', to: 'd2' }, {},
     );
-    expect(scored?.primaryCategory).toBe('Direct Check');
-    expect(scored).toMatchObject({ captureBonus: { chips: 15, multiplier: 1 } });
-    expect(scored?.tags).toContain('capture');
+    expect.soft(scored?.primaryCategory).toBe('Direct Check');
+    expect.soft(scored).toMatchObject({ captureBonus: { chips: 15, multiplier: 1 } });
+    expect.soft(scored?.tags).toContain('capture');
+    const upgraded = scorePlayerCheck(
+      '3k4/8/8/8/8/8/3p4/K2R4 w - - 0 1', { from: 'd1', to: 'd2' }, { 'Direct Check': 1, 'Capture Check': 3 },
+    );
+    expect.soft(upgraded).toMatchObject({ captureBonus: { chips: 45, multiplier: 3 } });
+  });
+
+  it('keeps a moved piece in a discovered-check trace and records the actual checker IDs', () => {
+    const army = createInitialArmy();
+    const result = scorePlayerCheck('4k3/8/8/8/8/8/4N3/4R2K w - - 0 1', { from: 'e2', to: 'd4' }, {}, 0, 0, army, { e1: 'rook-e1', e2: 'knight-e2' });
+    expect.soft(result?.primaryCategory).toBe('Discovered Check');
+    expect.soft(result?.pieceChips.map((piece) => piece.pieceId)).toEqual(expect.arrayContaining(['rook-e1', 'knight-e2']));
   });
 
   it('decrements the four-check and 50-White-move allowances on their respective events', () => {
     const run = createAnteRun('owner-contract', 'playing');
-    expect(run).toMatchObject({ checksLeft: 4, movesLeft: 50 });
+    expect.soft(run).toMatchObject({ checksLeft: 4, movesLeft: 50 });
     const check = scoreCheck(CHECK_CATEGORIES[0], 1, []);
     const afterCheck = recordPlayerMove(run, check, 'live', 'contract-check-1');
-    expect(afterCheck).toMatchObject({ movesLeft: 49 });
-    expect((afterCheck as typeof afterCheck & { checksLeft?: number }).checksLeft).toBe(3);
+    expect.soft(afterCheck).toMatchObject({ movesLeft: 49 });
+    expect.soft((afterCheck as typeof afterCheck & { checksLeft?: number }).checksLeft).toBe(3);
     const noCheck = recordPlayerMove({ ...afterCheck, turn: 'player' }, null, 'live', 'contract-quiet-1');
-    expect(noCheck).toMatchObject({ movesLeft: 48 });
-    expect((noCheck as typeof noCheck & { checksLeft?: number }).checksLeft).toBe(3);
+    expect.soft(noCheck).toMatchObject({ movesLeft: 48 });
+    expect.soft((noCheck as typeof noCheck & { checksLeft?: number }).checksLeft).toBe(3);
   });
 
   it('resolves move score before boundary exhaustion and doubles the fully resolved mate score', () => {
     const run = { ...createAnteRun('mate-boundary', 'playing'), checksLeft: 1, movesLeft: 1, goal: 10 };
     const base = scoreCheck(CHECK_CATEGORIES[0], 1, []);
     const mate = recordPlayerMove(run, base, 'checkmate', 'mate-on-last-check');
-    expect(mate.phase).toBe('cashout');
-    expect(mate.score).toBe((base?.total ?? 0) * 2);
-    expect((mate as typeof mate & { checksLeft?: number }).checksLeft).toBe(0);
-    expect(mate.movesLeft).toBe(0);
+    expect.soft(mate.phase).toBe('cashout');
+    expect.soft(mate.score).toBe((base?.total ?? 0) * 2);
+    expect.soft((mate as typeof mate & { checksLeft?: number }).checksLeft).toBe(0);
+    expect.soft(mate.movesLeft).toBe(0);
+    const missedMate = recordPlayerMove({ ...run, goal: 100 }, base, 'checkmate', 'mate-below-quota');
+    expect(missedMate.phase).toBe('lost');
+    const nonterminalLastMove = recordPlayerMove({ ...run, movesLeft: 1, goal: 100 } as typeof run, base, 'live', 'ordinary-last-move');
+    expect(nonterminalLastMove.phase).toBe('playing'); // pending engine reply resolves move-50 outcome
+    expect.soft(recordEngineOutcome(nonterminalLastMove, 'live', 'reply-after-move-50').phase).toBe('lost');
+    const lastCheck = recordPlayerMove({ ...run, goal: base?.total ?? 1, movesLeft: 1 }, base, 'live', 'fourth-check-quota');
+    expect(lastCheck.score).toBe(base?.total);
+    expect(recordEngineOutcome({ ...lastCheck, turn: 'engine' }, 'live', 'engine-after-final-check').phase).toBe('cashout');
   });
 
   it('does not apply one committed score or move twice when the same event is redelivered', () => {
@@ -87,20 +137,31 @@ describe('approved scoring contract', () => {
   it('advances a draw without adding match-end cash and preserves capture cash already earned', () => {
     const run = { ...createAnteRun('draw-cash', 'playing'), cash: 9 };
     const drawn = recordPlayerMove(run, null, 'draw', 'draw-event');
-    expect(drawn.phase).toBe('cashout');
-    expect(drawn.cash).toBe(9);
-    expect(drawn.cashOut).toBe(0);
+    expect.soft(drawn.phase).toBe('cashout');
+    expect.soft(drawn.cash).toBe(9);
+    expect.soft(drawn.cashOut).toBe(0);
   });
 
   it('credits historical capture values once at the capture event', () => {
-    const credit = (anteRunModule as unknown as { creditCaptureCash?: (run: ReturnType<typeof createAnteRun>, piece: 'p'|'n'|'b'|'r'|'q', eventId: string) => ReturnType<typeof createAnteRun> }).creditCaptureCash;
-    expect(credit).toBeTypeOf('function');
-    if (!credit) return;
     for (const [piece, payout] of [['p', 1], ['n', 3], ['b', 3], ['r', 5], ['q', 9]] as const) {
-      const run = createAnteRun(`capture-${piece}`, 'playing');
-      const paid = credit(run, piece, `capture-${piece}-event`);
-      expect(paid.cash).toBe(payout);
-      expect(credit(paid, piece, `capture-${piece}-event`).cash).toBe(payout);
+      const fen = `3k4/8/8/8/8/8/3${piece}4/K2R4 w - - 0 1`;
+      const board = new Chess(fen);
+      const game = {
+        fen: () => board.fen(), turn: () => board.turn(), inCheck: () => board.isCheck(),
+        outcome: () => board.isCheckmate() ? 'checkmate' as const : board.isDraw() ? 'draw' as const : null,
+        move: (from: Square, to: Square, promotion?: 'q'|'r'|'b'|'n') => {
+          try {
+            const moved = board.move({ from, to, ...(promotion ? { promotion } : {}) });
+            return { before: moved.before, from: moved.from, to: moved.to, promotion: moved.promotion, san: moved.san, flags: moved.flags };
+          } catch { return null; }
+        },
+        undo: () => board.undo(),
+      };
+      const run = { ...createAnteRun(`capture-${piece}`, 'playing'), encounterStartFen: fen, boardIds: { d1: 'white:r:h1', d2: `black:0:${piece}:d2` } };
+      const committed = commitSoloPlayerMove(run, game, 'd1', 'd2', undefined, `capture-${piece}-event`);
+      expect.soft(committed?.move.flags).toContain('c');
+      expect.soft(committed?.run.cash, `capturing a ${piece} earns $${payout}`).toBe(payout);
+      expect.soft(commitSoloPlayerMove(committed!.run, game, 'd2', 'd3', undefined, `capture-${piece}-event`)).toBeNull();
     }
   });
 
@@ -114,6 +175,7 @@ describe('approved scoring contract', () => {
     expect(advanced.phase).toBe('prep');
     expect(advanced.cashOut).toBe(0);
     expect(advanced.randomCounters).not.toEqual(ordinary.randomCounters);
+    expect(skip(advanced, 'skip-small-once')).toEqual(advanced); // same event cannot mint/advance another random reward
     const boss = { ...ordinary, encounterIndex: 2, match: 'Boss Blind' as const };
     const rejected = skip(boss, 'skip-boss-once');
     expect(rejected.encounterIndex).toBe(2);
@@ -135,17 +197,65 @@ describe('approved scoring contract', () => {
     expect(scored.operations.filter((operation) => operation.sourceId === 'head:rook-a')).toHaveLength(1);
     expect(scored.operations.filter((operation) => operation.targetId === 'rook-a')).toHaveLength(2);
   });
+
+  it('counts two distinct owned Master Card instances as intentional effects, not event duplicates', () => {
+    const result = calculateCheckScore({
+      category: CHECK_CATEGORIES[0], tags: ['direct'], level: 1,
+      pieces: [{ name: 'Rook', type: 'r', pieceId: 'rook-a', square: 'e2', chips: 6 }],
+      masterCards: [{ id: 'card-one', cardId: 'rook-tempering' }, { id: 'card-two', cardId: 'rook-tempering' }],
+    });
+    expect(result.operations.filter((operation) => operation.phase === 'master-card' && operation.targetId === 'rook-a')).toHaveLength(2);
+    expect(result.total).toBe(5 + 6 + 2 + 2);
+  });
+
+  it('uses the named Chaturanga Chessvolution card to raise the capture bonus level once', () => {
+    const use = (anteRunModule as unknown as { useConsumable: typeof import('../src/roguelike/anteRun').useConsumable }).useConsumable;
+    const run = { ...createAnteRun('chaturanga-level', 'prep'), phase: 'shop' as const, consumables: ['Chessvolution: Chaturanga'] as never[] };
+    expect.soft(CONSUMABLE_DEFINITIONS).toHaveProperty('Chessvolution: Chaturanga');
+    const upgraded = use(run, 0);
+    expect.soft(upgraded.levels['Capture Check']).toBe(2);
+    expect.soft(upgraded.consumables).toEqual([]);
+  });
+});
+
+describe('approved market instance contracts', () => {
+  it('preserves declared Normal, Jumbo and Mega pack offer/pick counts and prices', () => {
+    const packs = (anteRunModule as unknown as { PACK_SIZE_DEFINITIONS?: readonly { name: string; offerCount: number; chooseCount: number; price: number }[] }).PACK_SIZE_DEFINITIONS;
+    expect(packs, 'pack size must be represented separately from pack family and protected shop slot').toBeDefined();
+    if (!packs) return;
+    expect(packs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'Normal', offerCount: 3, chooseCount: 1, price: 4 }),
+      expect.objectContaining({ name: 'Jumbo', offerCount: 5, chooseCount: 1, price: 6 }),
+      expect.objectContaining({ name: 'Mega', offerCount: 5, chooseCount: 2, price: 8 }),
+    ]));
+  });
+
+  it('draws at most one stable voucher instance per ante and never rerolls it with ordinary offers', () => {
+    const select = (anteRunModule as unknown as { getAnteVoucherOffer?: (run: ReturnType<typeof createAnteRun>) => { id: string } | null }).getAnteVoucherOffer;
+    expect(select, 'voucher identity must be seeded and stored at ante initialization').toBeTypeOf('function');
+    if (!select) return;
+    const base = { ...createAnteRun('voucher-per-ante', 'prep'), phase: 'shop' as const, cash: 20 };
+    const firstAnte = [0, 1, 2].map((encounterIndex) => select({ ...base, ante: 1, encounterIndex }));
+    expect(new Set(firstAnte.filter(Boolean).map((offer) => offer!.id)).size).toBeLessThanOrEqual(1);
+    expect(firstAnte[0]?.id).toBe(firstAnte[1]?.id);
+    expect(firstAnte[1]?.id).toBe(firstAnte[2]?.id);
+    const rerolled = anteRunModule.rerollShop(base);
+    expect(select(rerolled)?.id).toBe(firstAnte[0]?.id);
+    const nextAnte = select({ ...base, ante: 2, encounterIndex: 3 });
+    expect(nextAnte === null || nextAnte.id !== firstAnte[0]?.id).toBe(true);
+  });
 });
 
 describe('approved lineup and Glass contract', () => {
   it('allows free legal setup movement through rank three while preserving the same ID', () => {
     const army = createInitialArmy();
     const result = repositionDeployedPiece(army, 'white:r:h1', 'h3');
-    expect(result).not.toHaveProperty('error');
-    if ('error' in result) return;
-    expect(result.army.lineup.h3).toBe('white:r:h1');
-    expect(result.army.lineup.h1).toBeUndefined();
-    expect(result.army.reserveIds).toEqual([]);
+    expect.soft(result).not.toHaveProperty('error');
+    if (!('error' in result)) {
+      expect.soft(result.army.lineup.h3).toBe('white:r:h1');
+      expect.soft(result.army.lineup.h1).toBeUndefined();
+      expect.soft(result.army.reserveIds).toEqual([]);
+    }
   });
 
   it('buys a recruit directly onto a vacant legal square without reserve and commits once', () => {
@@ -168,63 +278,213 @@ describe('approved lineup and Glass contract', () => {
   });
 
   it('offers Apocalypse as an explicit two-clone Cards of Chess consumable', () => {
-    expect(CONSUMABLE_DEFINITIONS).toHaveProperty('Cards of Chess: Apocalypse');
-    const definition = (CONSUMABLE_DEFINITIONS as unknown as Record<string, { effect?: string }> )['Cards of Chess: Apocalypse'];
-    if (!definition) return;
-    expect(definition.effect).toMatch(/two.*distinct.*(clone|piece|instance)/i);
+    expect.soft(CONSUMABLE_DEFINITIONS).toHaveProperty('Cards of Chess: Apocalypse');
+    const use = (anteRunModule as unknown as { useConsumable: (run: ReturnType<typeof createAnteRun>, index: number, sourcePieceId: string, confirmed: boolean) => ReturnType<typeof createAnteRun> }).useConsumable;
+    const run = { ...createAnteRun('apocalypse-atomic', 'prep'), cash: 17, consumables: ['Cards of Chess: Apocalypse'] as never[] };
+    const sourceId = 'white:n:b1';
+    const copied = use(run, 0, sourceId, true);
+    const newPieces = Object.values(copied.army.pieces).filter((piece) => piece.provenance === 'clone');
+    expect.soft(newPieces).toHaveLength(2);
+    expect.soft(new Set(newPieces.map((piece) => piece.id)).size).toBe(2);
+    expect.soft(newPieces.every((piece) => piece.id !== sourceId && piece.type === run.army.pieces[sourceId].type && JSON.stringify(piece.modifierIds) === JSON.stringify(run.army.pieces[sourceId].modifierIds))).toBe(true);
+    expect.soft(newPieces.every((piece) => Object.values(copied.army.lineup).includes(piece.id))).toBe(true);
+    expect.soft(copied.army.reserveIds).toEqual([]);
+    expect.soft(copied.cash).toBe(run.cash);
+    expect.soft(copied.consumables).toEqual([]);
+    const duplicate = use(copied, 0, sourceId, true);
+    expect.soft(Object.keys(duplicate.army.pieces)).toHaveLength(18);
+    expect.soft(duplicate.cash).toBe(run.cash);
+    const cancelled = use(run, 0, sourceId, false);
+    expect.soft(cancelled).toBe(run);
+    const invalid = use(run, 0, 'white:k:e1', true);
+    expect.soft(invalid).toBe(run);
+    const fullArmy = structuredClone(run.army);
+    fullArmy.rosterCapacity = 24;
+    fullArmy.deployCapacity = 24;
+    for (let file = 0; file < 8; file++) {
+      const square = `${String.fromCharCode(97 + file)}3` as Square;
+      const id = `piece:${17 + file}`;
+      fullArmy.pieces[id] = { id, type: 'n', baseChips: 4, modifierIds: [], status: 'deployed', acquisitionPrice: 0, sellPrice: 0, provenance: 'starter' };
+      fullArmy.lineup[square] = id;
+    }
+    fullArmy.nextSerial = 25;
+    const fullRun = { ...run, army: fullArmy };
+    const full = use(fullRun, 0, sourceId, true);
+    expect.soft(Object.keys(full.army.pieces)).toHaveLength(24);
+    expect.soft(full.army.reserveIds).toEqual([]);
+    expect.soft(full.cash).toBe(run.cash);
+    expect.soft(full.consumables).toEqual(run.consumables);
   });
 
   it('rejects free benching and clone/sale/destruction paths at the domain boundary', () => {
     const army = createInitialArmy();
-    expect(benchPiece(army, 'white:r:h1')).toHaveProperty('error');
-    expect(clonePiece(army, 'white:r:h1')).toHaveProperty('error');
-    expect(sellReservePiece(army, 'white:r:h1')).toHaveProperty('error');
-    expect(destroyReservePiece(army, 'white:r:h1')).toHaveProperty('error');
+    expect.soft(benchPiece(army, 'white:r:h1')).toHaveProperty('error');
+    expect.soft(clonePiece(army, 'white:r:h1')).toHaveProperty('error');
+    expect.soft(sellReservePiece(army, 'white:r:h1')).toHaveProperty('error');
+    expect.soft(destroyReservePiece(army, 'white:r:h1')).toHaveProperty('error');
+    const run = { ...createAnteRun('no-free-roster', 'prep'), army };
+    for (const name of ['benchRunPiece', 'cloneRunPiece', 'sellRunPiece', 'destroyRunPiece'] as const) {
+      const action = (anteRunModule as unknown as Record<string, ((state: typeof run, id: string) => typeof run) | undefined>)[name];
+      expect(action, `${name} must be unavailable or return a rejection at the reducer boundary`).toBeTypeOf('function');
+      if (action) expect(action(run, 'white:r:h1')).toEqual(run);
+    }
     expect(army.reserveIds).toEqual([]);
   });
 
-  it('uses Glass ×3 and exposes a deterministic 20% scoring-shatter outcome', () => {
-    expect(PIECE_EDITIONS.glass).toMatchObject({ multiplier: 3, shatterProbability: 0.2 });
-    const glassContract = awaitableGlassContract();
-    expect(glassContract).toBeTypeOf('function');
-    if (!glassContract) return;
-    expect(glassContract(0.199)).toEqual({ shattered: true });
-    expect(glassContract(0.2)).toEqual({ shattered: false });
-    expect(glassContract(0.999)).toEqual({ shattered: false });
+  it('enforces the natural 24-square lineup, legal pawn ranks, and ordinary capture recovery by stable ID', () => {
+    const validate = armyModule.validateArmy;
+    const start = createInitialArmy();
+    const rearrange = repositionDeployedPiece(start, 'white:r:h1', 'h3');
+    expect.soft(rearrange).not.toHaveProperty('error');
+    const pawnToRankOne = repositionDeployedPiece(start, 'white:p:h2', 'h1');
+    expect.soft(pawnToRankOne).toHaveProperty('error');
+    const full = structuredClone(start);
+    full.deployCapacity = 24;
+    for (let file = 0; file < 8; file++) {
+      const square = `${String.fromCharCode(97 + file)}3` as Square;
+      const id = `piece:${17 + file}`;
+      full.pieces[id] = { id, type: 'n', baseChips: 4, modifierIds: [], status: 'deployed', acquisitionPrice: 0, sellPrice: 0, provenance: 'starter' };
+      full.lineup[square] = id;
+    }
+    full.nextSerial = 25;
+    expect.soft(Object.keys(full.lineup)).toHaveLength(24);
+    expect.soft(validate(full)).toEqual({ valid: true });
+    expect.soft(repositionDeployedPiece(full, 'piece:24', 'a4')).toHaveProperty('error'); // 25th square is outside the legal setup zone
   });
 
-  it('quotes Glass reconstruction at floor(20% of current purchase value, including modifiers)', () => {
+  it('returns an ordinarily captured piece between encounters with its same ID and modifiers', () => {
+    const army = createInitialArmy();
+    const id = 'white:r:h1';
+    const modified = { ...army, pieces: { ...army.pieces, [id]: { ...army.pieces[id], editionId: 'tempered' as const, modifierIds: ['tempered'], headId: 'red' as const } } };
+    const game = new Chess('4k2r/8/8/8/8/8/8/4K2R b - - 0 1');
+    const move = game.move({ from: 'h8', to: 'h1' });
+    const capture = applyMoveIdentity(modified, activeBoardIds(modified, 0), move!);
+    expect(capture?.army.pieces[id].status).toBe('captured');
+    expect(capture?.boardIds.h1).toBe('black:0:back:h8');
+    const recovered = armyAtEncounterStart(capture!.army);
+    expect(recovered.pieces[id]).toMatchObject({ status: 'deployed', editionId: 'tempered', modifierIds: ['tempered'], headId: 'red' });
+    expect(recovered.capturedIds).not.toContain(id);
+  });
+
+  it('does not let Continue bypass an unresolved Glass cash-out choice', () => {
+    const army = createInitialArmy();
+    const id = 'white:r:h1';
+    const glassArmy = { ...army, pieces: { ...army.pieces, [id]: { ...army.pieces[id], editionId: 'glass' as const } } };
+    const game = new Chess('4k2r/8/8/8/8/8/8/4K2R b - - 0 1');
+    const move = game.move({ from: 'h8', to: 'h1' });
+    const capture = applyMoveIdentity(glassArmy, activeBoardIds(glassArmy, 0), move!);
+    const cashout = { ...createAnteRun('glass-choice-block', 'prep'), phase: 'cashout' as const, army: capture!.army,
+      cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: 0, total: 0 } };
+    expect(continueCashOut(cashout)).toBe(cashout);
+  });
+
+  it('uses Glass ×3 and exposes a deterministic 20% scoring-shatter outcome', () => {
+    const scored = calculateCheckScore({
+      category: CHECK_CATEGORIES[0], tags: ['direct'], level: 1,
+      pieces: [{ name: 'Rook', type: 'r', pieceId: 'glass-rook', square: 'e2', chips: 6, editionId: 'glass' }],
+    });
+    expect(PIECE_EDITIONS.glass).toMatchObject({ multiplier: 3, shatterProbability: 0.2 });
+    expect(scored.operations).toContainEqual(expect.objectContaining({ sourceId: 'edition:glass-rook', kind: 'multiply-chips', targetId: 'glass-rook' }));
+  });
+
+  it('applies a deterministic Glass shatter only on a committed legal score and not on preview/replay', () => {
+    const findSeed = (shatter: boolean) => {
+      for (let index = 0; index < 1000; index++) {
+        const seed = `glass-activation-${index}`;
+        if ((seededValue(seed, 'effects', 0) < 0.2) === shatter) return seed;
+      }
+      throw new Error('Could not find a deterministic Glass fixture seed');
+    };
+    const fen = '4k3/8/8/8/8/8/3R4/K7 w - - 0 1';
+    const runMove = (seed: string, eventId: string) => {
+      const start = createAnteRun(seed, 'playing');
+      const rookId = 'white:r:h1';
+      const run = { ...start, encounterStartFen: fen, boardIds: { d2: rookId }, army: {
+        ...start.army,
+        pieces: { ...start.army.pieces, [rookId]: { ...start.army.pieces[rookId], editionId: 'glass' as const, modifierIds: ['glass'] } },
+      } };
+      const preview = scorePlayerCheck(fen, { from: 'd2', to: 'e2' }, {}, 0, 0, run.army, run.boardIds);
+      expect(preview).not.toBeNull();
+      expect(run.randomCounters.effects).toBeUndefined();
+      const board = new Chess(fen);
+      const game = {
+        fen: () => board.fen(), turn: () => board.turn(), inCheck: () => board.isCheck(),
+        outcome: () => board.isCheckmate() ? 'checkmate' as const : board.isDraw() ? 'draw' as const : null,
+        move: (from: Square, to: Square, promotion?: 'q'|'r'|'b'|'n') => {
+          try {
+            const moved = board.move({ from, to, ...(promotion ? { promotion } : {}) });
+            return { before: moved.before, from: moved.from, to: moved.to, promotion: moved.promotion, san: moved.san, flags: moved.flags };
+          } catch { return null; }
+        },
+        undo: () => board.undo(),
+      };
+      return { run, game, result: commitSoloPlayerMove(run, game, 'd2', 'e2', undefined, eventId) };
+    };
+    const shattered = runMove(findSeed(true), 'glass-check-once');
+    expect(shattered.result?.score).not.toBeNull();
+    expect(shattered.result?.run.army.pieces['white:r:h1'].status).toBe('destroyed');
+    expect(shattered.result?.run.army.destroyedIds).toContain('white:r:h1');
+    expect(shattered.result?.run.boardIds.e2).toBeUndefined();
+    expect(shattered.result?.run.randomCounters.effects).toBe(1);
+    const replayBoard = new Chess(fen);
+    const replayGame = {
+      fen: () => replayBoard.fen(), turn: () => replayBoard.turn(), inCheck: () => replayBoard.isCheck(),
+      outcome: () => replayBoard.isCheckmate() ? 'checkmate' as const : replayBoard.isDraw() ? 'draw' as const : null,
+      move: (from: Square, to: Square, promotion?: 'q'|'r'|'b'|'n') => {
+        try {
+          const moved = replayBoard.move({ from, to, ...(promotion ? { promotion } : {}) });
+          return { before: moved.before, from: moved.from, to: moved.to, promotion: moved.promotion, san: moved.san, flags: moved.flags };
+        } catch { return null; }
+      },
+      undo: () => replayBoard.undo(),
+    };
+    const replay = commitSoloPlayerMove({ ...shattered.result!.run, turn: 'player' }, replayGame, 'd2', 'e2', undefined, 'glass-check-once');
+    expect(replay).toBeNull();
+    const survives = runMove(findSeed(false), 'glass-check-survives');
+    expect(survives.result?.run.army.pieces['white:r:h1'].status).toBe('deployed');
+    expect(survives.result?.run.randomCounters.effects).toBe(1);
+  });
+
+  it('quotes Glass reconstruction at floor(20% of the current modified purchase value)', () => {
     const quote = (anteRunModule as unknown as { priceGlassReconstruction?: (currentPurchaseValue: number) => number }).priceGlassReconstruction;
     expect(quote).toBeTypeOf('function');
     if (!quote) return;
-    expect(quote(14)).toBe(2); // e.g. $10 base plus a $4 Glass addon
-    expect(quote(19)).toBe(3);
+    expect(quote(14)).toBe(2); // historical $10 piece cost plus the $4 Glass purchase addon
+    expect(quote(18)).toBe(3); // $5 Rook + $4 Glass + $5 Red Head + $4 Laminated Aura
     expect(quote(4)).toBe(0); // preserve the source formula's natural floor; never invent a minimum
   });
 
-  it('charges and restores captured Glass only on explicit cash-out acceptance, once', () => {
+  it('resolves a legal opponent capture before offering exact-identity Glass reconstruction at cash-out', () => {
     const resolve = (anteRunModule as unknown as { resolveGlassReconstruction?: (run: ReturnType<typeof createAnteRun>, pieceId: string, accept: boolean, eventId: string) => ReturnType<typeof createAnteRun> }).resolveGlassReconstruction;
     expect(resolve).toBeTypeOf('function');
     if (!resolve) return;
     const army = createInitialArmy();
     const source = army.pieces['white:r:h1'];
-    const glass = { ...source, editionId: 'glass' as const, acquisitionPrice: 10, status: 'captured' as const };
-    const capturedArmy = { ...army, pieces: { ...army.pieces, [glass.id]: glass }, capturedIds: [glass.id] };
+    const glass = { ...source, editionId: 'glass' as const, auraId: 'laminated' as const, acquisitionPrice: 5, modifierIds: ['glass', 'red-head', 'laminated'], headId: 'red' as const };
+    const captureGame = new Chess('4k2r/8/8/8/8/8/8/4K2R b - - 0 1');
+    const legalCapture = captureGame.move({ from: 'h8', to: 'h1' });
+    expect(legalCapture?.flags).toContain('c');
+    const ids = { ...activeBoardIds(army, 0), h8: 'black:0:back:h8', h1: glass.id };
+    const identity = applyMoveIdentity({ ...army, pieces: { ...army.pieces, [glass.id]: glass } }, ids, legalCapture!);
+    expect(identity?.army.capturedIds).toContain(glass.id);
+    expect(identity?.boardIds.h1).toBe('black:0:back:h8');
+    const capturedArmy = identity!.army;
     const cashout = { ...createAnteRun('glass-restore', 'prep'), phase: 'cashout' as const, cash: 5, army: capturedArmy };
     const restored = resolve(cashout, glass.id, true, 'restore-glass-1');
-    expect(restored.cash).toBe(2); // floor(20% × ($10 rook + $4 Glass add-on))
-    expect(restored.army.pieces[glass.id]).toMatchObject({ status: 'deployed', editionId: 'glass', acquisitionPrice: 10 });
+    expect(restored.cash).toBe(2); // base $5 + Glass $4 + Red Head $5 + Laminated Aura $4 = $18; floor(20%) = $3.
+    expect(restored.army.pieces[glass.id]).toMatchObject({ status: 'deployed', editionId: 'glass', auraId: 'laminated', acquisitionPrice: 5, modifierIds: ['glass', 'red-head', 'laminated'], headId: 'red' });
+    expect(restored.army.capturedIds).not.toContain(glass.id);
+    expect(restored.army.reserveIds).not.toContain(glass.id);
     expect(resolve(restored, glass.id, true, 'restore-glass-1').cash).toBe(2);
     const declined = resolve(cashout, glass.id, false, 'decline-glass-1');
     expect(declined.cash).toBe(5);
     expect(declined.army.pieces[glass.id].status).toBe('destroyed');
     const broke = resolve({ ...cashout, cash: 1 }, glass.id, true, 'unaffordable-glass-1');
     expect(broke.cash).toBe(1);
-    expect(broke.army.pieces[glass.id].status).toBe('destroyed');
+    expect(broke.army.pieces[glass.id].status).toBe('captured'); // cannot afford is not an implicit decline
+    expect(broke.army.capturedIds).toContain(glass.id);
+    expect(resolve(broke, glass.id, false, 'decline-after-unaffordable').army.pieces[glass.id].status).toBe('destroyed');
+    const atNextEncounter = armyAtEncounterStart(declined.army);
+    expect(atNextEncounter.pieces[glass.id].status).toBe('destroyed');
   });
 });
-
-function awaitableGlassContract(): ((draw: number) => { shattered: boolean }) | undefined {
-  const candidate = (PIECE_EDITIONS.glass as unknown as { resolveScoringShatter?: (draw: number) => { shattered: boolean } }).resolveScoringShatter;
-  return candidate;
-}

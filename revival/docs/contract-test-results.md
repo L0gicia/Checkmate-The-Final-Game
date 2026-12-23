@@ -1,30 +1,26 @@
 # Owner contract test baseline results
 
-Frozen implementation baseline: `228a449e7bde7f8392d4ee9dd9819e4fdff16d65` on `restoration/original-vision`. Command: `npm test -- --reporter=dot` in `revival/` after `npm_config_cache=/workspace/.npm-cache npm ci`.
+Frozen gameplay baseline: `228a449e7bde7f8392d4ee9dd9819e4fdff16d65` on `restoration/original-vision`. Commands: `npm run typecheck`; `npm test -- --reporter=dot` in `revival/`. No production source, package manifest, lockfile, or gameplay behavior changed in this checkpoint.
 
-## Expected red contracts
+## Exact verification
 
-These are expected to fail because the frozen implementation does not match the owner-approved contract. They are not regressions to suppress and were not made green in this test-only checkpoint.
+- `npm run typecheck`: passed.
+- Full suite: **116 passed, 22 expected-red, 138 total across 18 files**. All 17 pre-existing test files pass. Five contract tests pass: legal move fixtures, duplicate event rejection, intentional Red Head/multiple-checker trace, two distinct Master Card instances, and ordinary capture identity recovery.
+- The 21 expected-red test cases are executable acceptance failures against the frozen candidate; individual assertions within tests are soft where necessary so all fixture cases run and report.
 
-1. `approved scoring contract > uses the approved ten-category priority and exact level-one profiles` — only eight profiles; Capture is still primary; approved secret categories/BMM and amended profiles are absent.
-2. `approved scoring contract > keeps capture as an independent +15 chips/+1 multiplier bonus at level one` — checking capture is still `Capture Check` primary and has no independent bonus trace.
-3. `approved scoring contract > decrements the four-check and 50-White-move allowances on their respective events` — no four-check counter in run state.
-4. `approved scoring contract > resolves move score before boundary exhaustion and doubles the fully resolved mate score` — mate move score is not doubled before quota resolution.
-5. `approved scoring contract > advances a draw without adding match-end cash and preserves capture cash already earned` — draw currently ends the run as lost.
-6. `approved scoring contract > credits historical capture values once at the capture event` — no once-only capture cash domain action.
-7. `approved scoring contract > allows ordinary random-reward skip but rejects a Boss skip without completion payout` — no approved skip transition API.
-8. `approved lineup and Glass contract > allows free legal setup movement through rank three while preserving the same ID` — setup reducer restricts movement to ranks 1–2.
-9. `approved lineup and Glass contract > buys a recruit directly onto a vacant legal square without reserve and commits once` — purchase enters reserve and no square-targeted atomic recruit exists.
-10. `approved lineup and Glass contract > offers Apocalypse as an explicit two-clone Cards of Chess consumable` — no Apocalypse registry item.
-11. `approved lineup and Glass contract > rejects free benching and clone/sale/destruction paths at the domain boundary` — direct bench/clone paths remain exposed.
-12. `approved lineup and Glass contract > uses Glass ×3 and exposes a deterministic 20% scoring-shatter outcome` — Glass is ×2 with no shatter model.
-13. `approved lineup and Glass contract > quotes Glass reconstruction at floor(20% of current purchase value, including modifiers)` — quote function is absent.
-14. `approved lineup and Glass contract > charges and restores captured Glass only on explicit cash-out acceptance, once` — cash-out Glass decision/transaction is absent.
+## Expected-red contract coverage
 
-## Passing owner-contract tests
+1. Ten exact category names, all level-one profiles and increments; legal classification/scoring fixtures for Direct, Discovered, Double, Promotion, Castling, Cross, En Passant, single SAN disambiguation, double SAN disambiguation, and doubly-disambiguated bishop-capture mate. The non-mate/disambiguated fixture is `Ba1xd4+`; the mate fixture is a distinct legal position. Owner priority governs the primary category. Current discovered/double products reflect the pre-owner swap.
+2. Separate capture bonus at level 1 and level 3; legal capture-check totals for pawn $1, knight $3, bishop $3, rook $5, queen $9 through the actual solo-move commit path, with repeat event delivery unable to pay twice.
+3. Moved-piece participation in discovered-check score trace, four-check and 50-White-move counters, all-fourth-check/last-move boundary, mate ×2 after effects, a mate that misses quota, nonterminal move exhaustion, and quota clear on the final checking move before exhaustion.
+4. Draw continuation preserving earlier capture cash and paying no ordinary completion reward; seeded ordinary skip reward and rejected Boss skip remain separate.
+5. Named Chessvolution card `Chaturanga` raises the Capture Check bonus level and consumes only once. Master Card intentional copies and Red Head retriggers remain distinct from event redelivery (the former trace/idempotency tests pass).
+6. No-reserve setup across ranks 1–3, pawn rank restrictions, full natural 24-square lineup, paid square-targeted recruitment, Apocalypse creation of exactly two distinct placed IDs with copied properties and atomic no-op on cancel/invalid/full/replay, and rejection of free piece mutations at both army and run reducer boundaries.
+7. Glass ×3 scoring trace plus actual atomic scoring activation/shatter, rather than a probability-only helper; reconstruction quote from full current purchase value and a real legal opponent capture removed from the active board. Exact example: $5 Rook + $4 Glass + $5 Red Head + $4 Laminated Aura = $18; floor(20%) is $3, leaving $2 from $5. Insufficient-funds acceptance must preserve the captured identity and cash; only explicit decline forfeits it, and Continue cannot bypass the unresolved choice. Exact ID, edition, head, aura and modifier properties survive a paid reconstruction/reload. Multi-retrigger behavior after an earlier shatter return is intentionally not fixed by tests.
+8. Normal/Jumbo/Mega pack data remains separate from pack families and protected shop slots: 3 choose 1 for $4; 5 choose 1 for $6; 5 choose 2 for $8. Voucher selection is at most one stable seeded instance per ante, unchanged through all three blind shops, reload and regular reroll; new ante identity is distinct. Existing pack lifecycle tests still verify protected IDs/sold state.
 
-- `approved scoring contract > keeps the approved category examples legal, with the Cross and capture-only contrast distinct` (chess.js FEN/move sanity).
-- `approved scoring contract > does not apply one committed score or move twice when the same event is redelivered` (existing reducer idempotency).
-- `approved scoring contract > preserves intentional Red Head retrigger and multiple checker contributions exactly once each` (existing ordered scoring trace).
+## Evidence limits and unresolved Boss input
 
-The complete suite result was 114 passed, 14 expected-red, 128 total across 18 files; the 17 pre-existing test files passed. `npm run typecheck`, `npm run build`, and `git diff --check` passed. No gameplay source, dependency or lockfile changed.
+The current run Bosses in `bosses.ts` are revival reward-only prototypes and are not represented as historical effects. The original `Defunct/Bosses.cs` is commented/disabled and its effects are incomplete; e.g. `The Wise` has a Boss Select attempt at `ComputerSettings.modifyELO(1.5)` (lines 76–77), but no verified final working Boss behavior. Treat this as a source-described candidate only; other original names/effects have separate attempted/comment-only status in the historical GDD. No boss-effect test freezes an unapproved prototype as source fact. The owner-approved first-cycle gate must use one clearly identified source-grounded effect or record the precise owner decision needed if no source effect can be implemented faithfully.
+
+Historical Glass source references: `Modifiers.cs:17–24` assigns Glass $4 purchase add-on, `:35–41` gives ×3 and `rand.Next(5)==0`; `Pieces.cs:288–293` gives a Rook $5 base, `Modifiers.cs:118–121` gives Red Head $5, and `:87–89` gives Laminated Aura $4. `Score.cs:107–120` intentionally invokes edition effects again for the Red Head retrigger. The resulting per-activation shatter sequence is tested; how later activations behave after an earlier shatter return remains unestablished.
