@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local engine host</title></head>
+<body>
+<script src="./engine/fairy-stockfish-1.1.12/stockfish.js"></script>
+<script>
+(() => {
+  const APP_ORIGIN = location.origin;
+  const validCommand = (command) => typeof command === 'string' && command.length <= 16384
+    && !/[\r\n\u0000]/.test(command)
+    && (command === 'uci' || command === 'isready' || command === 'stop' || command === 'quit'
+      || /^setoption name (?:Threads|UCI_Elo) value \d+$/.test(command)
+      || /^setoption name Skill Level value -?\d+$/.test(command)
+      || /^setoption name UCI_LimitStrength value (?:true|false)$/.test(command)
+      || /^position fen [a-zA-Z0-9/ -]+$/.test(command)
+      || /^go movetime (?:[1-9]\d{0,4})$/.test(command));
+  let engine = null;
+  let closed = false;
+  const send = (data) => { if (!closed) parent.postMessage(data, APP_ORIGIN); };
+  window.addEventListener('message', (event) => {
+    if (event.origin !== APP_ORIGIN || event.source !== parent || !event.data || typeof event.data !== 'object') return;
+    if (event.data.type === 'terminate') { closed = true; engine?.terminate(); return; }
+    if (event.data.type !== 'uci-command' || !validCommand(event.data.command)) return;
+    if (!engine) { send({ type: 'error', message: 'UCI command received before engine startup completed.' }); return; }
+    engine.postMessage(event.data.command);
+  });
+  window.addEventListener('error', (event) => send({ type: 'error', message: event.message || 'Local engine context failed.' }));
+  (async () => {
+    if (!crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') throw new Error('The local engine host is not cross-origin isolated.');
+    if (typeof window.Stockfish !== 'function') throw new Error('The pinned local Fairy-Stockfish script did not load.');
+    const scriptUrl = new URL('./engine/fairy-stockfish-1.1.12/stockfish.js', location.href).href;
+    engine = await window.Stockfish({ mainScriptUrlOrBlob: scriptUrl });
+    engine.addMessageListener((line) => {
+      if (typeof line === 'string' && line.length <= 16384) send({ type: 'uci-line', line });
+    });
+    send({ type: 'ready' });
+  })().catch((error) => send({ type: 'error', message: error instanceof Error ? error.message : String(error) }));
+})();
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isolationBootstrapDecision, scopedServiceWorkerUrls } from '../src/engine/crossOriginIsolation';
+import { isAllowedUciCommand } from '../src/engine/iframeUciTransport';
 
 describe('scoped cross-origin isolation bootstrap', () => {
   it('only derives a non-root application path and exact worker scope', () => {
@@ -15,5 +16,17 @@ describe('scoped cross-origin isolation bootstrap', () => {
     expect(isolationBootstrapDecision({ isolated: true, controller: false, reloadAttempted: false })).toBe('ready');
     expect(isolationBootstrapDecision({ isolated: false, controller: false, reloadAttempted: false })).toBe('reload-once');
     expect(isolationBootstrapDecision({ isolated: false, controller: true, reloadAttempted: true })).toBe('fail-closed');
+  });
+
+  it('allows only bounded UCI protocol strings across the engine-host bridge', () => {
+    expect(isAllowedUciCommand('uci')).toBe(true);
+    expect(isAllowedUciCommand('setoption name Threads value 1')).toBe(true);
+    expect(isAllowedUciCommand('position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1')).toBe(true);
+    expect(isAllowedUciCommand('go movetime 600')).toBe(true);
+    expect(isAllowedUciCommand('setoption name UCI_Elo value true')).toBe(false);
+    expect(isAllowedUciCommand('go movetime 0')).toBe(false);
+    expect(isAllowedUciCommand('importScripts("evil.js")')).toBe(false);
+    expect(isAllowedUciCommand('uci\nquit')).toBe(false);
+    expect(isAllowedUciCommand(`position fen ${'a'.repeat(16_385)}`)).toBe(false);
   });
 });

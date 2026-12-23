@@ -2,8 +2,9 @@ import { type Square } from 'chess.js';
 import { createGame } from './game';
 import { getEncounterEngineConfig, opponentSettingLabel } from './engine/anteStrength';
 import { applyLegalUciMove } from './engine/legalUciMove';
-import { UciEngine, type WorkerLike } from './engine/uciEngine';
+import { UciEngine } from './engine/uciEngine';
 import { ensureAppIsolation } from './engine/crossOriginIsolation';
+import { IframeUciTransport } from './engine/iframeUciTransport';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
 import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
@@ -349,19 +350,8 @@ function startSoloRun() {
 }
 
 async function createLocalEngine() {
-  type FairyInstance = { postMessage(message: string): void; addMessageListener(listener: (line: string) => void): void; terminate(): void };
-  const factory = (window as Window & { Stockfish?: (options?: { mainScriptUrlOrBlob?: string }) => Promise<FairyInstance> }).Stockfish;
-  if (!factory) throw new Error('The pinned local Fairy-Stockfish factory did not load.');
-  const scriptUrl = new URL('engine/fairy-stockfish-1.1.12/stockfish.js', new URL('./', document.baseURI)).href;
-  const instance = await factory({ mainScriptUrlOrBlob: scriptUrl });
-  const worker: WorkerLike = {
-    onmessage: null,
-    onerror: null,
-    postMessage(message) { instance.postMessage(message); },
-    terminate() { instance.terminate(); },
-  };
-  instance.addMessageListener((line) => worker.onmessage?.({ data: line }));
-  return new UciEngine(worker, {}, { threads: 1 });
+  const transport = await IframeUciTransport.create(new URL('engine-host.html', new URL('./', document.baseURI)).href);
+  return new UciEngine(transport, {}, { threads: 1 });
 }
 
 async function recoverLocalEngine() {

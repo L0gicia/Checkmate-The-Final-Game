@@ -14,8 +14,11 @@ network. The binary advertises Skill Level 0–20 and UCI_Elo 500–2850. A 1-th
 worker retains these controls. No external network, remote runtime or service is
 used. The UCI Elo value is an engine setting, not a measured human rating.
 
-The Checkmate adapter is project-authored and kept separate from these upstream
-artifacts. The app's isolation service worker is also project-authored rather
-than a copied coi-serviceworker distribution; it only adds COOP/COEP to same-
-origin responses within the exact Checkmate app scope and does not cache or
-rewrite credentials.
+The Checkmate adapter is project-authored. It loads the upstream factory only
+inside a dedicated same-origin engine-host iframe and exchanges bounded UCI
+strings through origin/window-checked messages; it does not import game code
+into that context. This describes the technical boundary and makes no legal
+conclusion about the overall application. The app's isolation service worker
+is also project-authored rather than a copied coi-serviceworker distribution;
+it only adds COOP/COEP to same-origin responses within the exact Checkmate app
+scope and does not cache or rewrite credentials.
