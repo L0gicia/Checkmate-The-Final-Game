@@ -40,7 +40,7 @@ describe('seeded boss registry and tactic counters', () => {
     const run = { ...createAnteRun('capture-boss-loss'), phase: 'playing' as const, turn: 'player' as const,
       boss: initialBossState('capture-contract'), cash: 9 };
     const lost = recordPlayerMove(run, null, 'draw', 'boss:draw:1', 'capture');
-    expect(lost.phase).toBe('lost');
+    expect(lost.phase).toBe('cashout');
     expect(lost.cash).toBe(9);
     expect(lost.cashOut).toBe(0);
   });

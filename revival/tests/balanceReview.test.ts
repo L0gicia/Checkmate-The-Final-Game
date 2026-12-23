@@ -21,7 +21,7 @@ describe('bounded Stage 6 progression and balance evidence', () => {
     const enPassantCross = scorePlayerCheck('4k3/8/8/4Pp2/6K1/8/8/4R3 w - f6 0 1', { from: 'e5', to: 'f6' }, {}, 0, 0, army, { e1: 'rook:ep', e5: 'pawn:ep' })!;
     const upgradedCapture = scorePlayerCheck('4k3/8/2n5/1B6/8/8/8/K7 w - - 0 1', { from: 'b5', to: 'c6' }, { 'Capture Check': 2 }, 0)!;
 
-    expect([bishopDirect.points, bishopCapture.points, overlap.points, cross.points, enPassantCross.points]).toEqual([9, 48, 160, 848, 1512]);
+    expect([bishopDirect.points, bishopCapture.points, overlap.points, cross.points, enPassantCross.points]).toEqual([9, 48, 160, 52, 1859]);
     const goals = Array.from({ length: 24 }, (_, index) => encounterAt(index).goal);
     expect(Math.min(...goals)).toBe(70);
     expect(bishopDirect.points).toBeLessThan(Math.min(...goals));
@@ -32,7 +32,7 @@ describe('bounded Stage 6 progression and balance evidence', () => {
     expect(overlap.points).toBeGreaterThan(encounterAt(0).goal);
     expect(overlap.points).toBeGreaterThan(encounterAt(1).goal);
     expect(overlap.points).toBeGreaterThan(encounterAt(2).goal);
-    expect(goals.filter((goal) => goal <= cross.points)).toHaveLength(18);
+    expect(goals.filter((goal) => goal <= cross.points)).toHaveLength(0);
     expect(goals.filter((goal) => goal <= enPassantCross.points)).toHaveLength(23);
   });
 });

@@ -194,15 +194,17 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(sellMasterCard({ ...purchased, phase: 'prep' }, instanceId)).toEqual({ ...purchased, phase: 'prep' });
   });
 
-  it('uses each of the eight Chessvolution studies on its matching persistent level', () => {
+  it('uses the seven primary Chessvolution studies plus Chaturanga Capture bonus upgrade', () => {
     const start = shopAfterSmall(20);
-    const names = ['Direct Check', 'Capture Check', 'Double Check', 'Discovered Check', 'Promotion Check', 'Castling Check', 'Cross Check', 'En Passant Check'];
+    const names = ['Direct Check', 'Double Check', 'Discovered Check', 'Promotion Check', 'Castling Check', 'Cross Check', 'En Passant Check'];
     for (const name of names) {
       const card = `Chessvolution: ${name} Study` as Consumable;
       const used = useConsumable({ ...start, consumables: [card] }, 0);
       expect(used.levels[name]).toBe(2);
       expect(used.consumables).toEqual([]);
     }
+    const chaturanga = useConsumable({ ...start, consumables: ['Chessvolution: Chaturanga'] }, 0);
+    expect(chaturanga.levels['Capture Bonus']).toBe(2);
   });
 
   it('holds targeted consumables with one atomic charge and rejects a full-slot purchase', () => {
@@ -386,7 +388,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(engineReply(quotaMove).phase).toBe('cashout');
     expect(engineReply(quotaMove, 'checkmate').phase).toBe('lost');
     expect(engineReply(quotaMove, 'draw').phase).toBe('lost');
-    expect(recordPlayerMove(run, null, 'checkmate', 'player:mate').phase).toBe('cashout');
-    expect(recordPlayerMove(run, null, 'draw', 'player:draw').phase).toBe('lost');
+    expect(recordPlayerMove(run, null, 'checkmate', 'player:mate').phase).toBe('lost');
+    expect(recordPlayerMove(run, null, 'draw', 'player:draw').phase).toBe('cashout');
   });
 });

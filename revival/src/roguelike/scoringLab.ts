@@ -2,6 +2,7 @@ import { Chess, type Square } from 'chess.js';
 import { createGame } from '../game';
 import { CHECK_CATEGORIES, scoreCheck, type CheckCategory, type CheckScoreBreakdown } from './checkScore';
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
+import { highestUnupgradedBaseProduct } from './anteRun';
 
 export const PROVISIONAL_PIECE_CHIPS = { r: 6 } as const;
 export type OverlapPolicy = (categories: readonly CheckCategory[]) => CheckCategory;
@@ -9,7 +10,7 @@ export type OverlapPolicy = (categories: readonly CheckCategory[]) => CheckCateg
 /** Demo policy: use only the tagged category with the highest base chips × multiplier. */
 export const highestBaseTotal: OverlapPolicy = (categories) => {
   if (!categories.length) throw new Error('A scoring category is required');
-  return [...categories].sort((a, b) => b.baseChips * b.baseMultiplier - a.baseChips * a.baseMultiplier)[0];
+  return highestUnupgradedBaseProduct(categories)!;
 };
 
 const stages = [
@@ -18,7 +19,7 @@ const stages = [
   { title: 'Discovered double check', cue: 'Move the bishop e2–h5. The bishop checks directly as the rook discovers a second check.', fen: '4k3/8/8/8/8/8/4B3/4R2K w - - 0 1', from: 'e2', to: 'h5' },
 ] as const;
 const categoriesByTag: Partial<Record<CheckTag, string>> = {
-  direct: 'Direct Check', capture: 'Capture Check', discovered: 'Discovered Check', double: 'Double Check',
+  direct: 'Direct Check', capture: 'Direct Check', discovered: 'Discovered Check', double: 'Double Check',
 };
 
 export function createScoringChallenge(options: { pieceChipTable?: Partial<Record<'r'|'n'|'b'|'q'|'p', number>>; overlapPolicy?: OverlapPolicy } = {}) {
@@ -63,7 +64,7 @@ export function createScoringChallenge(options: { pieceChipTable?: Partial<Recor
         const after = new Chess(classified.move.after);
         const checkingTypes = classified.checkers.map((square) => after.get(square)?.type).filter((type): type is 'r'|'n'|'b'|'q'|'p' => !!type);
         const pieces = checkingTypes.flatMap((type) => pieceChipTable[type] === undefined ? [] : [{ name: `${type.toUpperCase()} (provisional fixture)`, chips: pieceChipTable[type]! }]);
-        result = scoreCheck(category, category.name === upgradedCategory ? 2 : 1, pieces);
+        result = scoreCheck(category, category.name === upgradedCategory ? 2 : 1, pieces, classified.tags);
         total += result.total;
         results = [...results, result];
       }

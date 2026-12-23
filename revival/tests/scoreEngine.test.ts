@@ -15,22 +15,22 @@ describe('typed attributed scoring engine', () => {
     const candidates = move.tags.map((tag) => ({ tag, category: ({ direct: category('Direct Check'), discovered: category('Discovered Check'), double: category('Double Check') } as const)[tag as 'direct'|'discovered'|'double'] })).filter((row) => row.category);
     const primary = [...candidates].sort((a,b) => b.category.baseChips*b.category.baseMultiplier-a.category.baseChips*a.category.baseMultiplier)[0];
     const result = calculateCheckScore({ category: primary.category, tags: move.tags, level: 1, pieces: [] });
-    expect(result.primaryCategory).toBe('Discovered Check');
+    expect(result.primaryCategory).toBe('Double Check');
     expect(result.tags).toEqual(['direct','discovered','double']);
-    expect(result.secondaryTags).toEqual(['direct','double']);
+    expect(result.secondaryTags).toEqual(['direct','discovered']);
   });
 
-  it('maps all eight category definitions and chooses Cross versus En Passant on verified legal moves', () => {
-    expect(CHECK_CATEGORIES.map((item) => item.name)).toEqual(['Direct Check','Capture Check','Double Check','Discovered Check','Promotion Check','Castling Check','Cross Check','En Passant Check']);
+  it('maps all ten approved category definitions and distinguishes interposition from capture-only checks', () => {
+    expect(CHECK_CATEGORIES.map((item) => item.name)).toEqual(['Direct Check','Discovered Check','Double Check','Promotion Check','Castling Check','Cross Check','En Passant Check','Singly Disambiguated Check','Doubly Disambiguated Check','Doubly Disambiguated Bishop Capture Mate']);
     const army = createInitialArmy();
     const cross = scorePlayerCheck('4k3/8/8/8/8/8/R3r3/4K3 w - - 0 1', { from: 'a2', to: 'e2' }, {}, 0, 0, army, { a2: 'rook:cross', e1: 'king:w' })!;
-    expect(cross).toMatchObject({ category: 'Cross Check', tags: ['direct','capture','cross'], chips: 106, multiplier: 8, points: 848 });
+    expect(cross).toMatchObject({ category: 'Direct Check', tags: ['direct','capture'], chips: 26, multiplier: 2, points: 52 });
     const epCross = scorePlayerCheck('4k3/8/8/4Pp2/6K1/8/8/4R3 w - f6 0 1', { from: 'e5', to: 'f6' }, {}, 0, 0, army, { e1: 'rook:ep', e5: 'pawn:ep' })!;
-    expect(epCross).toMatchObject({ category: 'En Passant Check', tags: ['capture','discovered','en-passant','cross'], chips: 126, multiplier: 12, points: 1512 });
+    expect(epCross).toMatchObject({ category: 'En Passant Check', tags: ['capture','discovered','en-passant'], chips: 143, multiplier: 13, points: 1859 });
   });
 
   it('applies ordered Master Cards in order, traces exact before/after values and rounds final points', () => {
-    const input = { category: category('Capture Check'), tags: ['capture','discovered'] as const, level: 1, pieces: [{ name: 'checking rook', type: 'r' as const, pieceId: 'rook:A', square: 'f6', chips: 4 }] };
+    const input = { category: category('Direct Check'), tags: ['capture','discovered'] as const, level: 1, pieces: [{ name: 'checking rook', type: 'r' as const, pieceId: 'rook:A', square: 'f6', chips: 4 }] };
     const first = calculateCheckScore({ ...input, masterCards: [{ id: 'rook-1', cardId: 'rook-tempering' }, { id: 'capture-1', cardId: 'capture-focus' }, { id: 'scholar-1', cardId: 'file-scholar' }] });
     const reverse = calculateCheckScore({ ...input, masterCards: [{ id: 'capture-1', cardId: 'capture-focus' }, { id: 'rook-1', cardId: 'rook-tempering' }, { id: 'scholar-1', cardId: 'file-scholar' }] });
     expect(first.operations.find((op) => op.sourceId === 'scholar-1')).toMatchObject({ beforeMultiplier: 2, afterMultiplier: 4 });

@@ -17,18 +17,18 @@ describe('opt-in three-round Scoring Lab challenge', () => {
 
   it('scores direct, capture, then the overlap using one highest-base category', () => {
     const challenge = createScoringChallenge();
-    expect(challenge.state.upgradeCategories).toEqual(['Capture Check', 'Discovered Check']);
+    expect(challenge.state.upgradeCategories).toEqual(['Direct Check', 'Double Check']);
     expect(finishRound(challenge, 'a1', 'e1')).not.toBeNull();
     expect(challenge.state.result).toMatchObject({ category:'Direct Check', chips:11, multiplier:1, total:11 });
     expect(challenge.state.total).toBe(11);
     expect(challenge.state.policyDescription).toContain('single category');
     expect(challenge.nextRound()).toBe(true);
     expect(finishRound(challenge, 'e1', 'e2')).not.toBeNull();
-    expect(challenge.state.result).toMatchObject({ category:'Capture Check', chips:26, multiplier:2, total:52 });
+    expect(challenge.state.result).toMatchObject({ category:'Direct Check', chips:26, multiplier:2, total:52 });
     expect(challenge.nextRound()).toBe(true);
     expect(challenge.state.upgradeCategories).toEqual([]);
     expect(finishRound(challenge, 'e2', 'h5')).not.toBeNull();
-    expect(challenge.state.result).toMatchObject({ category:'Discovered Check', chips:36, multiplier:4, total:144 });
+    expect(challenge.state.result).toMatchObject({ category:'Double Check', chips:36, multiplier:4, total:144 });
     expect(challenge.state.total).toBe(207);
     expect(challenge.state.finished).toBe(true);
     expect(challenge.state.result?.pieceChips).toEqual([{ name:'R (provisional fixture)', chips:6 }]);
@@ -37,13 +37,13 @@ describe('opt-in three-round Scoring Lab challenge', () => {
   it('applies one Chaturanji category upgrade to a later challenge round', () => {
     const challenge = createScoringChallenge();
     finishRound(challenge, 'a1', 'e1');
-    expect(challenge.upgradeCategory('Discovered Check')).toBe(true);
+    expect(challenge.upgradeCategory('Double Check')).toBe(true);
     expect(challenge.upgradeCategory('Capture Check')).toBe(false);
     challenge.nextRound();
     finishRound(challenge, 'e1', 'e2');
     challenge.nextRound();
     finishRound(challenge, 'e2', 'h5');
-    expect(challenge.state.result).toMatchObject({ category:'Discovered Check', level:2, categoryBaseChips:30, categoryLevelChips:30, chips:66, multiplier:7, total:462 });
+    expect(challenge.state.result).toMatchObject({ category:'Double Check', level:2, categoryBaseChips:30, categoryLevelChips:30, chips:66, multiplier:7, total:462 });
     expect(challenge.state.total).toBe(525);
   });
 
@@ -52,9 +52,9 @@ describe('opt-in three-round Scoring Lab challenge', () => {
     expect(challenge.move('a1', 'b2')).toBeNull();
     expect(challenge.state.result).toBeNull();
     finishRound(challenge, 'a1', 'e1');
-    challenge.upgradeCategory('Discovered Check');
+    challenge.upgradeCategory('Double Check');
     challenge.reset();
     expect(challenge.state).toMatchObject({ round:1, total:0, result:null, upgradedCategory:null, finished:false });
-    expect(challenge.state.upgradeCategories).toContain('Discovered Check');
+    expect(challenge.state.upgradeCategories).toContain('Double Check');
   });
 });

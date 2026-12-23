@@ -57,10 +57,11 @@ export function scoreCheck(
   category: CheckCategory,
   level: number,
   pieces: readonly PieceChipInput[],
+  tags: readonly import('./classifyCheck').CheckTag[] = [],
 ): CheckScoreBreakdown {
   if (!Number.isInteger(level) || level < 1) throw new RangeError('Check level must be an integer of at least 1');
   for (const piece of pieces) {
     if (!Number.isFinite(piece.chips)) throw new RangeError(`Chip input for ${piece.name} must be finite`);
   }
-  return scoreEngine({ category, level, tags: [], pieces: pieces.map((piece) => ({ ...piece, type: '' })) });
+  return scoreEngine({ category, level, tags, pieces: pieces.map((piece) => ({ ...piece, type: '' })), captureLevel: 1 });
 }

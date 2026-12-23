@@ -25,7 +25,7 @@ describe('opt-in check category scoring', () => {
 
   it('applies category-specific level increments from the catalog', () => {
     const double = CHECK_CATEGORIES.find((category) => category.name === 'Double Check')!;
-    expect(scoreCheck(double, 2, [])).toMatchObject({ chips: 50, multiplier: 5, total: 250 });
+    expect(scoreCheck(double, 2, [])).toMatchObject({ chips: 60, multiplier: 7, total: 420 });
   });
 
   it('does not mutate the source category or piece inputs', () => {

@@ -28,8 +28,8 @@ describe('single solo player move transaction', () => {
     const captureRun = { ...createAnteRun(), boss: initialBossState('capture-contract'), boardIds: { a1: 'white:r:a1', e1: 'black:0:back:e1', h1: 'white:k:h1' } };
     const captureResult = commitSoloPlayerMove(captureRun, capture, 'a1', 'e1', undefined, 'capture-check');
     expect(captureResult?.move.flags).toContain('c');
-    expect(captureResult?.score?.category).toBe('Cross Check');
-    expect(captureResult?.score?.tags).toEqual(['direct','capture','cross']);
+    expect(captureResult?.score?.category).toBe('Direct Check');
+    expect(captureResult?.score?.tags).toEqual(['direct','capture']);
     expect(captureResult?.run.movesLeft).toBe(49);
     expect(captureResult?.run.boss?.counters.capture).toBe(1);
   });
@@ -56,12 +56,12 @@ describe('single solo player move transaction', () => {
     const mateRun = { ...source, boardIds: { g6: 'white:q:d1', f6: 'white:k:e1', h8: 'black:0:back:h8', h7: 'black:0:pawn:h7' } };
     const mateResult = commitSoloPlayerMove(mateRun, mate, 'g6', 'g7', undefined, 'mate:qxg7');
     expect(mateResult?.move.san).toMatch(/#/);
-    expect(mateResult?.run).toMatchObject({ phase: 'cashout', turn: 'done', movesLeft: 49 });
+    expect(mateResult?.run).toMatchObject({ phase: 'lost', turn: 'done', movesLeft: 49 });
 
     const stalemate = createGame('k7/2Q5/2K5/8/8/8/8/8 w - - 0 1');
     const drawRun = { ...source, boardIds: { c7: 'white:q:d1', c6: 'white:k:e1', a8: 'black:0:back:a8' } };
     const drawResult = commitSoloPlayerMove(drawRun, stalemate, 'c7', 'b6', undefined, 'draw:qb6');
     expect(stalemate.outcome()).toBe('stalemate');
-    expect(drawResult?.run).toMatchObject({ phase: 'lost', turn: 'done', movesLeft: 49 });
+    expect(drawResult?.run).toMatchObject({ phase: 'cashout', turn: 'done', movesLeft: 49, cashOut: 0 });
   });
 });

@@ -20,6 +20,9 @@ export function classifyCheckMove(beforeFen: string, input: LegalMoveInput): Che
   catch { return { status: 'invalid-position', tags: [] }; }
 
   const answeredExistingCheck = position.turn() === 'w' && position.isCheck();
+  const movingColor = position.turn();
+  const ownKing = position.findPiece({ type: 'k', color: movingColor })[0];
+  const existingAttackers = ownKing ? position.attackers(ownKing, movingColor === 'w' ? 'b' : 'w') : [];
   let move: Move | null;
   try { move = position.move(input); }
   catch { return { status: 'illegal', tags: [] }; }
@@ -48,20 +51,26 @@ export function classifyCheckMove(beforeFen: string, input: LegalMoveInput): Che
   if (move.isPromotion()) tags.push('promotion');
   if (move.isKingsideCastle() || move.isQueensideCastle()) tags.push('castling');
   if (move.isEnPassant()) tags.push('en-passant');
-  // A Cross Check is an answer to the opponent's existing check that gives
-  // check back on the same legal move. It is an independent descriptive tag.
-  // Capture of a checking piece is not an interposition. Cross requires a
-  // non-capturing move that answers the existing line and itself checks.
-  if (answeredExistingCheck && !move.isCapture() && !move.isEnPassant() && movedPieceChecks) tags.push('cross');
+  // Cross means interposing on a pre-existing slider check while giving check.
+  const interposes = answeredExistingCheck && existingAttackers.some((attacker) => {
+    const checkingPiece = position.get(attacker);
+    if (!checkingPiece || !['b', 'r', 'q'].includes(checkingPiece.type)) return false;
+    const df = Math.sign(move.to.charCodeAt(0) - attacker.charCodeAt(0));
+    const dr = Math.sign(Number(move.to[1]) - Number(attacker[1]));
+    const diagonal = Math.abs(move.to.charCodeAt(0) - attacker.charCodeAt(0)) === Math.abs(Number(move.to[1]) - Number(attacker[1]));
+    const aligned = checkingPiece.type === 'q' ? (df === 0 || dr === 0 || diagonal) : checkingPiece.type === 'r' ? (df === 0 || dr === 0) : diagonal;
+    if (!aligned || move.to === attacker || move.to === ownKing) return false;
+    let file = attacker.charCodeAt(0) + df; let rank = Number(attacker[1]) + dr;
+    while (`${String.fromCharCode(file)}${rank}` !== ownKing) {
+      if (`${String.fromCharCode(file)}${rank}` === move.to) return true;
+      file += df; rank += dr;
+    }
+    return false;
+  });
+  if (interposes) tags.push('cross');
 
-  // SAN disambiguation is the legal-move rule: count same-type alternatives
-  // to the destination before the move, then retain the discriminator width.
-  const alternatives = position.moves({ verbose: true }).filter((candidate) => candidate.to === move!.to && candidate.piece === move!.piece && candidate.from !== move!.from);
-  if (alternatives.length) {
-    const fileUnique = alternatives.every((candidate) => candidate.from[0] !== move!.from[0]);
-    const rankUnique = alternatives.every((candidate) => candidate.from[1] !== move!.from[1]);
-    tags.push(fileUnique || rankUnique ? 'disambiguated-single' : 'disambiguated-double');
-  }
+  const sanMatch = move.san.match(/^([NBRQ])([a-h]?[1-8]?)(x?)([a-h][1-8])(?:[+#])?$/);
+  if (sanMatch?.[2]) tags.push(sanMatch[2].length === 1 ? 'disambiguated-single' : 'disambiguated-double');
 
   return { status: 'check', move, checkers, tags };
 }
