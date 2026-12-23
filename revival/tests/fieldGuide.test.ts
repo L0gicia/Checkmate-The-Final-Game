@@ -36,7 +36,7 @@ describe('Field Guide registry parity', () => {
     expect(VOUCHER_OFFERS).toHaveLength(2);
     for (const card of CHESSVOLUTION_CARDS) expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === `Chessvolution: ${card.name} Study`)).toBe(true);
     expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: The Princess')).toBe(true);
-    expect(entries.find((entry) => entry.name === 'Cards of Chess: Sacrifice!')?.risk).toContain('The Cards of Chess Pack');
+    expect(entries.find((entry) => entry.name === 'Cards of Chess: Sacrifice!')?.risk).toContain('not newly offered or usable');
     expect(CONSUMABLE_DEFINITIONS['Cards of Chess: Sacrifice!'].effect).toContain('Purple Head');
     expect(CONSUMABLE_DEFINITIONS['Cards of Chess: Deja Vu'].effect).toContain('Red Head');
     expect(entries.find((entry) => entry.name === 'Chaturanga: Laminated Polish')?.effect).toContain('Laminated aura');

@@ -157,7 +157,23 @@ describe('versioned local run persistence', () => {
     expect(run.glassShatterMutations.map((mutation) => mutation.pieceId)).toContain(bishopId);
     const nf6 = game.move('g8','f6')!;
     run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: nf6.from, to: nf6.to, color: 'b', flags: nf6.flags })!;
-    run = continueCashOut(recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'qa:nf6'));
+    const cleared = recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'qa:nf6');
+    const atCashout = roundTrip(cleared, game);
+    expect(atCashout.run.phase).toBe('cashout');
+    expect(atCashout.run.glassShatterMutations).toEqual(cleared.glassShatterMutations);
+    expect(atCashout.game.history()).toEqual(game.history());
+    for (const phase of ['won', 'lost'] as const) {
+      const terminal = roundTrip({ ...cleared, phase, turn: 'done' }, game);
+      expect(terminal.run.phase).toBe(phase);
+      expect(terminal.run.glassShatterMutations).toEqual(cleared.glassShatterMutations);
+      expect(terminal.game.history()).toEqual(game.history());
+    }
+    run = continueCashOut(atCashout.run);
+    const uneditedShop = roundTrip(run, game);
+    expect(uneditedShop.run.phase).toBe('shop');
+    expect(uneditedShop.run.army.pieces[bishopId].status).toBe('destroyed');
+    expect(uneditedShop.game.history()).toEqual(game.history());
+    run = uneditedShop.run;
     run = { ...run, consumables: ['Cards of Chess: Greed'], heldConsumableIds: ['qa:greed'], nextHeldConsumableSerial: 1 };
     const beforeIds = new Set(run.army.destroyedIds);
     run = useConsumable(run, 0, undefined, false, 'qa:greed-use');
@@ -182,6 +198,7 @@ describe('versioned local run persistence', () => {
     if (!recruit || recruit.kind !== 'recruit') throw new Error('Expected a source-backed recruit offer.');
     const otherOffer = SHOP_OFFERS.find((offer) => offer.id !== recruit.id)!;
     shop = purchaseRecruitAt({ ...shop, cash: Math.max(20, shop.cash), offers: [recruit, otherOffer] }, recruit.id, 'a3', 'boundary:recruit');
+    expect(roundTrip(shop, game).run.army.lineup.a3).toMatch(/^piece:/);
     shop = { ...shop, consumables: ['Cards of Chess: Apocalypse'], heldConsumableIds: ['boundary:apocalypse'], nextHeldConsumableSerial: 1 };
     shop = useConsumable(shop, 0, ['white:n:b1', 'b3', 'c3'], true, 'boundary:apocalypse-use');
     const restoredShop = roundTrip(shop, game);

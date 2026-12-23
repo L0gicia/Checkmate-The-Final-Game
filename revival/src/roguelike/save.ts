@@ -56,7 +56,20 @@ function validPackSlot(value: unknown): value is ProtectedPackSlot {
   for (const card of slot.choices) { const index = remaining.indexOf(card); if (index < 0) return false; remaining.splice(index, 1); }
   return true;
 }
-export function createSave(run: AnteRun, game: { pgn(): string; initialFen(): string }): SavedRun { const copy = structuredClone(run); if (!Array.isArray(copy.heldConsumableIds) || copy.heldConsumableIds.length !== copy.consumables.length) copy.heldConsumableIds = copy.consumables.map((card, index) => `${copy.seed}:held:${index}:${card}`); if (!Number.isInteger(copy.nextHeldConsumableSerial) || copy.nextHeldConsumableSerial < copy.heldConsumableIds.length) copy.nextHeldConsumableSerial = copy.heldConsumableIds.length; return { schema: SAVE_VERSION, savedAt: Date.now(), run: copy, pgn: game.pgn(), pgnStartFen: game.initialFen() }; }
+export function createSave(run: AnteRun, game: { pgn(): string; initialFen(): string }): SavedRun {
+  const copy = structuredClone(run);
+  if (copy.phase !== 'playing') {
+    // The encounter replay remains immutable in pgn/pgnStartFen. Persist a separate,
+    // legal next-encounter setup after shatter or shop roster edits.
+    const setup = buildEncounterPosition(armyAtEncounterStart(copy.army), copy.encounterIndex, bossOpponentPieces(copy.boss?.id, copy.encounterIndex));
+    if ('reason' in setup) throw new Error(`Cannot save an invalid non-playing setup: ${setup.reason}`);
+    copy.encounterStartFen = setup.fen;
+    copy.boardIds = setup.boardIds;
+  }
+  if (!Array.isArray(copy.heldConsumableIds) || copy.heldConsumableIds.length !== copy.consumables.length) copy.heldConsumableIds = copy.consumables.map((card, index) => `${copy.seed}:held:${index}:${card}`);
+  if (!Number.isInteger(copy.nextHeldConsumableSerial) || copy.nextHeldConsumableSerial < copy.heldConsumableIds.length) copy.nextHeldConsumableSerial = copy.heldConsumableIds.length;
+  return { schema: SAVE_VERSION, savedAt: Date.now(), run: copy, pgn: game.pgn(), pgnStartFen: game.initialFen() };
+}
 export function serializeSave(save: SavedRun): string { return JSON.stringify(save); }
 
 function migratedChecksLeft(pgn: string): number {

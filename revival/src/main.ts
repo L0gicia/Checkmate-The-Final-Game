@@ -15,6 +15,7 @@ import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } fro
 import { roadmapPosition } from './roguelike/roadmap';
 import { repositionRunPiece, consumableUseReason } from './roguelike/anteRun';
 import { buildFieldGuideEntries, type FieldGuideEntry } from './roguelike/fieldGuide';
+import { seededValue } from './roguelike/seeded';
 import './style.css';
 
 let mode: 'solo' | 'practice' | 'lab' = 'solo';
@@ -32,6 +33,7 @@ let devPromotionPreview = false;
 let devArmyPreview = false;
 let devScoreFixture = false;
 let devIdentityPreview = false;
+let devLivePlayFixture = false;
 let devBossFixture = false;
 let devBossCashoutFixture = false;
 let engine: UciEngine | null = null;
@@ -99,7 +101,7 @@ function update() {
   const saveStatus = document.querySelector<HTMLElement>('#save-status');
   if (saveStatus) { saveStatus.textContent = saveNotice; saveStatus.hidden = !saveNotice; }
   renderLab();
-  if (mode === 'solo' && saveAllowed && (!devPreviewSeeded || devArmyPreview || devPersistentPackFixture || devBossCashoutFixture) && !devPromotionPreview && !devScoreFixture) {
+  if (mode === 'solo' && saveAllowed && (!devPreviewSeeded || devArmyPreview || devPersistentPackFixture || devBossCashoutFixture || devLivePlayFixture) && !devPromotionPreview && !devScoreFixture) {
     try { localStorage.setItem(SAVE_KEY, serializeSave(createSave(run, soloGame))); saveNotice = ''; }
     catch { saveNotice = 'Save unavailable: browser storage is blocked or full.'; }
   }
@@ -118,15 +120,15 @@ function renderSharedConsumables() {
   run.consumables.forEach((item, index) => {
     const card = document.createElement('article'); card.className = 'hand-card';
     const name = document.createElement('h3'); name.textContent = item; card.append(name);
-    const metadata = { 'Chaturanga: Tempered Training': 'Choose one eligible non-king piece; add its durable Tempered edition.', 'Chaturanga: Laminated Polish': 'Choose one eligible non-king piece without an aura.', 'Chaturanga: The Princess': 'Choose one eligible non-king piece; apply the source-defined Glass edition.', 'Cards of Chess: Sacrifice!': 'Choose one eligible non-king piece; apply the source-defined Purple Head.', 'Cards of Chess: Deja Vu': 'Choose one eligible non-king piece; apply the source-defined Red Head.', 'Cards of Chess: Greed': 'Permanently destroy three randomly selected active non-kings and receive $25 total.', 'Recruitment: Reserve Knight': 'Unavailable under approved no-reserve rules; the card is retained.', 'Cards of Chess: Sacrifice Pair': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Sacrifice Trio': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Apocalypse': 'Choose one owned non-king and two vacant setup squares. Both distinct copies are created together.' } as Record<string, string>;
+    const metadata = { 'Chaturanga: Tempered Training': 'Choose one eligible non-king piece; add its durable Tempered edition.', 'Chaturanga: Laminated Polish': 'Choose one eligible non-king piece without an aura.', 'Chaturanga: The Princess': 'Choose one eligible non-king piece; apply the source-defined Glass edition.', 'Cards of Chess: Sacrifice!': 'Unavailable: the historical Purple Head capture effect is not yet implemented. This legacy held card is retained.', 'Cards of Chess: Deja Vu': 'Choose one eligible non-king piece; apply the source-defined Red Head.', 'Cards of Chess: Greed': 'Permanently destroy three randomly selected active non-kings and receive $25 total.', 'Recruitment: Reserve Knight': 'Unavailable under approved no-reserve rules; the card is retained.', 'Cards of Chess: Sacrifice Pair': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Sacrifice Trio': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Apocalypse': 'Choose one owned non-king and two vacant setup squares. Both distinct copies are created together.' } as Record<string, string>;
     const description = document.createElement('p'); description.textContent = metadata[item] ?? (item.includes('Study') ? 'Raise the named check category one level; does not alter the board.' : 'One-use effect. See the Field Guide for exact rules.'); card.append(description);
     const reason = mode !== 'solo' ? 'Solo run only.' : run.phase === 'playing' && (engineBusy || !engineReady || pendingPromotion || run.turn !== 'player')
       ? pendingPromotion ? 'Choose a promotion first.' : engineBusy || !engineReady ? 'Wait for the local engine to be ready.' : 'Available on a stable White turn only.'
       : consumableUseReason(run, item);
     if (reason) { const note = document.createElement('p'); note.className = 'hand-unavailable'; note.textContent = reason; card.append(note); }
     let target: HTMLSelectElement | null = null;
-    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Cards of Chess: Sacrifice!' || item === 'Cards of Chess: Deja Vu' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
-      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : item === 'Cards of Chess: Sacrifice!' || item === 'Cards of Chess: Deja Vu' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !piece.headId : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId)).sort((a,b)=>a.id.localeCompare(b.id));
+    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Cards of Chess: Deja Vu' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
+      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : item === 'Cards of Chess: Deja Vu' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !piece.headId : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId)).sort((a,b)=>a.id.localeCompare(b.id));
       target = document.createElement('select'); target.setAttribute('aria-label', `Target for ${item}`);
       const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = eligible.length ? `Choose target (${eligible.length} eligible)` : 'No eligible target'; target.append(placeholder);
       for (const piece of eligible) { const option = document.createElement('option'); option.value = piece.id; option.textContent = `${piece.type.toUpperCase()} · ${piece.id} · ${piece.status}`; target.append(option); }
@@ -160,11 +162,15 @@ function renderSharedConsumables() {
         const squarePicker = document.createElement('select'); squarePicker.setAttribute('aria-label', `Apocalypse copy ${n + 1} vacant setup square`);
         const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Choose vacant square'; squarePicker.append(placeholder);
         for (let rank = 1; rank <= 3; rank++) for (let file = 0; file < 8; file++) { const square = `${String.fromCharCode(97 + file)}${rank}` as Square; if (run.army.lineup[square]) continue; const option = document.createElement('option'); option.value = square; option.textContent = square; squarePicker.append(option); }
+        squarePicker.addEventListener('change', refreshHandButton);
         apocalypseSquares.push(squarePicker); card.append(squarePicker);
       }
-      refreshHandButton = () => { if (button) button.disabled = !!reason || !target?.value || !apocalypseSquares[0].value || !apocalypseSquares[1].value || apocalypseSquares[0].value === apocalypseSquares[1].value; };
+      acknowledge = document.createElement('input'); acknowledge.type = 'checkbox'; acknowledge.setAttribute('aria-label', 'Confirm creation of both Apocalypse copies');
+      const confirmLabel = document.createElement('label'); confirmLabel.append(acknowledge, document.createTextNode(' Create both distinct copies at once.')); card.append(confirmLabel);
+      acknowledge.addEventListener('change', refreshHandButton);
+      refreshHandButton = () => { if (button) button.disabled = !!reason || !target?.value || !apocalypseSquares[0].value || !apocalypseSquares[1].value || apocalypseSquares[0].value === apocalypseSquares[1].value || !acknowledge?.checked; };
     }
-    button.disabled = !!reason || !!target || item.startsWith('Cards of Chess:') && item !== 'Cards of Chess: Sacrifice!' && item !== 'Cards of Chess: Deja Vu' && item !== 'Cards of Chess: Greed';
+    button.disabled = !!reason || !!target || item === 'Cards of Chess: Sacrifice!' || item.startsWith('Cards of Chess:') && item !== 'Cards of Chess: Deja Vu' && item !== 'Cards of Chess: Greed';
     if (item.startsWith('Cards of Chess:')) refreshHandButton();
     const heldId = run.heldConsumableIds[index];
     button.addEventListener('click', () => { const payload = item === 'Cards of Chess: Apocalypse' ? [target?.value ?? '', ...apocalypseSquares.map((select) => select.value)] : selectedTargets.length ? selectedTargets : target?.value || undefined; run = useConsumable(run, index, payload, !!acknowledge?.checked, `consume:${run.encounterIndex}:${heldId}`, heldId); update(); });
@@ -549,6 +555,7 @@ function renderRunTransition(screen: HTMLElement) {
     if (import.meta.env.DEV && devBossFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development boss fixture: no match was played to reach this preview.'; screen.append(fixture); }
     renderPrepBoard(screen);
     if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts on the setup board. Owned-piece movement preserves its stable identity.'; screen.append(fixture); }
+    if (devLivePlayFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development live-play fixture: seeded prep inventory and Glass outcome seed only. All moves, scores, engine replies, purchases and outcomes must be earned through the visible game.'; screen.append(fixture); }
     if (saveNotice) { const notice = document.createElement('p'); notice.className='save-notice'; notice.textContent=saveNotice; screen.append(notice); }
     const roster = document.createElement('section'); roster.className = 'army-prep'; roster.setAttribute('aria-label', 'Persistent White army');
     const rosterHeading = document.createElement('h3'); rosterHeading.textContent = `White army · ${rosterCount(run.army)}/${run.army.rosterCapacity} roster · ${deployedCount(run.army)}/${run.army.deployCapacity} deployed`; roster.append(rosterHeading);
@@ -790,7 +797,14 @@ document.addEventListener('keydown', (e) => {
 
 try {
   const search = new URLSearchParams(location.search);
-  if (import.meta.env.DEV && search.has('dev-preview-prep-identity') && run.seed !== 'dev-prep-identity') {
+  if (import.meta.env.DEV && search.has('dev-live-play')) {
+    devLivePlayFixture = true;
+    const seed = Array.from({ length: 1000 }, (_, index) => `qa-live-play-${index}`).find((candidate) => seededValue(candidate, 'glass', 0) < 0.2)!;
+    const base = createAnteRun(seed, 'prep');
+    run = { ...base, cash: 20, consumables: ['Chaturanga: The Princess', 'Cards of Chess: Deja Vu'], heldConsumableIds: [`${seed}:held:princess`, `${seed}:held:deja-vu`], nextHeldConsumableSerial: 2, message: `Development live-play fixture (seed ${seed}): real prep inventory and a deterministic Glass check roll; no match outcome or score is preloaded.` };
+    soloGame = createGame(run.encounterStartFen); game = soloGame;
+    history.replaceState(null, '', location.pathname);
+  } else if (import.meta.env.DEV && search.has('dev-preview-prep-identity') && run.seed !== 'dev-prep-identity') {
     devIdentityPreview = true;
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;

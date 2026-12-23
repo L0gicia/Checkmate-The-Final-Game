@@ -188,7 +188,7 @@ Catalog/effect lines `Consumables.cs:54–119`. Each constructor sets buy cost 4
 
 | Name | Source effect/target/phase | Status |
 |---|---|---|
-| Sacrifice! | Assign `Heads` index 0 (Purple) to passed piece (`76–78`). | Current registry/pack/reducer now applies Purple. The historical Purple capture-time random Chaturanga reward is not wired because the eligible pool remains unresolved. |
+| Sacrifice! | Assign `Heads` index 0 (Purple) to passed piece (`76–78`). | Mapping is source-verified. The historical Purple capture-time random Chaturanga reward is not wired because the eligible pool remains unresolved; the card is retained for old saves but excluded from new offers and use. |
 | Talent | Assign Head index 1 (Blue) (`79–80`). | Attempted. |
 | Deja Vu | Assign Head index 2 (Red) (`81–82`). | Current registry/pack/reducer applies Red; Red's bounded score retrigger is implemented. |
 | Gold | Assign Head index 3 (Gold) (`83–84`). | Attempted. |

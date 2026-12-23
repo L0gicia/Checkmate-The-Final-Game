@@ -32,15 +32,15 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(shopAfterSmall(20).offers).toHaveLength(2);
   });
 
-  it('maps Sacrifice! to Purple and Deja Vu to Red through the source-named pack cards', () => {
+  it('keeps source mapping documented but excludes the unresolved Purple effect from offers and use', () => {
     expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: The Princess')).toBe(true);
     expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Apocalypse');
-    expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Sacrifice!');
+    expect(eligiblePackConsumables('cards-of-chess')).not.toContain('Cards of Chess: Sacrifice!');
     expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Deja Vu');
     const base = { ...createAnteRun('source-card'), phase: 'shop' as const, consumables: ['Cards of Chess: Sacrifice!'] as Consumable[] };
     const purple = useConsumable(base, 0, 'white:n:b1');
-    expect(purple.army.pieces['white:n:b1'].headId).toBe('purple');
-    expect(purple.consumables).toEqual([]);
+    expect(purple.army.pieces['white:n:b1'].headId).toBeUndefined();
+    expect(purple.consumables).toEqual(['Cards of Chess: Sacrifice!']);
     const deja = { ...base, consumables: ['Cards of Chess: Deja Vu'] as Consumable[] };
     const red = useConsumable(deja, 0, 'white:n:b1');
     expect(red.army.pieces['white:n:b1'].headId).toBe('red');
