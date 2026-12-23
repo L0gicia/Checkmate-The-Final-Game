@@ -24,6 +24,7 @@ tests/js/node_modules
 ffish.js
 *.wasm
 !revival/public/engine/stockfish-19-lite-single.wasm
+!revival/public/engine/fairy-stockfish-1.1.12/stockfish.wasm
 
 # pyffish
 venv
