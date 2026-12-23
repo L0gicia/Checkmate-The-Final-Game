@@ -153,7 +153,7 @@ Independently exercise: setup/rearrange → legal scoring check using a named Ch
 
 ### True evidence gaps
 
-Commented secret Chessvolution card mappings and historically broken/empty item branches require source evidence or later owner design. The original 13 goal entries / 9 Elo entries need a deliberate mapping to the approved eight-ante run. These are not silently supplied by this plan.
+The three commented secret Chessvolution mappings were supplied by David's explicit owner decision at Dec 23, 2026, 00:07 Central: Grant Acedrex → singly disambiguated check; Short Assize → doubly disambiguated check; Tamerlane → doubly disambiguated Bishop-capture mate. These are not source-established facts. Use approved level increments, with Tamerlane +100 chips/+10 mult and ordinary mate doubling separately. Their secret appearance/offer eligibility remains unresolved and unimplemented. Other historically broken/empty item branches still require evidence or owner design. The original 13 goal entries / 9 Elo entries need a deliberate mapping to the approved eight-ante run; this plan does not silently supply it.
 
 ### Stage 4 implementation note
 

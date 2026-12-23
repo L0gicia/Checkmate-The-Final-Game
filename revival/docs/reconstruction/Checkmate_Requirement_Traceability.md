@@ -89,7 +89,7 @@
 
 | Evidence gap | Evidence | Contract treatment |
 |---|---|---|
-| Secret Chessvolution mappings | `Consumables.cs:208–211` names Grant Acedrex/Short Assize/Tamerlane in comments but does not map them to restored secret checks. | Do not invent aliases or upgrades. |
+| Secret Chessvolution mapping and appearance | `Consumables.cs:208–211` comments the three titles without mapping them to checks. Owner decision Dec 23, 2026, 00:07 Central maps Grant Acedrex → singly disambiguated check; Short Assize → doubly disambiguated check; Tamerlane → doubly disambiguated Bishop-capture mate. | These are owner-approved mappings, not source-established mechanics. Use existing level increments; Tamerlane +100 chips/+10 multiplier, then separate ordinary mate doubling. Secret offer/appearance eligibility stays unimplemented until evidence or owner confirmation. |
 | Incomplete historical catalog branches | Some Master Card, Chaturanga and Cards of Chess branches are empty, commented, malformed or internally contradictory. | Document source facts; do not test a guessed effect as canonical. |
 | Original progression array mapping | `Tournament.cs` has 13 score goals and 9 ELO settings; indexing does not define the approved eight-ante mapping. | Preserve approved eight antes and current explicit configuration; do not imply historical mapping or human rating. |
 | Glass retrigger sequencing | `Modifiers.cs:35–41` returns shatter; `Score.cs:107–120` calls edition effects again for intentional Red Head retrigger. | Preserve each eligible scoring activation’s effect multiplicity and deterministic roll order. Once the exact piece is destroyed, do not roll for it again. A king-exposing removal cancels destruction and preserves the piece. |
