@@ -545,6 +545,33 @@ describe('approved lineup and Glass contract', () => {
     expect(survives.result?.run.randomCounters.glass).toBe(1);
   });
 
+  it('stops Red Head scoring after Glass shatters on its first activation', () => {
+    let seed = '';
+    for (let i = 0; i < 1000; i++) {
+      const candidate = `glass-red-first-shatter-${i}`;
+      if (seededValue(candidate, 'glass', 0) < 0.2) { seed = candidate; break; }
+    }
+    expect(seed).not.toBe('');
+    const fen = '4k3/8/8/8/8/8/3R4/4K3 w - - 0 1';
+    const start = createAnteRun(seed, 'playing');
+    const glassId = 'white:r:h1';
+    const run = { ...start, encounterStartFen: fen, boardIds: { d2: glassId, e1: 'white:k:e1', e8: 'black:0:back:e8' }, army: {
+      ...start.army, pieces: { ...start.army.pieces, [glassId]: { ...start.army.pieces[glassId], editionId: 'glass' as const, modifierIds: ['glass'], headId: 'red' as const } },
+    } };
+    const board = new Chess(fen);
+    const game = { fen: () => board.fen(), turn: () => board.turn(), inCheck: () => board.isCheck(), outcome: () => null,
+      move: (from: Square, to: Square) => { try { const m = board.move({ from, to }); return { before: m.before, from: m.from, to: m.to, promotion: m.promotion, captured: m.captured, san: m.san, flags: m.flags }; } catch { return null; } },
+      removePiece: (square: Square) => Boolean(board.remove(square)), historyLength: () => board.history().length, undo: () => board.undo() };
+    const result = commitSoloPlayerMove(run, game, 'd2', 'e2', undefined, 'glass-red-first-shatter');
+    expect(result?.score?.glassActivations).toEqual([{ pieceId: glassId, activationIndex: 1, shattered: true }]);
+    expect(result?.run.randomCounters.glass).toBe(1);
+    expect(result?.run.army.pieces[glassId].status).toBe('destroyed');
+    expect(result?.score?.points).toBe(30); // Direct Check 5 + rook 5, then this activation's Glass ×3.
+    expect(result?.score?.operations.some((op) => op.sourceId.includes('red-retrigger'))).toBe(false);
+    expect(result?.score?.operations.filter((op) => op.kind === 'glass-activation')).toHaveLength(1);
+    expect(result?.score?.operations.at(-2)?.kind).toBe('glass-activation');
+  });
+
   it('consumes a separate Glass draw for the eligible Red Head retrigger and stops after safe destruction', () => {
     let seed = '';
     for (let i = 0; i < 1000; i++) {
@@ -563,10 +590,11 @@ describe('approved lineup and Glass contract', () => {
       move: (from: Square, to: Square) => { try { const m = board.move({ from, to }); return { before: m.before, from: m.from, to: m.to, promotion: m.promotion, captured: m.captured, san: m.san, flags: m.flags }; } catch { return null; } },
       removePiece: (square: Square) => Boolean(board.remove(square)), historyLength: () => board.history().length, undo: () => board.undo() };
     const result = commitSoloPlayerMove(run, game, 'd2', 'e2', undefined, 'glass-red-two-draws');
-    expect(result?.score?.glassActivations).toEqual([{ pieceId: glassId, shattered: false }, { pieceId: glassId, shattered: true }]);
+    expect(result?.score?.glassActivations).toEqual([{ pieceId: glassId, activationIndex: 1, shattered: false }, { pieceId: glassId, activationIndex: 2, shattered: true }]);
     expect(result?.run.randomCounters.glass).toBe(2);
     expect(result?.run.army.pieces[glassId].status).toBe('destroyed');
     expect(result?.run.glassShatterMutations).toHaveLength(1);
+    expect(result?.score?.operations.filter((op) => op.kind === 'glass-activation').map((op) => op.sourceId)).toEqual([`glass:${glassId}:activation:1`, `glass:${glassId}:activation:2`]);
     expect(result?.score?.points).toBe(135); // Category 5 + rook 5 + retriggered rook 5, then both Glass ×3 activations.
   });
 

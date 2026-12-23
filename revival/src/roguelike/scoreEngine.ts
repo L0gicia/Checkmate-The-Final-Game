@@ -43,7 +43,7 @@ export interface ScoreEngineResult {
   readonly categoryBaseChips: number;
   readonly categoryLevelChips: number;
   readonly captureBonus: { readonly chips: number; readonly multiplier: number; readonly level: number };
-  readonly glassActivations: readonly { readonly pieceId: string; readonly shattered: boolean; readonly cancelledByKingSafety?: boolean }[];
+  readonly glassActivations: readonly { readonly pieceId: string; readonly activationIndex: number; readonly shattered: boolean; readonly cancelledByKingSafety?: boolean }[];
 }
 
 // Multipliers are held in thousandths so every state transition is deterministic.
@@ -86,8 +86,7 @@ export interface ScoreEngineInput {
   readonly pieces: readonly PieceScoreSource[];
   readonly masterCards?: readonly ScoreCardSource[];
   readonly captureLevel?: number;
-  readonly glassShatteredIds?: readonly string[];
-  readonly glassActivations?: readonly { readonly pieceId: string; readonly shattered: boolean; readonly cancelledByKingSafety?: boolean }[];
+  readonly glassActivations?: readonly { readonly pieceId: string; readonly activationIndex: number; readonly shattered: boolean; readonly cancelledByKingSafety?: boolean }[];
 }
 
 /** Pure ordered calculation. Card inventory/order is input data; no event, cash or RNG is consumed. */
@@ -125,21 +124,37 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   const orderedPieces = [...input.pieces].sort((a, b) => (a.square ?? '').localeCompare(b.square ?? '') || (a.pieceId ?? '').localeCompare(b.pieceId ?? ''));
   const seenIds = new Set<string>();
   const cards = input.masterCards ?? [];
+  const committedGlassResults = input.glassActivations;
   for (const p of orderedPieces) {
     const id = p.pieceId ?? `unidentified:${p.square ?? p.name}`;
     if (seenIds.has(id)) throw new RangeError(`Duplicate checking piece ID ${id}`);
     seenIds.add(id);
     checkedInt(p.chips, `${p.name} chips`);
-    const activation = (retrigger: boolean) => {
+    const results = committedGlassResults?.filter((result) => result.pieceId === id) ?? [];
+    let resultCursor = 0;
+    const activation = (retrigger: boolean): boolean => {
+      const glassResult = p.editionId === 'glass' && committedGlassResults !== undefined ? results[resultCursor++] : undefined;
+      if (p.editionId === 'glass' && committedGlassResults !== undefined && !glassResult) return true;
       const suffix = retrigger ? `:red-retrigger:${id}` : '';
       const source = (base: string) => `${base}${suffix}`;
       const note = (value: string) => retrigger ? `Red Head retrigger: ${value}` : value;
+      let pendingGlassTrace: { activationIndex: number; outcome: string } | undefined;
       add('piece', 'add-chips', retrigger ? `piece:${id}${suffix}` : id, p.name, id, p.chips, 0, note('Checking piece base chips'));
       for (const bonus of p.extraChipBonuses ?? []) add('piece', 'add-chips', source(bonus.id), bonus.label, id, bonus.chips, 0, note('Persistent piece-chip bonus'));
       if (p.editionId === 'tempered') add('piece', 'add-chips', source(`edition:${id}`), 'Tempered edition', id, PIECE_EDITIONS.tempered.chips, 0, note('Edition chips'));
       if (p.editionId === 'plastic') add('piece', 'add-chips', source(`edition:${id}`), 'Plastic edition', id, PIECE_EDITIONS.plastic.chips, 0, note('Edition chips'));
-      if (p.editionId === 'glass') add('piece', 'multiply-multiplier', source(`edition:${id}`), 'Glass edition', id, 0, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), note('Edition multiplies the current multiplier'));
-      if (p.editionId === 'glass' && input.glassShatteredIds?.includes(id)) add('piece', 'add-multiplier', source(`glass-shatter:${id}`), 'Glass shatter', id, 0, 0, note('Glass shatter roll succeeded on this scoring activation; the exact piece was permanently removed immediately'));
+      if (p.editionId === 'glass') {
+        const activationIndex = glassResult?.activationIndex ?? (retrigger ? 2 : 1);
+        add('piece', 'multiply-multiplier', source(`edition:${id}`), 'Glass edition', id, 0, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), note('Edition multiplies the current multiplier'));
+        if (glassResult) {
+          const outcome = glassResult.cancelledByKingSafety
+            ? '20% shatter roll succeeded; removal was canceled because it would expose the White king. Glass remains intact; the roll stays consumed.'
+            : glassResult.shattered
+              ? '20% shatter roll succeeded; the current activation completes, then this piece is permanently destroyed and receives no later activation.'
+              : '20% shatter roll did not trigger.';
+          pendingGlassTrace = { activationIndex, outcome };
+        }
+      }
       if (p.auraId === 'natural') add('piece', 'add-chips', source(`aura:${id}`), 'Natural aura', id, PIECE_AURAS.natural.chips, 0, note('Aura chips'));
       if (p.auraId === 'laminated') add('piece', 'add-multiplier', source(`aura:${id}`), 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplierBonus * MULT_SCALE, note('Aura multiplier bonus'));
       for (const card of cards) {
@@ -148,16 +163,17 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
         else if (card.cardId === 'file-scholar' && tags.includes('discovered')) add('master-card', 'add-multiplier', source(card.id), MASTER_CARD_DEFINITIONS[card.cardId].name, `category:${category.name}`, 0, 2 * MULT_SCALE, note('Discovered check bonus'));
         else if (card.cardId === 'capture-focus' && tags.includes('capture')) add('master-card', 'multiply-chips', source(card.id), MASTER_CARD_DEFINITIONS[card.cardId].name, `category:${category.name}`, factor(1.5, 'Capture multiplier'), 0, note('Capture check ×1.5 chips'));
       }
+      if (pendingGlassTrace) add('piece', 'glass-activation', `glass:${id}:activation:${pendingGlassTrace.activationIndex}`, 'Glass activation', id, 0, 0, pendingGlassTrace.outcome);
+      return Boolean(glassResult?.shattered);
     };
-    activation(false);
-    if (p.headId === 'red') activation(true);
+    const primaryShattered = activation(false);
+    if (p.headId === 'red' && !primaryShattered) activation(true);
   }
 
   const exactPoints = chips * mult / MULT_SCALE;
   if (!Number.isFinite(exactPoints) || exactPoints > MAX_POINTS) throw new RangeError('Final points exceed safe scoring range');
   const points = Math.round(exactPoints);
   const finalOps = [...ops, Object.freeze({ sequence: ops.length + 1, phase: 'final' as const, kind: 'round-points' as const, sourceId: 'final:rounding', sourceLabel: 'Final scoring', targetId: 'run-points', beforeChips: chips, afterChips: chips, beforeMultiplier: mult / MULT_SCALE, afterMultiplier: mult / MULT_SCALE, note: `Round chips × multiplier to nearest integer: ${points} points` })];
-  for (const activation of input.glassActivations ?? []) finalOps.push(Object.freeze({ sequence: finalOps.length + 1, phase: 'final' as const, kind: 'glass-activation' as const, sourceId: `glass:${activation.pieceId}`, sourceLabel: 'Glass activation', targetId: activation.pieceId, beforeChips: chips, afterChips: chips, beforeMultiplier: mult / MULT_SCALE, afterMultiplier: mult / MULT_SCALE, note: activation.cancelledByKingSafety ? '20% shatter roll succeeded; removal was canceled because it would expose the White king. Glass remains intact; the roll stays consumed.' : activation.shattered ? '20% shatter roll succeeded; the exact Glass piece was permanently destroyed immediately.' : '20% shatter roll did not trigger.' }));
   const pieceChipTotal = orderedPieces.reduce((sum, p) => sum + p.chips, 0);
   const categoryLevelChips = (level - 1) * category.chipsPerLevel;
   const frozenPieces = Object.freeze(orderedPieces.map((p) => Object.freeze({ name: p.name, chips: p.chips, ...(p.pieceId ? { pieceId: p.pieceId } : {}), ...(p.square ? { square: p.square } : {}) })));
