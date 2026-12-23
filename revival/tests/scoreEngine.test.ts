@@ -43,8 +43,11 @@ describe('typed attributed scoring engine', () => {
   it('wires editions, auras and one bounded piece head by stable checker ID', () => {
     const categoryInput = category('Direct Check');
     const result = calculateCheckScore({ category: categoryInput, tags: ['direct'], level: 1, pieces: [{ name: 'Rook', type: 'r', pieceId: 'rook:17', square: 'e1', chips: 9, editionId: 'tempered', auraId: 'laminated', headId: 'red' }] });
-    expect(result).toMatchObject({ chips: 25, multiplier: 3, points: 75 });
-    expect(result.operations.filter((op) => op.targetId === 'rook:17').map((op) => op.sourceId)).toEqual(['rook:17','edition:rook:17','aura:rook:17','head:rook:17']);
+    expect(result).toMatchObject({ chips: 27, multiplier: 5, points: 135 });
+    expect(result.operations.filter((op) => op.targetId === 'rook:17').map((op) => op.sourceId)).toEqual([
+      'rook:17', 'edition:rook:17', 'aura:rook:17', 'piece:rook:17:red-retrigger:rook:17',
+      'edition:rook:17:red-retrigger:rook:17', 'aura:rook:17:red-retrigger:rook:17',
+    ]);
   });
 
   it('rejects duplicate checker IDs and unsafe arithmetic', () => {

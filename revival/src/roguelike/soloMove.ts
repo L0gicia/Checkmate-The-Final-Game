@@ -6,7 +6,7 @@ import type { MoveIdentityInput } from './army';
 export interface SoloMoveGame {
   fen(): string;
   turn(): 'w' | 'b';
-  move(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n'): null | { before: string; from: Square; to: Square; promotion?: string; san: string; flags: string };
+  move(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n'): null | { before: string; from: Square; to: Square; promotion?: string; captured?: string; san: string; flags: string };
   outcome(): 'checkmate' | 'stalemate' | 'draw' | null;
   inCheck(): boolean;
   undo(): unknown;
@@ -23,7 +23,8 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
     const score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight, run.army, identityRun.boardIds, run.masterCards);
     const gameOutcome = game.outcome();
     const tactic = move.flags.includes('c') || move.flags.includes('e') ? 'capture' : move.flags.includes('k') || move.flags.includes('q') ? 'castle' : !game.inCheck() ? 'quiet' : null;
-    const nextRun = recordPlayerMove(identityRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic);
+    const captureValue = move.flags.includes('c') || move.flags.includes('e') ? ({ p: 1, n: 3, b: 3, r: 5, q: 9 } as Record<string, number>)[move.flags.includes('e') ? 'p' : move.captured ?? ''] ?? 0 : 0;
+    const nextRun = recordPlayerMove(identityRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue);
     if (nextRun === identityRun) { game.undo(); return null; }
     return { move, score, run: nextRun };
   } catch (error) {

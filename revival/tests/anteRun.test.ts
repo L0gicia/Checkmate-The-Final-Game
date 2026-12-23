@@ -287,7 +287,8 @@ describe('Small → Big → Boss run and shop transactions', () => {
   });
 
   it('uses hierarchical type, conditional rarity, then uniform eligible-item sampling', () => {
-    const categories = SHOP_OFFERS.filter((offer) => offer.kind === 'category');
+    const categories = [SHOP_OFFERS.find((offer) => offer.kind === 'category')!];
+    categories.push({ ...categories[0], id: 'second-category-offer' });
     const common = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offerRarity(offer) === 'common')!;
     const uncommon = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offerRarity(offer) === 'uncommon')!;
     const rare = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offerRarity(offer) === 'rare')!;
@@ -380,14 +381,14 @@ describe('Small → Big → Boss run and shop transactions', () => {
   it('preserves mate/draw precedence and checks quota after an engine reply', () => {
     const run = createAnteRun();
     expect(engineReply({ ...run, score: run.goal }, 'checkmate').phase).toBe('lost');
-    expect(engineReply({ ...run, score: run.goal }, 'draw').phase).toBe('lost');
+    expect(engineReply({ ...run, score: run.goal }, 'draw').phase).toBe('cashout');
     expect(engineReply({ ...run, turn: 'engine', movesLeft: 0, score: run.goal - 1 }).phase).toBe('lost');
     expect(engineReply({ ...run, turn: 'engine', movesLeft: 0, score: run.goal }).phase).toBe('cashout');
     const quotaMove = recordPlayerMove({ ...run, score: run.goal - 9, movesLeft: 1 }, check(), 'live', 'player:quota');
     expect(quotaMove).toMatchObject({ phase: 'playing', turn: 'engine', score: run.goal + 2, movesLeft: 0 });
     expect(engineReply(quotaMove).phase).toBe('cashout');
     expect(engineReply(quotaMove, 'checkmate').phase).toBe('lost');
-    expect(engineReply(quotaMove, 'draw').phase).toBe('lost');
+    expect(engineReply(quotaMove, 'draw').phase).toBe('cashout');
     expect(recordPlayerMove(run, null, 'checkmate', 'player:mate').phase).toBe('lost');
     expect(recordPlayerMove(run, null, 'draw', 'player:draw').phase).toBe('cashout');
   });

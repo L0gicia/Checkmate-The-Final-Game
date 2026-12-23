@@ -22,7 +22,7 @@ export function classifyCheckMove(beforeFen: string, input: LegalMoveInput): Che
   const answeredExistingCheck = position.turn() === 'w' && position.isCheck();
   const movingColor = position.turn();
   const ownKing = position.findPiece({ type: 'k', color: movingColor })[0];
-  const existingAttackers = ownKing ? position.attackers(ownKing, movingColor === 'w' ? 'b' : 'w') : [];
+  const existingAttackers = ownKing ? position.attackers(ownKing, movingColor === 'w' ? 'b' : 'w').map((square) => ({ square, piece: position.get(square) })) : [];
   let move: Move | null;
   try { move = position.move(input); }
   catch { return { status: 'illegal', tags: [] }; }
@@ -52,16 +52,17 @@ export function classifyCheckMove(beforeFen: string, input: LegalMoveInput): Che
   if (move.isKingsideCastle() || move.isQueensideCastle()) tags.push('castling');
   if (move.isEnPassant()) tags.push('en-passant');
   // Cross means interposing on a pre-existing slider check while giving check.
-  const interposes = answeredExistingCheck && existingAttackers.some((attacker) => {
-    const checkingPiece = position.get(attacker);
+  const interposes = answeredExistingCheck && existingAttackers.some(({ square: attacker, piece: checkingPiece }) => {
     if (!checkingPiece || !['b', 'r', 'q'].includes(checkingPiece.type)) return false;
-    const df = Math.sign(move.to.charCodeAt(0) - attacker.charCodeAt(0));
-    const dr = Math.sign(Number(move.to[1]) - Number(attacker[1]));
-    const diagonal = Math.abs(move.to.charCodeAt(0) - attacker.charCodeAt(0)) === Math.abs(Number(move.to[1]) - Number(attacker[1]));
+    const df = Math.sign(ownKing!.charCodeAt(0) - attacker.charCodeAt(0));
+    const dr = Math.sign(Number(ownKing![1]) - Number(attacker[1]));
+    const fileDistance = Math.abs(ownKing!.charCodeAt(0) - attacker.charCodeAt(0));
+    const rankDistance = Math.abs(Number(ownKing![1]) - Number(attacker[1]));
+    const diagonal = fileDistance === rankDistance;
     const aligned = checkingPiece.type === 'q' ? (df === 0 || dr === 0 || diagonal) : checkingPiece.type === 'r' ? (df === 0 || dr === 0) : diagonal;
-    if (!aligned || move.to === attacker || move.to === ownKing) return false;
+    if (!aligned || (df === 0 && dr === 0) || move.to === attacker || move.to === ownKing) return false;
     let file = attacker.charCodeAt(0) + df; let rank = Number(attacker[1]) + dr;
-    while (`${String.fromCharCode(file)}${rank}` !== ownKing) {
+    for (let step = 1; step < Math.max(fileDistance, rankDistance); step++) {
       if (`${String.fromCharCode(file)}${rank}` === move.to) return true;
       file += df; rank += dr;
     }

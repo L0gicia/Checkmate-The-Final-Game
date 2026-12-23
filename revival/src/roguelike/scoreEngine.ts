@@ -17,7 +17,7 @@ export interface ScoreCardSource { readonly id: string; readonly cardId: MasterC
 export interface TraceOperation {
   readonly sequence: number;
   readonly phase: 'category' | 'piece' | 'master-card' | 'final';
-  readonly kind: 'add-chips' | 'multiply-chips' | 'add-multiplier' | 'multiply-multiplier' | 'round-points';
+  readonly kind: 'add-chips' | 'multiply-chips' | 'add-multiplier' | 'multiply-multiplier' | 'round-points' | 'double-points';
   readonly sourceId: string;
   readonly sourceLabel: string;
   readonly targetId?: string;
@@ -134,7 +134,6 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     if (p.editionId === 'glass') add('piece', 'multiply-chips', `edition:${id}`, 'Glass edition', id, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), 0, 'Edition multiplies this piece contribution');
     if (p.auraId === 'natural') add('piece', 'add-chips', `aura:${id}`, 'Natural aura', id, PIECE_AURAS.natural.chips, 0, 'Aura chips');
     if (p.auraId === 'laminated') add('piece', 'add-multiplier', `aura:${id}`, 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplier * MULT_SCALE, 'Aura multiplier');
-    if (p.headId === 'red') add('piece', 'add-chips', `head:${id}`, 'Red Head', id, p.chips, 0, 'One bounded repeat of base piece chips; no recursive retrigger');
   }
 
   for (const card of input.masterCards ?? []) {
@@ -145,6 +144,28 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
       add('master-card', 'add-multiplier', card.id, MASTER_CARD_DEFINITIONS['file-scholar'].name, `category:${category.name}`, 0, 2 * MULT_SCALE, 'Discovered check bonus');
     } else if (card.cardId === 'capture-focus' && tags.includes('capture')) {
       add('master-card', 'multiply-chips', card.id, MASTER_CARD_DEFINITIONS['capture-focus'].name, `category:${category.name}`, factor(1.5, 'Capture multiplier'), 0, 'Capture check ×1.5 chips');
+    }
+  }
+
+  // Red Head retriggers the eligible ordered effects once for its checker.
+  // Source IDs are namespaced per activation, so intentional repeats remain
+  // visible in the trace and distinct from duplicate event delivery.
+  for (const p of orderedPieces.filter((piece) => piece.headId === 'red')) {
+    const id = p.pieceId ?? p.square ?? p.name;
+    const repeatId = (sourceId: string) => `${sourceId}:red-retrigger:${id}`;
+    const repeatAdd = (kind: TraceOperation['kind'], sourceId: string, label: string, target: string, chip: number, mult: number, note: string) => add('piece', kind, repeatId(sourceId), label, target, chip, mult, `Red Head retrigger: ${note}`);
+    repeatAdd('add-chips', `piece:${id}`, p.name, id, p.chips, 0, 'checking-piece chips');
+    for (const bonus of p.extraChipBonuses ?? []) repeatAdd('add-chips', bonus.id, bonus.label, id, bonus.chips, 0, 'persistent piece-chip bonus');
+    if (p.editionId === 'tempered') repeatAdd('add-chips', `edition:${id}`, 'Tempered edition', id, PIECE_EDITIONS.tempered.chips, 0, 'edition chips');
+    if (p.editionId === 'plastic') repeatAdd('add-chips', `edition:${id}`, 'Plastic edition', id, PIECE_EDITIONS.plastic.chips, 0, 'edition chips');
+    if (p.editionId === 'glass') repeatAdd('multiply-chips', `edition:${id}`, 'Glass edition', id, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), 0, 'edition multiplier');
+    if (p.auraId === 'natural') repeatAdd('add-chips', `aura:${id}`, 'Natural aura', id, PIECE_AURAS.natural.chips, 0, 'aura chips');
+    if (p.auraId === 'laminated') repeatAdd('add-multiplier', `aura:${id}`, 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplier * MULT_SCALE, 'aura multiplier');
+    for (const card of input.masterCards ?? []) {
+      const matches = (card.cardId === 'rook-tempering' && p.type === 'r') || (card.cardId === 'knight-drill' && p.type === 'n');
+      if (matches) repeatAdd('add-chips', card.id, MASTER_CARD_DEFINITIONS[card.cardId].name, id, 2, 0, 'checking-piece Master Card bonus');
+      if (card.cardId === 'file-scholar' && tags.includes('discovered')) repeatAdd('add-multiplier', card.id, MASTER_CARD_DEFINITIONS['file-scholar'].name, `category:${category.name}`, 0, 2 * MULT_SCALE, 'discovered-check Master Card bonus');
+      if (card.cardId === 'capture-focus' && tags.includes('capture')) repeatAdd('multiply-chips', card.id, MASTER_CARD_DEFINITIONS['capture-focus'].name, `category:${category.name}`, factor(1.5, 'Capture multiplier'), 0, 'capture-check Master Card bonus');
     }
   }
 

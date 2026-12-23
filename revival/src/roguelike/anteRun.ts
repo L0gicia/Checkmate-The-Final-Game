@@ -35,7 +35,7 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
 };
 export interface MasterCardInstance { id: string; cardId: 'rook-tempering' | 'knight-drill' | 'file-scholar' | 'capture-focus' }
 export type ShopOffer =
-  | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' | 'Capture Check' }
+  | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' }
   | { id: string; name: string; price: number; description: string; kind: 'piece-bonus'; piece: 'rook' | 'knight'; bonus: number }
   | { id: string; name: string; price: number; description: string; kind: 'consumable'; consumable: Consumable }
   | { id: string; name: string; price: number; description: string; kind: 'recruit'; definitionId: 'tempered-rook' }
@@ -95,13 +95,13 @@ export const INTEREST_CASH_STEP = 5;
 export const REROLL_START_COST = 2;
 export const SHOP_OFFERS: readonly ShopOffer[] = [
   { id: 'direct-study', name: 'Chessvolution · Direct Study', price: 4, description: 'Upgrade Direct Check one category level for future scoring.', kind: 'category', category: 'Direct Check' },
-  { id: 'capture-study', name: 'Chessvolution · Capture Study', price: 4, description: 'Upgrade Capture Check one category level for future scoring.', kind: 'category', category: 'Capture Check' },
   { id: 'rook-tempering', name: `Master Card · ${MASTER_CARD_DEFINITIONS['rook-tempering'].name}`, price: MASTER_CARD_DEFINITIONS['rook-tempering'].price, description: MASTER_CARD_DEFINITIONS['rook-tempering'].description, kind: 'piece-bonus', piece: 'rook', bonus: 2 },
   { id: 'knight-drill', name: `Master Card · ${MASTER_CARD_DEFINITIONS['knight-drill'].name}`, price: MASTER_CARD_DEFINITIONS['knight-drill'].price, description: MASTER_CARD_DEFINITIONS['knight-drill'].description, kind: 'piece-bonus', piece: 'knight', bonus: 2 },
   { id: 'file-scholar', name: `Master Card · ${MASTER_CARD_DEFINITIONS['file-scholar'].name}`, price: MASTER_CARD_DEFINITIONS['file-scholar'].price, description: MASTER_CARD_DEFINITIONS['file-scholar'].description, kind: 'master-card', cardId: 'file-scholar' },
   { id: 'capture-focus', name: `Master Card · ${MASTER_CARD_DEFINITIONS['capture-focus'].name}`, price: MASTER_CARD_DEFINITIONS['capture-focus'].price, description: MASTER_CARD_DEFINITIONS['capture-focus'].description, kind: 'master-card', cardId: 'capture-focus' },
   { id: 'direct-consumable', name: 'Chaturanga · Direct Study', price: 3, description: 'Hold a one-use Direct Check category upgrade.', kind: 'consumable', consumable: 'Chaturanga: Direct Study' },
   { id: 'capture-consumable', name: 'Chaturanga · Capture Study', price: 3, description: 'Hold a one-use Capture Check category upgrade.', kind: 'consumable', consumable: 'Chaturanga: Capture Study' },
+  { id: 'chaturanga-capture-upgrade', name: 'Chessvolution · Chaturanga', price: 4, description: 'Hold a one-use independent Capture bonus level upgrade.', kind: 'consumable', consumable: 'Chessvolution: Chaturanga' },
   ...CHECK_CATEGORIES.map((category) => ({ id: `chessvolution-${category.name.toLowerCase().replaceAll(' ', '-')}`, name: `Chessvolution · ${category.name} Study`, price: 4, description: `Hold a one-use ${category.name} level upgrade.`, kind: 'consumable' as const, consumable: `Chessvolution: ${category.name} Study` as ChessvolutionStudy })),
   { id: 'chaturanga-tempered', name: 'Chaturanga · Tempered Training', price: 5, description: 'Hold a one-use +2 checker-chip edition for one eligible non-king piece instance.', kind: 'consumable', consumable: 'Chaturanga: Tempered Training' },
   { id: 'chaturanga-laminated', name: 'Chaturanga · Laminated Polish', price: 5, description: 'Hold a one-use +2 multiplier aura for one eligible non-king piece instance.', kind: 'consumable', consumable: 'Chaturanga: Laminated Polish' },
@@ -288,13 +288,8 @@ export function applyRunMoveIdentity(run: AnteRun, move: MoveIdentityInput): Ant
   const movingId = run.boardIds[move.from];
   if (move.color === 'w' && (!movingId || !run.army.pieces[movingId] || run.army.pieces[movingId].status !== 'deployed')) return null;
   if (move.color === 'b' && (!movingId || !movingId.startsWith('black:'))) return null;
-  const capturedId = move.color === 'w' && (move.flags.includes('c') || move.flags.includes('e')) ? run.boardIds[move.flags.includes('e') ? `${move.to[0]}${move.from[1]}` : move.to] : undefined;
-  const capturedType = capturedId?.split(':')[2] === 'pawn' ? 'p' : capturedId?.split(':')[2] === 'back'
-    ? ({ a: 'r', b: 'n', c: 'b', d: 'q', e: 'k', f: 'b', g: 'n', h: 'r' } as Record<string, string>)[move.flags.includes('e') ? move.to[0] : move.to[0]]
-    : capturedId?.split(':')[2];
-  const captureCash = capturedType ? ({ p: 1, n: 3, b: 3, r: 5, q: 9 } as Record<string, number>)[capturedType] ?? 0 : 0;
   const result = applyMoveIdentity(run.army, run.boardIds, move);
-  return result ? { ...run, army: result.army, boardIds: result.boardIds, cash: run.cash + captureCash } : null;
+  return result ? { ...run, army: result.army, boardIds: result.boardIds } : null;
 }
 function preparedArmyUpdate(run: AnteRun, army: Army, message: string): AnteRun {
   const position = buildEncounterPosition(army, run.encounterIndex);
@@ -340,12 +335,22 @@ export function cloneRunPiece(run: AnteRun, id: string): AnteRun {
 export function recoverBetweenEncounters(run: AnteRun): { army: Army; recoveredIds: string[] } { return recoverCapturedPieces(run.army); }
 
 function withEvent(run: AnteRun, eventId: string): AnteRun { return { ...run, processedEventIds: [...run.processedEventIds, eventId].slice(-128) }; }
-export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw', eventId: string, tactic: BossTactic | null = null): AnteRun {
+function resolveDraw(run: AnteRun, eventId: string): AnteRun {
+  const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
+  const packed = withPackAliases(run, packs.slots, null);
+  const drawResult = { ...packed, randomCounters: packs.randomCounters, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
+    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: run.cash, total: 0 },
+    cashoutVoucherPending: false, offers: [], rerolls: 0, purchasedThisShop: [] };
+  const next = run.processedEventIds.includes(eventId) ? drawResult : withEvent(drawResult, eventId);
+  return { ...next, message: 'Draw. Capture cash is retained; no match-end reward is paid.' };
+}
+export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw', eventId: string, tactic: BossTactic | null = null, captureValue = 0): AnteRun {
   if (run.phase !== 'playing' || run.turn !== 'player' || run.movesLeft <= 0 || !eventId || run.processedEventIds.includes(eventId)) return run;
-  const resolvedScore = outcome === 'checkmate' && score ? { ...score, total: score.total * 2, points: score.total * 2 } : score;
-  const next = withEvent({ ...run, turn: outcome === 'live' ? 'engine' : 'done', score: run.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, run.checksLeft - (score ? 1 : 0)), movesLeft: run.movesLeft - 1, lastScore: resolvedScore ?? run.lastScore, boss: advanceBoss(run.boss, tactic) }, eventId);
+  const resolvedScore = outcome === 'checkmate' && score ? { ...score, total: score.total * 2, points: score.total * 2,
+    operations: [...score.operations, { sequence: score.operations.length + 1, phase: 'final' as const, kind: 'double-points' as const, sourceId: 'final:checkmate-double', sourceLabel: 'Checkmate', targetId: 'run-points', beforeChips: score.chips, afterChips: score.chips, beforeMultiplier: score.multiplier, afterMultiplier: score.multiplier, note: `Checkmate doubles the fully resolved score from ${score.total} to ${score.total * 2} points.` }] } : score;
+  const next = withEvent({ ...run, cash: run.cash + captureValue, turn: outcome === 'live' ? 'engine' : 'done', score: run.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, run.checksLeft - (score ? 1 : 0)), movesLeft: run.movesLeft - 1, lastScore: resolvedScore ?? run.lastScore, boss: advanceBoss(run.boss, tactic) }, eventId);
   if (outcome === 'checkmate') return next.score >= next.goal ? clearMatch(next, 'You delivered checkmate. Match cleared!') : { ...next, phase: 'lost', message: `Checkmate score ${next.score} did not reach quota ${next.goal}. Run lost.` };
-  if (outcome === 'draw') return { ...next, phase: 'cashout', cashOut: 0, cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: next.cash, total: 0 }, message: 'Draw. Capture cash is retained; no match-end reward is paid.' };
+  if (outcome === 'draw') return resolveDraw(next, eventId);
   if (next.score >= next.goal) return { ...next, message: `Quota reached: ${next.score} / ${next.goal}. Waiting for Stockfish’s reply before the match is cleared.` };
   return { ...next, message: score ? `Check scored ${score.total}. Stockfish is replying.` : 'No check scored. Stockfish is replying.' };
 }
@@ -354,7 +359,7 @@ export function recordEngineOutcome(run: AnteRun, outcome: EngineOutcome, eventI
   if (run.phase !== 'playing' || run.turn !== 'engine' || !eventId || run.processedEventIds.includes(eventId)) return run;
   const next = withEvent({ ...run, turn: outcome === 'live' ? 'player' : 'done' }, eventId);
   if (outcome === 'checkmate') return { ...next, phase: 'lost', message: 'Stockfish checkmated you. Run lost; restart to try again.' };
-  if (outcome === 'draw') return { ...next, phase: 'lost', message: 'The game ended in a draw. Run lost; restart to try again.' };
+  if (outcome === 'draw') return resolveDraw(next, eventId);
   if (next.score >= next.goal) return clearMatch(next, `Goal reached: ${next.score} / ${next.goal}. Match cleared!`);
   if (next.movesLeft <= 0 || next.checksLeft <= 0) return { ...next, phase: 'lost', message: `Allowance exhausted at ${next.score} / ${next.goal}. Run lost; restart to try again.` };
   return { ...next, message: `Your move · ${next.score} / ${next.goal} points · ${next.movesLeft} moves left.` };
@@ -580,11 +585,11 @@ export function leaveShop(run: AnteRun): AnteRun {
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${next.goal} points · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }
 
-/** Advance past an ordinary blind for a seeded $1–$5 reward. */
+/** Provisional seeded cash reward; the source-grounded random skip-tag system remains open. */
 export function skipBlind(run: AnteRun, eventId = ''): AnteRun {
   if (run.phase !== 'prep' || run.match === 'Boss Blind' || !eventId || run.processedEventIds.includes(eventId)) return run;
   const draw = consumeSeed(run.seed, run.randomCounters, 'skip-reward');
   const reward = 1 + Math.floor(draw.value * 5);
   const advanced = leaveShop({ ...run, phase: 'shop', cash: run.cash + reward, randomCounters: draw.counters, cashOut: 0, cashOutBreakdown: null });
-  return { ...advanced, processedEventIds: [...run.processedEventIds, eventId].slice(-128), message: `${run.match} skipped for a random $${reward} reward. No normal match payout.` };
+  return { ...advanced, processedEventIds: [...run.processedEventIds, eventId].slice(-128), message: `${run.match} skipped for a provisional random cash reward of $${reward}. No normal match payout.` };
 }
