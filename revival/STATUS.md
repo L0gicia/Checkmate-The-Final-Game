@@ -357,3 +357,10 @@ Latest incremental evidence after partial checkpoint `a23b9ea`: full suite **139
 - A separate earlier unseeded observed sequence was e4, Stockfish e5, Nf3, Stockfish Qe7, reload; board and 48/50 White move allowance restored.
 - The Apocalypse UI now requires the explicit atomic-copy confirmation that its reducer already enforces; the live path verified both created IDs after confirmation.
 - Exact checkpoint SHA: `24a1fb589dbc7dbbf470afadf918e9deadf56b62`. `npm run typecheck`, full `npm test` (**163/163 across 20 files**), `npm run build`, and `git diff --check` pass. This is fixture-backed live behavior, not an unseeded complete run or public release. Dot review remains required.
+
+## Gate 3 evidence follow-up — normal unseeded run (Boss blocked)
+
+- Started from the visible Restart run control, which created a fresh random run with natural 16-piece setup, no fixture query, held items, cash, or score. Completed Small and Big through visible legal moves and live Stockfish replies; captured bishop identity returned at f1 for Big and remained after reload.
+- Observed ordinary match score/cash-out, active The True Knight scoring, paid $5 reroll, voucher redemption, paid Chessvolution · Chaturanji, Greed's three listed destructions and single $25, paid The Princess/Glass application, shop and prep reloads, and transition to the real Crusader setup. The full action/result trace is in `docs/stage4-live-cycle-evidence.md`.
+- Attempted a legal e4 in the current Crusader Boss. The local engine failed with `Uncaught [object Object] Use Retry local engine; no extra move or score was recorded.` One retry returned the same failure; no further retries were made. The Boss has no reply/outcome evidence, so Gate 3 remains open. Fixture evidence for Apocalypse and Boss setup remains clearly separate.
+- No implementation changes were made for this evidence follow-up. Branch checkpoint before documentation: `8061d9557efa79d2abaa8d19a499d8d86ffe69b3`; no protected ref was touched. Code verification at that checkpoint was 163/163 tests, typecheck, and build per the reviewed record above.
