@@ -16,6 +16,7 @@ import { buildEncounterPosition, currentPurchaseValue, deployedCount, legalDeplo
 import { recruitTemperedRook } from './roguelike/army';
 import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
 import { roadmapPosition } from './roguelike/roadmap';
+import { ROADMAP_LEGEND, roadmapBossCatalogueText, roadmapPositionText, roadmapRowText } from './roguelike/roadmapPresentation';
 import { repositionRunPiece, consumableUseReason } from './roguelike/anteRun';
 import { buildFieldGuideEntries, type FieldGuideEntry } from './roguelike/fieldGuide';
 import { seededValue } from './roguelike/seeded';
@@ -222,18 +223,16 @@ const roadmapDialog = document.querySelector<HTMLDialogElement>('#roadmap-dialog
 function renderRoadmap() {
   const { current, next, entries, bossCatalogue } = roadmapPosition(run.encounterIndex);
   const position = document.querySelector<HTMLElement>('#roadmap-position')!;
-  const selected = current ? bossById(run.boss?.id) : null;
-  position.textContent = `Current: ${current ? `Ante ${current.ante} · ${run.match} · quota ${current.baseQuota}` : 'Run complete'} · Next ante: ${next ? next.ante : 'none'}. ${selected ? `This ante’s Boss is ${selected.name}: ${selected.description}` : ''}`;
+  position.textContent = roadmapPositionText(current?.ante ?? null, run.match, next?.ante ?? null);
+  document.querySelector<HTMLElement>('#roadmap-legend')!.textContent = ROADMAP_LEGEND;
   const host = document.querySelector<HTMLElement>('#roadmap-entries')!; host.replaceChildren();
   for (const entry of entries) {
     const article = document.createElement('article'); article.className = `roadmap-entry${entry.ante === current?.ante ? ' current' : ''}`;
-    const title = document.createElement('h3'); title.textContent = `Ante ${entry.ante}`;
-    const details = document.createElement('p'); details.textContent = `Base quota ${entry.baseQuota} points · base target ${entry.baseTargetElo} · Big ${entry.bigBlindTargetElo} · Boss ${entry.bossBlindTargetElo}`;
-    const status = document.createElement('p'); status.textContent = `${entry.status === 'placeholder' ? 'Later quota is provisional. ' : 'Configured baseline. '}Boss target is an approximate target; this local engine uses UCI_Elo ${entry.effectiveBossEngineElo}${entry.effectiveBossEngineElo < entry.bossBlindTargetElo ? ' because the engine caps at 2850' : ''}. These are not measured human ratings.`;
-    article.append(title, details, status); host.append(article);
+    const row = document.createElement('p'); row.textContent = roadmapRowText(entry);
+    article.append(row); host.append(article);
   }
   const catalogue = document.createElement('section'); const catalogueTitle = document.createElement('h3'); catalogueTitle.textContent = 'Possible Boss rules'; catalogue.append(catalogueTitle);
-  for (const boss of bossCatalogue) { const item = document.createElement('p'); item.textContent = `${boss.name}: ${boss.description}`; catalogue.append(item); }
+  for (const boss of bossCatalogue) { const item = document.createElement('p'); item.textContent = roadmapBossCatalogueText(boss.name, boss.description); catalogue.append(item); }
   host.append(catalogue);
 }
 document.querySelector<HTMLButtonElement>('#roadmap-open')!.addEventListener('click', () => { renderRoadmap(); roadmapDialog.showModal(); document.querySelector<HTMLElement>('#roadmap-title')!.focus(); });

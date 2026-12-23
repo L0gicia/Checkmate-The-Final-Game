@@ -1,13 +1,20 @@
 # Restoration gate — owner-approved behavior contracts
 
-## Owner-approved ante targets and ante-start Boss reveal — latest local checkpoint
+## Owner-approved ante targets and ante-start Boss reveal — checkpoint f46c78e
 
 - Applied David’s Dec 23 target rule to the eight standard antes: Small=historical base, Big=`round(base×1.1)`, Boss=`round(base×1.2)`. The first eight bases are 500, 700, 900, 1100, 1400, 1700, 2100, 2500. Ante 8 Boss requests approximate target 3000 but the bundled Fairy build’s effective UCI setting is capped at 2850. These are not calibrated human ratings. The ninth historical 3000 remains unassigned: the source’s tournament increment and Elo identifier do not define a safe post-Ante-8 run. No ninth ante was added.
-- Ante Guide projection now has one row per ante, with base quota/base target and Big/Boss target columns; the interface legend states multipliers and the engine cap. A separate generic catalogue lists playable source-grounded Boss rules without future assignments. The current ante’s seeded Boss is selected in prep before Small Blind, persisted across its three blinds and reload; Boss counters/rewards and added board pieces remain Boss Blind-only. Future draws remain hidden.
+- At this checkpoint, the Ante Guide had one row per ante and repeated Big/Boss target/cap details; the follow-up below records the final concise presentation. A separate generic catalogue lists playable source-grounded Boss rules without future assignments. The current ante’s seeded Boss is selected in prep before Small Blind, persisted across its three blinds and reload; Boss counters/rewards and added board pieces remain Boss Blind-only. Future draws remain hidden.
 - Save migration fills a missing current-ante Boss deterministically for older schema 10 saves and advances the saved ordinal safely; existing schema 4 prep/cashout migrations now retain the current ante draw without changing cash or score. Boss board additions remain limited to the actual Boss Blind.
 - Failure-first coverage: target vector across all 24 encounters, cap distinction, eight one-row roadmap summaries/generic catalogue, current-ante Boss draw/stability through Small→Big→Boss→next ante, legacy/current-schema missing-Boss migration, and Boss effects restricted to Boss Blind. Existing expectations for former Skill 0 / 1500 / 1900 and per-encounter roadmap were updated because those were superseded by the owner decision. Existing standalone save tests were updated where the new current-ante Boss must be preserved.
-- Validation from `revival/`: `npm run typecheck`; full `npm test -- --run` (22 files, 183 passed); `npm run build`; `git diff --check` — all pass. This workspace did not expose the browser interaction tool, so the built interface and first engine reply were not manually exercised in this checkpoint. No new UI/playability evidence is claimed.
+- At checkpoint f46, validation was typecheck, 183 tests, build and diff check. No browser inspection was available at that point.
 - Ante 9 remains the only target-mapping scope question: should the unassigned source value ever become a conditional post-win ante? Until David answers, the approved standard remains eight antes. Implementation checkpoint `cb5afe8230e8a695fa3bce513b0bfc36d614f6a7` was pushed normally to `restoration/original-vision`. Remote check after push: main `4bfe289c38445ca845982475d43771054b87cb26`, revival/browser-chess `228a449e7bde7f8392d4ee9dd9819e4fdff16d65`, and public-playtest `e487633aecc38f8d641008072d2b128212ba1390` remain unchanged.
+
+## Ante Guide presentation correction — in progress
+
+- Removed the selected Boss name/effect from the guide position line. The current Boss stays visible in ante prep before Small Blind. Guide rows now show only Ante, base quota, base target, and a provisional marker; one shared legend explains ×1.1/×1.2, approximate target meaning, and the 2850 cap. The generic Boss catalogue has no ante assignments.
+- Added pure presentation functions and behavioral assertions against exact visible row/legend/position/catalogue copy. The first test run caught and corrected the Ante 8 quota expectation to 943.
+- Rendered the guide in shared Chromium at `http://127.0.0.1:4174/`; visible dialog had eight concise rows, one scaling legend and generic Crusader/Inquisition descriptions, with no selected Boss identity. The app showed a local-engine app-scope warning on this root development URL; it did not block guide rendering. No gameplay or engine reply was tested.
+- Targeted guide tests: 4/4. Full typecheck, all tests (23 files, 185 passed), production build and diff check pass. Changes are not yet committed/pushed.
 
 ## Gate 3 bounded actual playtest follow-up — incomplete, persistence blocker observed
 
