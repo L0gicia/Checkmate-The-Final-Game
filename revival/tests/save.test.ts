@@ -73,6 +73,17 @@ describe('versioned local run persistence', () => {
     expect(roundTrip({ ...active, phase: 'lost' }).run.phase).toBe('lost');
   });
 
+  it('round-trips an unresolved Glass cash-out and its collected payout ledger exactly once', () => {
+    const base = createAnteRun('glass-ledger-save', 'prep');
+    const id = 'white:r:h1';
+    const pieces = { ...base.army.pieces, [id]: { ...base.army.pieces[id], editionId: 'glass' as const, status: 'captured' as const } };
+    const army = { ...base.army, pieces, capturedIds: [id] };
+    const pending = { ...recordEngineOutcome({ ...beginEncounter(base), turn: 'engine', score: base.goal }, 'live', 'glass-save-clear'), army, glassPendingIds: [id], cash: 0, cashOut: 5, cashOutCollected: false,
+      cashOutBreakdown: { base: 5, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: 0, total: 5 } };
+    const restored = roundTrip(pending).run;
+    expect(restored).toMatchObject({ glassPendingIds: [id], cash: 0, cashOut: 5, cashOutCollected: false });
+  });
+
   it('round-trips new Chessvolution, Chaturanga and Cards of Chess inventory without changing the legacy pack transaction', () => {
     const shop = { ...continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('new-cards', 'prep')), turn: 'engine', score: 70 }, 'live', 'cards-clear')), consumables: ['Chessvolution: Castling Check Study'] as AnteRun['consumables'] };
     const restored = roundTrip(shop).run;

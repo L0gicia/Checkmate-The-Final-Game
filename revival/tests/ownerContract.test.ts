@@ -439,7 +439,7 @@ describe('approved lineup and Glass contract', () => {
     const findSeed = (shatter: boolean) => {
       for (let index = 0; index < 1000; index++) {
         const seed = `glass-activation-${index}`;
-        if ((seededValue(seed, 'effects', 0) < 0.2) === shatter) return seed;
+        if ((seededValue(seed, 'glass', 0) < 0.2) === shatter) return seed;
       }
       throw new Error('Could not find a deterministic Glass fixture seed');
     };
@@ -453,7 +453,7 @@ describe('approved lineup and Glass contract', () => {
       } };
       const preview = scorePlayerCheck(fen, { from: 'd2', to: 'e2' }, {}, 0, 0, run.army, run.boardIds);
       expect(preview).not.toBeNull();
-      expect(run.randomCounters.effects).toBeUndefined();
+      expect(run.randomCounters.glass).toBeUndefined();
       const board = new Chess(fen);
       const game = {
         fen: () => board.fen(), turn: () => board.turn(), inCheck: () => board.isCheck(),
@@ -470,10 +470,12 @@ describe('approved lineup and Glass contract', () => {
     };
     const shattered = runMove(findSeed(true), 'glass-check-once');
     expect(shattered.result?.score).not.toBeNull();
-    expect(shattered.result?.run.army.pieces['white:r:h1'].status).toBe('destroyed');
-    expect(shattered.result?.run.army.destroyedIds).toContain('white:r:h1');
-    expect(shattered.result?.run.boardIds.e2).toBeUndefined();
-    expect(shattered.result?.run.randomCounters.effects).toBe(1);
+    // Owner is deciding whether shatter removes immediately or at a safe boundary.
+    // Preserve the legal active board and persist the pending destruction identity.
+    expect(shattered.result?.run.army.pieces['white:r:h1'].status).toBe('deployed');
+    expect(shattered.result?.run.glassShatteredPendingIds).toContain('white:r:h1');
+    expect(shattered.result?.run.boardIds.e2).toBe('white:r:h1');
+    expect(shattered.result?.run.randomCounters.glass).toBe(1);
     const replayBoard = new Chess(fen);
     const replayGame = {
       fen: () => replayBoard.fen(), turn: () => replayBoard.turn(), inCheck: () => replayBoard.isCheck(),
@@ -490,7 +492,7 @@ describe('approved lineup and Glass contract', () => {
     expect(replay).toBeNull();
     const survives = runMove(findSeed(false), 'glass-check-survives');
     expect(survives.result?.run.army.pieces['white:r:h1'].status).toBe('deployed');
-    expect(survives.result?.run.randomCounters.effects).toBe(1);
+    expect(survives.result?.run.randomCounters.glass).toBe(1);
   });
 
   it('quotes Glass reconstruction at floor(20% of the current modified purchase value)', () => {
@@ -517,18 +519,22 @@ describe('approved lineup and Glass contract', () => {
     expect(identity?.army.capturedIds).toContain(glass.id);
     expect(identity?.boardIds.h1).toBe('black:0:back:h8');
     const capturedArmy = identity!.army;
-    const cashout = { ...createAnteRun('glass-restore', 'prep'), phase: 'cashout' as const, cash: 5, army: capturedArmy };
+    const cashout = { ...createAnteRun('glass-restore', 'prep'), phase: 'cashout' as const, cash: 0, cashOut: 5, cashOutCollected: false, cashOutBreakdown: { base: 5, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: 0, total: 5 }, glassPendingIds: [glass.id], army: capturedArmy };
     const restored = resolve(cashout, glass.id, true, 'restore-glass-1');
     expect(restored.cash).toBe(2); // base $5 + Glass $4 + Red Head $5 + Laminated Aura $4 = $18; floor(20%) = $3.
+    expect(restored.cashOutCollected).toBe(true);
     expect(restored.army.pieces[glass.id]).toMatchObject({ status: 'deployed', editionId: 'glass', auraId: 'laminated', acquisitionPrice: 5, modifierIds: ['glass', 'red-head', 'laminated'], headId: 'red' });
     expect(restored.army.capturedIds).not.toContain(glass.id);
     expect(restored.army.reserveIds).not.toContain(glass.id);
     expect(resolve(restored, glass.id, true, 'restore-glass-1').cash).toBe(2);
+    expect(continueCashOut(restored).cash).toBe(2);
     const declined = resolve(cashout, glass.id, false, 'decline-glass-1');
-    expect(declined.cash).toBe(5);
+    expect(declined.cash).toBe(0); // Declining forfeits Glass; the payout remains unsettled until Continue.
+    expect(continueCashOut(declined).cash).toBe(5);
     expect(declined.army.pieces[glass.id].status).toBe('destroyed');
-    const broke = resolve({ ...cashout, cash: 1 }, glass.id, true, 'unaffordable-glass-1');
-    expect(broke.cash).toBe(1);
+    const broke = resolve({ ...cashout, cashOut: 1, cashOutBreakdown: { ...cashout.cashOutBreakdown, total: 1 } }, glass.id, true, 'unaffordable-glass-1');
+    expect(broke.cash).toBe(0);
+    expect(broke.cashOutCollected).toBe(false);
     expect(broke.army.pieces[glass.id].status).toBe('captured'); // cannot afford is not an implicit decline
     expect(broke.army.capturedIds).toContain(glass.id);
     expect(resolve(broke, glass.id, false, 'decline-after-unaffordable').army.pieces[glass.id].status).toBe('destroyed');

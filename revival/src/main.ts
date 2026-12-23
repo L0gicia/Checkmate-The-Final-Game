@@ -581,11 +581,13 @@ function renderRunTransition(screen: HTMLElement) {
       const price = Math.floor(currentPurchaseValue(piece) * 0.2);
       const choice = document.createElement('section'); choice.className = 'glass-reconstruction';
       const label = document.createElement('p'); label.textContent = `Captured Glass piece ${id}. Reconstruct for $${price} (20% of its saved purchase value) or decline and forfeit it.`; choice.append(label);
-      choice.append(transitionButton(`Pay $${price} · reconstruct ${id}`, `glass-pay-${id}`, () => { run = resolveGlassReconstruction(run, id, 'pay', `glass-pay:${run.encounterIndex}:${id}`); update(); }, run.cash < price));
+      const available = run.cash + (!run.cashOutCollected ? total.total : 0);
+      choice.append(transitionButton(`Pay $${price} · reconstruct ${id}`, `glass-pay-${id}`, () => { run = resolveGlassReconstruction(run, id, 'pay', `glass-pay:${run.encounterIndex}:${id}`); update(); }, available < price));
       choice.append(transitionButton(`Decline · forfeit ${id}`, `glass-decline-${id}`, () => { run = resolveGlassReconstruction(run, id, 'decline', `glass-decline:${run.encounterIndex}:${id}`); update(); }));
       screen.append(choice);
     }
-    screen.append(transitionButton(`Continue to Chess Market · collect $${total.total}`, 'cashout-continue', () => { run = continueCashOut(run); update(); focusTransition('#shop-heading'); }, run.glassPendingIds.length > 0));
+    const pendingGlass = [...new Set([...run.glassPendingIds, ...run.army.capturedIds.filter((id) => run.army.pieces[id]?.editionId === 'glass')])];
+    screen.append(transitionButton(`Continue to Chess Market · collect $${run.cashOutCollected ? 0 : total.total}`, 'cashout-continue', () => { run = continueCashOut(run); update(); focusTransition('#shop-heading'); }, pendingGlass.length > 0));
     return;
   }
   if (run.phase === 'pack') {

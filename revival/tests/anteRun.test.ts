@@ -239,35 +239,31 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(useConsumable(used, 0, 'white:r:a1')).toBe(used);
   });
 
-  it('requires explicit confirmation and distinct reserve non-kings for Cards of Chess sacrifice, then pays once', () => {
+  it('retains historical Sacrifice Pair when its reserve-only target is unavailable', () => {
     const prep = createAnteRun('sacrifice', 'prep');
-    const first = benchRunPiece(prep, 'white:p:a2');
-    const second = benchRunPiece(first, 'white:p:b2');
-    const shop = { ...second, phase: 'shop' as const, cash: 3, consumables: ['Cards of Chess: Sacrifice Pair'] as Consumable[] };
-    expect(useConsumable(shop, 0, ['white:p:a2', 'white:p:b2'])).toBe(shop);
-    expect(useConsumable(shop, 0, ['white:p:a2', 'white:p:a2'], true)).toBe(shop);
-    expect(useConsumable(shop, 0, ['white:k:e1', 'white:p:b2'], true)).toBe(shop);
-    const used = useConsumable(shop, 0, ['white:p:a2', 'white:p:b2'], true);
-    expect(used.cash).toBe(13);
-    expect(used.consumables).toEqual([]);
-    expect(used.army.pieces['white:p:a2'].status).toBe('destroyed');
-    expect(used.army.pieces['white:p:b2'].status).toBe('destroyed');
+    const shop = { ...prep, phase: 'shop' as const, cash: 3, consumables: ['Cards of Chess: Sacrifice Pair'] as Consumable[] };
+    for (const targets of [['white:p:a2', 'white:p:b2'], ['white:p:a2', 'white:p:a2'], ['white:k:e1', 'white:p:b2']]) {
+      const retained = useConsumable(shop, 0, targets, true);
+      expect(retained.consumables).toEqual(shop.consumables);
+      expect(retained.cash).toBe(shop.cash);
+      expect(retained.army).toBe(shop.army);
+    }
   });
 
   it('applies Recruitment and Strategy pack choices with capacity and duplicate protection', () => {
     const start = shopAfterSmall(12);
     const rookCard = { ...start, consumables: ['Recruitment: Tempered Rook'] as Consumable[] };
-    const recruited = useConsumable(rookCard, 0);
+    const recruited = useConsumable(rookCard, 0, 'a3');
     expect(rosterCount(recruited.army)).toBe(rosterCount(start.army) + 1);
+    expect(recruited.army.lineup.a3).toBeDefined();
     expect(recruited.cash).toBe(start.cash);
     expect(recruited.consumables).toEqual([]);
 
     const knightCard = { ...start, consumables: ['Recruitment: Reserve Knight'] as Consumable[] };
-    expect(useConsumable(knightCard, 0, 'white:r:a1')).toBe(knightCard);
-    const cloned = useConsumable(knightCard, 0, 'white:n:b1');
-    expect(rosterCount(cloned.army)).toBe(rosterCount(start.army) + 1);
-    expect(cloned.cash).toBe(start.cash);
-    expect(cloned.consumables).toEqual([]);
+    const unavailable = useConsumable(knightCard, 0, 'white:r:a1');
+    expect(unavailable.consumables).toEqual(knightCard.consumables);
+    expect(unavailable.cash).toBe(knightCard.cash);
+    expect(unavailable.army).toBe(knightCard.army);
 
     const strategy = { ...start, consumables: ['Strategy: File Scholar'] as Consumable[] };
     const mastered = useConsumable(strategy, 0);
@@ -277,14 +273,13 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(duplicate.consumables).toEqual(['Strategy: File Scholar']);
   });
 
-  it('keeps Cards of Chess Trio atomic and applies the distinct provisional payoff', () => {
-    let prep = createAnteRun('trio', 'prep');
-    for (const id of ['white:p:a2', 'white:p:b2', 'white:p:c2']) prep = benchRunPiece(prep, id);
+  it('retains historical Sacrifice Trio because its reserve-only target is unavailable', () => {
+    const prep = createAnteRun('trio', 'prep');
     const shop = { ...prep, phase: 'shop' as const, cash: 4, consumables: ['Cards of Chess: Sacrifice Trio'] as Consumable[] };
     const used = useConsumable(shop, 0, ['white:p:a2', 'white:p:b2', 'white:p:c2'], true);
-    expect(used.cash).toBe(22);
-    expect(used.consumables).toEqual([]);
-    for (const id of ['white:p:a2', 'white:p:b2', 'white:p:c2']) expect(used.army.pieces[id].status).toBe('destroyed');
+    expect(used.consumables).toEqual(shop.consumables);
+    expect(used.cash).toBe(shop.cash);
+    expect(used.army).toBe(shop.army);
   });
 
   it('uses hierarchical type, conditional rarity, then uniform eligible-item sampling', () => {

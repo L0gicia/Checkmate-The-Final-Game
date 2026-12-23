@@ -1,5 +1,14 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Stage 3 checkpoint — lineup, Glass and cash-out transactions (current worktree)
+
+- Builds on accepted Stage 2 `b5e8b7023069d0cdba7526fce8ce64e305f36625`, with durable restoration commits `c92d5cc`, `a23b9ea`, and `5f6a164`. This worktree adds schema-6 cash-out settlement state, explicit direct on-square recruit transactions, exact Glass pay/decline accounting, pending/shattered Glass save identity checks, minimal prep/cash-out controls, and no-reserve regression updates.
+- Glass pay can spend the current cash plus the already-earned cash-out breakdown; that payout is marked collected exactly once before deducting the reconstruction quote. Decline leaves payout unsettled for Continue. Unaffordable pay is a no-op and remains pending. Draw cash-out has zero payout and cannot borrow. Pending capture Glass and in-match scoring-shatter IDs survive schema-6 round trips; shatter removal remains staged at match boundary to preserve the legal active chess board and replay.
+- Fixed a scoring pipeline omission: calculated score results now retain the Glass activation records that commitSoloPlayerMove generated, so a deterministic 20% shatter is actually registered. This does not decide whether a shattered piece should disappear during the active match.
+- `purchaseRecruitAt` validates offer, funds, square, cap, and idempotency before atomically changing cash and roster. Recruitment pack use now consumes its card after a successful placement. Reserve Knight and reserve-only Sacrifice Pair/Trio tests assert retained card and no roster/cash changes, reflecting the owner's no-reserve rule.
+- Verification: `npm run typecheck`, `npm run build`, `git diff --check` pass. Full suite: **147 passed / 2 failed / 149 total** across 20 files. Both remaining failures are owner-contract tests for deferred market work: separate Normal/Jumbo/Mega pack size semantics and stable once-per-ante voucher identity. No other regression is red.
+- Exact test evidence is deterministic unit/legal-move fixtures, not a browser-played trajectory. Dot review is still required. Owner decision on immediate versus safe-boundary scoring-shatter removal is pending; keep safe-boundary behavior and do not claim the disputed timing is settled. The provisional ordinary skip cash reward and broader market/boss work also remain incomplete.
+
 ## Stage 3 checkpoint — save migration substep
 
 - Began Stage 3 from accepted Stage 2 `b5e8b7023069d0cdba7526fce8ce64e305f36625`. Save schema is now 6; keys v1–v5 are accepted through migration, older save keys remain discoverable, schema-5 active PGN check use is derived from replayed legal White checks, spent checks are not reset, Capture Check legacy level moves to Capture Bonus, and invalid present counters remain invalid rather than being silently repaired. New saves validate `checksLeft` 0–4.

@@ -9,7 +9,7 @@ describe('Apocalypse one-use creation transaction', () => {
     const failed = useConsumable(run, 0, ['white:r:a1', 'a3', 'a3']);
     expect(failed.army).toBe(army);
     expect(failed.consumables).toEqual(run.consumables);
-    const created = useConsumable(run, 0, ['white:r:a1', 'a3', 'b3']);
+    const created = useConsumable(run, 0, ['white:r:a1', 'a3', 'b3'], true);
     expect(created.consumables).toEqual([]);
     const clones = Object.values(created.army.pieces).filter((piece) => piece.provenance === 'clone');
     expect(clones).toHaveLength(2);
