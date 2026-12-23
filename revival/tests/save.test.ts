@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Chess } from 'chess.js';
+import { Chess, type Square } from 'chess.js';
 import { createGame } from '../src/game';
 import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, PACK_FAMILY_DEFINITIONS, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, purchaseRecruitAt, recordEngineOutcome, repositionRunPiece, SHOP_OFFERS, useConsumable, type AnteRun, type Consumable } from '../src/roguelike/anteRun';
 import { armyAtEncounterStart, buildEncounterPosition, recruitTemperedRook } from '../src/roguelike/army';
@@ -17,6 +17,62 @@ function roundTrip(run: AnteRun, game = createGame()) {
 }
 
 describe('versioned local run persistence', () => {
+  it('round-trips the progressed Inquisition Boss snapshot from the reported legal line', () => {
+    const seed = 'reported-inquisition-boss-roundtrip';
+    const base = createAnteRun(seed, 'prep');
+    const bishopId = 'white:b:f1';
+    const pieces = { ...base.army.pieces,
+      [bishopId]: { ...base.army.pieces[bishopId], editionId: 'glass' as const, modifierIds: ['glass'] },
+    };
+    const arranged = repositionRunPiece(base, bishopId, 'b3');
+    let run: AnteRun = { ...arranged, encounterIndex: 2, ante: 1, match: 'Boss Blind', goal: 150, phase: 'prep',
+      boss: initialBossState('the-inquisition'), bossOrdinal: 0, cash: 0,
+      army: { ...arranged.army, pieces },
+    };
+    const started = beginEncounter(run);
+    run = { ...started, score: 0, checksLeft: 4, movesLeft: 50,
+      processedEventIds: [...started.processedEventIds, 'qa:previous-ordinary-skip'],
+      masterCards: [{ id: 'qa:true-rook', cardId: 'rook-tempering' }],
+    };
+    const game = createGame(run.encounterStartFen);
+    const white = (from: string, to: string, id: string) => {
+      const result = commitSoloPlayerMove(run, game, from as Square, to as Square, undefined, id);
+      if (!result) throw new Error(`Expected legal White move ${from}-${to}; run ${run.phase}/${run.turn}, board ${game.turn()}, ${game.fen()}`);
+      run = result.run;
+    };
+    const black = (from: string, to: string, id: string) => {
+      const move = game.move(from, to);
+      if (!move) throw new Error(`Expected legal Black move ${from}-${to}`);
+      const identified = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: move.from, to: move.to, color: 'b', flags: move.flags });
+      if (!identified) throw new Error(`Expected tracked Black move ${from}-${to}`);
+      run = recordEngineOutcome({ ...identified, turn: 'engine' }, 'live', id);
+    };
+    white('b3', 'f7', 'qa:bxf7');
+    black('g6', 'f7', 'qa:black-bxf7');
+    white('e2', 'e4', 'qa:e4');
+    black('d7', 'd6', 'qa:d6');
+    white('d1', 'h5', 'qa:qh5');
+    black('f7', 'h5', 'qa:bxh5');
+    white('g1', 'f3', 'qa:nf3');
+    black('c8', 'h3', 'qa:bh3');
+    white('d2', 'd3', 'qa:d3');
+    black('h3', 'c8', 'qa:bxc1');
+    expect(run).toMatchObject({ phase: 'playing', match: 'Boss Blind', score: 144, movesLeft: 45, checksLeft: 3, turn: 'player' });
+    expect(run.army.pieces[bishopId]).toMatchObject({ status: 'captured', editionId: 'glass' });
+    expect(run.masterCards).toContainEqual({ id: 'qa:true-rook', cardId: 'rook-tempering' });
+    const raw = serializeSave(createSave(run, game));
+    const read = readSave(raw);
+    expect(read.kind).toBe('valid');
+    if (read.kind !== 'valid') throw new Error(read.kind === 'invalid' ? read.reason : 'Expected the Boss save to exist.');
+    const restored = restoreGame(read.value);
+    expect(read.value.run).toMatchObject({ phase: 'playing', match: 'Boss Blind', score: 144, movesLeft: 45, checksLeft: 3, turn: 'player' });
+    expect(read.value.run.army.pieces[bishopId]).toMatchObject({ status: 'captured', editionId: 'glass' });
+    expect(read.value.run.masterCards).toContainEqual({ id: 'qa:true-rook', cardId: 'rook-tempering' });
+    expect(read.value.run.processedEventIds).toContain('qa:previous-ordinary-skip');
+    expect(restored.history()).toEqual(game.history());
+    expect(restored.fen()).toBe(game.fen());
+  });
+
   it('persists the exact three Greed destructions and one $25 credit across reload', () => {
     const base = { ...createAnteRun('greed-save', 'prep'), phase: 'prep' as const, cash: 7, consumables: ['Cards of Chess: Greed'] as Consumable[] };
     const used = useConsumable(base, 0, undefined, false, 'greed-save:event');
