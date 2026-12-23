@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHECK_CATEGORIES, scoreCheck } from '../src/roguelike/checkScore';
 import { createInitialArmy, repositionDeployedPiece, benchPiece, clonePiece, sellReservePiece, destroyReservePiece, applyMoveIdentity, activeBoardIds, armyAtEncounterStart } from '../src/roguelike/army';
 import * as armyModule from '../src/roguelike/army';
-import { createAnteRun, recordPlayerMove, recordEngineOutcome, continueCashOut, scorePlayerCheck, SHOP_OFFERS, CONSUMABLE_DEFINITIONS } from '../src/roguelike/anteRun';
+import { createAnteRun, recordPlayerMove, recordEngineOutcome, continueCashOut, scorePlayerCheck, SHOP_OFFERS, CONSUMABLE_DEFINITIONS, buyPack, choosePackConsumables, getAnteVoucherOffer } from '../src/roguelike/anteRun';
 import { PIECE_EDITIONS } from '../src/roguelike/scoreEngine';
 import * as anteRunModule from '../src/roguelike/anteRun';
 import { calculateCheckScore } from '../src/roguelike/scoreEngine';
@@ -275,6 +275,28 @@ describe('approved market instance contracts', () => {
     ]));
   });
 
+  it('uses independently selected pack size to set exact real offer count, price and atomic pick count', () => {
+    const seed = Array.from({ length: 1000 }, (_, i) => `pack-size-contract-${i}`).find((value) => Math.floor(seededValue(value, 'pack-size', 0) * 3) === 2)!;
+    const cleared = recordEngineOutcome({ ...createAnteRun(seed, 'prep'), phase: 'playing', turn: 'engine', score: 70 }, 'live', 'pack-size-clear');
+    const base = { ...continueCashOut(cleared), cash: 30 };
+    const slot = base.packSlots[0];
+    expect(slot.sizeId).toBe('mega');
+    const shop = base;
+    const opened = buyPack(shop, slot.id);
+    expect(opened).toMatchObject({ phase: 'pack', cash: 22 });
+    expect(opened.packOffers).toHaveLength(5);
+    expect(opened.packOffers).not.toContain('Recruitment: Reserve Knight');
+    expect(opened.packOffers).not.toContain('Cards of Chess: Sacrifice Pair');
+    expect(opened.packOffers).not.toContain('Cards of Chess: Sacrifice Trio');
+    const tooFew = choosePackConsumables(opened, slot.id, [opened.packOffers[0]]);
+    expect(tooFew).toBe(opened);
+    const selected = opened.packOffers.slice(0, 2);
+    const done = choosePackConsumables(opened, slot.id, selected);
+    expect(done.consumables).toEqual(selected);
+    expect(done.heldConsumableIds).toHaveLength(2);
+    expect(done.packSlots[0]).toMatchObject({ status: 'sold', choices: selected });
+  });
+
   it('draws at most one stable voucher instance per ante and never rerolls it with ordinary offers', () => {
     const select = (anteRunModule as unknown as { getAnteVoucherOffer?: (run: ReturnType<typeof createAnteRun>) => { id: string } | null }).getAnteVoucherOffer;
     expect(select, 'voucher identity must be seeded and stored at ante initialization').toBeTypeOf('function');
@@ -288,6 +310,13 @@ describe('approved market instance contracts', () => {
     expect(select(rerolled)?.id).toBe(firstAnte[0]?.id);
     const nextAnte = select({ ...base, ante: 2, encounterIndex: 3 });
     expect(nextAnte === null || nextAnte.id !== firstAnte[0]?.id).toBe(true);
+    const purchased = anteRunModule.buyVoucherOffer(base, firstAnte[0]!.id);
+    expect(purchased.anteVoucherSold).toBe(true);
+    expect(anteRunModule.rerollShop(purchased).anteVoucherOfferId).toBe(firstAnte[0]!.id);
+    const nextBlind = anteRunModule.leaveShop(purchased);
+    const nextShop = continueCashOut(recordEngineOutcome({ ...anteRunModule.beginEncounter(nextBlind), turn: 'engine', score: nextBlind.goal }, 'live', 'voucher-second-shop'));
+    expect(getAnteVoucherOffer(nextShop)?.id).toBe(firstAnte[0]?.id);
+    expect(nextShop.anteVoucherSold).toBe(true);
   });
 });
 
@@ -514,6 +543,23 @@ describe('approved lineup and Glass contract', () => {
     const survives = runMove(findSeed(false), 'glass-check-survives');
     expect(survives.result?.run.army.pieces['white:r:h1'].status).toBe('deployed');
     expect(survives.result?.run.randomCounters.glass).toBe(1);
+  });
+
+  it('resolves an already delivered scoring mate even when safe shatter removes its checking piece', () => {
+    let seed = '';
+    for (let i = 0; i < 1000; i++) if (seededValue(`glass-mate-${i}`, 'glass', 0) < 0.2) { seed = `glass-mate-${i}`; break; }
+    const fen = '7k/B3N3/6K1/8/3p4/8/8/B5B1 w - - 0 1';
+    const base = createAnteRun(seed, 'playing');
+    const glassId = 'white:b:c1';
+    const run = { ...base, encounterStartFen: fen, boardIds: { a1: glassId, a7: 'white:b:f1', g1: 'white:r:h1', e7: 'white:n:g1', g6: 'white:k:e1', h8: 'black:0:back:h8', d4: 'black:0:pawn:d4' }, army: { ...base.army, pieces: { ...base.army.pieces, [glassId]: { ...base.army.pieces[glassId], editionId: 'glass' as const, modifierIds: ['glass'] } } } };
+    const board = new Chess(fen);
+    const game = { fen: () => board.fen(), turn: () => board.turn(), inCheck: () => board.isCheck(), outcome: () => board.isCheckmate() ? 'checkmate' as const : board.isDraw() ? 'draw' as const : null, move: (from: Square, to: Square) => { try { const m = board.move({ from, to }); return { before: m.before, from: m.from, to: m.to, promotion: m.promotion, captured: m.captured, san: m.san, flags: m.flags }; } catch { return null; } }, removePiece: (square: Square) => Boolean(board.remove(square)), historyLength: () => board.history().length, undo: () => board.undo() };
+    const result = commitSoloPlayerMove(run, game, 'a1', 'd4', undefined, 'glass-mate:event');
+    expect(result?.move.san).toBe('Ba1xd4#');
+    expect(result?.run.phase).toBe('cashout');
+    expect(result?.run.turn).toBe('done');
+    expect(result?.run.glassShatterMutations).toHaveLength(1);
+    expect(result?.run.lastScore?.operations.at(-1)?.kind).toBe('double-points');
   });
 
   it('cancels a rolled shatter when removing the checking Glass interposition exposes White king', () => {

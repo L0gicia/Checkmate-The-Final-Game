@@ -30,7 +30,7 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'pack-chaturanga')?.effect).toBe(PACK_OFFER.description);
     for (const [family, pack] of Object.entries(PACK_FAMILY_DEFINITIONS)) {
       const entry = entries.find((item) => item.id === `pack-${family}`);
-      expect(entry?.risk).toContain(`Costs $${pack.price}`);
+      expect(entry?.risk).toContain('Costs by size: Normal $4, Jumbo $6, Mega $8');
       for (const item of new Set(pack.reveals.flat())) expect(entries.some((guide) => guide.name === item)).toBe(true);
     }
     expect(VOUCHER_OFFERS).toHaveLength(2);
@@ -47,13 +47,12 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'planned-cardsofchess')?.status).toBe('planned');
     expect(entries.find((entry) => entry.id === 'planned-chaturanga')?.status).toBe('planned');
   });
-  it('lists each live provisional boss rule and its tactic, cash reward and expiration', () => {
+  it('distinguishes current source-grounded boss rules from excluded reward-only prototypes', () => {
     for (const boss of BOSS_REGISTRY) {
       const entry = entries.find((item) => item.id === `boss-${boss.id}`);
-      expect(entry).toMatchObject({ section: 'Bosses', status: 'prototype', effect: boss.description });
-      expect(entry?.timing).toContain(boss.tactic);
-      expect(entry?.target).toContain(`+$${boss.cashBonus}`);
-      expect(entry?.risk).toContain('does not change chess legality, score or quota');
+      expect(entry).toMatchObject({ section: 'Bosses', status: boss.sourceGrounded ? 'live' : 'prototype', effect: boss.description });
+      if (boss.sourceGrounded) { expect(entry?.target).toContain('a6, b6, g6, h6'); expect(entry?.risk).toContain('current-only selection'); }
+      else { expect(entry?.timing).toContain(boss.tactic); expect(entry?.target).toContain(`+$${boss.cashBonus}`); expect(entry?.risk).toContain('excluded from gameplay selection'); }
     }
   });
 });

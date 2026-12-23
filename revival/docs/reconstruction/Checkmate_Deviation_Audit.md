@@ -86,3 +86,7 @@ At frozen source `228a449e7bde7f8392d4ee9dd9819e4fdff16d65`, executable expected
 ## Superseding owner decision: Glass — Dec 22, 2026, 21:00 Central
 
 The previously documented reconstruction payment/decline is obsolete and must not ship. Captured Glass recovers like other captured pieces. A scoring-check roll can only permanently remove Glass if the post-move position remains safe for White; otherwise cancel destruction and retain the exact piece intact. Preserve the RNG draw and explain cancellation in score trace.
+
+## Stage 4 market and boss checkpoint
+
+Pack size is independently drawn from Normal (3 offers, choose 1, $4), Jumbo (5, choose 1, $6), and Mega (5, choose 2, $8); both Mega picks commit atomically. One seeded voucher offer is stable for an ante's three shops and rerolls. The historically supported Crusader/Inquisition addition is four Black knights/bishops on a6, b6, g6, h6; only those source-grounded rules enter current boss selection. Other reward-only boss prototypes are not represented as full gameplay. This is a bounded implementation checkpoint pending independent review, not a full-cycle release claim.

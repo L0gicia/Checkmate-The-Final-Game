@@ -1,7 +1,7 @@
 import { CHECK_CATEGORIES } from './checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from './army';
 import { MASTER_CARD_DEFINITIONS, PIECE_EDITIONS, PIECE_AURAS, PIECE_HEADS } from './scoreEngine';
-import { CASHOUT_VOUCHER_OFFER, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFERS, type Consumable } from './anteRun';
+import { CASHOUT_VOUCHER_OFFER, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFERS, type Consumable } from './anteRun';
 import { BOSS_REGISTRY } from './bosses';
 
 export type GuideSection = 'Pieces' | 'Check scoring' | 'Modifiers' | 'Master Cards' | 'Consumables' | 'Vouchers' | 'Packs' | 'Bosses' | 'Shop' | 'Legacy / planned';
@@ -33,19 +33,20 @@ export function buildFieldGuideEntries(): readonly FieldGuideEntry[] {
     entries.push({ id: voucher.id === 'savings-voucher' ? 'voucher-savings-mark' : `voucher-${voucher.id}`, section: 'Vouchers', name: voucher.name, effect: voucher.description,
       timing: isMatchPurse ? 'On the next successful cash-out, once after redemption.' : 'Persists after redemption; applies at future cash-outs.',
       target: isMatchPurse ? 'One next successful match payout.' : 'Run interest cap.',
-      risk: `Protected offer; costs $${voucher.price}; one redemption per run.`, status: 'prototype' });
+      risk: `At most one seeded offer per ante, stable through its three shops and rerolls; costs $${voucher.price}. Any effect-specific redemption limit is tracked separately.`, status: 'prototype' });
   }
   for (const boss of BOSS_REGISTRY) entries.push({ id: `boss-${boss.id}`, section: 'Bosses', name: `Boss Blind · ${boss.name}`, effect: boss.description,
-    timing: `Counter tracks legal White ${boss.tactic} tactics during that Boss Blind; reward is added only to successful cash-out. ${boss.expiration}`,
-    target: `Requires ${boss.required} ${boss.tactic} event(s); +$${boss.cashBonus}.`,
-    risk: 'Provisional cash-only boss rule. It does not change chess legality, score or quota. Selection is seeded and avoids repeats until the registry has cycled.', status: 'prototype' });
+    timing: boss.sourceGrounded ? `On Boss Select, add the four source-declared Black pieces. ${boss.expiration}` : `Counter tracks legal White ${boss.tactic} tactics during that Boss Blind; reward is added only to successful cash-out. ${boss.expiration}`,
+    target: boss.sourceGrounded ? 'Black pieces at a6, b6, g6, h6.' : `Requires ${boss.required} ${boss.tactic} event(s); +$${boss.cashBonus}.`,
+    risk: boss.sourceGrounded ? 'Source-grounded board setup; legal chess continues with the extra pieces. Seeded current-only selection.' : 'Reward-only revival prototype; excluded from gameplay selection and not claimed as source behavior.', status: boss.sourceGrounded ? 'live' : 'prototype' });
   const typeOdds = Object.entries(SHOP_TYPE_WEIGHTS).map(([name, weight]) => `${name} ${weight}%`).join(', ');
   const rarityOdds = Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join('; ');
   entries.push({ id: 'shop-odds', section: 'Shop', name: 'Regular market offer odds', effect: `Provisional hierarchical odds. First choose type (${typeOdds}); then rarity conditional on type (${rarityOdds}); then uniform among eligible offers in that bucket. Item chance = type chance × conditional rarity chance ÷ eligible bucket size.`, timing: 'Each regular slot; no replacement within a generated shop.', target: 'Eligible regular offers only; protected packs and vouchers are excluded.', risk: 'Empty buckets are removed and remaining weights renormalized at each level. Later slots are conditional on earlier offers being removed. Provisional weights.', status: 'prototype' });
   for (const [family, pack] of Object.entries(PACK_FAMILY_DEFINITIONS)) {
-    const contents = [...new Set(pack.reveals.flat())].join(', ');
-    entries.push({ id: `pack-${family}`, section: 'Packs', name: pack.name, effect: pack.description, timing: 'Protected seeded slot; buy, then choose one of two revealed items or skip.',
-      target: contents, risk: `Costs $${pack.price}; slot-specific offer/reveal persists through save and reroll; skip does not refund. Held-card cap is two.`, status: 'prototype',
+    const prefix = family === 'cards-of-chess' ? 'Cards of Chess:' : `${family[0].toUpperCase()}${family.slice(1)}:`;
+    const contents = (Object.keys(CONSUMABLE_DEFINITIONS) as Consumable[]).filter((item) => item.startsWith(prefix) && item !== 'Recruitment: Reserve Knight' && item !== 'Cards of Chess: Sacrifice Pair' && item !== 'Cards of Chess: Sacrifice Trio').join(', ');
+    entries.push({ id: `pack-${family}`, section: 'Packs', name: pack.name, effect: family === 'chaturanga' ? PACK_OFFER.description : pack.description, timing: 'Protected seeded slot; pack size independently chooses 3 or 5 real offers and allows 1 or 2 picks.',
+      target: contents || 'No eligible current item; pack cannot be opened.', risk: `Costs by size: ${PACK_SIZE_DEFINITIONS.map((size) => `${size.name} $${size.price}`).join(', ')}; slot-specific offer/reveal persists through save and reroll; skip does not refund. Held-card cap is two.`, status: 'prototype',
       ...(family === 'chaturanga' ? { previousNames: ['Chaturanga Pack'], evidence: 'Pack family role follows the legacy Pack catalog; contents are current original prototype items.' } : {}) });
   }
   entries.push(...legacyEntries);

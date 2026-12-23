@@ -155,6 +155,10 @@ Independently exercise: setup/rearrange → legal scoring check using a named Ch
 
 Commented secret Chessvolution card mappings and historically broken/empty item branches require source evidence or later owner design. The original 13 goal entries / 9 Elo entries need a deliberate mapping to the approved eight-ante run. These are not silently supplied by this plan.
 
+### Stage 4 implementation note
+
+The representative market slice now separates pack size from family: Normal 3→1/$4, Jumbo 5→1/$6, and Mega 5→2/$8, with independent seeded size draws and atomic choices. One seeded voucher offer is held per ante across the three shops and rerolls. The source-grounded Crusader and Inquisition are the only currently selectable bosses; their four-piece setup uses a6, b6, g6, h6 per the historical row/file mapping. Reward-only boss prototypes remain outside random selection. This checkpoint is not a complete catalog or market acceptance; ordinary skip rewards remain provisional and no browser playthrough has been claimed.
+
 
 ## Superseding Glass decision — Dec 22, 2026, 21:00 Central
 

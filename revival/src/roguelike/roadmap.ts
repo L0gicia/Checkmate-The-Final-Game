@@ -1,6 +1,6 @@
 import { getEncounterEngineConfig, opponentSettingLabel } from '../engine/anteStrength';
 import { encounterAt, CONFIGURED_ENCOUNTER_COUNT } from './progression';
-import { bossForOrdinal } from './bosses';
+
 
 export interface RoadmapEntry {
   readonly index: number;
@@ -22,11 +22,11 @@ export function buildAnteRoadmap(currentIndex: number, seed = 'roadmap-preview')
     const encounter = encounterAt(index);
     const engine = getEncounterEngineConfig(index);
     const strengthSetting = engine.mode === 'skill' ? engine.skillLevel : engine.targetElo;
-    const boss = encounter.slot === 2 ? bossForOrdinal(seed, Math.floor(index / 3)) : null;
+    const bossRule = encounter.slot === 2 ? 'Boss rule is selected and revealed only when this encounter is reached.' : null;
     return Object.freeze({ index, ante: encounter.ante, name: encounter.name, goal: encounter.goal,
       status: encounter.tier, tierName: engine.tierName, strengthMode: engine.mode, strengthSetting,
       strengthLabel: opponentSettingLabel(engine),
-      moveTimeMs: engine.moveTimeMs, bossRule: boss ? `${boss.name}: ${boss.description}` : null });
+      moveTimeMs: engine.moveTimeMs, bossRule });
   });
 }
 

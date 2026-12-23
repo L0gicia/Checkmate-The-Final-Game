@@ -1,18 +1,19 @@
 import { Chess } from 'chess.js';
 import { createGame, pgnSanTokens, replayPgnWithMutations } from '../game';
-import { CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, seededPackFamily, type AnteRun, type Consumable, type ProtectedPackSlot, type ShopOffer } from './anteRun';
+import { CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, seededPackFamily, type AnteRun, type Consumable, type ProtectedPackSlot, type ShopOffer } from './anteRun';
 import { encounterAt } from './progression';
 import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, migrateReservePiecesToSetup, validateArmy, applyMoveIdentity } from './army';
-import { BOSS_REGISTRY, bossForOrdinal, initialBossState, type BossTactic } from './bosses';
+import { BOSS_REGISTRY, bossForOrdinal, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
 
-export const SAVE_VERSION = 7;
-export const SAVE_KEY = 'checkmate.ante-run.v7';
+export const SAVE_VERSION = 8;
+export const SAVE_KEY = 'checkmate.ante-run.v8';
 export const LEGACY_SAVE_KEY = 'checkmate.ante-run.v1';
-export const PREVIOUS_SAVE_KEY = 'checkmate.ante-run.v6';
-export const OLDER_SAVE_KEY = 'checkmate.ante-run.v5';
-export const THIRD_SAVE_KEY = 'checkmate.ante-run.v4';
-export const FOURTH_SAVE_KEY = 'checkmate.ante-run.v3';
-export const FIFTH_SAVE_KEY = 'checkmate.ante-run.v2';
+export const PREVIOUS_SAVE_KEY = 'checkmate.ante-run.v7';
+export const OLDER_SAVE_KEY = 'checkmate.ante-run.v6';
+export const THIRD_SAVE_KEY = 'checkmate.ante-run.v5';
+export const FOURTH_SAVE_KEY = 'checkmate.ante-run.v4';
+export const FIFTH_SAVE_KEY = 'checkmate.ante-run.v3';
+export const SIXTH_SAVE_KEY = 'checkmate.ante-run.v2';
 export interface SavedRun { schema: typeof SAVE_VERSION; savedAt: number; run: AnteRun; pgn: string }
 export type SaveRead = { kind: 'empty' } | { kind: 'valid'; value: SavedRun; migrated?: boolean } | { kind: 'invalid'; reason: string };
 
@@ -39,11 +40,13 @@ function validOffer(value: unknown): value is ShopOffer {
 function validPackSlot(value: unknown): value is ProtectedPackSlot {
   if (!value || typeof value !== 'object') return false;
   const slot = value as Partial<ProtectedPackSlot>;
-  if (typeof slot.id !== 'string' || !slot.id || typeof slot.family !== 'string' || !packFamilyIds.has(slot.family) || !Number.isFinite(slot.price) || slot.price !== PACK_FAMILY_DEFINITIONS[slot.family as keyof typeof PACK_FAMILY_DEFINITIONS].price) return false;
-  if (!['sealed', 'open', 'sold'].includes(String(slot.status)) || !Array.isArray(slot.offers) || slot.offers.some((card) => !consumableIds.has(card)) || !(slot.choice === null || consumableIds.has(slot.choice as Consumable))) return false;
+  if (typeof slot.id !== 'string' || !slot.id || typeof slot.family !== 'string' || !packFamilyIds.has(slot.family) || !Number.isFinite(slot.price) || !(PACK_SIZE_DEFINITIONS.some((size) => size.id === slot.sizeId && size.price === slot.price) || (slot.sizeId === 'legacy' && slot.price === PACK_FAMILY_DEFINITIONS[slot.family as keyof typeof PACK_FAMILY_DEFINITIONS].price))) return false;
+  if (!['sealed', 'open', 'sold'].includes(String(slot.status)) || !Array.isArray(slot.offers) || slot.offers.some((card) => !consumableIds.has(card)) || !(slot.choice === null || consumableIds.has(slot.choice as Consumable)) || !Array.isArray(slot.choices) || slot.choices.some((card) => !consumableIds.has(card))) return false;
+  const size = PACK_SIZE_DEFINITIONS.find((item) => item.id === slot.sizeId);
+  const expectedCount = size?.offerCount ?? 2;
   if (slot.status === 'sealed') return slot.offers.length === 0 && slot.choice === null;
-  if (slot.status === 'open') return slot.offers.length === 2 && slot.choice === null;
-  return (slot.offers.length === 0 || slot.offers.length === 2) && (slot.choice === null || slot.offers.includes(slot.choice));
+  if (slot.status === 'open') return (slot.offers.length === expectedCount || slot.sizeId === 'legacy' && [2, 3, 5].includes(slot.offers.length)) && slot.choice === null && slot.choices.length === 0;
+  return (slot.offers.length === 0 || slot.offers.length === expectedCount || slot.sizeId === 'legacy' && [2, 3, 5].includes(slot.offers.length)) && (slot.choice === null || slot.offers.includes(slot.choice)) && (slot.sizeId === 'legacy' || slot.choices.length === (slot.choice ? slot.choices.length : 0));
 }
 export function createSave(run: AnteRun, game: { pgn(): string }): SavedRun { const copy = structuredClone(run); if (!Array.isArray(copy.heldConsumableIds) || copy.heldConsumableIds.length !== copy.consumables.length) copy.heldConsumableIds = copy.consumables.map((card, index) => `${copy.seed}:held:${index}:${card}`); if (!Number.isInteger(copy.nextHeldConsumableSerial) || copy.nextHeldConsumableSerial < copy.heldConsumableIds.length) copy.nextHeldConsumableSerial = copy.heldConsumableIds.length; return { schema: SAVE_VERSION, savedAt: Date.now(), run: copy, pgn: game.pgn() }; }
 export function serializeSave(save: SavedRun): string { return JSON.stringify(save); }
@@ -81,6 +84,8 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
   run.randomCounters = run.randomCounters ?? {};
   run.cashoutVoucherRedeemed = typeof run.cashoutVoucherRedeemed === 'boolean' ? run.cashoutVoucherRedeemed : false;
   run.cashoutVoucherPending = typeof run.cashoutVoucherPending === 'boolean' ? run.cashoutVoucherPending : false;
+  run.anteVoucherOfferId = typeof run.anteVoucherOfferId === 'string' && run.anteVoucherOfferId ? run.anteVoucherOfferId : `savings-voucher:ante:${run.ante ?? 1}`;
+  run.anteVoucherSold = typeof run.anteVoucherSold === 'boolean' ? run.anteVoucherSold : Boolean(run.voucherRedeemed || run.cashoutVoucherRedeemed);
   run.cashOutCollected = typeof run.cashOutCollected === 'boolean' ? run.cashOutCollected : ['shop', 'pack', 'won'].includes(run.phase);
   run.glassShatterMutations = Array.isArray(run.glassShatterMutations) ? run.glassShatterMutations : [];
   delete (run as unknown as Record<string, unknown>).glassPendingIds;
@@ -110,10 +115,10 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
     const oldPackOffers = Array.isArray(run.packOffers) ? run.packOffers : [];
     const firstStatus: ProtectedPackSlot['status'] = run.phase === 'pack' && packOfferSold ? 'open' : packOfferSold ? 'sold' : 'sealed';
     const family = seededPackFamily(run.seed, run.randomCounters);
-    const first: ProtectedPackSlot = { id: packOfferId, family: 'chaturanga', price: PACK_FAMILY_DEFINITIONS.chaturanga.price, status: firstStatus,
-      offers: firstStatus === 'open' ? oldPackOffers : [], choice: null };
+    const first: ProtectedPackSlot = { id: packOfferId, family: 'chaturanga', sizeId: 'legacy', price: PACK_FAMILY_DEFINITIONS.chaturanga.price, status: firstStatus,
+      offers: firstStatus === 'open' ? oldPackOffers : [], choice: null, choices: [] };
     const second: ProtectedPackSlot = { id: `${packOfferId}:second:${family.family}`, family: family.family,
-      price: PACK_FAMILY_DEFINITIONS[family.family].price, status: 'sealed', offers: [], choice: null };
+      sizeId: 'legacy', price: PACK_FAMILY_DEFINITIONS[family.family].price, status: 'sealed', offers: [], choice: null, choices: [] };
     run.packSlots = [first, second];
     run.packOfferId = first.id;
     run.packOfferSold = packOfferSold;
@@ -121,11 +126,13 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
     run.activePackId = firstStatus === 'open' ? first.id : null;
     run.randomCounters = family.randomCounters;
   }
+  if (run.packSlots) run.packSlots = run.packSlots.map((slot) => ({ ...slot, sizeId: slot.sizeId ?? 'legacy', choices: slot.choices ?? (slot.choice ? [slot.choice] : []) }));
   if (run.activePackId === undefined) run.activePackId = null;
   if (run.phase === 'cashout' && run.cashOutBreakdown && run.cashOutBreakdown.cashoutVoucherBonus === undefined) run.cashOutBreakdown.cashoutVoucherBonus = 0;
   if (run.phase === 'cashout' && run.cashOutBreakdown && run.cashOutBreakdown.bossBonus === undefined) run.cashOutBreakdown.bossBonus = 0;
   if (!run.boss || typeof run.boss !== 'object') run.boss = ['prep', 'playing'].includes(run.phase) && run.encounterIndex % 3 === 2 ? initialBossState(bossForOrdinal(run.seed, Math.floor(run.encounterIndex / 3)).id) : null;
   if (!Number.isInteger(run.bossOrdinal) || run.bossOrdinal < 0) run.bossOrdinal = Math.floor((run.encounterIndex + 1) / 3);
+  if (run.phase !== 'playing' && run.boss) { const position = buildEncounterPosition(armyAtEncounterStart(run.army), run.encounterIndex, bossOpponentPieces(run.boss.id, run.encounterIndex)); if (!('reason' in position)) { run.encounterStartFen = position.fen; run.boardIds = position.boardIds; } }
   return run;
 }
 
@@ -170,7 +177,7 @@ function reconstructPlayingRun(run: AnteRun, pgn: string): { chess: Chess; army:
     lineup[mutation.startSquare] = mutation.pieceId;
   }
   army = { ...army, pieces, lineup, destroyedIds: army.destroyedIds.filter((id) => !mutatedIds.has(id)) };
-  let boardIds = activeBoardIds(army, run.encounterIndex);
+  let boardIds = activeBoardIds(army, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex));
   const identityChess = new Chess(run.encounterStartFen);
   let mutationIndex = 0;
   let replayPly = 0;
@@ -200,6 +207,12 @@ function reconstructPlayingRun(run: AnteRun, pgn: string): { chess: Chess; army:
   return { chess, army, boardIds };
 }
 
+function migrateVersionSeven(value: Record<string, unknown>): SavedRun {
+  if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
+  const run = migrateRunData(value.run as Record<string, unknown>, value.pgn);
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run, pgn: value.pgn };
+}
+
 export function readSave(raw: string | null): SaveRead {
   if (raw === null) return { kind: 'empty' };
   try {
@@ -211,11 +224,12 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 4) { value = migrateVersionFour(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 5) { value = migrateVersionFive(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 6) { value = migrateVersionSix(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 7) { value = migrateVersionSeven(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     if (value.schema !== SAVE_VERSION) return { kind: 'invalid', reason: `Save version ${String(value.schema)} is unsupported; the saved copy was preserved.` };
     const run = value.run as AnteRun | undefined;
     const bossIds = new Set(BOSS_REGISTRY.map((boss) => boss.id));
     const bossValid = run?.boss === null || (!!run?.boss && bossIds.has(run.boss.id) && typeof run.boss.awarded === 'boolean' && ['capture','castle','quiet'].every((key) => Number.isInteger(run.boss!.counters[key as BossTactic]) && run.boss!.counters[key as BossTactic] >= 0));
-    if (!Number.isFinite(value.savedAt) || !run || typeof run !== 'object' || typeof run.cashOutCollected !== 'boolean' || !bossValid || !Array.isArray(run.glassShatterMutations) || new Set(run.glassShatterMutations.map((m) => m.pieceId)).size !== run.glassShatterMutations.length || run.glassShatterMutations.some((m) => !m || typeof m.eventId !== 'string' || !m.eventId || typeof m.pieceId !== 'string' || !m.pieceId || !/^[a-h][1-8]$/.test(m.square) || !/^[a-h][123]$/.test(m.startSquare) || !Number.isInteger(m.ply) || m.ply < 1 || !run.army?.destroyedIds.includes(m.pieceId) || run.army.pieces[m.pieceId]?.editionId !== 'glass') || !Array.isArray(run.heldConsumableIds) || run.heldConsumableIds.length !== run.consumables.length || new Set(run.heldConsumableIds).size !== run.heldConsumableIds.length || !Number.isInteger(run.nextHeldConsumableSerial) || run.nextHeldConsumableSerial < 0 || !Number.isInteger(run.bossOrdinal) || run.bossOrdinal < 0 || !Number.isInteger(run.encounterIndex) || run.encounterIndex < 0 || run.encounterIndex >= 24 || !Number.isInteger(run.ante) || run.ante !== Math.floor(run.encounterIndex / 3) + 1 || !phases.has(run.phase) || !turns.has(run.turn) || !Number.isInteger(run.checksLeft) || run.checksLeft < 0 || run.checksLeft > 4 || !Number.isInteger(run.movesLeft) || run.movesLeft < 0 || run.movesLeft > 50 || !Number.isFinite(run.cash) || run.cash < 0 || !Number.isFinite(run.score) || run.score < 0 || !Array.isArray(run.processedEventIds) || run.processedEventIds.length > 128 || run.processedEventIds.some((id) => typeof id !== 'string') || !Array.isArray(run.masterCards) || run.masterCards.some((card) => !card || typeof card.id !== 'string' || !card.id || !['rook-tempering','knight-drill','file-scholar','capture-focus'].includes(card.cardId)) || new Set(run.masterCards.map((card) => card.id)).size !== run.masterCards.length || !Array.isArray(run.consumables) || run.consumables.some((card) => !consumableIds.has(card)) || !Array.isArray(run.heldConsumableIds) || run.heldConsumableIds.length !== run.consumables.length || new Set(run.heldConsumableIds).size !== run.heldConsumableIds.length || !Number.isInteger(run.nextHeldConsumableSerial) || run.nextHeldConsumableSerial < 0 || !Array.isArray(run.glassShatterMutations) || new Set(run.glassShatterMutations.map((mutation) => mutation.pieceId)).size !== run.glassShatterMutations.length || run.glassShatterMutations.some((mutation) => !mutation || typeof mutation.eventId !== 'string' || !mutation.eventId || typeof mutation.pieceId !== 'string' || !mutation.pieceId || !/^[a-h][1-8]$/.test(mutation.square) || !/^[a-h][123]$/.test(mutation.startSquare) || !Number.isInteger(mutation.ply) || mutation.ply < 1 || !run.army?.destroyedIds.includes(mutation.pieceId) || run.army.pieces[mutation.pieceId]?.editionId !== 'glass') || !run.seed || !run.randomCounters || Object.values(run.randomCounters).some((counter) => !Number.isInteger(counter) || (counter as number) < 0) || !run.levels || Object.values(run.levels).some((level) => !Number.isInteger(level) || (level as number) < 1) || typeof run.voucherRedeemed !== 'boolean' || typeof run.cashoutVoucherRedeemed !== 'boolean' || typeof run.cashoutVoucherPending !== 'boolean' || (run.cashoutVoucherPending && !run.cashoutVoucherRedeemed) || !run.packSlots || !Array.isArray(run.packSlots) || (run.packSlots.length !== 0 && run.packSlots.length !== 2) || run.packSlots.some((slot) => !validPackSlot(slot)) || !(run.activePackId === null || typeof run.activePackId === 'string') || !run.permanentPieceChipBonus || !Number.isFinite(run.permanentPieceChipBonus.rook) || run.permanentPieceChipBonus.rook < 0 || !Number.isFinite(run.permanentPieceChipBonus.knight) || run.permanentPieceChipBonus.knight < 0 || typeof run.packOfferId !== 'string' || typeof run.packOfferSold !== 'boolean' || !Array.isArray(run.packOffers) || run.packOffers.some((card) => !consumableIds.has(card)) || !Array.isArray(run.purchasedThisShop) || run.purchasedThisShop.some((id) => typeof id !== 'string') || !Array.isArray(run.offers) || run.offers.some((offer) => !validOffer(offer)) || typeof value.pgn !== 'string' || !goalValidForEncounter(run.goal, run.encounterIndex) || run.match !== encounterAt(run.encounterIndex).name || !run.army || !run.boardIds || typeof run.boardIds !== 'object' || Array.isArray(run.boardIds) || Object.entries(run.boardIds).some(([square, id]) => !/^[a-h][1-8]$/.test(square) || typeof id !== 'string' || !id) || new Set(Object.values(run.boardIds)).size !== Object.values(run.boardIds).length || typeof run.encounterStartFen !== 'string') return { kind: 'invalid', reason: 'Save data failed validation; the saved copy was preserved.' };
+    if (!Number.isFinite(value.savedAt) || !run || typeof run !== 'object' || typeof run.cashOutCollected !== 'boolean' || !bossValid || !Array.isArray(run.glassShatterMutations) || new Set(run.glassShatterMutations.map((m) => m.pieceId)).size !== run.glassShatterMutations.length || run.glassShatterMutations.some((m) => !m || typeof m.eventId !== 'string' || !m.eventId || typeof m.pieceId !== 'string' || !m.pieceId || !/^[a-h][1-8]$/.test(m.square) || !/^[a-h][123]$/.test(m.startSquare) || !Number.isInteger(m.ply) || m.ply < 1 || !run.army?.destroyedIds.includes(m.pieceId) || run.army.pieces[m.pieceId]?.editionId !== 'glass') || !Array.isArray(run.heldConsumableIds) || run.heldConsumableIds.length !== run.consumables.length || new Set(run.heldConsumableIds).size !== run.heldConsumableIds.length || !Number.isInteger(run.nextHeldConsumableSerial) || run.nextHeldConsumableSerial < 0 || !Number.isInteger(run.bossOrdinal) || run.bossOrdinal < 0 || !Number.isInteger(run.encounterIndex) || run.encounterIndex < 0 || run.encounterIndex >= 24 || !Number.isInteger(run.ante) || run.ante !== Math.floor(run.encounterIndex / 3) + 1 || !phases.has(run.phase) || !turns.has(run.turn) || !Number.isInteger(run.checksLeft) || run.checksLeft < 0 || run.checksLeft > 4 || !Number.isInteger(run.movesLeft) || run.movesLeft < 0 || run.movesLeft > 50 || !Number.isFinite(run.cash) || run.cash < 0 || !Number.isFinite(run.score) || run.score < 0 || !Array.isArray(run.processedEventIds) || run.processedEventIds.length > 128 || run.processedEventIds.some((id) => typeof id !== 'string') || !Array.isArray(run.masterCards) || run.masterCards.some((card) => !card || typeof card.id !== 'string' || !card.id || !['rook-tempering','knight-drill','file-scholar','capture-focus'].includes(card.cardId)) || new Set(run.masterCards.map((card) => card.id)).size !== run.masterCards.length || !Array.isArray(run.consumables) || run.consumables.some((card) => !consumableIds.has(card)) || !Array.isArray(run.heldConsumableIds) || run.heldConsumableIds.length !== run.consumables.length || new Set(run.heldConsumableIds).size !== run.heldConsumableIds.length || !Number.isInteger(run.nextHeldConsumableSerial) || run.nextHeldConsumableSerial < 0 || !Array.isArray(run.glassShatterMutations) || new Set(run.glassShatterMutations.map((mutation) => mutation.pieceId)).size !== run.glassShatterMutations.length || run.glassShatterMutations.some((mutation) => !mutation || typeof mutation.eventId !== 'string' || !mutation.eventId || typeof mutation.pieceId !== 'string' || !mutation.pieceId || !/^[a-h][1-8]$/.test(mutation.square) || !/^[a-h][123]$/.test(mutation.startSquare) || !Number.isInteger(mutation.ply) || mutation.ply < 1 || !run.army?.destroyedIds.includes(mutation.pieceId) || run.army.pieces[mutation.pieceId]?.editionId !== 'glass') || !run.seed || !run.randomCounters || Object.values(run.randomCounters).some((counter) => !Number.isInteger(counter) || (counter as number) < 0) || !run.levels || Object.values(run.levels).some((level) => !Number.isInteger(level) || (level as number) < 1) || typeof run.voucherRedeemed !== 'boolean' || typeof run.anteVoucherOfferId !== 'string' || !/^.+:ante:\d+$/.test(run.anteVoucherOfferId) || typeof run.anteVoucherSold !== 'boolean' || typeof run.cashoutVoucherRedeemed !== 'boolean' || typeof run.cashoutVoucherPending !== 'boolean' || (run.cashoutVoucherPending && !run.cashoutVoucherRedeemed) || !run.packSlots || !Array.isArray(run.packSlots) || (run.packSlots.length !== 0 && run.packSlots.length !== 2) || run.packSlots.some((slot) => !validPackSlot(slot)) || !(run.activePackId === null || typeof run.activePackId === 'string') || !run.permanentPieceChipBonus || !Number.isFinite(run.permanentPieceChipBonus.rook) || run.permanentPieceChipBonus.rook < 0 || !Number.isFinite(run.permanentPieceChipBonus.knight) || run.permanentPieceChipBonus.knight < 0 || typeof run.packOfferId !== 'string' || typeof run.packOfferSold !== 'boolean' || !Array.isArray(run.packOffers) || run.packOffers.some((card) => !consumableIds.has(card)) || !Array.isArray(run.purchasedThisShop) || run.purchasedThisShop.some((id) => typeof id !== 'string') || !Array.isArray(run.offers) || run.offers.some((offer) => !validOffer(offer)) || typeof value.pgn !== 'string' || !goalValidForEncounter(run.goal, run.encounterIndex) || run.match !== encounterAt(run.encounterIndex).name || !run.army || !run.boardIds || typeof run.boardIds !== 'object' || Array.isArray(run.boardIds) || Object.entries(run.boardIds).some(([square, id]) => !/^[a-h][1-8]$/.test(square) || typeof id !== 'string' || !id) || new Set(Object.values(run.boardIds)).size !== Object.values(run.boardIds).length || typeof run.encounterStartFen !== 'string') return { kind: 'invalid', reason: 'Save data failed validation; the saved copy was preserved.' };
     const armyResult = validateArmy(run.army);
     if ('reason' in armyResult) return { kind: 'invalid', reason: `Saved army is invalid (${armyResult.reason}); the saved copy was preserved.` };
     const setupArmy = armyAtEncounterStart(run.army);
@@ -223,8 +237,10 @@ export function readSave(raw: string | null): SaveRead {
       const pieces = { ...setupArmy.pieces }; const lineup = { ...setupArmy.lineup };
       for (const mutation of run.glassShatterMutations) { pieces[mutation.pieceId] = { ...pieces[mutation.pieceId], status: 'deployed' }; lineup[mutation.startSquare] = mutation.pieceId; }
       setupArmy.pieces = pieces; setupArmy.lineup = lineup;
+      const mutatedIds = new Set(run.glassShatterMutations.map((mutation) => mutation.pieceId));
+      setupArmy.destroyedIds = setupArmy.destroyedIds.filter((id) => !mutatedIds.has(id));
     }
-    const encounterPosition = buildEncounterPosition(setupArmy, run.encounterIndex);
+    const encounterPosition = buildEncounterPosition(setupArmy, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex));
     if ('reason' in encounterPosition || encounterPosition.fen !== run.encounterStartFen) return { kind: 'invalid', reason: 'Saved army does not match its legal encounter setup; the saved copy was preserved.' };
     const chess = run.phase === 'playing' ? reconstructPlayingRun(run, value.pgn).chess : replayPgnWithMutations(new Chess(run.encounterStartFen), value.pgn, run.glassShatterMutations);
     if (run.phase === 'playing' && ((run.turn === 'engine' || run.turn === 'engine-error') !== (chess.turn() === 'b') || (run.turn === 'player' && chess.turn() !== 'w') || run.turn === 'done')) return { kind: 'invalid', reason: `Saved board (${chess.turn()} to move) and pending turn (${run.turn}) disagree; the saved copy was preserved.` };

@@ -4,11 +4,11 @@ import { getEncounterEngineConfig, opponentSettingLabel } from './engine/anteStr
 import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { bossById, initialBossState } from './roguelike/bosses';
-import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, VOUCHER_OFFERS, beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
+import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
-import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY } from './roguelike/save';
+import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY } from './roguelike/save';
 import { buildEncounterPosition, currentPurchaseValue, deployedCount, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
 import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
@@ -47,7 +47,7 @@ let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 
 try {
   const currentRaw = localStorage.getItem(SAVE_KEY);
-  const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
+  const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
   if (stored.kind === 'valid') { run = stored.value.run; soloGame = createGame(run.encounterStartFen); soloGame.loadPgn(stored.value.pgn, run.glassShatterMutations); game = soloGame; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
@@ -422,7 +422,7 @@ function renderSolo() {
     : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal} points); waiting for Stockfish’s reply.`
     : run.message;
   const boss = run.boss ? bossById(run.boss.id)! : null;
-  liveStatus.textContent = boss ? `${phaseMessage} Boss tactic · ${boss.name}: ${run.boss!.counters[boss.tactic]} / ${boss.required}; ${run.boss!.awarded ? 'reward locked in' : `+$${boss.cashBonus} at successful cash-out; expires after this match`}.` : phaseMessage;
+  liveStatus.textContent = boss ? boss.sourceGrounded ? `${phaseMessage} ${boss.name}: ${boss.description}` : `${phaseMessage} Boss tactic · ${boss.name}: ${run.boss!.counters[boss.tactic]} / ${boss.required}; ${run.boss!.awarded ? 'reward locked in' : `+$${boss.cashBonus} at successful cash-out; expires after this match`}.` : phaseMessage;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
     ? `${run.lastScore.primaryCategory} · tags ${run.lastScore.tags.join(', ')} · ${run.lastScore.chips} chips × ${run.lastScore.multiplier} multiplier = ${run.lastScore.points} points. ${run.lastScore.operations.map((op) => `${op.sequence}. ${op.sourceLabel}${op.targetId ? ` [${op.targetId}]` : ''}: ${op.note}`).join(' · ')}`
     : 'Make a legal checking move to score. Checkmate clears the match immediately.';
@@ -540,7 +540,7 @@ function renderRunTransition(screen: HTMLElement) {
     const cfg = getEncounterEngineConfig(next.index);
     transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, `${next.name} preview`);
     const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `Quota ${next.goal} · 50 White moves · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${next.tier === 'placeholder' ? 'This later-ante ladder value is a structural placeholder, not calibrated balance.' : ''}`; screen.append(detail);
-    if (run.boss) { const def = bossById(run.boss.id)!; const boss = document.createElement('p'); boss.className = 'boss-preview'; boss.textContent = `Boss rule · ${def.name}: ${def.description} Progress ${run.boss.counters[def.tactic]} / ${def.required}.`; screen.append(boss); }
+    if (run.boss) { const def = bossById(run.boss.id)!; const boss = document.createElement('p'); boss.className = 'boss-preview'; boss.textContent = def.sourceGrounded ? `Boss rule · ${def.name}: ${def.description}` : `Boss rule · ${def.name}: ${def.description} Progress ${run.boss.counters[def.tactic]} / ${def.required}.`; screen.append(boss); }
     if (import.meta.env.DEV && devBossFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development boss fixture: no match was played to reach this preview.'; screen.append(fixture); }
     renderPrepBoard(screen);
     if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts on the setup board. Owned-piece movement preserves its stable identity.'; screen.append(fixture); }
@@ -572,7 +572,7 @@ function renderRunTransition(screen: HTMLElement) {
       [`Unused moves (${run.movesLeft} left · $1 per ${10} · cap $4)`, `+$${total.unusedMoves}`],
       [`Interest on pre-payout bankroll ($${total.prePayoutBankroll}: $1 per $5, cap $${INTEREST_CAP + (run.voucherRedeemed ? VOUCHER_INTEREST_CAP_BONUS : 0)})`, `+$${total.interest}`],
       ...(total.cashoutVoucherBonus ? [['Match Purse · one-use voucher' as string, `+$${total.cashoutVoucherBonus}`] as [string, string]] : []),
-      ...(run.boss ? [[`Boss reward · ${bossById(run.boss.id)?.name ?? 'Boss'}`, total.bossBonus ? `+$${total.bossBonus}` : '+$0 · target not met'] as [string, string]] : []),
+      ...(run.boss && !bossById(run.boss.id)?.sourceGrounded ? [[`Boss reward · ${bossById(run.boss.id)?.name ?? 'Boss'}`, total.bossBonus ? `+$${total.bossBonus}` : '+$0 · target not met'] as [string, string]] : []),
       ['Total to collect', `$${total.total}`],
     ];
     for (const [term, value] of rows) { const dt = document.createElement('dt'); dt.textContent = term; const dd = document.createElement('dd'); dd.textContent = value; breakdown.append(dt, dd); }
@@ -586,10 +586,19 @@ function renderRunTransition(screen: HTMLElement) {
     const familyName = activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].name : 'Sealed pack';
     const heading = transitionHeading(screen, familyName.toUpperCase(), 'Choose an item');
     heading.id = 'pack-heading';
-    const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = `${activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].description : ''} Choose one item to hold or skip. The pack was already purchased; skipping does not refund it.`; screen.append(note);
+    const size = activePack ? PACK_SIZE_DEFINITIONS.find((item) => item.id === activePack.sizeId) : undefined;
+    const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = `${activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].description : ''} Choose ${size?.chooseCount ?? 1} item(s) to hold or skip. The pack was already purchased; skipping does not refund it.`; screen.append(note);
     const offerInstanceId = run.activePackId ?? '';
-    run.packOffers.forEach((card, index) => screen.append(transitionButton(`Choose ${card}`, `pack-choice-${index}`, () => { run = choosePackConsumable(run, offerInstanceId, card); update(); focusTransition('#shop-heading'); })));
-    screen.append(transitionButton('Skip pack', 'pack-skip', () => { run = choosePackConsumable(run, offerInstanceId, null); update(); focusTransition('#shop-heading'); }));
+    const selected: number[] = [];
+    const cards = run.packOffers.map((card, index) => { const button = transitionButton(`Select ${card}`, `pack-choice-${index}`, () => {
+      const at = selected.indexOf(index); if (at >= 0) selected.splice(at, 1); else if (selected.length < (size?.chooseCount ?? 1)) selected.push(index);
+      button.textContent = `${selected.includes(index) ? 'Selected' : 'Select'} ${card}`;
+      confirm.disabled = selected.length !== (size?.chooseCount ?? 1);
+    }); return button; });
+    cards.forEach((button) => screen.append(button));
+    const confirm = transitionButton(`Take ${size?.chooseCount ?? 1} selection(s)`, 'pack-confirm', () => { run = choosePackConsumables(run, offerInstanceId, selected.map((index) => run.packOffers[index])); update(); focusTransition('#shop-heading'); }, true);
+    screen.append(confirm);
+    screen.append(transitionButton('Skip pack', 'pack-skip', () => { run = choosePackConsumables(run, offerInstanceId, []); update(); focusTransition('#shop-heading'); }));
     return;
   }
   if (run.phase === 'won') {
@@ -602,7 +611,7 @@ function renderRunTransition(screen: HTMLElement) {
   const shopHeading = transitionHeading(screen, `ANTE ${run.ante} · ${run.match.toUpperCase()} SHOP`, 'Chess Market');
   shopHeading.id = 'shop-heading';
   const cash = document.createElement('p'); cash.className = 'market-cash'; cash.textContent = `Cash: $${run.cash}`; screen.append(cash);
-  const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; both vouchers and both pack slots stay fixed.`; screen.append(subtitle);
+  const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; the seeded voucher and two protected pack slots stay fixed.`; screen.append(subtitle);
 
   const collection = document.createElement('section'); collection.className = 'market-collection'; collection.setAttribute('aria-label', 'Owned cards and held consumables');
   const cardsHeading = document.createElement('h3'); cardsHeading.textContent = `Owned Master Cards (${run.masterCards.length}/5)`; collection.append(cardsHeading);
@@ -657,12 +666,14 @@ function renderRunTransition(screen: HTMLElement) {
   screen.append(transitionButton(`Reroll regular offers · $${rerollCost}`, 'shop-reroll', () => { run = rerollShop(run); update(); focusTransition('#shop-heading'); }, run.cash < rerollCost));
 
   const protectedSlots = document.createElement('div'); protectedSlots.className = 'market-protected';
-  for (const offer of VOUCHER_OFFERS) {
-    const redeemed = offer.id === VOUCHER_OFFER.id ? run.voucherRedeemed : run.cashoutVoucherRedeemed;
+  const anteVoucher = getAnteVoucherOffer(run);
+  for (const offer of anteVoucher ? [anteVoucher] : []) {
+    const baseId = offer.id.split(':ante:')[0];
+    const redeemed = run.anteVoucherSold || (baseId === VOUCHER_OFFER.id ? run.voucherRedeemed : run.cashoutVoucherRedeemed);
     const voucher = document.createElement('article'); voucher.className = 'market-card protected-card';
     const voucherHeading = document.createElement('h3'); voucherHeading.textContent = `Voucher bay · ${offer.name}`;
     const voucherDescription = document.createElement('p'); voucherDescription.textContent = redeemed
-      ? offer.id === CASHOUT_VOUCHER_OFFER.id ? `Redeemed${run.cashoutVoucherPending ? ' · $3 queued for the next successful match cash-out' : ' · one-use payout already applied'}.` : 'Redeemed · future capped interest +$1 per match.'
+      ? baseId === CASHOUT_VOUCHER_OFFER.id ? `Redeemed${run.cashoutVoucherPending ? ' · $3 queued for the next successful match cash-out' : ' · one-use payout already applied'}.` : 'Redeemed · future capped interest +$1 per match.'
       : `$${offer.price}. ${offer.description}`;
     voucher.append(voucherHeading, voucherDescription);
     if (!redeemed) voucher.append(transitionButton(`Redeem · $${offer.price}`, `buy-${offer.id}`, () => { run = buyVoucherOffer(run, offer.id); update(); focusTransition('#shop-heading'); }, run.cash < offer.price));
@@ -671,11 +682,12 @@ function renderRunTransition(screen: HTMLElement) {
   for (const slot of run.packSlots) {
     const definition = PACK_FAMILY_DEFINITIONS[slot.family];
     const pack = document.createElement('article'); pack.className = 'market-card protected-card';
-    const packHeading = document.createElement('h3'); packHeading.textContent = `${definition.name} · protected slot`;
+    const packSize = PACK_SIZE_DEFINITIONS.find((item) => item.id === slot.sizeId);
+    const packHeading = document.createElement('h3'); packHeading.textContent = `${packSize?.name ?? 'Legacy'} ${definition.name} · protected slot`;
     const packDescription = document.createElement('p'); packDescription.textContent = slot.status === 'sold'
-      ? `${definition.name} · sold${slot.choice ? ` · chose ${slot.choice}` : ' · skipped'}. This identity cannot be rerolled or reopened.`
-      : `${definition.name} · $${slot.price}. ${definition.description}`;
-    const packButton = transitionButton(slot.status === 'sold' ? 'Sold out' : `Open pack · $${slot.price}`, `buy-pack-${slot.id}`, () => { run = buyPack(run, slot.id); update(); focusTransition('#pack-heading'); }, slot.status !== 'sealed' || run.cash < slot.price || run.consumables.length >= 2);
+      ? `${definition.name} · sold${slot.choices.length ? ` · chose ${slot.choices.join(' + ')}` : ' · skipped'}. This identity cannot be rerolled or reopened.`
+      : `${definition.name} · $${slot.price}. Choose ${(packSize?.chooseCount ?? 1)} of ${(packSize?.offerCount ?? 2)} offers. ${definition.description}`;
+    const packButton = transitionButton(slot.status === 'sold' ? 'Sold out' : `Open pack · $${slot.price}`, `buy-pack-${slot.id}`, () => { run = buyPack(run, slot.id); update(); focusTransition('#pack-heading'); }, slot.status !== 'sealed' || run.cash < slot.price || run.consumables.length + (packSize?.chooseCount ?? 1) > 2);
     pack.append(packHeading, packDescription, packButton); protectedSlots.append(pack);
   }
   screen.append(protectedSlots);
@@ -759,13 +771,13 @@ try {
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-boss')) {
-    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossFixture = true;
       const base = createAnteRun('dev-preview-boss', 'prep');
-      const position = buildEncounterPosition(base.army, 2);
+      const position = buildEncounterPosition(base.army, 2, bossOpponentPieces('the-crusader', 2));
       if (!('reason' in position)) run = { ...base, encounterIndex: 2, ante: 1, match: MATCHES[2], goal: encounterAt(2).goal, encounterStartFen: position.fen, boardIds: position.boardIds,
-        boss: initialBossState('quiet-study'), bossOrdinal: 1, message: 'Development Boss Blind fixture. Use a quiet legal move to verify the encounter-only counter.' };
+        boss: initialBossState('the-crusader'), bossOrdinal: 1, message: 'Development Boss Blind fixture. The source-grounded Crusader setup adds four Black knights.' };
       soloGame = createGame(run.encounterStartFen); game = soloGame;
     }
   } else if (import.meta.env.DEV && search.has('dev-preview-native-elo')) {
@@ -786,7 +798,7 @@ try {
     practiceGame = createGame(mirrored ? 'k7/8/8/8/8/8/8/6RK w - - 0 1' : '7k/8/8/8/8/8/8/KR6 w - - 0 1');
     game = practiceGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-pack-reload')) {
-    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devPreviewSeeded = true;
       devPersistentPackFixture = true;
@@ -798,7 +810,7 @@ try {
     run = createAnteRun('dev-preview-cashout');
     run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:engine-reply');
   } else if (import.meta.env.DEV && search.has('dev-preview-boss-cashout')) {
-    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossCashoutFixture = true;
       const base = createAnteRun('dev-preview-boss-cashout', 'prep');

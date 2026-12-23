@@ -10,7 +10,7 @@ describe('read-only Ante Roadmap projection', () => {
     for (const entry of entries) {
       const config = getEncounterEngineConfig(entry.index);
       expect(entry).toMatchObject({ index: entry.index, ante: encounterAt(entry.index).ante, name: encounterAt(entry.index).name, goal: encounterAt(entry.index).goal, tierName: config.tierName, strengthMode: config.mode, strengthSetting: config.mode === 'skill' ? config.skillLevel : config.targetElo, moveTimeMs: config.moveTimeMs });
-      if (entry.name === 'Boss Blind') expect(entry.bossRule).toEqual(expect.stringContaining('$2'));
+      if (entry.name === 'Boss Blind') { expect(entry.bossRule).toContain('revealed only when this encounter is reached'); expect(entry.bossRule).not.toContain('Crusader'); expect(entry.bossRule).not.toContain('Inquisition'); }
       else expect(entry.bossRule).toBeNull();
       expect(entry.status).toBe(encounterAt(entry.index).tier);
     }

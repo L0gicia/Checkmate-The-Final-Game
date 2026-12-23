@@ -146,3 +146,10 @@ This section supersedes conflicting rows above. Owner decisions override legacy 
 ## Superseding Glass owner decision — Dec 22, 2026, 21:00 Central
 
 David revoked the earlier optional reconstruction fee/choice. Captured Glass returns normally. A roll is permitted only when a Glass piece participates in a committed scoring check. If the exact piece’s removal would expose White’s king, cancel the shatter and preserve that identity/modifier; otherwise destroy it immediately. The consumed RNG draw remains saved and the score trace explains cancellation. Live FEN, board IDs, engine, outcome, save and replay must include the mutation. Earlier paid-reconstruction rows above are historical only where a quoted original snapshot is preserved; this decision is normative.
+
+
+## Stage 4 market and boss additions
+
+Pack size is stored independently per protected slot and drawn from its own seeded stream. Normal shows 3 and costs $4 for one pick; Jumbo shows 5 and costs $6 for one pick; Mega shows 5 and costs $8 for two atomic picks. Each offer is drawn from a real eligible family catalog; the source uses replacement, so repeated real items can appear, while reserve-only items are excluded. Voucher identity is drawn once per ante and remains fixed across that ante’s three shops and rerolls; the two current voucher effects remain labeled prototypes because original ticket behavior is unfinished.
+
+The active gameplay boss pool now uses the source-grounded Crusader/Inquisition board rules only. The source `Tournament.cs:276–286` adds four enemy pieces at array row 2, files 0/1/6/7, which `Game.cs:306–317` maps to a6/b6/g6/h6. FEN construction, IDs, save replay and legal placement are verified. Reward-only revival bosses remain explicitly described prototypes and are not randomly selected. The roadmap shows only a generic encounter notice; the current boss is revealed in its own preview.

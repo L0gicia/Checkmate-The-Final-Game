@@ -20,6 +20,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
   const beforeFen = game.fen();
   const move = game.move(from, to, promotion);
   if (!move) return null;
+  const deliveredOutcome = game.outcome();
   try {
     const identityRun = applyRunMoveIdentity(run, { from: move.from, to: move.to, color: 'w', flags: move.flags });
     if (!identityRun) { game.undo(); return null; }
@@ -69,7 +70,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
       score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight, run.army, identityRun.boardIds, run.masterCards, undefined, activations);
     }
     const outcomeBoard = committedRun.glassShatterMutations.length !== run.glassShatterMutations.length ? new Chess(game.fen()) : null;
-    const gameOutcome = outcomeBoard ? (outcomeBoard.isCheckmate() ? 'checkmate' as const : outcomeBoard.isStalemate() ? 'stalemate' as const : outcomeBoard.isDraw() ? 'draw' as const : null) : game.outcome();
+    const gameOutcome = deliveredOutcome === 'checkmate' ? 'checkmate' as const : deliveredOutcome === 'draw' ? 'draw' as const : outcomeBoard ? (outcomeBoard.isCheckmate() ? 'checkmate' as const : outcomeBoard.isStalemate() ? 'stalemate' as const : outcomeBoard.isDraw() ? 'draw' as const : null) : game.outcome();
     const tactic = move.flags.includes('c') || move.flags.includes('e') ? 'capture' : move.flags.includes('k') || move.flags.includes('q') ? 'castle' : !game.inCheck() ? 'quiet' : null;
     const captureValue = move.flags.includes('c') || move.flags.includes('e') ? ({ p: 1, n: 3, b: 3, r: 5, q: 9 } as Record<string, number>)[move.flags.includes('e') ? 'p' : move.captured ?? ''] ?? 0 : 0;
     const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue);

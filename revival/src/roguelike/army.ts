@@ -64,7 +64,8 @@ export function armyAtEncounterStart(army: Army): Army {
 }
 export function rosterCount(army: Army): number { return Object.values(army.pieces).filter((piece) => piece.status !== 'sold' && piece.status !== 'destroyed').length; }
 export function deployedCount(army: Army): number { return Object.keys(army.lineup).length; }
-export function activeBoardIds(army: Army, encounterIndex: number): Record<string, string> {
+export interface OpponentSetupPiece { square: Square; type: 'n' | 'b'; id: string }
+export function activeBoardIds(army: Army, encounterIndex: number, opponentAdditions: readonly OpponentSetupPiece[] = []): Record<string, string> {
   const ids: Record<string, string> = {};
   for (const [square, id] of Object.entries(army.lineup)) if (id) ids[square] = id;
   for (let file = 0; file < 8; file++) {
@@ -72,6 +73,7 @@ export function activeBoardIds(army: Army, encounterIndex: number): Record<strin
     ids[`${f}8`] = `black:${encounterIndex}:back:${f}8`;
     ids[`${f}7`] = `black:${encounterIndex}:pawn:${f}7`;
   }
+  for (const piece of opponentAdditions) ids[piece.square] = piece.id;
   return ids;
 }
 
@@ -117,7 +119,7 @@ export function validateArmy(army: Army): { valid: true } | { valid: false; reas
   return { valid: true };
 }
 
-export function buildEncounterPosition(army: Army, encounterIndex: number): { valid: true; fen: string; boardIds: Record<string, string> } | { valid: false; reason: string } {
+export function buildEncounterPosition(army: Army, encounterIndex: number, opponentAdditions: readonly OpponentSetupPiece[] = []): { valid: true; fen: string; boardIds: Record<string, string> } | { valid: false; reason: string } {
   const validation = validateArmy(army);
   if ('reason' in validation) return { valid: false, reason: validation.reason };
   const board: Partial<Record<Square, PieceSymbol>> = {};
@@ -129,6 +131,11 @@ export function buildEncounterPosition(army: Army, encounterIndex: number): { va
       const square = `${f}${rank}` as Square;
       const id = army.lineup[square]; if (id) board[square] = army.pieces[id].type;
     }
+  }
+  const blackSquares = new Set<Square>();
+  for (const piece of opponentAdditions) {
+    if (board[piece.square]) return { valid: false, reason: `Boss piece square ${piece.square} is occupied.` };
+    board[piece.square] = piece.type; blackSquares.add(piece.square);
   }
   let rights = 'kq';
   if (army.lineup.e1 && army.pieces[army.lineup.e1]?.type === 'k') {
@@ -142,7 +149,7 @@ export function buildEncounterPosition(army: Army, encounterIndex: number): { va
       const square = `${String.fromCharCode(97 + file)}${rank}` as Square;
       const piece = board[square];
       if (!piece) empty++;
-      else { if (empty) row += empty; empty = 0; row += rank >= 7 ? piece : piece.toUpperCase(); }
+      else { if (empty) row += empty; empty = 0; row += rank >= 7 || blackSquares.has(square) ? piece : piece.toUpperCase(); }
     }
     if (empty) row += empty;
     rows.push(row);
@@ -153,7 +160,7 @@ export function buildEncounterPosition(army: Army, encounterIndex: number): { va
     const whiteKing = Object.entries(army.lineup).find(([, id]) => army.pieces[id!]?.type === 'k')?.[0] as Square;
     if (chess.attackers(whiteKing, 'b').length || chess.attackers('e8', 'w').length) return { valid: false, reason: 'This lineup puts a king in check before play; arrange it again.' };
   } catch { return { valid: false, reason: 'Chess rules rejected this starting lineup.' }; }
-  return { valid: true, fen, boardIds: activeBoardIds(army, encounterIndex) };
+  return { valid: true, fen, boardIds: activeBoardIds(army, encounterIndex, opponentAdditions) };
 }
 
 export function benchPiece(army: Army, id: string): { army: Army } | { error: string } {

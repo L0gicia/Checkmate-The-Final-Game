@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
-import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, recordEngineOutcome, repositionRunPiece, type AnteRun } from '../src/roguelike/anteRun';
+import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, PACK_FAMILY_DEFINITIONS, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, recordEngineOutcome, repositionRunPiece, type AnteRun } from '../src/roguelike/anteRun';
 import { armyAtEncounterStart, buildEncounterPosition, recruitTemperedRook } from '../src/roguelike/army';
 import { encounterAt } from '../src/roguelike/progression';
 import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
 import { initialBossState } from '../src/roguelike/bosses';
+import { seededValue } from '../src/roguelike/seeded';
 
 function roundTrip(run: AnteRun, game = createGame()) {
   const result = readSave(serializeSave(createSave(run, game)));
@@ -98,13 +99,40 @@ describe('versioned local run persistence', () => {
     expect(continueCashOut(result.value.run).phase).toBe('shop');
   });
 
+  it('saves and reloads an actual safe Glass scoring shatter with the live White/Black move sequence', () => {
+    const seed = Array.from({ length: 1000 }, (_, i) => `glass-live-save-${i}`).find((value) => seededValue(value, 'glass', 0) < 0.2)!;
+    let run = beginEncounter(createAnteRun(seed, 'prep'));
+    const bishopId = 'white:b:f1';
+    run = { ...run, army: { ...run.army, pieces: { ...run.army.pieces, [bishopId]: { ...run.army.pieces[bishopId], editionId: 'glass', modifierIds: ['glass'] } } } };
+    const game = createGame(run.encounterStartFen);
+    const playerMove = commitSoloPlayerMove(run, game, 'e2', 'e4', undefined, 'glass-save:e4')!; run = playerMove.run;
+    const e5 = game.move('e7', 'e5')!; run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: e5.from, to: e5.to, color: 'b', flags: e5.flags })!; run = recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'glass-save:e5');
+    run = commitSoloPlayerMove(run, game, 'f1', 'c4', undefined, 'glass-save:bc4')!.run;
+    const nc6 = game.move('b8', 'c6')!; run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: nc6.from, to: nc6.to, color: 'b', flags: nc6.flags })!; run = recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'glass-save:nc6');
+    run = commitSoloPlayerMove(run, game, 'c4', 'f7', undefined, 'glass-save:bxf7')!.run;
+    expect(run.glassShatterMutations).toHaveLength(1);
+    expect(run.army.pieces[bishopId].status).toBe('destroyed');
+    const setup = armyAtEncounterStart(run.army);
+    const mutation = run.glassShatterMutations[0];
+    const pieces = { ...setup.pieces, [mutation.pieceId]: { ...setup.pieces[mutation.pieceId], status: 'deployed' as const } };
+    const lineup = { ...setup.lineup, [mutation.startSquare]: mutation.pieceId };
+    const rebuilt = buildEncounterPosition({ ...setup, pieces, lineup, destroyedIds: setup.destroyedIds.filter((id) => id !== mutation.pieceId) }, run.encounterIndex);
+    expect('reason' in rebuilt ? rebuilt.reason : rebuilt.fen).toBe(run.encounterStartFen);
+    const restored = roundTrip(run, game);
+    expect(restored.run.boardIds.f7).toBeUndefined();
+    expect(restored.run.army.pieces[bishopId].status).toBe('destroyed');
+    expect(restored.game.fen()).toBe(game.fen());
+    expect(restored.game.history()).toEqual(game.history());
+    expect(restored.run.randomCounters.glass).toBe(1);
+  });
+
   it('replays an immediate Glass shatter mutation at its exact legal move boundary', () => {
     const game = createGame('4k3/8/8/8/8/8/3R4/K7 w - - 0 1');
     expect(game.move('d2', 'e2')?.san).toBe('Re2+');
     const pgn = game.pgn();
     expect(game.removePiece('e2')).toBe(true);
     const run = { ...createAnteRun('glass-replay', 'playing'), encounterStartFen: '4k3/8/8/8/8/8/3R4/K7 w - - 0 1', glassShatterMutations: [{ eventId: 'glass:re2', pieceId: 'white:r:h1', square: 'e2' as const, startSquare: 'h1' as const, ply: 1 }] };
-    const saved = { schema: 7, savedAt: 1, run, pgn } as Parameters<typeof restoreGame>[0];
+    const saved = { schema: 8, savedAt: 1, run, pgn } as Parameters<typeof restoreGame>[0];
     const restored = restoreGame(saved);
     expect(restored.fen()).toBe(game.fen());
     expect(restored.history()).toEqual(['Re2+']);
@@ -112,7 +140,8 @@ describe('versioned local run persistence', () => {
   });
 
   it('round-trips new Chessvolution, Chaturanga and Cards of Chess inventory without changing the legacy pack transaction', () => {
-    const shop = { ...continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('new-cards', 'prep')), turn: 'engine', score: 70 }, 'live', 'cards-clear')), consumables: ['Chessvolution: Castling Check Study'] as AnteRun['consumables'] };
+    const packSeed = Array.from({ length: 100 }, (_, i) => `new-cards-${i}`).find((seed) => Math.floor(seededValue(seed, 'pack-size', 0) * 3) !== 2)!;
+    const shop = { ...continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun(packSeed, 'prep')), turn: 'engine', score: 70 }, 'live', 'cards-clear')), consumables: ['Chessvolution: Castling Check Study'] as AnteRun['consumables'] };
     const restored = roundTrip(shop).run;
     expect(restored).toMatchObject({ cash: shop.cash, consumables: shop.consumables, packOfferId: shop.packOfferId, packOfferSold: false, offers: shop.offers });
     const fullInventory = { ...shop, consumables: ['Chessvolution: Castling Check Study', 'Chaturanga: Tempered Training'] as AnteRun['consumables'] };
@@ -134,6 +163,20 @@ describe('versioned local run persistence', () => {
     expect(readSave(serializeSave(createSave(wrongTurn, createGame()))).kind).toBe('invalid');
   });
 
+  it('migrates schema 7 protected packs and voucher into schema 8 without charging or rerolling old choices', () => {
+    const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('schema-seven-market', 'prep')), turn: 'engine', score: 70 }, 'live', 'schema-seven:clear'));
+    const oldRun = structuredClone(shop) as unknown as Record<string, unknown>;
+    delete oldRun.anteVoucherOfferId; delete oldRun.anteVoucherSold;
+    const packSlots = oldRun.packSlots as Array<Record<string, unknown>>;
+    for (const slot of packSlots) { slot.price = PACK_FAMILY_DEFINITIONS[slot.family as keyof typeof PACK_FAMILY_DEFINITIONS].price; delete slot.sizeId; delete slot.choices; }
+    const result = readSave(JSON.stringify({ schema: 7, savedAt: Date.now(), run: oldRun, pgn: '' }));
+    expect(result, result.kind === 'invalid' ? result.reason : '').toMatchObject({ kind: 'valid', migrated: true, value: { schema: 8 } });
+    if (result.kind !== 'valid') return;
+    expect(result.value.run.cash).toBe(shop.cash);
+    expect(result.value.run.anteVoucherOfferId).toMatch(/:ante:1$/);
+    expect(result.value.run.packSlots.every((slot) => slot.sizeId === 'legacy')).toBe(true);
+  });
+
   it('migrates schema 5 check allowance from legal replay without resetting spent checks', () => {
     const game = createGame();
     const prep = beginEncounter(createAnteRun('schema-five-checks', 'prep'));
@@ -151,7 +194,7 @@ describe('versioned local run persistence', () => {
     delete oldRun.checksLeft;
     const old = JSON.stringify({ schema: 5, savedAt: Date.now(), run: oldRun, pgn: game.pgn() });
     const migrated = readSave(old);
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 7, run: { checksLeft: 3 } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 8, run: { checksLeft: 3 } } });
     expect(migrated.kind === 'valid' && migrated.value.pgn).toBe(game.pgn());
     expect(readSave(JSON.stringify({ schema: 5, savedAt: Date.now(), run: { ...oldRun, checksLeft: 99 }, pgn: game.pgn() })).kind).toBe('invalid');
   });
@@ -187,7 +230,7 @@ describe('versioned local run persistence', () => {
     expect(restored.kind).toBe('valid');
     if (restored.kind !== 'valid') return;
     expect(restored.migrated).toBe(true);
-    expect(restored.value.schema).toBe(7);
+    expect(restored.value.schema).toBe(8);
     expect(restored.value.run.masterCards).toEqual([{ id: 'old-rook-card', cardId: 'rook-tempering' }]);
     expect(restored.value.run.army.pieces['piece:17'].editionId).toBe('tempered');
   });
