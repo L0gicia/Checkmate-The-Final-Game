@@ -1,5 +1,10 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Stage 3 checkpoint — save migration substep
+
+- Began Stage 3 from accepted Stage 2 `b5e8b7023069d0cdba7526fce8ce64e305f36625`. Save schema is now 6; keys v1–v5 are accepted through migration, older save keys remain discoverable, schema-5 active PGN check use is derived from replayed legal White checks, spent checks are not reset, Capture Check legacy level moves to Capture Bonus, and invalid present counters remain invalid rather than being silently repaired. New saves validate `checksLeft` 0–4.
+- Failure-first migration test reproduced the missing schema-5 counter, then passes after migration. `npm run typecheck` and `tests/save.test.ts` pass (16 tests). This is a partial durability checkpoint only; roster/Glass/UI work remains untouched so far.
+
 ## Stage 2 independent-review corrections — review checkpoint
 
 - Follow-up to review of `5de3ca87aa984c3b5349d37e7a9aada98de3bab4` fixes engine-reply draw resolution, capture valuation from chess.js's actual captured piece, bounded Cross interposition, complete one-time Red Head retrigger effects, and mate doubling in the score trace. Named Chessvolution Chaturanga is in the regular consumable shop pool. Tests cover moved back-rank rook identity, promoted queen capture, en passant capture cash, replay idempotency, and engine draw → zero-payout cash-out → Continue.

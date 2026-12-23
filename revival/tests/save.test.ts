@@ -98,6 +98,28 @@ describe('versioned local run persistence', () => {
     expect(readSave(serializeSave(createSave(wrongTurn, createGame()))).kind).toBe('invalid');
   });
 
+  it('migrates schema 5 check allowance from legal replay without resetting spent checks', () => {
+    const game = createGame();
+    const prep = beginEncounter(createAnteRun('schema-five-checks', 'prep'));
+    const e4 = commitSoloPlayerMove(prep, game, 'e2', 'e4', undefined, 'migration:e4')!;
+    let run = e4.run;
+    const blackMove = game.move('e7', 'e5')!;
+    run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: blackMove.from, to: blackMove.to, color: 'b', flags: blackMove.flags })!;
+    run = recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'migration:e5');
+    run = commitSoloPlayerMove(run, game, 'f1', 'c4', undefined, 'migration:bc4')!.run;
+    const blackReply = game.move('b8', 'c6')!;
+    run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: blackReply.from, to: blackReply.to, color: 'b', flags: blackReply.flags })!;
+    run = recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'migration:nc6');
+    const bishopCheck = commitSoloPlayerMove(run, game, 'c4', 'f7', undefined, 'migration:bxf7')!;
+    const oldRun = { ...bishopCheck.run } as Record<string, unknown>;
+    delete oldRun.checksLeft;
+    const old = JSON.stringify({ schema: 5, savedAt: Date.now(), run: oldRun, pgn: game.pgn() });
+    const migrated = readSave(old);
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 6, run: { checksLeft: 3 } } });
+    expect(migrated.kind === 'valid' && migrated.value.pgn).toBe(game.pgn());
+    expect(readSave(JSON.stringify({ schema: 5, savedAt: Date.now(), run: { ...oldRun, checksLeft: 99 }, pgn: game.pgn() })).kind).toBe('invalid');
+  });
+
   it('migrates a schema-1 live board by replaying history and retains encounter progress', () => {
     const playing = beginEncounter(createAnteRun('legacy-seed', 'prep'));
     const game = createGame();
@@ -128,7 +150,7 @@ describe('versioned local run persistence', () => {
     expect(restored.kind).toBe('valid');
     if (restored.kind !== 'valid') return;
     expect(restored.migrated).toBe(true);
-    expect(restored.value.schema).toBe(5);
+    expect(restored.value.schema).toBe(6);
     expect(restored.value.run.masterCards).toEqual([{ id: 'old-rook-card', cardId: 'rook-tempering' }]);
     expect(restored.value.run.army.pieces['piece:17'].editionId).toBe('tempered');
   });
