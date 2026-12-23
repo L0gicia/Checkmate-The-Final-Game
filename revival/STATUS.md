@@ -1,3 +1,12 @@
+# Restoration gate — owner-approved behavior contracts
+
+- Worktree: separate `restoration/original-vision` at frozen starting commit `228a449e7bde7f8392d4ee9dd9819e4fdff16d65`. The existing `revival/browser-chess` worktree was not edited; its `anteRun.ts`/`army.ts` diff checksum remains `2f85a30aa2d5cd23e9ebaa28dbcc466d10343ac1808cb5106dfe84e6a3c05463`.
+- Current gate is documentation and executable tests only. Normative owner amendments are in `docs/owner-approved-contract.md`; test cases are in `tests/ownerContract.test.ts`. Existing production source, package manifests and lockfile are unchanged.
+- `npm ci` succeeded with `npm_config_cache=/workspace/.npm-cache`. Full suite against unchanged gameplay plus new contracts: **114 passed / 14 expected-red / 128 total**. Expected-red failures cover ten-category/profile and separate capture bonus, four-check state, mate score doubling, draw progression/cashout, missing capture credit/skip, rank-3 setup/direct recruit, Apocalypse offer, rejection of free bench/clone paths, Glass ×3/20% shatter and missing reconstruction quote/transaction. Baseline regressions pass; legal fixture compatibility, existing event replay idempotency, and intentional Red Head/multiple checker tests pass.
+- The fixture test independently confirms legal Re2+, Rxd2+, Cross Be2+ and non-Cross capture Bxe8+, BMM Ba1xd4#, and Na8c7+ notation; black is not pre-checked in those fixtures. The Cross fixture intentionally begins with White in check.
+- The initial executable contracts include formula boundaries, explicit payment/decline/unaffordable/reload expectations, ordinary skip vs Boss no-skip, and capture cash exactly once. These expected-red tests identify absent APIs, not passing behavior. Run build/typecheck/diff checks, inspect four docs and expected-red report; then make docs/tests-only checkpoint and stop for Dot's independent review. No gameplay implementation or public artifact update in this gate.
+- Exact test names and expected-red explanations: `docs/contract-test-results.md`.
+
 # Revival status
 
 ## Checkpoint 28 — rare jackpot quota balance (release preparation)

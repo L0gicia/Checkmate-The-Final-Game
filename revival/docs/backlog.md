@@ -1,5 +1,11 @@
 # Revival backlog and stage gates
 
+## Restoration gate (current; supersedes the older queued-work order below)
+
+- Use only `restoration/original-vision` from frozen `228a449e7bde7f8392d4ee9dd9819e4fdff16d65`; preserve the dirty revival checkout and public artifact. Current gate is owner-contract docs/tests only.
+- Normative behavior is in `owner-approved-contract.md`; do not follow later sections below where they conflict. Add expected-red executable contracts before gameplay changes. Record a clean baseline and distinguish intentional missing behavior from broken regressions.
+- After a docs/tests-only review gate, implement the approved core rules. Then independently verify the specified actual full cycle before broad catalog or polish. No deployment in this checkpoint.
+
 ## Current checkpoint 28 — rare jackpot quota balance
 
 - Accepted policy: ordinary baseline checks should generally take multiple scoring moves; a rare tactical combination or powered-up build may clear a blind in one. Do not add a hard minimum or cap strong synergy.
