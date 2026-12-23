@@ -5,7 +5,7 @@ import { calculateCheckScore, MASTER_CARD_DEFINITIONS, type MasterCardId } from 
 import { consumeSeed, seededValue } from './seeded';
 import { advanceBoss, bossById, bossForOrdinal, bossOpponentPieces, bossReward, initialBossState, type BossId, type BossState, type BossTactic } from './bosses';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
-import { benchPiece, buildEncounterPosition, clonePiece, clonePieceAt, clonePiecesAt, createInitialArmy, currentPurchaseValue, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, repositionDeployedPiece, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, TEMPERED_ROOK, validateArmy } from './army';
+import { benchPiece, buildEncounterPosition, clonePiece, clonePieceAt, clonePiecesAt, createInitialArmy, currentPurchaseValue, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, repositionDeployedPiece, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, PIECE_BASE_CHIPS, TEMPERED_ROOK, validateArmy } from './army';
 
 export const MATCHES = ['Small Blind', 'Big Blind', 'Boss Blind'] as const;
 export type MatchName = typeof MATCHES[number];
@@ -29,7 +29,7 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   'Chaturanga: Capture Study': { effect: 'Raises Capture Check one category level.', timing: 'Use in shop; applies to future checks.', target: 'Capture Check level.', risk: 'Prototype study; no target selection or rollback after use.' },
   'Chaturanga: Knight Drill': { effect: 'Adds a permanent +2 chips to checking knights.', timing: 'Use in shop; applies to future checks.', target: 'Run-wide checking knight contribution.', risk: 'Prototype permanent bonus; distinct from owning a Knight Drill Master Card.' },
   'Chaturanga: Tempered Training': { effect: 'Applies the Tempered edition (+2 checker chips) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty edition slot.', risk: 'Consumes the held card only after a valid target is selected; the modifier stays on that piece ID.' },
-  'Chaturanga: Laminated Polish': { effect: 'Applies the Laminated aura (+2 multiplier) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty aura slot.', risk: 'Consumes the held card only after a valid target is selected; the aura stays on that piece ID.' },
+  'Chaturanga: Laminated Polish': { effect: 'Applies the Laminated aura (+10 additive multiplier) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty aura slot.', risk: 'Consumes the held card only after a valid target is selected; the aura stays on that piece ID.' },
   'Chaturanga: The Princess': { effect: 'Applies the Glass edition to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty edition slot.', risk: 'Source effect; the piece can permanently shatter on a safe scoring check.' },
   'Cards of Chess: Sacrifice!': { effect: 'Historical mapping: applies the Purple Head to one eligible non-king piece instance.', timing: 'Unavailable until the Purple Head capture effect is implemented.', target: 'One owned non-king piece without a Head.', risk: 'Kept only for legacy held-save compatibility; not newly offered or usable because its capture-time random Chaturanga effect is unresolved.' },
   'Cards of Chess: Deja Vu': { effect: 'Applies the Red Head to one eligible non-king piece instance.', timing: 'Choose a target in the shop.', target: 'One owned non-king piece without a Head.', risk: 'Source-named Cards of Chess effect; adds the implemented Red Head scoring effect.' },
@@ -104,7 +104,6 @@ export interface AnteRun {
 
 export const MATCH_GOALS = [70, 105, 150] as const;
 export const MOVES_PER_ANTE = 50;
-export const PROVISIONAL_PIECE_CHIPS = { p: 2, n: 4, b: 4, r: 6, q: 8 } as const;
 export const BASE_PAYOUTS = [5, 7, 9] as const;
 export const UNUSED_MOVE_DIVISOR = 10;
 export const UNUSED_MOVE_CAP = 4;
@@ -120,7 +119,7 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
   { id: 'capture-focus', name: `Master Card · ${MASTER_CARD_DEFINITIONS['capture-focus'].name}`, price: MASTER_CARD_DEFINITIONS['capture-focus'].price, description: MASTER_CARD_DEFINITIONS['capture-focus'].description, kind: 'master-card', cardId: 'capture-focus' },
   ...CHESSVOLUTION_CARDS.map(({ name, category }) => ({ id: `chessvolution-${name.toLowerCase().replaceAll(' ', '-')}`, name: `Chessvolution · ${name}`, price: 4, description: `Hold a source-named one-use card that raises ${category} one level.`, kind: 'consumable' as const, consumable: `Chessvolution: ${name} Study` as ChessvolutionStudy })),
   { id: 'chaturanga-princess', name: 'Chaturanga · The Princess', price: 4, description: 'Hold a one-use source effect that applies the Glass edition to an eligible piece.', kind: 'consumable', consumable: 'Chaturanga: The Princess' },
-  { id: TEMPERED_ROOK.definitionId, name: TEMPERED_ROOK.displayName, price: TEMPERED_ROOK.price, description: 'Recruit one modified rook directly to a selected vacant rank 1–3 setup square. Base 9 provisional chips.', kind: 'recruit', definitionId: TEMPERED_ROOK.definitionId },
+  { id: TEMPERED_ROOK.definitionId, name: TEMPERED_ROOK.displayName, price: TEMPERED_ROOK.price, description: 'Recruit one modified rook directly to a selected vacant rank 1–3 setup square. Base 5 chips plus Tempered +2.', kind: 'recruit', definitionId: TEMPERED_ROOK.definitionId },
 ];
 export const VOUCHER_OFFER = { id: 'savings-voucher', name: 'Voucher · Savings Mark', price: 6, description: 'Prototype effect: permanently raises the capped cash interest by $1 per match.' } as const;
 export const CASHOUT_VOUCHER_OFFER = { id: 'match-purse-voucher', name: 'Voucher · Match Purse', price: 1, description: 'Prototype effect: costs $1 and adds $3 to the next successful match payout, then is consumed.' } as const;
@@ -237,7 +236,7 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
     if (!piece || piece.type === 'k') return [];
     const pieceId = square === move.to ? movingId : square === castlingRookSquare ? castlingRookId : boardIds?.[square];
     const instance = pieceId ? army?.pieces[pieceId] : undefined;
-    const chips = instance?.baseChips ?? PROVISIONAL_PIECE_CHIPS[piece.type];
+    const chips = instance?.baseChips ?? PIECE_BASE_CHIPS[piece.type];
     const target = pieceId ?? square;
     const extraChipBonuses = [
       ...(piece.type === 'r' && rookBonus > 0 ? [{ id: `run:rook-bonus:${target}`, label: 'Persistent Rook bonus', chips: rookBonus }] : []),
@@ -549,7 +548,7 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     const piece = pieceId ? run.army.pieces[pieceId] : undefined;
     if (!piece || piece.type === 'k' || ['destroyed', 'sold'].includes(piece.status) || piece.auraId) return run;
     const army = { ...run.army, pieces: { ...run.army.pieces, [pieceId!]: { ...piece, auraId: 'laminated' as const } } };
-    return finish({ ...run, army, message: `Laminated Polish applied to ${piece.id}; that piece adds +2 multiplier when checking.` });
+    return finish({ ...run, army, message: `Laminated Polish applied to ${piece.id}; that piece adds +10 multiplier when checking.` });
   }
   if (consumable === 'Chaturanga: The Princess') {
     const pieceId = typeof targetPieceId === 'string' ? targetPieceId : undefined;

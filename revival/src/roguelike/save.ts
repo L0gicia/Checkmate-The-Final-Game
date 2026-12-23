@@ -2,19 +2,20 @@ import { Chess } from 'chess.js';
 import { createGame, pgnSanTokens, replayPgnWithMutations } from '../game';
 import { CONSUMABLE_DEFINITIONS, eligiblePackConsumables, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, seededPackFamily, type AnteRun, type Consumable, type ProtectedPackSlot, type ShopOffer } from './anteRun';
 import { encounterAt } from './progression';
-import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, migrateReservePiecesToSetup, validateArmy, applyMoveIdentity } from './army';
+import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, migrateReservePiecesToSetup, validateArmy, applyMoveIdentity, PIECE_BASE_CHIPS } from './army';
 import { BOSS_REGISTRY, bossForOrdinal, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
 
-export const SAVE_VERSION = 9;
-export const SAVE_KEY = 'checkmate.ante-run.v9';
+export const SAVE_VERSION = 10;
+export const SAVE_KEY = 'checkmate.ante-run.v10';
 export const LEGACY_SAVE_KEY = 'checkmate.ante-run.v1';
-export const PREVIOUS_SAVE_KEY = 'checkmate.ante-run.v8';
-export const OLDER_SAVE_KEY = 'checkmate.ante-run.v7';
-export const THIRD_SAVE_KEY = 'checkmate.ante-run.v6';
-export const FOURTH_SAVE_KEY = 'checkmate.ante-run.v5';
-export const FIFTH_SAVE_KEY = 'checkmate.ante-run.v4';
-export const SIXTH_SAVE_KEY = 'checkmate.ante-run.v3';
-export const SEVENTH_SAVE_KEY = 'checkmate.ante-run.v2';
+export const PREVIOUS_SAVE_KEY = 'checkmate.ante-run.v9';
+export const OLDER_SAVE_KEY = 'checkmate.ante-run.v8';
+export const THIRD_SAVE_KEY = 'checkmate.ante-run.v7';
+export const FOURTH_SAVE_KEY = 'checkmate.ante-run.v6';
+export const FIFTH_SAVE_KEY = 'checkmate.ante-run.v5';
+export const SIXTH_SAVE_KEY = 'checkmate.ante-run.v4';
+export const SEVENTH_SAVE_KEY = 'checkmate.ante-run.v3';
+export const EIGHTH_SAVE_KEY = 'checkmate.ante-run.v2';
 export interface SavedRun { schema: typeof SAVE_VERSION; savedAt: number; run: AnteRun; pgn: string; pgnStartFen: string }
 export type SaveRead = { kind: 'empty' } | { kind: 'valid'; value: SavedRun; migrated?: boolean } | { kind: 'invalid'; reason: string };
 
@@ -119,6 +120,7 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
   run.lastScore = run.lastScore ?? null;
   if (run.army?.pieces) for (const piece of Object.values(run.army.pieces)) {
     if (!piece.modifierIds) piece.modifierIds = [];
+    if (piece.type in PIECE_BASE_CHIPS) piece.baseChips = PIECE_BASE_CHIPS[piece.type];
     if (!piece.editionId && piece.modifierIds.includes('tempered')) piece.editionId = 'tempered';
   }
   if (run.army) {
@@ -234,6 +236,7 @@ function migrateVersionSeven(value: Record<string, unknown>): SavedRun {
   return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run, pgn: value.pgn, pgnStartFen: typeof value.pgnStartFen === 'string' ? value.pgnStartFen : inferPgnStartFen(value.pgn) };
 }
 function migrateVersionEight(value: Record<string, unknown>): SavedRun { return migrateVersionSeven(value); }
+function migrateVersionNine(value: Record<string, unknown>): SavedRun { return migrateVersionSeven(value); }
 function inferPgnStartFen(pgn: string): string {
   const fenHeader = pgn.match(/^\[FEN "([^"]+)"\]$/m)?.[1];
   return fenHeader ?? new Chess().fen();
@@ -252,6 +255,7 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 6) { value = migrateVersionSix(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 7) { value = migrateVersionSeven(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 8) { value = migrateVersionEight(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 9) { value = migrateVersionNine(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     if (typeof value.pgnStartFen !== 'string' && typeof value.pgn === 'string') value.pgnStartFen = inferPgnStartFen(value.pgn);
     if (value.schema !== SAVE_VERSION) return { kind: 'invalid', reason: `Save version ${String(value.schema)} is unsupported; the saved copy was preserved.` };
     const run = value.run as AnteRun | undefined;

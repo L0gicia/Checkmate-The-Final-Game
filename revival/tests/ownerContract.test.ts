@@ -223,18 +223,18 @@ describe('approved scoring contract', () => {
     const scored = calculateCheckScore({
       category: direct, tags: ['direct'], level: 1,
       pieces: [
-        { name: 'Rook', type: 'r', pieceId: 'rook-a', square: 'e2', chips: 6, headId: 'red' },
-        { name: 'Bishop', type: 'b', pieceId: 'bishop-b', square: 'b5', chips: 4 },
+        { name: 'Rook', type: 'r', pieceId: 'rook-a', square: 'e2', chips: 5, headId: 'red' },
+        { name: 'Bishop', type: 'b', pieceId: 'bishop-b', square: 'b5', chips: 3 },
       ],
     });
-    expect(scored.total).toBe(21); // 5 category + 6 rook + intentional 6 repeat + 4 second checker
+    expect(scored.total).toBe(18); // 5 category + 5 rook + intentional 5 repeat + 3 second checker
     expect(scored.operations.some((operation) => operation.sourceId === 'piece:rook-a:red-retrigger:rook-a')).toBe(true);
     expect(scored.operations.filter((operation) => operation.targetId === 'rook-a')).toHaveLength(2);
   });
 
   it('repeats ordered modifier and eligible Master Card effects for Red Head once', () => {
     const result = calculateCheckScore({ category: CHECK_CATEGORIES[0], tags: ['direct', 'discovered'], level: 1,
-      pieces: [{ name: 'Rook', type: 'r', pieceId: 'red-rook', square: 'e2', chips: 6, editionId: 'tempered', auraId: 'laminated', headId: 'red' }],
+      pieces: [{ name: 'Rook', type: 'r', pieceId: 'red-rook', square: 'e2', chips: 5, editionId: 'tempered', auraId: 'laminated', headId: 'red' }],
       masterCards: [{ id: 'rook-card', cardId: 'rook-tempering' }, { id: 'scholar-card', cardId: 'file-scholar' }] });
     const repeated = result.operations.filter((operation) => operation.sourceId.includes(':red-retrigger:red-rook'));
     expect(repeated.map((operation) => operation.sourceLabel)).toEqual(expect.arrayContaining(['Rook', 'Tempered edition', 'Laminated aura', 'The True Rook', 'File Scholar']));
@@ -245,11 +245,11 @@ describe('approved scoring contract', () => {
   it('counts two distinct owned Master Card instances as intentional effects, not event duplicates', () => {
     const result = calculateCheckScore({
       category: CHECK_CATEGORIES[0], tags: ['direct'], level: 1,
-      pieces: [{ name: 'Rook', type: 'r', pieceId: 'rook-a', square: 'e2', chips: 6 }],
+      pieces: [{ name: 'Rook', type: 'r', pieceId: 'rook-a', square: 'e2', chips: 5 }],
       masterCards: [{ id: 'card-one', cardId: 'rook-tempering' }, { id: 'card-two', cardId: 'rook-tempering' }],
     });
     expect(result.operations.filter((operation) => operation.phase === 'master-card' && operation.targetId === 'rook-a')).toHaveLength(2);
-    expect(result.total).toBe(5 + 6 + 20 + 20);
+    expect(result.total).toBe(5 + 5 + 20 + 20);
   });
 
   it('offers the source-named Chessvolution Chaturanga card as the approved independent Capture bonus level upgrade', () => {
@@ -474,13 +474,13 @@ describe('approved lineup and Glass contract', () => {
   it('uses Glass ×3 and exposes a deterministic 20% scoring-shatter outcome', () => {
     const scored = calculateCheckScore({
       category: CHECK_CATEGORIES[0], tags: ['direct'], level: 1,
-      pieces: [{ name: 'Rook', type: 'r', pieceId: 'glass-rook', square: 'e2', chips: 6, editionId: 'glass' }],
+      pieces: [{ name: 'Rook', type: 'r', pieceId: 'glass-rook', square: 'e2', chips: 5, editionId: 'glass' }],
     });
     expect(PIECE_EDITIONS.glass).toMatchObject({ multiplier: 3, shatterProbability: 0.2 });
     expect(scored.operations).toContainEqual(expect.objectContaining({ sourceId: 'edition:glass-rook', kind: 'multiply-multiplier', targetId: 'glass-rook', beforeMultiplier: 1, afterMultiplier: 3 }));
-    expect(scored.chips).toBe(11); // category 5 + actual rook chips 6; Glass does not multiply chips
+    expect(scored.chips).toBe(10); // category 5 + historical rook chips 5; Glass does not multiply chips
     expect(scored.multiplier).toBe(3);
-    expect(scored.total).toBe(33); // final points are not doubled until an actual mate outcome
+    expect(scored.total).toBe(30); // final points are not doubled until an actual mate outcome
   });
 
   it('applies a deterministic Glass shatter only on a committed legal score and not on preview/replay', () => {
@@ -543,6 +543,31 @@ describe('approved lineup and Glass contract', () => {
     const survives = runMove(findSeed(false), 'glass-check-survives');
     expect(survives.result?.run.army.pieces['white:r:h1'].status).toBe('deployed');
     expect(survives.result?.run.randomCounters.glass).toBe(1);
+  });
+
+  it('consumes a separate Glass draw for the eligible Red Head retrigger and stops after safe destruction', () => {
+    let seed = '';
+    for (let i = 0; i < 1000; i++) {
+      const candidate = `glass-red-retrigger-${i}`;
+      if (seededValue(candidate, 'glass', 0) >= 0.2 && seededValue(candidate, 'glass', 1) < 0.2) { seed = candidate; break; }
+    }
+    expect(seed).not.toBe('');
+    const fen = '4k3/8/8/8/8/8/3R4/4K3 w - - 0 1';
+    const start = createAnteRun(seed, 'playing');
+    const glassId = 'white:r:h1';
+    const run = { ...start, encounterStartFen: fen, boardIds: { d2: glassId, e1: 'white:k:e1', e8: 'black:0:back:e8' }, army: {
+      ...start.army, pieces: { ...start.army.pieces, [glassId]: { ...start.army.pieces[glassId], editionId: 'glass' as const, modifierIds: ['glass'], headId: 'red' as const } },
+    } };
+    const board = new Chess(fen);
+    const game = { fen: () => board.fen(), turn: () => board.turn(), inCheck: () => board.isCheck(), outcome: () => null,
+      move: (from: Square, to: Square) => { try { const m = board.move({ from, to }); return { before: m.before, from: m.from, to: m.to, promotion: m.promotion, captured: m.captured, san: m.san, flags: m.flags }; } catch { return null; } },
+      removePiece: (square: Square) => Boolean(board.remove(square)), historyLength: () => board.history().length, undo: () => board.undo() };
+    const result = commitSoloPlayerMove(run, game, 'd2', 'e2', undefined, 'glass-red-two-draws');
+    expect(result?.score?.glassActivations).toEqual([{ pieceId: glassId, shattered: false }, { pieceId: glassId, shattered: true }]);
+    expect(result?.run.randomCounters.glass).toBe(2);
+    expect(result?.run.army.pieces[glassId].status).toBe('destroyed');
+    expect(result?.run.glassShatterMutations).toHaveLength(1);
+    expect(result?.score?.points).toBe(135); // Category 5 + rook 5 + retriggered rook 5, then both Glass ×3 activations.
   });
 
   it('resolves an already delivered scoring mate even when safe shatter removes its checking piece', () => {

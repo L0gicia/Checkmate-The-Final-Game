@@ -27,8 +27,8 @@ export interface Army {
 }
 export const ARMY_ROSTER_CAP = 24;
 export const ARMY_DEPLOY_CAP = 24;
-export const PIECE_BASE_CHIPS: Readonly<Record<PieceSymbol, number>> = { p: 2, n: 4, b: 4, r: 6, q: 8, k: 4 };
-export const TEMPERED_ROOK = { definitionId: 'tempered-rook', type: 'r' as const, baseChips: 9, modifierIds: ['tempered'], price: 8, sellPrice: 4, displayName: 'Tempered Rook' } as const;
+export const PIECE_BASE_CHIPS: Readonly<Record<PieceSymbol, number>> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 4 };
+export const TEMPERED_ROOK = { definitionId: 'tempered-rook', type: 'r' as const, baseChips: 5, modifierIds: ['tempered'], price: 8, sellPrice: 4, displayName: 'Tempered Rook' } as const;
 export function currentPurchaseValue(piece: PieceInstance): number {
   const base = piece.acquisitionPrice || ({ p: 2, n: 3, b: 3, r: 5, q: 9, k: 0 } as const)[piece.type];
   let value = base;

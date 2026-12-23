@@ -89,7 +89,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const bishopDirect = scorePlayerCheck('4k3/8/8/1B6/8/8/8/K7 w - - 0 1', { from: 'b5', to: 'c6' }, {}, 0)!;
     const bishopCapture = scorePlayerCheck('4k3/8/2n5/1B6/8/8/8/K7 w - - 0 1', { from: 'b5', to: 'c6' }, {}, 0)!;
     const overlap = scorePlayerCheck('4k3/8/8/8/8/8/4B3/4R2K w - - 0 1', { from: 'e2', to: 'h5' }, {}, 0)!;
-    expect([bishopDirect.total, bishopCapture.total, overlap.total]).toEqual([9, 48, 160]);
+    expect([bishopDirect.total, bishopCapture.total, overlap.total]).toEqual([8, 46, 152]);
     expect(MATCH_GOALS).toEqual([70, 105, 150]);
   });
 
@@ -428,7 +428,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(engineReply({ ...run, score: run.goal }, 'draw').phase).toBe('cashout');
     expect(engineReply({ ...run, turn: 'engine', movesLeft: 0, score: run.goal - 1 }).phase).toBe('lost');
     expect(engineReply({ ...run, turn: 'engine', movesLeft: 0, score: run.goal }).phase).toBe('cashout');
-    const quotaMove = recordPlayerMove({ ...run, score: run.goal - 9, movesLeft: 1 }, check(), 'live', 'player:quota');
+    const quotaMove = recordPlayerMove({ ...run, score: run.goal - 8, movesLeft: 1 }, check(), 'live', 'player:quota');
     expect(quotaMove).toMatchObject({ phase: 'playing', turn: 'engine', score: run.goal + 2, movesLeft: 0 });
     expect(engineReply(quotaMove).phase).toBe('cashout');
     expect(engineReply(quotaMove, 'checkmate').phase).toBe('lost');

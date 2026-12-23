@@ -48,6 +48,12 @@ Legacy formula is not fully established: category code adds per-level terms, whi
 - These source effects are candidates, not certified behavior: several signatures, field names, types, and method calls conflict or are malformed. Do not silently map one slot’s rules into another, assume all listed effects worked, or flatten risk semantics.
 - Current owner additionally wants the authoritative live Field Guide to enumerate actual pieces, effect timing/targets/risk, cards, categories, and verified legacy names, separately labeling non-live candidates.
 
+### Superseding owner decision: restore historical piece scoring
+
+David explicitly selected **Restore historical scoring** after review of the documented source/revival deltas. This is a current owner decision, not a conclusion that the malformed historical project executed correctly. Restore the default piece-chip constructors from `Pieces.cs:261–312`: Pawn 1, Knight 3, Bishop 3, Rook 5, Queen 9, King 4. Restore the on-check aura vectors at `Modifiers.cs:85–101`: Natural `[25,1,0,1]` adds 25 chips; Laminated `[0,1,10,1]` adds 10 multiplier. A multiplier change is additive, not a multiplier-of-two operation.
+
+The approved runtime order is category and independent capture bonus, then each eligible participating checker in deterministic board-square order: base piece vector, Edition, Aura, eligible held Master Cards in inventory order; a Red Head immediately repeats that same checker sequence once before the next checker. This order covers multiple checking pieces and the moved participant in discovered checks. Glass remains ×3 with an independent deterministic 20% roll per activation; a rolled destruction is canceled if removing the exact piece from the post-move board exposes White's king, while preserving the consumed roll and intact piece. Already-delivered score effects retain intentional multiplicity; destroyed pieces receive no later activation. Mate doubling is last. Duplicate event delivery is still idempotent. The legacy “in hand” loop remains out of scope because its indexing is broken; no non-checking/off-board trigger is inferred.
+
 ## 5. Master Cards
 
 Historic registry groups Common, Uncommon, Rare, and Legendary; constructor prices are $4/$6/$10/$20 and sale is half, with a five-slot target in `UserStats.cs` lines 138–142 and `MasterCard.cs` lines 14–50. Historical catalog names are present in `MasterCard.cs` lines 69–128:

@@ -27,6 +27,16 @@ Cross Check means a legal move interposes/blocks an opponent’s line check and 
 
 Moved pieces remain scoring participants in discovered checks. Every actual checking piece contributes once, and each separately documented source effect/retrigger applies its intentional multiplicity once. Duplicate delivery of the same committed event is idempotent and cannot score, pay, spend, or mutate inventory twice. Red Head intentionally repeats its eligible effect. A check that gives mate receives the universal final-score ×2 after all score operations.
 
+### Superseding owner decision: restore historical piece scoring
+
+David explicitly selected **Restore historical scoring** after reviewing the source-to-revival delta. This is an owner-approved gameplay decision; it resolves the prior open questions about values and checker sequencing, without claiming the malformed historical program was executable or authoritative by itself.
+
+- Starter base chips are Pawn 1, Knight 3, Bishop 3, Rook 5, Queen 9, King 4, from the May source constructors in `Pieces.cs:261–312`.
+- Natural adds 25 chips on each eligible scoring activation. Laminated adds 10 multiplier points (additive, not ×2). These match the source vectors in `Modifiers.cs:85–101`.
+- Resolve category and independent capture bonus first. Then, for each participating checker in deterministic board-square order, apply its base piece vector, Edition, Aura, and eligible held Master Cards in inventory order. If that checker has Red Head, repeat that same eligible per-piece sequence immediately once before moving to the next checker. This includes the moved participant in a discovered check as already approved.
+- Glass remains ×3 and rolls its 20% shatter chance once per actual activation, including a Red Head retrigger. Resolve each activation in sequence. If a roll would remove a piece and expose White's king, cancel destruction but keep the roll consumed and keep the piece/modifiers intact. Otherwise destroy that exact identity immediately; it receives no later activation after destruction. Score effects already delivered on the move retain their intentional multiplicity. Apply mate's ×2 only after all per-checker operations and eligible retriggers.
+- Duplicate delivery of a committed event ID remains idempotent; intentional Red Head activation is a separate, traceable operation within that event. Do not revive the source's malformed “in hand” loop or add unimplemented Master Card effects. Effects for pieces not participating as checkers, including any in-hand/non-checking activation, remain outside this decision and require source evidence or further owner direction.
+
 ## Roster and setup
 
 - No reserve or bench. Every owned non-captured, non-destroyed piece occupies a legal White setup square. Free movement and swaps are allowed anywhere on ranks 1–3 when the resulting standard chess starting position is legal. Pawns may occupy ranks 2–3, never rank 1. The board therefore has a natural maximum of 24 setup squares; do not retain a separate prototype 16-piece deploy cap.

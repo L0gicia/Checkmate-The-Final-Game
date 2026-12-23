@@ -2,7 +2,7 @@
 
 ## Categories and levels
 
-Each category starts with these legacy `UserStats.cs` values. Chessvolution adds the listed increment once per level above 1. These category values are documented legacy inputs; piece values and the new passive effects below remain provisional.
+Each category starts with these legacy `UserStats.cs` values. Chessvolution adds the listed increment once per level above 1. Category values retain their documented legacy profiles. Starter piece chips and passive effects below follow the superseding owner-approved restoration decision.
 
 | Category | Base chips | Base multiplier | Per-level chips | Per-level multiplier |
 | --- | ---: | ---: | ---: | ---: |
@@ -25,7 +25,7 @@ The configurable default chooses the tagged category with the largest **unupgrad
 
 `scoreEngine.ts` is a pure calculation with integer chips and multiplier thousandths. Operations are immutable and ordered: category base and Chessvolution levels; each actual checking piece's base chips, edition, aura and bounded head behavior; owned Master Cards in trigger order; then `round(chips × multiplier) = points`. Chips, multiplier, points and cash have distinct names/units. Safe integer ranges are checked and duplicate checker IDs are rejected. The scorer does not consume random counters or mutate a run. Stable event IDs in the run reducer commit a legal move and resulting points once.
 
-Piece slots are independent. Currently wired entries are Tempered (+2 chips), Glass (×2 piece chips), Plastic (+15 chips), Natural (+5 chips), Laminated (+2 multiplier), and Red Head (one bounded repeat of that piece's base chip contribution). Only Tempered is currently sold; other slots are data/schema-ready and not a shop catalog. Starter and recruited piece chip values remain provisional.
+Starter piece base chips follow the May `Pieces.cs:261–312` constructors: Pawn 1, Knight 3, Bishop 3, Rook 5, Queen 9, King 4. Piece slots are independent. Tempered adds 2 chips; Glass multiplies current multiplier by 3; Plastic adds 15 chips; Natural adds 25 chips; Laminated adds 10 multiplier points additively. Owner-approved score order is category and levels, independent capture bonus, then each actual checking piece in stable square order: base and persistent piece bonuses, edition, aura, and eligible Master Cards in held order. Red Head immediately repeats that checker’s eligible sequence once. Glass rolls once for each actual activation and cancels destruction if removal exposes White king safety. Mate doubles the fully resolved score last. Only some effects are currently sold; see scoring-fidelity-review.md for implemented scope and unimplemented legacy effects.
 
 Genuine Master Card instances currently include Rook Tempering (+2 per checking rook), Knight Drill (+2 per checking knight), File Scholar (+2 multiplier on a discovered-tagged move), and Capture Focus (×1.5 chips on a capture-tagged move). The market offers the latter two as a narrow Stage 4 slice; the full catalog and consumable acquisition/use flows remain later work. Display sort only changes presentation; Earlier/Later controls change persistent trigger order. The panel is visible during solo play.
 

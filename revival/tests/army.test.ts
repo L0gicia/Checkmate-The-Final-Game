@@ -38,7 +38,7 @@ describe('persistent individual army and chess identity', () => {
     expect('error' in recruited).toBe(false);
     if ('error' in recruited) return;
     army = recruited.army;
-    expect(recruited.piece).toMatchObject({ id: 'piece:17', type: 'r', baseChips: 9, modifierIds: ['tempered'], status: 'deployed' });
+    expect(recruited.piece).toMatchObject({ id: 'piece:17', type: 'r', baseChips: 5, modifierIds: ['tempered'], status: 'deployed' });
     expect(army.lineup.a3).toBe(recruited.piece.id);
     expect('error' in clonePiece(army, recruited.piece.id)).toBe(true);
     expect('error' in sellReservePiece(army, recruited.piece.id)).toBe(true);
@@ -113,18 +113,18 @@ describe('persistent individual army and chess identity', () => {
     expect(recovered.army.lineup.c2).toBe('white:p:c2');
   });
 
-  it('scores using the checking instance ID and its individual provisional value', () => {
+  it('scores using the checking instance ID and its historical base value', () => {
     let army = createInitialArmy();
     const directFen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
     const directIds = { a1: 'white:r:a1', h1: 'white:k:h1' };
     const base = scorePlayerCheck(directFen, { from: 'a1', to: 'e1' }, {}, 0, 0, army, directIds)!;
-    expect(base.pieceChips).toMatchObject([{ pieceId: 'white:r:a1', square: 'e1', chips: 6 }]);
+    expect(base.pieceChips).toMatchObject([{ pieceId: 'white:r:a1', square: 'e1', chips: 5 }]);
     const recruit = recruitTemperedRook(army, 'a3');
     if ('error' in recruit) throw new Error(recruit.error);
     army = recruit.army;
     const tempered = scorePlayerCheck(directFen, { from: 'a1', to: 'e1' }, {}, 0, 0, army, { ...directIds, a1: recruit.piece.id })!;
-    expect(tempered.pieceChips).toMatchObject([{ pieceId: 'piece:17', square: 'e1', chips: 9 }]);
-    expect(tempered.total - base.total).toBe(5);
+    expect(tempered.pieceChips).toMatchObject([{ pieceId: 'piece:17', square: 'e1', chips: 5 }]);
+    expect(tempered.total - base.total).toBe(2); // Tempered adds 2 to the historical rook base of 5
   });
 
   it('integrates recruit, deploy and recovery through run transactions without charging invalid actions', () => {

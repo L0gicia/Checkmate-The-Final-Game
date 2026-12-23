@@ -21,7 +21,7 @@ describe('bounded Stage 6 progression and balance evidence', () => {
     const enPassantCross = scorePlayerCheck('4k3/8/8/4Pp2/6K1/8/8/4R3 w - f6 0 1', { from: 'e5', to: 'f6' }, {}, 0, 0, army, { e1: 'rook:ep', e5: 'pawn:ep' })!;
     const upgradedCapture = scorePlayerCheck('4k3/8/2n5/1B6/8/8/8/K7 w - - 0 1', { from: 'b5', to: 'c6' }, { 'Capture Check': 2 }, 0)!;
 
-    expect([bishopDirect.points, bishopCapture.points, overlap.points, cross.points, enPassantCross.points]).toEqual([9, 48, 160, 52, 1859]);
+    expect([bishopDirect.points, bishopCapture.points, overlap.points, cross.points, enPassantCross.points]).toEqual([8, 46, 152, 50, 1833]);
     const goals = Array.from({ length: 24 }, (_, index) => encounterAt(index).goal);
     expect(Math.min(...goals)).toBe(70);
     expect(bishopDirect.points).toBeLessThan(Math.min(...goals));

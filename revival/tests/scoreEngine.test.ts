@@ -3,7 +3,7 @@ import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { classifyCheckMove } from '../src/roguelike/classifyCheck';
 import { calculateCheckScore } from '../src/roguelike/scoreEngine';
 import { createAnteRun, purchaseShopOffer, reorderMasterCard, scorePlayerCheck, type AnteRun } from '../src/roguelike/anteRun';
-import { createInitialArmy } from '../src/roguelike/army';
+import { createInitialArmy, PIECE_BASE_CHIPS } from '../src/roguelike/army';
 
 const category = (name: string) => CHECK_CATEGORIES.find((item) => item.name === name)!;
 describe('typed attributed scoring engine', () => {
@@ -24,9 +24,9 @@ describe('typed attributed scoring engine', () => {
     expect(CHECK_CATEGORIES.map((item) => item.name)).toEqual(['Direct Check','Discovered Check','Double Check','Promotion Check','Castling Check','Cross Check','En Passant Check','Singly Disambiguated Check','Doubly Disambiguated Check','Doubly Disambiguated Bishop Capture Mate']);
     const army = createInitialArmy();
     const cross = scorePlayerCheck('4k3/8/8/8/8/8/R3r3/4K3 w - - 0 1', { from: 'a2', to: 'e2' }, {}, 0, 0, army, { a2: 'rook:cross', e1: 'king:w' })!;
-    expect(cross).toMatchObject({ category: 'Direct Check', tags: ['direct','capture'], chips: 26, multiplier: 2, points: 52 });
+    expect(cross).toMatchObject({ category: 'Direct Check', tags: ['direct','capture'], chips: 25, multiplier: 2, points: 50 });
     const epCross = scorePlayerCheck('4k3/8/8/4Pp2/6K1/8/8/4R3 w - f6 0 1', { from: 'e5', to: 'f6' }, {}, 0, 0, army, { e1: 'rook:ep', e5: 'pawn:ep' })!;
-    expect(epCross).toMatchObject({ category: 'En Passant Check', tags: ['capture','discovered','en-passant'], chips: 143, multiplier: 13, points: 1859 });
+    expect(epCross).toMatchObject({ category: 'En Passant Check', tags: ['capture','discovered','en-passant'], chips: 141, multiplier: 13, points: 1833 });
   });
 
   it('applies ordered Master Cards in order, traces exact before/after values and rounds final points', () => {
@@ -43,11 +43,50 @@ describe('typed attributed scoring engine', () => {
   it('wires editions, auras and one bounded piece head by stable checker ID', () => {
     const categoryInput = category('Direct Check');
     const result = calculateCheckScore({ category: categoryInput, tags: ['direct'], level: 1, pieces: [{ name: 'Rook', type: 'r', pieceId: 'rook:17', square: 'e1', chips: 9, editionId: 'tempered', auraId: 'laminated', headId: 'red' }] });
-    expect(result).toMatchObject({ chips: 27, multiplier: 5, points: 135 });
+    expect(result).toMatchObject({ chips: 27, multiplier: 21, points: 567 });
     expect(result.operations.filter((op) => op.targetId === 'rook:17').map((op) => op.sourceId)).toEqual([
       'rook:17', 'edition:rook:17', 'aura:rook:17', 'piece:rook:17:red-retrigger:rook:17',
       'edition:rook:17:red-retrigger:rook:17', 'aura:rook:17:red-retrigger:rook:17',
     ]);
+  });
+
+  it('restores May starter piece chips and feeds those exact values into the initial army', () => {
+    expect(PIECE_BASE_CHIPS).toEqual({ p: 1, n: 3, b: 3, r: 5, q: 9, k: 4 });
+    const army = createInitialArmy();
+    expect(['white:p:a2','white:n:b1','white:b:c1','white:r:a1','white:q:d1','white:k:e1'].map((id) => army.pieces[id].baseChips)).toEqual([1, 3, 3, 5, 9, 4]);
+  });
+
+  it('applies Natural +25 then Glass ×3 then Laminated +10 in the approved per-piece order', () => {
+    const result = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1,
+      pieces: [{ name: 'Bishop', type: 'b', pieceId: 'bishop:a2', square: 'a2', chips: 3, editionId: 'glass', auraId: 'natural' }] });
+    expect(result.operations.filter((operation) => operation.targetId === 'bishop:a2').map((operation) => [operation.sourceId, operation.kind, operation.afterChips, operation.afterMultiplier])).toEqual([
+      ['bishop:a2', 'add-chips', 8, 1],
+      ['edition:bishop:a2', 'multiply-multiplier', 8, 3],
+      ['aura:bishop:a2', 'add-chips', 33, 3],
+    ]);
+    // Laminated uses the same independent aura slot; changing only the aura
+    // proves its +10 is additive after Glass's multiplier operation.
+    const laminated = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1,
+      pieces: [{ name: 'Bishop', type: 'b', pieceId: 'bishop:a2', square: 'a2', chips: 3, editionId: 'glass', auraId: 'laminated' }] });
+    expect(laminated.operations.filter((operation) => operation.targetId === 'bishop:a2').map((operation) => [operation.sourceId, operation.kind, operation.afterMultiplier])).toEqual([
+      ['bishop:a2', 'add-chips', 1], ['edition:bishop:a2', 'multiply-multiplier', 3], ['aura:bishop:a2', 'add-multiplier', 13],
+    ]);
+    expect(laminated).toMatchObject({ chips: 8, multiplier: 13, points: 104 });
+  });
+
+  it('finishes one checker including its ordered Master Card and Red Head repeat before the next checker', () => {
+    const result = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1,
+      // Deliberately reversed input order: deterministic board-square ordering is authoritative.
+      pieces: [
+        { name: 'Second Rook', type: 'r', pieceId: 'rook:h2', square: 'h2', chips: 9 },
+        { name: 'First Rook', type: 'r', pieceId: 'rook:a2', square: 'a2', chips: 5, auraId: 'natural', headId: 'red' },
+      ], masterCards: [{ id: 'true-rook', cardId: 'rook-tempering' }] });
+    expect(result.operations.filter((operation) => operation.phase === 'piece' || operation.phase === 'master-card').map((operation) => [operation.targetId, operation.sourceId])).toEqual([
+      ['rook:a2','rook:a2'], ['rook:a2','aura:rook:a2'], ['rook:a2','true-rook'],
+      ['rook:a2','piece:rook:a2:red-retrigger:rook:a2'], ['rook:a2','aura:rook:a2:red-retrigger:rook:a2'], ['rook:a2','true-rook:red-retrigger:rook:a2'],
+      ['rook:h2','rook:h2'], ['rook:h2','true-rook'],
+    ]);
+    expect(result).toMatchObject({ chips: 134, multiplier: 1, points: 134 });
   });
 
   it('rejects duplicate checker IDs and unsafe arithmetic', () => {
@@ -58,7 +97,7 @@ describe('typed attributed scoring engine', () => {
   it('uses the persistent recruited checker ID and its independent value in the actual run adapter', () => {
     const army = createInitialArmy();
     const result = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, army, { a1: 'white:r:a1' })!;
-    expect(result.pieceChips).toMatchObject([{ pieceId: 'white:r:a1', square: 'e1', chips: 6 }]);
+    expect(result.pieceChips).toMatchObject([{ pieceId: 'white:r:a1', square: 'e1', chips: 5 }]);
     expect(result.operations.some((operation) => operation.sourceId === 'white:r:a1' && operation.targetId === 'white:r:a1')).toBe(true);
   });
 

@@ -22,7 +22,7 @@ describe('single solo player move transaction', () => {
     const directRun = { ...createAnteRun(), boardIds: { a1: 'white:r:a1', h1: 'white:k:h1' } };
     const directResult = commitSoloPlayerMove(directRun, direct, 'a1', 'e1', undefined, 'direct-check');
     expect(directResult?.score?.category).toBe('Direct Check');
-    expect(directResult?.run).toMatchObject({ score: 11, movesLeft: 49 });
+    expect(directResult?.run).toMatchObject({ score: 10, movesLeft: 49 });
 
     const capture = createGame('4k3/8/8/8/8/8/8/R3r2K w - - 0 1');
     const captureRun = { ...createAnteRun(), boss: initialBossState('capture-contract'), boardIds: { a1: 'white:r:a1', e1: 'black:0:back:e1', h1: 'white:k:h1' } };

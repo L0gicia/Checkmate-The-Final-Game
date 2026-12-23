@@ -3,8 +3,9 @@ import { createGame } from '../game';
 import { CHECK_CATEGORIES, scoreCheck, type CheckCategory, type CheckScoreBreakdown } from './checkScore';
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
 import { highestUnupgradedBaseProduct } from './anteRun';
+import { PIECE_BASE_CHIPS } from './army';
 
-export const PROVISIONAL_PIECE_CHIPS = { r: 6 } as const;
+export const SCORING_LAB_PIECE_CHIPS = { r: PIECE_BASE_CHIPS.r } as const;
 export type OverlapPolicy = (categories: readonly CheckCategory[]) => CheckCategory;
 
 /** Demo policy: use only the tagged category with the highest base chips × multiplier. */
@@ -23,7 +24,7 @@ const categoriesByTag: Partial<Record<CheckTag, string>> = {
 };
 
 export function createScoringChallenge(options: { pieceChipTable?: Partial<Record<'r'|'n'|'b'|'q'|'p', number>>; overlapPolicy?: OverlapPolicy } = {}) {
-  const pieceChipTable = options.pieceChipTable ?? PROVISIONAL_PIECE_CHIPS;
+  const pieceChipTable = options.pieceChipTable ?? SCORING_LAB_PIECE_CHIPS;
   const overlapPolicy = options.overlapPolicy ?? highestBaseTotal;
   let roundIndex = 0;
   let game = createGame(stages[0].fen);
@@ -41,7 +42,7 @@ export function createScoringChallenge(options: { pieceChipTable?: Partial<Recor
       if (categoryNames.status !== 'check') return null;
       return overlapPolicy(categoryNames.tags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoriesByTag[tag])).filter((value): value is CheckCategory => !!value)).name;
     }).filter((name): name is string => !!name).filter((name) => name !== upgradedCategory),
-    policyDescription: 'Overlapping tags use the single category with the largest base chips × multiplier; categories do not stack. Only the checking rook has a demo piece value (+6 provisional chips).',
+    policyDescription: 'Overlapping tags use the single category with the largest base chips × multiplier; categories do not stack. The sample checking rook uses its approved 5-chip base value.',
   });
 
   return {
@@ -63,7 +64,7 @@ export function createScoringChallenge(options: { pieceChipTable?: Partial<Recor
         const category = overlapPolicy(tagged);
         const after = new Chess(classified.move.after);
         const checkingTypes = classified.checkers.map((square) => after.get(square)?.type).filter((type): type is 'r'|'n'|'b'|'q'|'p' => !!type);
-        const pieces = checkingTypes.flatMap((type) => pieceChipTable[type] === undefined ? [] : [{ name: `${type.toUpperCase()} (provisional fixture)`, chips: pieceChipTable[type]! }]);
+        const pieces = checkingTypes.flatMap((type) => pieceChipTable[type] === undefined ? [] : [{ name: `${type.toUpperCase()} (Scoring Lab sample)`, chips: pieceChipTable[type]! }]);
         result = scoreCheck(category, category.name === upgradedCategory ? 2 : 1, pieces, classified.tags);
         total += result.total;
         results = [...results, result];
