@@ -17,7 +17,7 @@ export interface ScoreCardSource { readonly id: string; readonly cardId: MasterC
 export interface TraceOperation {
   readonly sequence: number;
   readonly phase: 'category' | 'piece' | 'master-card' | 'final';
-  readonly kind: 'add-chips' | 'multiply-chips' | 'add-multiplier' | 'multiply-multiplier' | 'round-points' | 'double-points';
+  readonly kind: 'add-chips' | 'multiply-chips' | 'add-multiplier' | 'multiply-multiplier' | 'round-points' | 'double-points' | 'glass-activation';
   readonly sourceId: string;
   readonly sourceLabel: string;
   readonly targetId?: string;
@@ -43,6 +43,7 @@ export interface ScoreEngineResult {
   readonly categoryBaseChips: number;
   readonly categoryLevelChips: number;
   readonly captureBonus: { readonly chips: number; readonly multiplier: number; readonly level: number };
+  readonly glassActivations: readonly { readonly pieceId: string; readonly shattered: boolean }[];
 }
 
 // Multipliers are held in thousandths so every state transition is deterministic.
@@ -62,7 +63,7 @@ function factor(n: number, label: string): number {
 
 export const PIECE_EDITIONS = {
   tempered: { label: 'Tempered', chips: 2 },
-  glass: { label: 'Glass', multiplier: 2 },
+  glass: { label: 'Glass', multiplier: 3, shatterProbability: 0.2 },
   plastic: { label: 'Plastic', chips: 15 },
 } as const;
 export const PIECE_AURAS = {
@@ -85,6 +86,8 @@ export interface ScoreEngineInput {
   readonly pieces: readonly PieceScoreSource[];
   readonly masterCards?: readonly ScoreCardSource[];
   readonly captureLevel?: number;
+  readonly glassShatteredIds?: readonly string[];
+  readonly glassActivations?: readonly { readonly pieceId: string; readonly shattered: boolean }[];
 }
 
 /** Pure ordered calculation. Card inventory/order is input data; no event, cash or RNG is consumed. */
@@ -131,7 +134,8 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     for (const bonus of p.extraChipBonuses ?? []) add('piece', 'add-chips', bonus.id, bonus.label, id, bonus.chips, 0, 'Persistent piece-chip bonus');
     if (p.editionId === 'tempered') add('piece', 'add-chips', `edition:${id}`, 'Tempered edition', id, PIECE_EDITIONS.tempered.chips, 0, 'Edition chips');
     if (p.editionId === 'plastic') add('piece', 'add-chips', `edition:${id}`, 'Plastic edition', id, PIECE_EDITIONS.plastic.chips, 0, 'Edition chips');
-    if (p.editionId === 'glass') add('piece', 'multiply-chips', `edition:${id}`, 'Glass edition', id, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), 0, 'Edition multiplies this piece contribution');
+    if (p.editionId === 'glass') add('piece', 'multiply-multiplier', `edition:${id}`, 'Glass edition', id, 0, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), 'Edition multiplies the current multiplier');
+    if (p.editionId === 'glass' && input.glassShatteredIds?.includes(id)) add('piece', 'add-multiplier', `glass-shatter:${id}`, 'Glass shatter', id, 0, 0, 'Glass shatter roll succeeded on this scoring activation; permanent removal is pending the encounter boundary');
     if (p.auraId === 'natural') add('piece', 'add-chips', `aura:${id}`, 'Natural aura', id, PIECE_AURAS.natural.chips, 0, 'Aura chips');
     if (p.auraId === 'laminated') add('piece', 'add-multiplier', `aura:${id}`, 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplier * MULT_SCALE, 'Aura multiplier');
   }
@@ -158,7 +162,7 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     for (const bonus of p.extraChipBonuses ?? []) repeatAdd('add-chips', bonus.id, bonus.label, id, bonus.chips, 0, 'persistent piece-chip bonus');
     if (p.editionId === 'tempered') repeatAdd('add-chips', `edition:${id}`, 'Tempered edition', id, PIECE_EDITIONS.tempered.chips, 0, 'edition chips');
     if (p.editionId === 'plastic') repeatAdd('add-chips', `edition:${id}`, 'Plastic edition', id, PIECE_EDITIONS.plastic.chips, 0, 'edition chips');
-    if (p.editionId === 'glass') repeatAdd('multiply-chips', `edition:${id}`, 'Glass edition', id, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), 0, 'edition multiplier');
+    if (p.editionId === 'glass') repeatAdd('multiply-multiplier', `edition:${id}`, 'Glass edition', id, 0, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), 'edition multiplier');
     if (p.auraId === 'natural') repeatAdd('add-chips', `aura:${id}`, 'Natural aura', id, PIECE_AURAS.natural.chips, 0, 'aura chips');
     if (p.auraId === 'laminated') repeatAdd('add-multiplier', `aura:${id}`, 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplier * MULT_SCALE, 'aura multiplier');
     for (const card of input.masterCards ?? []) {
@@ -173,9 +177,10 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   if (!Number.isFinite(exactPoints) || exactPoints > MAX_POINTS) throw new RangeError('Final points exceed safe scoring range');
   const points = Math.round(exactPoints);
   const finalOps = [...ops, Object.freeze({ sequence: ops.length + 1, phase: 'final' as const, kind: 'round-points' as const, sourceId: 'final:rounding', sourceLabel: 'Final scoring', targetId: 'run-points', beforeChips: chips, afterChips: chips, beforeMultiplier: mult / MULT_SCALE, afterMultiplier: mult / MULT_SCALE, note: `Round chips × multiplier to nearest integer: ${points} points` })];
+  for (const activation of input.glassActivations ?? []) finalOps.push(Object.freeze({ sequence: finalOps.length + 1, phase: 'final' as const, kind: 'glass-activation' as const, sourceId: `glass:${activation.pieceId}`, sourceLabel: 'Glass activation', targetId: activation.pieceId, beforeChips: chips, afterChips: chips, beforeMultiplier: mult / MULT_SCALE, afterMultiplier: mult / MULT_SCALE, note: activation.shattered ? '20% shatter roll succeeded; piece is permanently destroyed at the safe encounter boundary.' : '20% shatter roll did not trigger.' }));
   const pieceChipTotal = orderedPieces.reduce((sum, p) => sum + p.chips, 0);
   const categoryLevelChips = (level - 1) * category.chipsPerLevel;
   const frozenPieces = Object.freeze(orderedPieces.map((p) => Object.freeze({ name: p.name, chips: p.chips, ...(p.pieceId ? { pieceId: p.pieceId } : {}), ...(p.square ? { square: p.square } : {}) })));
   const categoryTag: Partial<Record<string, CheckTag>> = { 'Direct Check': 'direct', 'Capture Check': 'capture', 'Double Check': 'double', 'Discovered Check': 'discovered', 'Promotion Check': 'promotion', 'Castling Check': 'castling', 'Cross Check': 'cross', 'En Passant Check': 'en-passant' };
-  return Object.freeze({ category: category.name, primaryCategory: category.name, tags: Object.freeze([...tags]), secondaryTags: Object.freeze(tags.filter((tag) => tag !== categoryTag[category.name])), level, chips, multiplier: mult / MULT_SCALE, points, total: points, operations: Object.freeze(finalOps), pieceChips: frozenPieces, pieceChipTotal, categoryBaseChips: category.baseChips, categoryLevelChips, captureBonus: Object.freeze({ chips: captureChips, multiplier: captureMultiplier, level: captureLevel }) });
+  return Object.freeze({ category: category.name, primaryCategory: category.name, tags: Object.freeze([...tags]), secondaryTags: Object.freeze(tags.filter((tag) => tag !== categoryTag[category.name])), level, chips, multiplier: mult / MULT_SCALE, points, total: points, operations: Object.freeze(finalOps), pieceChips: frozenPieces, pieceChipTotal, categoryBaseChips: category.baseChips, categoryLevelChips, captureBonus: Object.freeze({ chips: captureChips, multiplier: captureMultiplier, level: captureLevel }), glassActivations: Object.freeze([]) });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
-import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, recordEngineOutcome, type AnteRun } from '../src/roguelike/anteRun';
+import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, recordEngineOutcome, repositionRunPiece, type AnteRun } from '../src/roguelike/anteRun';
 import { armyAtEncounterStart, buildEncounterPosition, recruitTemperedRook } from '../src/roguelike/army';
 import { encounterAt } from '../src/roguelike/progression';
 import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
@@ -37,20 +37,18 @@ describe('versioned local run persistence', () => {
     expect(restored.run.boardIds).toEqual(playing.boardIds);
   });
 
-  it('preserves h1 rook identity when inspected, explicitly benched, restored, redeployed and begun', () => {
+  it('preserves h1 rook identity and rejects legacy reserve actions without changing setup', () => {
     const prep = { ...createAnteRun('h1-identity', 'prep'), cash: 20 };
     const id = prep.army.lineup.h1!;
     expect(id).toBe('white:r:h1');
     const loaded = roundTrip(prep).run;
     expect(loaded.army.lineup.h1).toBe(id);
     const benched = benchRunPiece(loaded, id);
-    expect(benched.army.pieces[id]).toMatchObject({ id, status: 'reserve', type: 'r' });
-    expect(benched.army.reserveIds).toContain(id);
+    expect(benched.army.pieces[id]).toMatchObject({ id, status: 'deployed', type: 'r' });
+    expect(benched.army.lineup.h1).toBe(id);
     const afterRefresh = roundTrip(benched).run;
-    expect(afterRefresh.army.pieces[id].status).toBe('reserve');
-    const restored = deployRunPiece(afterRefresh, id, 'h1');
-    expect(restored.army.lineup.h1).toBe(id);
-    const started = beginEncounter(restored);
+    expect(afterRefresh.army.pieces[id].status).toBe('deployed');
+    const started = beginEncounter(afterRefresh);
     expect(started.boardIds.h1).toBe(id);
   });
 
@@ -129,7 +127,7 @@ describe('versioned local run persistence', () => {
     delete legacyRun.encounterIndex; delete legacyRun.encounterStartFen; delete legacyRun.army; delete legacyRun.boardIds;
     const legacy = JSON.stringify({ schema: 1, savedAt: Date.now(), run: legacyRun, pgn: game.pgn() });
     const restored = readSave(legacy);
-    expect(restored.kind).toBe('valid');
+    expect(restored, restored.kind === 'invalid' ? restored.reason : '').toMatchObject({ kind: 'valid' });
     if (restored.kind !== 'valid') return;
     expect(restored.migrated).toBe(true);
     expect(restored.value.run.encounterIndex).toBe(0);
@@ -140,13 +138,14 @@ describe('versioned local run persistence', () => {
 
   it('migrates schema 2 to schema 5 without losing Master Cards or the Tempered edition slot', () => {
     const run = createAnteRun('v2-migration', 'prep');
-    const recruited = recruitTemperedRook(run.army);
+    const recruited = recruitTemperedRook(run.army, 'a3');
     if ('error' in recruited) throw new Error(recruited.error);
     const oldRun = { ...run, army: recruited.army, masterCards: [{ id: 'old-rook-card', cardId: 'rook-tempering' as const }] };
     const oldPiece = oldRun.army.pieces['piece:17'] as typeof oldRun.army.pieces[string] & { editionId?: string };
     delete oldPiece.editionId;
     const schemaTwo = JSON.stringify({ schema: 2, savedAt: Date.now(), run: oldRun, pgn: '' });
     const restored = readSave(schemaTwo);
+    if (restored.kind === 'invalid') throw new Error(restored.reason);
     expect(restored.kind).toBe('valid');
     if (restored.kind !== 'valid') return;
     expect(restored.migrated).toBe(true);
@@ -257,15 +256,14 @@ describe('versioned local run persistence', () => {
 
   it('persists a rearranged legal prep FEN with its stable custom piece identity', () => {
     let run = createAnteRun('prep-identity', 'prep');
-    run = benchRunPiece(run, 'white:n:g1');
-    const rook = recruitTemperedRook(run.army);
+    const rook = recruitTemperedRook(run.army, 'b3');
     if ('error' in rook) throw new Error(rook.error);
     run = { ...run, army: rook.army };
-    run = deployRunPiece(run, rook.piece.id, 'g1');
-    expect(run.encounterStartFen).not.toBe(beginEncounter(createAnteRun('plain-setup', 'prep')).encounterStartFen);
-    const restored = roundTrip(run).run;
-    expect(restored.army.lineup.g1).toBe(rook.piece.id);
-    expect(restored.army.reserveIds).toContain('white:n:g1');
-    expect(restored.encounterStartFen).toBe(run.encounterStartFen);
+    run = repositionRunPiece(run, rook.piece.id, 'a3');
+    const prepared = beginEncounter(run);
+    expect(prepared.encounterStartFen).not.toBe(beginEncounter(createAnteRun('plain-setup', 'prep')).encounterStartFen);
+    const restored = roundTrip(prepared).run;
+    expect(restored.boardIds.a3).toBe(rook.piece.id);
+    expect(restored.encounterStartFen).toBe(prepared.encounterStartFen);
   });
 });

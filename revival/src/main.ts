@@ -5,11 +5,11 @@ import { applyLegalUciMove } from './engine/legalUciMove';
 import { UciEngine, type WorkerLike } from './engine/uciEngine';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, initialBossState } from './roguelike/bosses';
-import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, VOUCHER_OFFERS, beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, cloneRunPiece, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, VOUCHER_OFFERS, beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, resolveGlassReconstruction, createAnteRun, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { readSave, createSave, serializeSave, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY } from './roguelike/save';
-import { buildEncounterPosition, deployedCount, legalDeploySquares, rosterCount } from './roguelike/army';
+import { buildEncounterPosition, currentPurchaseValue, deployedCount, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
 import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
 import { roadmapPosition } from './roguelike/roadmap';
@@ -118,15 +118,15 @@ function renderSharedConsumables() {
   run.consumables.forEach((item, index) => {
     const card = document.createElement('article'); card.className = 'hand-card';
     const name = document.createElement('h3'); name.textContent = item; card.append(name);
-    const metadata = { 'Chaturanga: Tempered Training': 'Choose one eligible non-king piece; add its durable Tempered edition.', 'Chaturanga: Laminated Polish': 'Choose one eligible non-king piece without an aura.', 'Recruitment: Reserve Knight': 'Clone/recruit a knight into the roster; prep or market only.', 'Cards of Chess: Sacrifice Pair': 'Destroy two reserve non-kings for a provisional $10; prep or market only.', 'Cards of Chess: Sacrifice Trio': 'Destroy three reserve non-kings for a provisional $18; prep or market only.' } as Record<string, string>;
+    const metadata = { 'Chaturanga: Tempered Training': 'Choose one eligible non-king piece; add its durable Tempered edition.', 'Chaturanga: Laminated Polish': 'Choose one eligible non-king piece without an aura.', 'Recruitment: Reserve Knight': 'Unavailable under approved no-reserve rules; the card is retained.', 'Cards of Chess: Sacrifice Pair': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Sacrifice Trio': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Apocalypse': 'Choose one owned non-king and two vacant setup squares. Both distinct copies are created together.' } as Record<string, string>;
     const description = document.createElement('p'); description.textContent = metadata[item] ?? (item.includes('Study') ? 'Raise the named check category one level; does not alter the board.' : 'One-use effect. See the Field Guide for exact rules.'); card.append(description);
     const reason = mode !== 'solo' ? 'Solo run only.' : run.phase === 'playing' && (engineBusy || !engineReady || pendingPromotion || run.turn !== 'player')
       ? pendingPromotion ? 'Choose a promotion first.' : engineBusy || !engineReady ? 'Wait for the local engine to be ready.' : 'Available on a stable White turn only.'
       : consumableUseReason(run, item);
     if (reason) { const note = document.createElement('p'); note.className = 'hand-unavailable'; note.textContent = reason; card.append(note); }
     let target: HTMLSelectElement | null = null;
-    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Recruitment: Reserve Knight') {
-      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId)).sort((a,b)=>a.id.localeCompare(b.id));
+    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
+      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId)).sort((a,b)=>a.id.localeCompare(b.id));
       target = document.createElement('select'); target.setAttribute('aria-label', `Target for ${item}`);
       const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = eligible.length ? `Choose target (${eligible.length} eligible)` : 'No eligible target'; target.append(placeholder);
       for (const piece of eligible) { const option = document.createElement('option'); option.value = piece.id; option.textContent = `${piece.type.toUpperCase()} · ${piece.id} · ${piece.status}`; target.append(option); }
@@ -149,10 +149,22 @@ function renderSharedConsumables() {
       refreshHandButton = () => { selectedTargets = checks.filter((check) => check.checked).map((check) => check.value); if (button) button.disabled = !!reason || selectedTargets.length !== required || !acknowledge!.checked; };
     }
     button = document.createElement('button'); button.type = 'button'; button.className = 'transition-button'; button.textContent = 'Use';
+    let apocalypseSquares: HTMLSelectElement[] = [];
+    if (item === 'Cards of Chess: Apocalypse') {
+      for (let n = 0; n < 2; n++) {
+        const squarePicker = document.createElement('select'); squarePicker.setAttribute('aria-label', `Apocalypse copy ${n + 1} vacant setup square`);
+        const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Choose vacant square'; squarePicker.append(placeholder);
+        for (let rank = 1; rank <= 3; rank++) for (let file = 0; file < 8; file++) { const square = `${String.fromCharCode(97 + file)}${rank}` as Square; if (run.army.lineup[square]) continue; const option = document.createElement('option'); option.value = square; option.textContent = square; squarePicker.append(option); }
+        apocalypseSquares.push(squarePicker); card.append(squarePicker);
+      }
+      refreshHandButton = () => { if (button) button.disabled = !!reason || !target?.value || !apocalypseSquares[0].value || !apocalypseSquares[1].value || apocalypseSquares[0].value === apocalypseSquares[1].value; };
+    }
     button.disabled = !!reason || !!target || item.startsWith('Cards of Chess:');
     if (item.startsWith('Cards of Chess:')) refreshHandButton();
-    button.addEventListener('click', () => { run = useConsumable(run, index, selectedTargets.length ? selectedTargets : target?.value || undefined, !!acknowledge?.checked); update(); });
-    if (target) target.addEventListener('change', () => { button.disabled = !!reason || !target!.value; });
+    button.addEventListener('click', () => { const payload = item === 'Cards of Chess: Apocalypse' ? [target?.value ?? '', ...apocalypseSquares.map((select) => select.value)] : selectedTargets.length ? selectedTargets : target?.value || undefined; run = useConsumable(run, index, payload, !!acknowledge?.checked); update(); });
+    if (target) target.addEventListener('change', () => { if (item === 'Cards of Chess: Apocalypse') refreshHandButton(); else button.disabled = !!reason || !target!.value; });
+    if (item === 'Cards of Chess: Apocalypse') refreshHandButton();
+    for (const squarePicker of apocalypseSquares) squarePicker.addEventListener('change', refreshHandButton);
     if (acknowledge) {
       for (const check of Array.from(card.querySelectorAll<HTMLInputElement>('.sacrifice-targets input'))) check.addEventListener('change', refreshHandButton);
       acknowledge.addEventListener('change', refreshHandButton);
@@ -466,7 +478,7 @@ function prepPieceDetails(id: string): string {
 function renderPrepBoard(host: HTMLElement) {
   const section = document.createElement('section'); section.className = 'prep-board-panel'; section.setAttribute('aria-label', 'Encounter setup chess board');
   const title = document.createElement('h3'); title.textContent = 'Encounter setup · White deployment';
-  const help = document.createElement('p'); help.textContent = 'Select a deployed piece, then an empty legal setup square to move it, or another White piece to swap. Select a reserve piece, then an empty legal square to deploy. A single click only selects or inspects; it never benches or sells.';
+  const help = document.createElement('p'); help.textContent = 'Select an owned piece, then an empty legal setup square to move it, or another White piece to swap. All owned pieces stay on the board; a single click only selects or inspects.';
   const layout = document.createElement('div'); layout.className = 'prep-board-layout';
   const board = document.createElement('div'); board.className = 'prep-board'; board.setAttribute('role', 'grid'); board.setAttribute('aria-label', '64-square encounter setup board');
   const current = createGame(run.encounterStartFen);
@@ -488,8 +500,7 @@ function renderPrepBoard(host: HTMLElement) {
       if (!id) {
         if (prepSelectedId) {
           const previousArmy = run.army;
-          if (run.army.pieces[prepSelectedId]?.status === 'reserve') run = deployRunPiece(run, prepSelectedId, square);
-          else run = repositionRunPiece(run, prepSelectedId, square);
+          run = repositionRunPiece(run, prepSelectedId, square);
           didMove = run.army !== previousArmy;
           prepInspectText = run.message;
         } else {
@@ -518,14 +529,7 @@ function renderPrepBoard(host: HTMLElement) {
   const inspect = document.createElement('p'); inspect.id = 'prep-piece-inspector'; inspect.setAttribute('role', 'status'); inspect.setAttribute('aria-live', 'polite'); inspect.textContent = prepInspectText || 'Focus, tap, or select a piece to inspect its ID, chips and modifiers.';
   const cancel = transitionButton('Cancel selection', 'prep-cancel-selection', () => { prepSelectedId = null; prepInspectText = 'Selection cleared.'; update(); document.querySelector<HTMLButtonElement>('#prep-cancel-selection')?.focus(); });
   sidebar.append(inspectTitle, inspect, cancel);
-  const reserve = document.createElement('div'); reserve.className = 'prep-reserve';
-  const reserveTitle = document.createElement('h4'); reserveTitle.textContent = 'Reserve · select to deploy'; reserve.append(reserveTitle);
-  for (const id of run.army.reserveIds) {
-    const piece = run.army.pieces[id]; if (!piece || piece.status !== 'reserve') continue;
-    const select = transitionButton(`Select ${piece.type.toUpperCase()} · ${id} (${piece.baseChips} chips)`, `select-reserve-${id}`, () => { prepSelectedId = id; prepInspectText = prepPieceDetails(id); update(); document.querySelector<HTMLButtonElement>('#prep-cancel-selection')?.focus(); });
-    select.title = prepPieceDetails(id); reserve.append(select);
-  }
-  sidebar.append(reserve); layout.append(board, sidebar); section.append(title, help, layout); host.append(section);
+  layout.append(board, sidebar); section.append(title, help, layout); host.append(section);
 }
 function renderPrepInspector() { const inspector = document.querySelector<HTMLElement>('#prep-piece-inspector'); if (inspector) inspector.textContent = prepInspectText; }
 function renderRunTransition(screen: HTMLElement) {
@@ -538,7 +542,7 @@ function renderRunTransition(screen: HTMLElement) {
     if (run.boss) { const def = bossById(run.boss.id)!; const boss = document.createElement('p'); boss.className = 'boss-preview'; boss.textContent = `Boss rule · ${def.name}: ${def.description} Progress ${run.boss.counters[def.tactic]} / ${def.required}.`; screen.append(boss); }
     if (import.meta.env.DEV && devBossFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development boss fixture: no match was played to reach this preview.'; screen.append(fixture); }
     renderPrepBoard(screen);
-    if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts deployed. Clicking a piece row is inspection; reserve changes require an explicit action and confirmation.'; screen.append(fixture); }
+    if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts on the setup board. Owned-piece movement preserves its stable identity.'; screen.append(fixture); }
     if (saveNotice) { const notice = document.createElement('p'); notice.className='save-notice'; notice.textContent=saveNotice; screen.append(notice); }
     const roster = document.createElement('section'); roster.className = 'army-prep'; roster.setAttribute('aria-label', 'Persistent White army');
     const rosterHeading = document.createElement('h3'); rosterHeading.textContent = `White army · ${rosterCount(run.army)}/${run.army.rosterCapacity} roster · ${deployedCount(run.army)}/${run.army.deployCapacity} deployed`; roster.append(rosterHeading);
@@ -547,23 +551,7 @@ function renderRunTransition(screen: HTMLElement) {
     for (const piece of entries) {
       const square = Object.entries(run.army.lineup).find(([, id]) => id === piece.id)?.[0];
       const row = document.createElement('article'); row.className = 'army-piece-row';
-      const info = document.createElement('p'); info.textContent = `${piece.id} · ${piece.type.toUpperCase()} · ${piece.baseChips} base chips${piece.modifierIds.length ? ` · ${piece.modifierIds.join(', ')}` : ''} · ${square ? `deployed at ${square}` : 'in Reserve'}`; row.append(info);
-      if (piece.status === 'deployed' && piece.type !== 'k') row.append(transitionButton(`Move ${piece.id} to Reserve`, `bench-${piece.id}`, () => { if (window.confirm(`Move ${piece.id} from ${square} to Reserve? It stays in your army and can be deployed again before the next match.`)) { run = benchRunPiece(run, piece.id); update(); focusTransition('#transition-title'); } }));
-      if (piece.status === 'reserve') {
-        const legal = legalDeploySquares(run.army, piece.id);
-        if (legal.length) {
-          const picker = document.createElement('select'); picker.id = `deploy-square-${piece.id}`; picker.setAttribute('aria-label', `Legal square for ${piece.id}`);
-          legal.forEach((target) => { const option = document.createElement('option'); option.value = target; option.textContent = target; picker.append(option); });
-          const deploy = transitionButton(`Deploy ${piece.id}`, `deploy-${piece.id}`, () => { run = deployRunPiece(run, piece.id, picker.value as Square); update(); focusTransition('#transition-title'); });
-          row.append(picker, deploy);
-        } else { const unavailable = document.createElement('p'); unavailable.textContent = 'No legal deployment square available.'; row.append(unavailable); }
-        row.append(transitionButton(`Sell · $${piece.sellPrice}`, `sell-${piece.id}`, () => { if (window.confirm(`Sell ${piece.id} permanently for $${piece.sellPrice}?`)) { run = sellRunPiece(run, piece.id); update(); focusTransition('#transition-title'); } }));
-        row.append(transitionButton(`Destroy ${piece.id}`, `destroy-${piece.id}`, () => { if (window.confirm(`Permanently destroy ${piece.id}? This cannot be undone.`)) { run = destroyRunPiece(run, piece.id); update(); focusTransition('#transition-title'); } }));
-      }
-      if (piece.type !== 'k') {
-        const cloneCost = Math.max(4, piece.acquisitionPrice);
-        row.append(transitionButton(`Clone · $${cloneCost}`, `clone-${piece.id}`, () => { run = cloneRunPiece(run, piece.id); update(); focusTransition('#transition-title'); }, run.cash < cloneCost || rosterCount(run.army) >= run.army.rosterCapacity));
-      }
+      const info = document.createElement('p'); info.textContent = `${piece.id} · ${piece.type.toUpperCase()} · ${piece.baseChips} base chips${piece.modifierIds.length ? ` · ${piece.modifierIds.join(', ')}` : ''} · ${square ? `deployed at ${square}` : 'captured'}`; row.append(info);
       roster.append(row);
     }
     screen.append(roster);
@@ -587,7 +575,17 @@ function renderRunTransition(screen: HTMLElement) {
       ['Total to collect', `$${total.total}`],
     ];
     for (const [term, value] of rows) { const dt = document.createElement('dt'); dt.textContent = term; const dd = document.createElement('dd'); dd.textContent = value; breakdown.append(dt, dd); }
-    screen.append(intro, breakdown, transitionButton(`Continue to Chess Market · collect $${total.total}`, 'cashout-continue', () => { run = continueCashOut(run); update(); focusTransition('#shop-heading'); }));
+    screen.append(intro, breakdown);
+    for (const id of run.glassPendingIds) {
+      const piece = run.army.pieces[id]; if (!piece) continue;
+      const price = Math.floor(currentPurchaseValue(piece) * 0.2);
+      const choice = document.createElement('section'); choice.className = 'glass-reconstruction';
+      const label = document.createElement('p'); label.textContent = `Captured Glass piece ${id}. Reconstruct for $${price} (20% of its saved purchase value) or decline and forfeit it.`; choice.append(label);
+      choice.append(transitionButton(`Pay $${price} · reconstruct ${id}`, `glass-pay-${id}`, () => { run = resolveGlassReconstruction(run, id, 'pay', `glass-pay:${run.encounterIndex}:${id}`); update(); }, run.cash < price));
+      choice.append(transitionButton(`Decline · forfeit ${id}`, `glass-decline-${id}`, () => { run = resolveGlassReconstruction(run, id, 'decline', `glass-decline:${run.encounterIndex}:${id}`); update(); }));
+      screen.append(choice);
+    }
+    screen.append(transitionButton(`Continue to Chess Market · collect $${total.total}`, 'cashout-continue', () => { run = continueCashOut(run); update(); focusTransition('#shop-heading'); }, run.glassPendingIds.length > 0));
     return;
   }
   if (run.phase === 'pack') {
@@ -648,7 +646,14 @@ function renderRunTransition(screen: HTMLElement) {
     const bought = run.purchasedThisShop.includes(offer.id);
     const owned = (offer.kind === 'piece-bonus' && run.masterCards.some((card) => card.cardId === (offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill'))) || (offer.kind === 'master-card' && run.masterCards.some((card) => card.cardId === offer.cardId));
     const full = (offer.kind === 'consumable' && run.consumables.length >= 2) || (offer.kind === 'recruit' && rosterCount(run.army) >= run.army.rosterCapacity) || (offer.kind === 'master-card' && run.masterCards.length >= 5);
-    const buy = transitionButton(bought ? 'Bought this shop' : owned ? 'Already owned' : full && offer.kind === 'recruit' ? 'Roster full' : full && offer.kind === 'master-card' ? 'Master Card slots full' : `Buy · $${offer.price}`, `buy-${offer.id}`, () => { run = purchaseShopOffer(run, offer.id); update(); focusTransition('#shop-heading'); }, bought || owned || full || run.cash < offer.price);
+    let recruitSquare: HTMLSelectElement | null = null;
+    if (offer.kind === 'recruit') {
+      recruitSquare = document.createElement('select'); recruitSquare.setAttribute('aria-label', `Vacant setup square for ${offer.name}`);
+      const vacant = Array.from({length: 24}, (_, n) => `${String.fromCharCode(97 + n % 8)}${1 + Math.floor(n / 8)}` as Square).filter((square) => !run.army.lineup[square]);
+      for (const square of vacant) { const option = document.createElement('option'); option.value = square; option.textContent = square; recruitSquare.append(option); }
+      card.append(recruitSquare);
+    }
+    const buy = transitionButton(bought ? 'Bought this shop' : owned ? 'Already owned' : full && offer.kind === 'recruit' ? 'Roster full' : full && offer.kind === 'master-card' ? 'Master Card slots full' : `Buy · $${offer.price}`, `buy-${offer.id}`, () => { run = purchaseShopOffer(run, offer.id, recruitSquare?.value as Square | undefined); update(); focusTransition('#shop-heading'); }, bought || owned || full || run.cash < offer.price || (offer.kind === 'recruit' && !recruitSquare?.value));
     card.append(heading, description, odds, buy); offers.append(card);
   });
   screen.append(offers);
@@ -827,14 +832,12 @@ try {
   } else if (import.meta.env.DEV && search.has('dev-preview-sacrifice')) {
     devPreviewSeeded = true;
     const base = createAnteRun('dev-preview-sacrifice', 'prep');
-    const first = benchRunPiece(base, 'white:p:a2');
-    const second = benchRunPiece(first, 'white:p:b2');
     const sacrifice = SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offer.consumable === 'Cards of Chess: Sacrifice Pair')!;
-    run = { ...second, phase: 'shop', cash: 20, consumables: ['Cards of Chess: Sacrifice Pair'], offers: [
+    run = { ...base, phase: 'shop', cash: 20, consumables: ['Cards of Chess: Sacrifice Pair'], offers: [
       { ...sacrifice, id: 'dev-sacrifice:pair' },
       { ...SHOP_OFFERS.find((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: Laminated Polish')!, id: 'dev-sacrifice:laminated' },
       { ...SHOP_OFFERS.find((offer) => offer.kind === 'category')!, id: 'dev-sacrifice:category' },
-    ], message: 'Development Cards of Chess fixture: choose two reserve non-kings, confirm permanent destruction, and inspect the $10 provisional payoff. This is not an unseeded market.' };
+    ], message: 'Development fixture: this historical reserve-target card is retained but unavailable under the approved no-reserve rules.' };
   } else if (import.meta.env.DEV && search.has('dev-preview-promotion')) {
     devPromotionPreview = true;
     run = createAnteRun('dev-preview-promotion');
@@ -852,17 +855,17 @@ try {
       { ...offerOne, id: 'dev-army:direct-study' },
       { ...offerTwo, id: 'dev-army:knight-card' },
     ], packOfferId: 'dev-army:pack', packOfferSold: false,
-      message: 'Development army fixture: buy the Tempered Rook, leave the market, bench the a1 rook, and deploy the new instance to a1. This is not an unseeded playthrough.' };
+      message: 'Development army fixture: buy the Tempered Rook by selecting a vacant legal setup square. This is not an unseeded playthrough.' };
   } else if (import.meta.env.DEV && search.has('dev-preview-score-trace')) {
     devScoreFixture = true;
     const base = createAnteRun('dev-preview-score-trace');
-    const recruit = recruitTemperedRook(base.army);
+    const recruit = recruitTemperedRook(base.army, 'a3');
     if (!('error' in recruit)) {
       const fen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
       const army = { ...recruit.army, pieces: { ...recruit.army.pieces,
-        'white:r:a1': { ...recruit.army.pieces['white:r:a1'], status: 'reserve' as const },
+        'white:r:a1': { ...recruit.army.pieces['white:r:a1'], status: 'deployed' as const },
         [recruit.piece.id]: { ...recruit.piece, status: 'deployed' as const },
-      }, lineup: { ...recruit.army.lineup, a1: recruit.piece.id }, reserveIds: [...recruit.army.reserveIds, 'white:r:a1'] };
+      }, lineup: { ...recruit.army.lineup, a1: recruit.piece.id }, reserveIds: [] as string[] };
       run = { ...base, army, phase: 'playing', turn: 'player', encounterStartFen: fen, boardIds: { a1: recruit.piece.id, h1: 'white:k:h1', e8: 'black:0:back:e8' },
         message: `Development scoring fixture: the recruited ${recruit.piece.id} Tempered Rook can check from a1 to e1. This is a controlled position, not a match result.` };
       soloGame = createGame(fen); game = soloGame;

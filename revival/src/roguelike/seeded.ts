@@ -1,4 +1,4 @@
-export type RandomPurpose = 'shop' | 'pack' | 'pack-market' | 'boss' | 'effects' | 'opponent' | 'skip-reward';
+export type RandomPurpose = 'shop' | 'pack' | 'pack-market' | 'boss' | 'effects' | 'opponent' | 'skip-reward' | 'glass';
 export type RandomCounters = Partial<Record<RandomPurpose, number>>;
 
 function hash32(text: string): number {

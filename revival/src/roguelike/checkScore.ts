@@ -50,6 +50,7 @@ export interface CheckScoreBreakdown {
   readonly secondaryTags: readonly import('./classifyCheck').CheckTag[];
   readonly operations: readonly import('./scoreEngine').TraceOperation[];
   readonly captureBonus?: { readonly chips: number; readonly multiplier: number; readonly level: number };
+  readonly glassActivations?: readonly { readonly pieceId: string; readonly shattered: boolean }[];
 }
 
 /** Level 1 is the catalog base; each later level adds the legacy increment. */

@@ -26,9 +26,20 @@ export interface Army {
   nextSerial: number;
 }
 export const ARMY_ROSTER_CAP = 24;
-export const ARMY_DEPLOY_CAP = 16;
+export const ARMY_DEPLOY_CAP = 24;
 export const PIECE_BASE_CHIPS: Readonly<Record<PieceSymbol, number>> = { p: 2, n: 4, b: 4, r: 6, q: 8, k: 4 };
 export const TEMPERED_ROOK = { definitionId: 'tempered-rook', type: 'r' as const, baseChips: 9, modifierIds: ['tempered'], price: 8, sellPrice: 4, displayName: 'Tempered Rook' } as const;
+export function currentPurchaseValue(piece: PieceInstance): number {
+  const base = piece.acquisitionPrice || ({ p: 2, n: 3, b: 3, r: 5, q: 9, k: 0 } as const)[piece.type];
+  let value = base;
+  if (piece.editionId === 'tempered') value += 2;
+  if (piece.editionId === 'glass') value += 4;
+  if (piece.editionId === 'plastic') value += 2;
+  if (piece.auraId === 'laminated') value += 4;
+  if (piece.auraId === 'natural') value += 2;
+  if (piece.headId === 'red') value += 5;
+  return value;
+}
 
 function initialArmy(): Army {
   const lineup: Partial<Record<Square, string>> = {};
@@ -69,8 +80,9 @@ export function validateArmy(army: Army): { valid: true } | { valid: false; reas
   const ids = Object.keys(army.pieces);
   if (ids.length !== new Set(ids).size || Object.entries(army.pieces).some(([id, piece]) => id !== piece.id)) return { valid: false, reason: 'Piece instance IDs must be unique and match their records.' };
   if (Object.values(army.pieces).some((piece) => !piece || !['p','n','b','r','q','k'].includes(piece.type) || !['deployed','reserve','captured','destroyed','sold'].includes(piece.status) || !Array.isArray(piece.modifierIds) || piece.modifierIds.some((id) => typeof id !== 'string') || !['starter','market','clone'].includes(piece.provenance) || !Number.isSafeInteger(piece.baseChips) || piece.baseChips < 0 || !Number.isFinite(piece.acquisitionPrice) || piece.acquisitionPrice < 0 || !Number.isFinite(piece.sellPrice) || piece.sellPrice < 0 || (piece.editionId !== undefined && !['tempered','glass','plastic'].includes(piece.editionId)) || (piece.auraId !== undefined && !['natural','laminated'].includes(piece.auraId)) || (piece.headId !== undefined && piece.headId !== 'red'))) return { valid: false, reason: 'Piece data contains an invalid type, state, modifier slot or price/value.' };
-  if (Object.entries(army.lineup).some(([square, id]) => !/^[a-h][12]$/.test(square) || typeof id !== 'string' || !id)) return { valid: false, reason: 'Lineup contains an invalid square or piece ID.' };
+  if (Object.entries(army.lineup).some(([square, id]) => !/^[a-h][123]$/.test(square) || typeof id !== 'string' || !id)) return { valid: false, reason: 'Lineup contains an invalid square or piece ID.' };
   if ([...army.reserveIds, ...army.capturedIds, ...army.destroyedIds, ...army.soldIds].some((id) => typeof id !== 'string' || !id)) return { valid: false, reason: 'Army state lists contain an invalid piece ID.' };
+  if (army.reserveIds.length || Object.values(army.pieces).some((piece) => piece.status === 'reserve')) return { valid: false, reason: 'Reserve pieces are no longer supported; preserve the save and place every owned piece on the setup board.' };
   if (rosterCount(army) > army.rosterCapacity) return { valid: false, reason: `Roster cap ${army.rosterCapacity} exceeded.` };
   if (deployedCount(army) > army.deployCapacity) return { valid: false, reason: `Deploy cap ${army.deployCapacity} exceeded.` };
   if (new Set(army.reserveIds).size !== army.reserveIds.length || new Set(army.destroyedIds).size !== army.destroyedIds.length || new Set(army.soldIds).size !== army.soldIds.length) return { valid: false, reason: 'Army status lists contain duplicate IDs.' };
@@ -98,9 +110,8 @@ export function validateArmy(army: Army): { valid: true } | { valid: false; reas
     const square = squareText as Square;
     const piece = army.pieces[army.lineup[square]!];
     if (!piece || piece.status === 'reserve' || piece.status === 'destroyed' || piece.status === 'sold') return { valid: false, reason: `Lineup references unavailable piece at ${square}.` };
-    if (square[1] !== '1' && square[1] !== '2') return { valid: false, reason: 'White deployment is limited to ranks 1 and 2.' };
-    if (piece.type === 'k' && square[1] !== '1') return { valid: false, reason: 'King must start on rank 1.' };
-    if (piece.type === 'p' && square[1] !== '2') return { valid: false, reason: 'Pawns must start on rank 2.' };
+    if (!['1', '2', '3'].includes(square[1])) return { valid: false, reason: 'White setup uses ranks 1 through 3.' };
+    if (piece.type === 'p' && square[1] === '1') return { valid: false, reason: 'Pawns cannot start on rank 1.' };
   }
   if (idsInLineup.length < 2) return { valid: false, reason: 'Deploy at least one non-king piece with the king.' };
   return { valid: true };
@@ -114,8 +125,10 @@ export function buildEncounterPosition(army: Army, encounterIndex: number): { va
     const f = String.fromCharCode(97 + file);
     board[`${f}8` as Square] = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'][file] as PieceSymbol;
     board[`${f}7` as Square] = 'p';
-    const id = army.lineup[`${f}1` as Square]; if (id) board[`${f}1` as Square] = army.pieces[id].type;
-    const pawnId = army.lineup[`${f}2` as Square]; if (pawnId) board[`${f}2` as Square] = army.pieces[pawnId].type;
+    for (const rank of ['1', '2', '3'] as const) {
+      const square = `${f}${rank}` as Square;
+      const id = army.lineup[square]; if (id) board[square] = army.pieces[id].type;
+    }
   }
   let rights = 'kq';
   if (army.lineup.e1 && army.pieces[army.lineup.e1]?.type === 'k') {
@@ -144,13 +157,8 @@ export function buildEncounterPosition(army: Army, encounterIndex: number): { va
 }
 
 export function benchPiece(army: Army, id: string): { army: Army } | { error: string } {
-  const piece = army.pieces[id];
-  if (!piece || piece.status !== 'deployed') return { error: 'Only an active deployed piece can be benched.' };
-  if (piece.type === 'k') return { error: 'The king must stay deployed.' };
-  if (deployedCount(army) <= 2) return { error: 'Keep the king and at least one other piece deployed.' };
-  const lineup = { ...army.lineup };
-  for (const square of Object.keys(lineup) as Square[]) if (lineup[square] === id) delete lineup[square];
-  return { army: { ...army, lineup, pieces: { ...army.pieces, [id]: { ...piece, status: 'reserve' } }, reserveIds: [...army.reserveIds, id] } };
+  void army; void id;
+  return { error: 'Reserve actions are not supported; move or swap this piece to another legal setup square.' };
 }
 
 export function legalDeploySquares(army: Army, id: string): Square[] {
@@ -170,12 +178,8 @@ export function legalDeploySquares(army: Army, id: string): Square[] {
 export function firstLegalDeploySquare(army: Army, id: string): Square | null { return legalDeploySquares(army, id)[0] ?? null; }
 
 export function deployPiece(army: Army, id: string, square: Square): { army: Army } | { error: string } {
-  if (!legalDeploySquares(army, id).includes(square)) return { error: 'That square is not an available legal deployment slot.' };
-  if (army.lineup[square]) return { error: `${square} is occupied.` };
-  const piece = army.pieces[id];
-  const lineup = { ...army.lineup, [square]: id };
-  const next: Army = { ...army, lineup, reserveIds: army.reserveIds.filter((candidate) => candidate !== id), pieces: { ...army.pieces, [id]: { ...piece, status: 'deployed' } } };
-  return buildEncounterPosition(next, 0).valid ? { army: next } : { error: 'Chess rules rejected that deployment.' };
+  void army; void id; void square;
+  return { error: 'Reserve deployment is not supported; every owned piece stays on the setup board.' };
 }
 
 /** Move a deployed White piece to another legal setup square, swapping with an occupied White square when valid. */
@@ -185,17 +189,15 @@ export function repositionDeployedPiece(army: Army, id: string, square: Square):
   const from = (Object.entries(army.lineup).find(([, pieceId]) => pieceId === id)?.[0] ?? '') as Square;
   if (!from) return { error: 'This piece has no deployment square.' };
   if (from === square) return { error: 'That piece is already on this square.' };
-  if (!/^[a-h][12]$/.test(square)) return { error: 'White setup moves stay on ranks 1 and 2.' };
-  if (piece.type === 'p' && square[1] !== '2') return { error: 'Pawns must stay on rank 2 during setup.' };
-  if (piece.type === 'k' && square[1] !== '1') return { error: 'The king must stay on rank 1.' };
+  if (!/^[a-h][123]$/.test(square)) return { error: 'White setup moves stay on ranks 1 through 3.' };
+  if (piece.type === 'p' && square[1] === '1') return { error: 'Pawns cannot occupy rank 1 during setup.' };
 
   const occupantId = army.lineup[square];
   const lineup = { ...army.lineup };
   if (occupantId) {
     const occupant = army.pieces[occupantId];
     if (!occupant || occupant.status !== 'deployed') return { error: 'That square is not occupied by a deployed army piece.' };
-    if (occupant.type === 'p' && from[1] !== '2') return { error: 'A pawn cannot be swapped onto rank 1.' };
-    if (occupant.type === 'k' && from[1] !== '1') return { error: 'The king must stay on rank 1.' };
+    if (occupant.type === 'p' && from[1] === '1') return { error: 'A pawn cannot be swapped onto rank 1.' };
     lineup[from] = occupantId;
     lineup[square] = id;
   } else {
@@ -218,38 +220,87 @@ export function recoverCapturedPieces(army: Army): { army: Army; recoveredIds: s
   return { army: { ...army, pieces, capturedIds: [] }, recoveredIds };
 }
 
-export function recruitTemperedRook(army: Army): { army: Army; piece: PieceInstance } | { error: string } {
+/** Safely place legacy reserve identities on legal setup squares or reject the untouched save. */
+export function migrateReservePiecesToSetup(army: Army): { army: Army } | { error: string } {
+  const ids = [...army.reserveIds].sort((a, b) => a.localeCompare(b));
+  if (!ids.length && !Object.values(army.pieces).some((piece) => piece.status === 'reserve')) return { army };
+  const reserveSet = new Set(ids);
+  const orphans = Object.values(army.pieces).filter((piece) => piece.status === 'reserve' && !reserveSet.has(piece.id));
+  if (orphans.length || ids.length + deployedCount(army) > 24) return { error: 'Legacy reserve identities cannot all fit on the 24 legal setup squares; the saved copy was preserved for manual recovery.' };
+  const pieces = { ...army.pieces };
+  ids.forEach((id) => { pieces[id] = { ...pieces[id], status: 'deployed' }; });
+  const placements = (index: number, lineup: Army['lineup']): Army | null => {
+    if (index === ids.length) {
+      const candidate: Army = { ...army, pieces, lineup, reserveIds: [], deployCapacity: ARMY_DEPLOY_CAP };
+      return buildEncounterPosition(candidate, 0).valid ? candidate : null;
+    }
+    const piece = pieces[ids[index]];
+    for (const rank of ['1', '2', '3']) for (let file = 0; file < 8; file++) {
+      if (piece.type === 'p' && rank === '1') continue;
+      const square = `${String.fromCharCode(97 + file)}${rank}` as Square;
+      if (lineup[square]) continue;
+      const result = placements(index + 1, { ...lineup, [square]: piece.id });
+      if (result) return result;
+    }
+    return null;
+  };
+  const migrated = placements(0, { ...army.lineup });
+  return migrated ? { army: migrated } : { error: 'Legacy reserve pieces have no legal complete setup arrangement; the saved copy was preserved.' };
+}
+
+export function recruitTemperedRook(army: Army, square?: Square): { army: Army; piece: PieceInstance } | { error: string } {
+  if (!square) return { error: 'Choose an available legal setup square for this paid recruit.' };
   if (rosterCount(army) >= army.rosterCapacity) return { error: `Roster is full (${army.rosterCapacity}).` };
   let serial = army.nextSerial;
   while (army.pieces[`piece:${serial}`]) serial++;
   const id = `piece:${serial}`;
-  const piece: PieceInstance = { id, type: TEMPERED_ROOK.type, baseChips: TEMPERED_ROOK.baseChips, modifierIds: [...TEMPERED_ROOK.modifierIds], editionId: 'tempered', status: 'reserve', acquisitionPrice: TEMPERED_ROOK.price, sellPrice: TEMPERED_ROOK.sellPrice, provenance: 'market' };
-  return { army: { ...army, pieces: { ...army.pieces, [id]: piece }, reserveIds: [...army.reserveIds, id], nextSerial: serial + 1 }, piece };
+  if (!/^[a-h][123]$/.test(square) || army.lineup[square]) return { error: 'Choose a vacant square on ranks 1–3.' };
+  const piece: PieceInstance = { id, type: TEMPERED_ROOK.type, baseChips: TEMPERED_ROOK.baseChips, modifierIds: [...TEMPERED_ROOK.modifierIds], editionId: 'tempered', status: 'deployed', acquisitionPrice: TEMPERED_ROOK.price, sellPrice: TEMPERED_ROOK.sellPrice, provenance: 'market' };
+  const next: Army = { ...army, pieces: { ...army.pieces, [id]: piece }, lineup: { ...army.lineup, [square]: id }, nextSerial: serial + 1 };
+  const position = buildEncounterPosition(next, 0);
+  return 'reason' in position ? { error: position.reason } : { army: next, piece };
 }
 
 export function clonePiece(army: Army, id: string): { army: Army; piece: PieceInstance; price: number } | { error: string } {
+  return { error: 'A clone requires an explicit vacant legal setup square and committed transaction.' };
+}
+
+export function clonePieceAt(army: Army, id: string, square: Square): { army: Army; piece: PieceInstance; price: number } | { error: string } {
   const source = army.pieces[id];
   if (!source || source.type === 'k' || source.status === 'destroyed' || source.status === 'sold') return { error: 'Only an owned non-king piece can be cloned.' };
   if (rosterCount(army) >= army.rosterCapacity) return { error: `Roster is full (${army.rosterCapacity}).` };
+  if (!/^[a-h][123]$/.test(square) || army.lineup[square] || (source.type === 'p' && square[1] === '1')) return { error: 'Choose a vacant legal setup square on ranks 1–3.' };
   let serial = army.nextSerial;
   while (army.pieces[`piece:${serial}`]) serial++;
   const newId = `piece:${serial}`;
   const price = Math.max(4, source.acquisitionPrice);
-  const piece: PieceInstance = { ...source, id: newId, status: 'reserve', modifierIds: [...source.modifierIds], acquisitionPrice: price, sellPrice: Math.floor(price / 2), provenance: 'clone' };
-  return { army: { ...army, pieces: { ...army.pieces, [newId]: piece }, reserveIds: [...army.reserveIds, newId], nextSerial: serial + 1 }, piece, price };
+  const piece: PieceInstance = { ...source, id: newId, status: 'deployed', modifierIds: [...source.modifierIds], acquisitionPrice: price, sellPrice: Math.floor(price / 2), provenance: 'clone' };
+  const next: Army = { ...army, pieces: { ...army.pieces, [newId]: piece }, lineup: { ...army.lineup, [square]: newId }, nextSerial: serial + 1 };
+  const position = buildEncounterPosition(next, 0);
+  return 'reason' in position ? { error: position.reason } : { army: next, piece, price };
+}
+
+export function clonePiecesAt(army: Army, id: string, squares: readonly Square[]): { army: Army; pieces: PieceInstance[]; price: number } | { error: string } {
+  if (squares.length !== 2 || squares[0] === squares[1]) return { error: 'Apocalypse requires two distinct vacant legal setup squares.' };
+  let next = army;
+  const pieces: PieceInstance[] = [];
+  let price = 0;
+  for (const square of squares) {
+    const cloned = clonePieceAt(next, id, square);
+    if ('error' in cloned) return cloned;
+    next = cloned.army; pieces.push(cloned.piece); price += cloned.price;
+  }
+  return { army: next, pieces, price };
 }
 
 export function sellReservePiece(army: Army, id: string): { army: Army; proceeds: number } | { error: string } {
-  const piece = army.pieces[id];
-  if (!piece || piece.status !== 'reserve') return { error: 'Only a reserve piece can be sold from prep.' };
-  if (piece.type === 'k') return { error: 'The king cannot be sold.' };
-  return { army: { ...army, pieces: { ...army.pieces, [id]: { ...piece, status: 'sold' } }, reserveIds: army.reserveIds.filter((candidate) => candidate !== id), soldIds: [...army.soldIds, id] }, proceeds: piece.sellPrice };
+  void army; void id;
+  return { error: 'Free sale is not supported.' };
 }
 
 export function destroyReservePiece(army: Army, id: string): { army: Army } | { error: string } {
-  const piece = army.pieces[id];
-  if (!piece || piece.status !== 'reserve' || piece.type === 'k') return { error: 'Only a reserve non-king piece can be permanently destroyed.' };
-  return { army: { ...army, pieces: { ...army.pieces, [id]: { ...piece, status: 'destroyed' } }, reserveIds: army.reserveIds.filter((candidate) => candidate !== id), destroyedIds: [...army.destroyedIds, id] } };
+  void army; void id;
+  return { error: 'Free destruction is not supported.' };
 }
 
 export interface MoveIdentityInput { from: Square; to: Square; color: 'w' | 'b'; flags: string }

@@ -30,13 +30,14 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(useConsumable(destructive, 0, ['white:p:a2', 'white:p:b2'], true)).toBe(destructive);
   });
 
-  it('keeps prep reposition transactions inside the same persistent piece IDs', () => {
+  it('keeps prep reposition transactions inside the same persistent piece IDs and rejects reserve actions', () => {
     const prep = createAnteRun('prep-reposition', 'prep');
     expect(repositionRunPiece(prep, 'white:r:h1', 'h1')).toMatchObject({ phase: 'prep', army: prep.army, cash: prep.cash, movesLeft: prep.movesLeft });
     const swapped = repositionRunPiece(prep, 'white:r:h1', 'a1');
     expect(swapped.army.lineup.a1).toBe('white:r:h1');
     expect(swapped.army.lineup.h1).toBe('white:r:a1');
     expect(swapped.movesLeft).toBe(prep.movesLeft);
+    expect(benchRunPiece(prep, 'white:p:a2').army.lineup.a2).toBe('white:p:a2');
   });
 
   it('preserves score examples and quota baseline', () => {

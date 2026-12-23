@@ -5,7 +5,7 @@ import { calculateCheckScore, MASTER_CARD_DEFINITIONS, type MasterCardId } from 
 import { consumeSeed } from './seeded';
 import { advanceBoss, bossById, bossForOrdinal, bossReward, initialBossState, type BossId, type BossState, type BossTactic } from './bosses';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
-import { benchPiece, buildEncounterPosition, clonePiece, createInitialArmy, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, repositionDeployedPiece, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, TEMPERED_ROOK } from './army';
+import { benchPiece, buildEncounterPosition, clonePiece, clonePieceAt, clonePiecesAt, createInitialArmy, currentPurchaseValue, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, repositionDeployedPiece, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, TEMPERED_ROOK } from './army';
 
 export const MATCHES = ['Small Blind', 'Big Blind', 'Boss Blind'] as const;
 export type MatchName = typeof MATCHES[number];
@@ -14,7 +14,7 @@ export type EngineOutcome = 'live' | 'checkmate' | 'draw';
 export type RunTurn = 'player' | 'engine' | 'engine-error' | 'done';
 type ChessvolutionStudy = `Chessvolution: ${CheckCategory['name']} Study`;
 export type PackFamily = 'recruitment' | 'strategy' | 'chessvolution' | 'chaturanga' | 'cards-of-chess';
-export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy;
+export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy;
 export interface ProtectedPackSlot { id: string; family: PackFamily; price: number; status: 'sealed' | 'open' | 'sold'; offers: readonly Consumable[]; choice: Consumable | null }
 export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>> = {
   'Chessvolution: Chaturanga': { effect: 'Raises the independent Capture bonus one level.', timing: 'Use in shop; applies to future checking captures.', target: 'Capture bonus level.', risk: 'One use; no primary Capture Check category.' },
@@ -25,8 +25,9 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   'Chaturanga: Laminated Polish': { effect: 'Applies the Laminated aura (+2 multiplier) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty aura slot.', risk: 'Consumes the held card only after a valid target is selected; the aura stays on that piece ID.' },
   'Cards of Chess: Sacrifice Pair': { effect: 'Permanently destroys two distinct reserve non-king pieces and pays $10.', timing: 'In shop, after explicit confirmation.', target: 'Exactly two distinct eligible reserve pieces.', risk: 'Destructive and irreversible; no charge/reward/card consumption unless every target is eligible and confirmed. Provisional payout.' },
   'Cards of Chess: Sacrifice Trio': { effect: 'Permanently destroys three distinct reserve non-king pieces and pays $18.', timing: 'In shop, after explicit confirmation.', target: 'Exactly three distinct eligible reserve pieces.', risk: 'Destructive and irreversible; no reward/card consumption unless every target is eligible and confirmed. Provisional payout.' },
-  'Recruitment: Tempered Rook': { effect: 'Adds a Tempered Rook to reserve.', timing: 'Use in shop after buying a Recruitment pack.', target: 'Roster capacity below cap.', risk: 'Pack charge covers the item; no extra charge on use.' },
-  'Recruitment: Reserve Knight': { effect: 'Clones one owned Knight into reserve.', timing: 'Choose a Knight ID in the shop.', target: 'Owned Knight and roster capacity below cap.', risk: 'Pack charge covers the item; no extra charge on use.' },
+  'Cards of Chess: Apocalypse': { effect: 'Creates two distinct copies of one eligible owned non-king piece instance.', timing: 'Use in prep after choosing a target and two vacant squares.', target: 'One owned non-king and two distinct vacant legal setup squares.', risk: 'Both copies commit atomically; failure leaves the card and army unchanged.' },
+  'Recruitment: Tempered Rook': { effect: 'Adds a Tempered Rook to an explicitly selected vacant setup square.', timing: 'Use in shop after buying a Recruitment pack.', target: 'Roster capacity below cap and vacant legal square.', risk: 'Pack charge covers the item; no extra charge on use.' },
+  'Recruitment: Reserve Knight': { effect: 'Unavailable: reserve pieces are not part of the approved rules.', timing: 'Not usable.', target: 'None.', risk: 'Held card is retained.' },
   'Strategy: Rook Tempering': { effect: 'Adds a Rook Tempering Master Card (+2 chips when a Rook checks).', timing: 'Use in shop.', target: 'Master Card cap below five and effect not already owned.', risk: 'Held card stays available if inventory is full or duplicate.' },
   'Strategy: Knight Drill': { effect: 'Adds a Knight Drill Master Card (+2 chips when a Knight checks).', timing: 'Use in shop.', target: 'Master Card cap below five and effect not already owned.', risk: 'Held card stays available if inventory is full or duplicate.' },
   'Strategy: File Scholar': { effect: 'Adds a File Scholar Master Card (+2 multiplier on discovered checks).', timing: 'Use in shop.', target: 'Master Card cap below five and effect not already owned.', risk: 'Held card stays available if inventory is full or duplicate.' },
@@ -76,6 +77,8 @@ export interface AnteRun {
   activePackId: string | null;
   cashoutVoucherRedeemed: boolean;
   cashoutVoucherPending: boolean;
+  glassPendingIds: string[];
+  glassShatteredPendingIds: string[];
   boss: BossState | null;
   bossOrdinal: number;
   lastScore: CheckScoreBreakdown | null;
@@ -106,7 +109,9 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
   { id: 'chaturanga-tempered', name: 'Chaturanga · Tempered Training', price: 5, description: 'Hold a one-use +2 checker-chip edition for one eligible non-king piece instance.', kind: 'consumable', consumable: 'Chaturanga: Tempered Training' },
   { id: 'chaturanga-laminated', name: 'Chaturanga · Laminated Polish', price: 5, description: 'Hold a one-use +2 multiplier aura for one eligible non-king piece instance.', kind: 'consumable', consumable: 'Chaturanga: Laminated Polish' },
   { id: 'cards-sacrifice-pair', name: 'The Cards of Chess · Sacrifice Pair', price: 6, description: 'Hold a rare risk card: permanently sacrifice two reserve non-king pieces for $10.', kind: 'consumable', consumable: 'Cards of Chess: Sacrifice Pair' },
-  { id: TEMPERED_ROOK.definitionId, name: `${TEMPERED_ROOK.displayName} · reserve piece`, price: TEMPERED_ROOK.price, description: 'Recruit one modified rook into reserve. Base 9 provisional chips; deploy during the next encounter preview.', kind: 'recruit', definitionId: TEMPERED_ROOK.definitionId },
+  { id: 'cards-apocalypse', name: 'The Cards of Chess · Apocalypse', price: 7, description: 'Hold a one-use effect that creates two copies of an owned non-king piece on chosen vacant setup squares.', kind: 'consumable', consumable: 'Cards of Chess: Apocalypse' },
+  { id: 'cards-apocalypse', name: 'The Cards of Chess · Apocalypse', price: 7, description: 'Hold a one-use effect that creates two copies of an owned non-king piece on chosen vacant setup squares.', kind: 'consumable', consumable: 'Cards of Chess: Apocalypse' },
+  { id: TEMPERED_ROOK.definitionId, name: TEMPERED_ROOK.displayName, price: TEMPERED_ROOK.price, description: 'Recruit one modified rook directly to a selected vacant rank 1–3 setup square. Base 9 provisional chips.', kind: 'recruit', definitionId: TEMPERED_ROOK.definitionId },
 ];
 export const VOUCHER_OFFER = { id: 'savings-voucher', name: 'Voucher · Savings Mark', price: 6, description: 'Permanently raises the capped cash interest by $1 per match.' } as const;
 export const CASHOUT_VOUCHER_OFFER = { id: 'match-purse-voucher', name: 'Voucher · Match Purse', price: 1, description: 'Costs $1; adds $3 to the next successful match payout, then is consumed. A failed next match pays no bonus.' } as const;
@@ -160,7 +165,7 @@ export type PrimaryCategorySelector = (categories: readonly CheckCategory[]) => 
 export const highestUnupgradedBaseProduct: PrimaryCategorySelector = (categories) => [...categories].sort((a, b) => CHECK_CATEGORIES.indexOf(b) - CHECK_CATEGORIES.indexOf(a))[0];
 export const overlapPolicyDescription = 'Default, configurable policy: overlapping tags select the category with the highest level-1 (unupgraded) base chips × multiplier; only after selection does its purchased level apply. Cross Check is a tag; an en-passant Cross Check keeps both tags and En Passant wins the default product comparison.';
 
-export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct): CheckScoreBreakdown | null {
+export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct, glassActivations: readonly { pieceId: string; shattered: boolean }[] = []): CheckScoreBreakdown | null {
   const classified = classifyCheckMove(beforeFen, move);
   if (classified.status !== 'check') return null;
   const categories = classified.tags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoryForTag[tag])).filter((category): category is CheckCategory => !!category);
@@ -193,7 +198,7 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
     ];
     return [{ name: `${piece.type.toUpperCase()} on ${square}${pieceId ? ` · ${pieceId}` : ' (provisional)'}`, type: piece.type, chips, ...(extraChipBonuses.length ? { extraChipBonuses } : {}), ...(pieceId ? { pieceId, square } : {}), ...(instance?.editionId ?? instance?.modifierIds.includes('tempered') ? { editionId: (instance?.editionId ?? 'tempered') as 'tempered' } : {}), ...(instance?.auraId ? { auraId: instance.auraId } : {}), ...(instance?.headId ? { headId: instance.headId } : {}) }];
   });
-  return calculateCheckScore({ category, tags: classified.tags, level: levels[category.name] ?? 1, pieces, masterCards, captureLevel: levels['Capture Bonus'] ?? levels['Capture Check'] ?? 1 });
+  return calculateCheckScore({ category, tags: classified.tags, level: levels[category.name] ?? 1, pieces, masterCards, captureLevel: levels['Capture Bonus'] ?? levels['Capture Check'] ?? 1, glassActivations, glassShatteredIds: glassActivations.filter((activation) => activation.shattered).map((activation) => activation.pieceId) });
 }
 
 export function pieceChipBonus(run: AnteRun, piece: 'rook' | 'knight'): number {
@@ -270,7 +275,7 @@ export function createAnteRun(seed = 'checkmate-default-seed', initialPhase: 'pl
   const start = buildEncounterPosition(army, 0);
   if ('reason' in start) throw new Error(start.reason);
   return { ante: 1, seed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
-    cash: 0, cashOut: 0, cashOutBreakdown: null, levels: {}, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false,
+    cash: 0, cashOut: 0, cashOutBreakdown: null, levels: {}, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassPendingIds: [], glassShatteredPendingIds: [],
     masterCards: [], consumables: [], purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     boss: null, bossOrdinal: 0,
     message: 'Opening Match · Small Blind. Review the quota and opponent tier, then begin.' };
@@ -289,7 +294,8 @@ export function applyRunMoveIdentity(run: AnteRun, move: MoveIdentityInput): Ant
   if (move.color === 'w' && (!movingId || !run.army.pieces[movingId] || run.army.pieces[movingId].status !== 'deployed')) return null;
   if (move.color === 'b' && (!movingId || !movingId.startsWith('black:'))) return null;
   const result = applyMoveIdentity(run.army, run.boardIds, move);
-  return result ? { ...run, army: result.army, boardIds: result.boardIds } : null;
+  if (!result) return null;
+  return { ...run, army: result.army, boardIds: result.boardIds };
 }
 function preparedArmyUpdate(run: AnteRun, army: Army, message: string): AnteRun {
   const position = buildEncounterPosition(army, run.encounterIndex);
@@ -298,7 +304,7 @@ function preparedArmyUpdate(run: AnteRun, army: Army, message: string): AnteRun 
 export function benchRunPiece(run: AnteRun, id: string): AnteRun {
   if (run.phase !== 'prep') return run;
   const result = benchPiece(run.army, id);
-  return 'error' in result ? { ...run, message: result.error } : preparedArmyUpdate(run, result.army, `${run.army.pieces[id].type.toUpperCase()} · ${id} moved to reserve.`);
+  return 'error' in result ? run : preparedArmyUpdate(run, result.army, `${run.army.pieces[id].type.toUpperCase()} · ${id} moved to reserve.`);
 }
 export function deployRunPiece(run: AnteRun, id: string, square: Square): AnteRun {
   if (run.phase !== 'prep') return run;
@@ -318,27 +324,34 @@ export function repositionRunPiece(run: AnteRun, id: string, square: Square): An
 export function sellRunPiece(run: AnteRun, id: string): AnteRun {
   if (run.phase !== 'prep') return run;
   const result = sellReservePiece(run.army, id);
-  return 'error' in result ? { ...run, message: result.error } : { ...run, army: result.army, cash: run.cash + result.proceeds, message: `${id} sold for $${result.proceeds}.` };
+  return 'error' in result ? run : { ...run, army: result.army, cash: run.cash + result.proceeds, message: `${id} sold for $${result.proceeds}.` };
 }
 export function destroyRunPiece(run: AnteRun, id: string): AnteRun {
   if (run.phase !== 'prep') return run;
   const result = destroyReservePiece(run.army, id);
-  return 'error' in result ? { ...run, message: result.error } : { ...run, army: result.army, message: `${id} permanently destroyed. This cannot be recovered.` };
+  return 'error' in result ? run : { ...run, army: result.army, message: `${id} permanently destroyed. This cannot be recovered.` };
 }
 export function cloneRunPiece(run: AnteRun, id: string): AnteRun {
+  void id;
+  return run;
+}
+export function cloneRunPieceAt(run: AnteRun, id: string, squares: readonly Square[]): AnteRun {
   if (run.phase !== 'prep') return run;
-  const result = clonePiece(run.army, id);
+  const result = clonePiecesAt(run.army, id, squares);
   if ('error' in result) return { ...run, message: result.error };
   if (run.cash < result.price) return { ...run, message: `Cloning costs $${result.price}; no charge was made.` };
-  return { ...run, army: result.army, cash: run.cash - result.price, message: `${result.piece.id} cloned into reserve for $${result.price}.` };
+  return { ...run, army: result.army, cash: run.cash - result.price, message: `${result.pieces.map((piece) => piece.id).join(' and ')} cloned to selected setup squares for $${result.price}.` };
 }
 export function recoverBetweenEncounters(run: AnteRun): { army: Army; recoveredIds: string[] } { return recoverCapturedPieces(run.army); }
 
 function withEvent(run: AnteRun, eventId: string): AnteRun { return { ...run, processedEventIds: [...run.processedEventIds, eventId].slice(-128) }; }
 function resolveDraw(run: AnteRun, eventId: string): AnteRun {
+  const shatteredIds = run.glassShatteredPendingIds;
+  const clearedArmy = shatteredIds.length ? { ...run.army, pieces: { ...run.army.pieces, ...Object.fromEntries(shatteredIds.map((id) => [id, { ...run.army.pieces[id], status: 'destroyed' as const }])) }, lineup: Object.fromEntries(Object.entries(run.army.lineup).filter(([, id]) => !shatteredIds.includes(id))), destroyedIds: [...new Set([...run.army.destroyedIds, ...shatteredIds])], capturedIds: run.army.capturedIds.filter((id) => !shatteredIds.includes(id)) } : run.army;
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
   const packed = withPackAliases(run, packs.slots, null);
-  const drawResult = { ...packed, randomCounters: packs.randomCounters, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
+  const glassPendingIds = [...new Set([...run.glassPendingIds, ...clearedArmy.capturedIds.filter((id) => clearedArmy.pieces[id]?.editionId === 'glass' && !run.glassShatteredPendingIds.includes(id))])];
+  const drawResult = { ...packed, army: clearedArmy, randomCounters: packs.randomCounters, glassPendingIds, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
     cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: run.cash, total: 0 },
     cashoutVoucherPending: false, offers: [], rerolls: 0, purchasedThisShop: [] };
   const next = run.processedEventIds.includes(eventId) ? drawResult : withEvent(drawResult, eventId);
@@ -346,9 +359,16 @@ function resolveDraw(run: AnteRun, eventId: string): AnteRun {
 }
 export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw', eventId: string, tactic: BossTactic | null = null, captureValue = 0): AnteRun {
   if (run.phase !== 'playing' || run.turn !== 'player' || run.movesLeft <= 0 || !eventId || run.processedEventIds.includes(eventId)) return run;
+  let scoringRun = run;
+  if (score) {
+    const shattered = score.glassActivations.filter((activation) => activation.shattered).map((activation) => activation.pieceId);
+    if (shattered.length) {
+      scoringRun = { ...scoringRun, glassShatteredPendingIds: [...new Set([...scoringRun.glassShatteredPendingIds, ...shattered])], message: `${shattered.length} Glass scoring activation(s) shattered. Removal is committed before the next encounter setup.` };
+    }
+  }
   const resolvedScore = outcome === 'checkmate' && score ? { ...score, total: score.total * 2, points: score.total * 2,
     operations: [...score.operations, { sequence: score.operations.length + 1, phase: 'final' as const, kind: 'double-points' as const, sourceId: 'final:checkmate-double', sourceLabel: 'Checkmate', targetId: 'run-points', beforeChips: score.chips, afterChips: score.chips, beforeMultiplier: score.multiplier, afterMultiplier: score.multiplier, note: `Checkmate doubles the fully resolved score from ${score.total} to ${score.total * 2} points.` }] } : score;
-  const next = withEvent({ ...run, cash: run.cash + captureValue, turn: outcome === 'live' ? 'engine' : 'done', score: run.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, run.checksLeft - (score ? 1 : 0)), movesLeft: run.movesLeft - 1, lastScore: resolvedScore ?? run.lastScore, boss: advanceBoss(run.boss, tactic) }, eventId);
+  const next = withEvent({ ...scoringRun, cash: scoringRun.cash + captureValue, turn: outcome === 'live' ? 'engine' : 'done', score: scoringRun.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, scoringRun.checksLeft - (score ? 1 : 0)), movesLeft: scoringRun.movesLeft - 1, lastScore: resolvedScore ?? scoringRun.lastScore, boss: advanceBoss(scoringRun.boss, tactic) }, eventId);
   if (outcome === 'checkmate') return next.score >= next.goal ? clearMatch(next, 'You delivered checkmate. Match cleared!') : { ...next, phase: 'lost', message: `Checkmate score ${next.score} did not reach quota ${next.goal}. Run lost.` };
   if (outcome === 'draw') return resolveDraw(next, eventId);
   if (next.score >= next.goal) return { ...next, message: `Quota reached: ${next.score} / ${next.goal}. Waiting for Stockfish’s reply before the match is cleared.` };
@@ -383,19 +403,43 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
   return { base, unusedMoves, interest, cashoutVoucherBonus, bossBonus, prePayoutBankroll, total: base + unusedMoves + interest + cashoutVoucherBonus + bossBonus };
 }
 function clearMatch(run: AnteRun, message: string): AnteRun {
+  const shatteredIds = run.glassShatteredPendingIds;
+  const clearedArmy = shatteredIds.length ? { ...run.army, pieces: { ...run.army.pieces, ...Object.fromEntries(shatteredIds.map((id) => [id, { ...run.army.pieces[id], status: 'destroyed' as const }])) }, lineup: Object.fromEntries(Object.entries(run.army.lineup).filter(([, id]) => !shatteredIds.includes(id))), destroyedIds: [...new Set([...run.army.destroyedIds, ...shatteredIds])], capturedIds: run.army.capturedIds.filter((id) => !shatteredIds.includes(id)) } : run.army;
+  const glassPendingIds = [...new Set([...run.glassPendingIds, ...run.army.capturedIds.filter((id) => run.army.pieces[id]?.editionId === 'glass' && !run.glassShatteredPendingIds.includes(id))])];
   const cashOutBreakdown = calculateCashOut(run);
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
-  return { ...withPackAliases(run, packs.slots, null), phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, cashoutVoucherPending: false, cashOutBreakdown, cashOut: cashOutBreakdown.total, purchasedThisShop: [], offers: [], rerolls: 0,
+  return { ...withPackAliases(run, packs.slots, null), army: clearedArmy, phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, glassPendingIds, cashoutVoucherPending: false, cashOutBreakdown, cashOut: cashOutBreakdown.total, purchasedThisShop: [], offers: [], rerolls: 0,
     boss: run.boss ? { ...run.boss, awarded: cashOutBreakdown.bossBonus > 0 } : null,
     message: `${message} Cash-out is ready; continue to collect $${cashOutBreakdown.total}.` };
 }
 
 export function continueCashOut(run: AnteRun): AnteRun {
-  if (run.phase !== 'cashout' || !run.cashOutBreakdown) return run;
+  const pendingGlass = [...new Set([...run.glassPendingIds, ...run.army.capturedIds.filter((id) => run.army.pieces[id]?.editionId === 'glass')])];
+  if (run.phase !== 'cashout' || !run.cashOutBreakdown || pendingGlass.length) return run;
   const cash = run.cash + run.cashOutBreakdown.total;
   const generated = offersForShop(run, 0);
   return { ...run, phase: 'shop', cash, offers: generated.offers, randomCounters: generated.randomCounters, rerolls: 0,
     message: `${run.match} payout of $${run.cashOutBreakdown.total} collected. Shop is open with $${cash}.` };
+}
+
+export function resolveGlassReconstruction(run: AnteRun, id: string, choice: 'pay' | 'decline' | boolean, eventId = ''): AnteRun {
+  const shouldPay = choice === true || choice === 'pay';
+  if (eventId && run.processedEventIds.includes(eventId)) return run;
+  const pendingIds = run.glassPendingIds.includes(id) ? run.glassPendingIds : run.army.capturedIds.filter((candidate) => run.army.pieces[candidate]?.editionId === 'glass');
+  if (run.phase !== 'cashout' || !pendingIds.includes(id)) return run;
+  const piece = run.army.pieces[id];
+  if (!piece || piece.status !== 'captured' || piece.editionId !== 'glass') return run;
+  const price = priceGlassReconstruction(currentPurchaseValue(piece));
+  if (shouldPay && run.cash < price) return run;
+  const pieces = { ...run.army.pieces, [id]: shouldPay ? { ...piece, status: 'deployed' as const } : { ...piece, status: 'destroyed' as const } };
+  const army = shouldPay
+    ? { ...run.army, pieces, capturedIds: run.army.capturedIds.filter((candidate) => candidate !== id) }
+    : { ...run.army, pieces, capturedIds: run.army.capturedIds.filter((candidate) => candidate !== id), destroyedIds: [...run.army.destroyedIds, id], lineup: Object.fromEntries(Object.entries(run.army.lineup).filter(([, pieceId]) => pieceId !== id)) };
+  const next = { ...run, army, cash: shouldPay ? run.cash - price : run.cash, glassPendingIds: pendingIds.filter((candidate) => candidate !== id), message: shouldPay ? `${id} reconstructed for $${price}.` : `${id} reconstruction declined; it is permanently forfeited.` };
+  return eventId ? withEvent(next, eventId) : next;
+}
+export function priceGlassReconstruction(currentPurchaseValue: number): number {
+  return Math.floor(currentPurchaseValue * 0.2);
 }
 
 export function rerollShop(run: AnteRun): AnteRun {
@@ -464,43 +508,31 @@ export function useConsumable(run: AnteRun, index: number, targetPieceId?: strin
     return { ...run, army, consumables: run.consumables.filter((_, i) => i !== index), message: `Laminated Polish applied to ${piece.id}; that piece adds +2 multiplier when checking.` };
   }
   if (consumable === 'Cards of Chess: Sacrifice Pair') {
-    const requirement = { count: 2, reward: 10 } as const;
-    if (!confirmed || typeof targetPieceId === 'string' || !Array.isArray(targetPieceId) || targetPieceId.length !== requirement.count || new Set(targetPieceId).size !== requirement.count) return run;
-    let army = run.army;
-    for (const id of targetPieceId) {
-      const piece = army.pieces[id];
-      if (!piece || piece.type === 'k' || piece.status !== 'reserve') return run;
-      const result = destroyReservePiece(army, id);
-      if ('error' in result) return run;
-      army = result.army;
-    }
-    return { ...run, army, cash: run.cash + requirement.reward, consumables: run.consumables.filter((_, i) => i !== index), message: `${targetPieceId.length} reserve pieces permanently destroyed; Sacrifice paid $${requirement.reward}.` };
+    return { ...run, message: 'Sacrifice Pair is unavailable because reserve pieces are not part of the approved army rules. The card was kept.' };
   }
   if (consumable === 'Cards of Chess: Sacrifice Trio') {
-    const requirement = { count: 3, reward: 18 } as const;
-    if (!confirmed || typeof targetPieceId === 'string' || !Array.isArray(targetPieceId) || targetPieceId.length !== requirement.count || new Set(targetPieceId).size !== requirement.count) return run;
-    let army = run.army;
-    for (const id of targetPieceId) {
-      const piece = army.pieces[id];
-      if (!piece || piece.type === 'k' || piece.status !== 'reserve') return run;
-      const result = destroyReservePiece(army, id);
-      if ('error' in result) return run;
-      army = result.army;
-    }
-    return { ...run, army, cash: run.cash + requirement.reward, consumables: run.consumables.filter((_, i) => i !== index), message: `${targetPieceId.length} reserve pieces permanently destroyed; Sacrifice paid $${requirement.reward}.` };
+    return { ...run, message: 'Sacrifice Trio is unavailable because reserve pieces are not part of the approved army rules. The card was kept.' };
+  }
+  if (consumable === 'Cards of Chess: Apocalypse') {
+    const sourceId = typeof targetPieceId === 'string' ? targetPieceId : Array.isArray(targetPieceId) ? targetPieceId[0] : undefined;
+    if (!sourceId) return run;
+    const vacantSquares = (Array.isArray(targetPieceId) && targetPieceId.length === 3 ? targetPieceId.slice(1) : Array.from({ length: 24 }, (_, n) => `${String.fromCharCode(97 + n % 8)}${1 + Math.floor(n / 8)}`).filter((square) => !run.army.lineup[square as Square])).map((square) => square as Square);
+    if (vacantSquares.length !== 2) return run;
+    const [firstSquare, secondSquare] = vacantSquares;
+    const source = run.army.pieces[sourceId];
+    if (!source || source.type === 'k' || ['destroyed', 'sold'].includes(source.status)) return run;
+    const cloned = clonePiecesAt(run.army, sourceId, [firstSquare, secondSquare]);
+    if ('error' in cloned) return { ...run, message: cloned.error };
+    return { ...run, army: cloned.army, consumables: run.consumables.filter((_, i) => i !== index), message: `Apocalypse created ${cloned.pieces[0].id} and ${cloned.pieces[1].id} at ${firstSquare} and ${secondSquare}.` };
   }
   if (consumable === 'Recruitment: Tempered Rook') {
-    const recruited = recruitTemperedRook(run.army);
+    const square = typeof targetPieceId === 'string' ? targetPieceId as Square : undefined;
+    const recruited = recruitTemperedRook(run.army, square);
     if ('error' in recruited) return run;
-    return { ...run, army: recruited.army, consumables: run.consumables.filter((_, i) => i !== index), message: `${TEMPERED_ROOK.displayName} added to Reserve as ${recruited.piece.id}.` };
+    return preparedArmyUpdate({ ...run, army: recruited.army }, recruited.army, `${TEMPERED_ROOK.displayName} placed on ${square} as ${recruited.piece.id}.`);
   }
   if (consumable === 'Recruitment: Reserve Knight') {
-    const pieceId = typeof targetPieceId === 'string' ? targetPieceId : undefined;
-    const source = pieceId ? run.army.pieces[pieceId] : undefined;
-    if (!source || source.type !== 'n' || ['sold', 'destroyed'].includes(source.status)) return run;
-    const cloned = clonePiece(run.army, pieceId!);
-    if ('error' in cloned) return run;
-    return { ...run, army: cloned.army, consumables: run.consumables.filter((_, i) => i !== index), message: `${pieceId} cloned to ${cloned.piece.id} in Reserve; the pack covered its cost.` };
+    return { ...run, message: 'Reserve Knight recruitment is unavailable under the approved no-reserve rules. The card was kept.' };
   }
   const strategyCards: Partial<Record<Consumable, MasterCardInstance['cardId']>> = {
     'Strategy: Rook Tempering': 'rook-tempering', 'Strategy: Knight Drill': 'knight-drill', 'Strategy: File Scholar': 'file-scholar', 'Strategy: Capture Focus': 'capture-focus',
@@ -535,7 +567,7 @@ export function consumableUseReason(run: AnteRun, consumable: Consumable): strin
   return `Consumables are unavailable during the ${run.phase} screen.`;
 }
 
-export function purchaseShopOffer(run: AnteRun, offerId: string): AnteRun {
+export function purchaseShopOffer(run: AnteRun, offerId: string, targetSquare?: Square): AnteRun {
   if (run.phase !== 'shop' || run.purchasedThisShop.includes(offerId)) return run;
   const offer = run.offers.find((candidate) => candidate.id === offerId);
   if (!offer || run.cash < offer.price) return run;
@@ -556,10 +588,12 @@ export function purchaseShopOffer(run: AnteRun, offerId: string): AnteRun {
     message: `${offer.name} purchased for $${offer.price} and added to held consumables.` };
   if (offer.kind === 'recruit') {
     if (offer.price !== TEMPERED_ROOK.price || offer.definitionId !== TEMPERED_ROOK.definitionId) return run;
-    const recruited = recruitTemperedRook(run.army);
-    if ('error' in recruited) return run;
-    return { ...run, cash: run.cash - offer.price, army: recruited.army, purchasedThisShop,
-      message: `${recruited.piece.id} · ${TEMPERED_ROOK.displayName} recruited into reserve for $${offer.price}.` };
+    const recruited = recruitTemperedRook(run.army, targetSquare);
+    if ('error' in recruited) return { ...run, message: recruited.error };
+    const position = buildEncounterPosition(recruited.army, run.encounterIndex);
+    if ('reason' in position) return { ...run, message: position.reason };
+    return { ...run, cash: run.cash - offer.price, army: recruited.army, encounterStartFen: position.fen, boardIds: position.boardIds, purchasedThisShop,
+      message: `${recruited.piece.id} · ${TEMPERED_ROOK.displayName} recruited onto ${targetSquare} for $${offer.price}.` };
   }
   if (offer.kind === 'master-card') {
     if (run.masterCards.length >= 5 || run.masterCards.some((card) => card.cardId === offer.cardId)) return { ...run, message: 'Master Card inventory is full or already owns that effect.' };

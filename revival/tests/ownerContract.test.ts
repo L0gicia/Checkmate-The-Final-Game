@@ -324,10 +324,10 @@ describe('approved lineup and Glass contract', () => {
 
   it('offers Apocalypse as an explicit two-clone Cards of Chess consumable', () => {
     expect.soft(CONSUMABLE_DEFINITIONS).toHaveProperty('Cards of Chess: Apocalypse');
-    const use = (anteRunModule as unknown as { useConsumable: (run: ReturnType<typeof createAnteRun>, index: number, sourcePieceId: string, confirmed: boolean) => ReturnType<typeof createAnteRun> }).useConsumable;
+    const use = (anteRunModule as unknown as { useConsumable: (run: ReturnType<typeof createAnteRun>, index: number, sourcePieceId: string | readonly string[], confirmed: boolean) => ReturnType<typeof createAnteRun> }).useConsumable;
     const run = { ...createAnteRun('apocalypse-atomic', 'prep'), cash: 17, consumables: ['Cards of Chess: Apocalypse'] as never[] };
     const sourceId = 'white:n:b1';
-    const copied = use(run, 0, sourceId, true);
+    const copied = use(run, 0, [sourceId, 'a3', 'b3'], true);
     const newPieces = Object.values(copied.army.pieces).filter((piece) => piece.provenance === 'clone');
     expect.soft(newPieces).toHaveLength(2);
     expect.soft(new Set(newPieces.map((piece) => piece.id)).size).toBe(2);
@@ -336,12 +336,12 @@ describe('approved lineup and Glass contract', () => {
     expect.soft(copied.army.reserveIds).toEqual([]);
     expect.soft(copied.cash).toBe(run.cash);
     expect.soft(copied.consumables).toEqual([]);
-    const duplicate = use(copied, 0, sourceId, true);
+    const duplicate = use(copied, 0, [sourceId, 'c3', 'd3'], true);
     expect.soft(Object.keys(duplicate.army.pieces)).toHaveLength(18);
     expect.soft(duplicate.cash).toBe(run.cash);
-    const cancelled = use(run, 0, sourceId, false);
+    const cancelled = use(run, 0, [sourceId, 'a3', 'b3'], false);
     expect.soft(cancelled).toBe(run);
-    const invalid = use(run, 0, 'white:k:e1', true);
+    const invalid = use(run, 0, ['white:k:e1', 'a3', 'b3'], true);
     expect.soft(invalid).toBe(run);
     const fullArmy = structuredClone(run.army);
     fullArmy.rosterCapacity = 24;
