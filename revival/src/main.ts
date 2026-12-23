@@ -52,8 +52,9 @@ let masterCardSort: 'name' | 'effect' = 'name';
 let prepSelectedId: string | null = null;
 let prepInspectText = '';
 let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
+const devConsumableBench = import.meta.env.DEV && new URLSearchParams(location.search).has('dev-consumable-bench');
 
-try {
+if (!devConsumableBench) try {
   const currentRaw = localStorage.getItem(SAVE_KEY);
   const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(SEVENTH_SAVE_KEY) ?? localStorage.getItem(EIGHTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
   if (stored.kind === 'valid') { run = stored.value.run; soloGame = restoreGame(stored.value); game = soloGame; if (import.meta.env.DEV && run.seed === 'qa-inquisition-terminal-8') { devLivePlayFixture = true; devInquisitionTerminalFixture = true; } if (import.meta.env.DEV && run.seed === 'qa-gate3-recruit') devRecruitFixture = true; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
@@ -69,6 +70,21 @@ let pendingPromotion: { from: Square; to: Square } | null = null;
 let focusedSquare: Square = 'e2';
 const pieceGlyph: Record<string,string> = { wk:'♔', wq:'♕', wr:'♖', wb:'♗', wn:'♘', wp:'♙', bk:'♚', bq:'♛', br:'♜', bb:'♝', bn:'♞', bp:'♟' };
 const files = 'abcdefgh';
+
+function appendPieceVisual(button: HTMLElement, glyph: string, pieceId?: string): void {
+  const visual = document.createElement('span'); visual.className = 'piece-visual';
+  const symbol = document.createElement('span'); symbol.className = 'piece-glyph'; symbol.textContent = glyph; visual.append(symbol);
+  const piece = pieceId ? run.army.pieces[pieceId] : undefined;
+  if (piece) {
+    const markers: Array<[string, string, string]> = [];
+    if (piece.editionId) markers.push(['piece-marker edition-marker', piece.editionId === 'tempered' ? 'T' : piece.editionId === 'glass' ? 'G' : 'P', `${PIECE_EDITIONS[piece.editionId].label} edition`]);
+    if (piece.headId) markers.push(['piece-marker head-marker', 'R', `${PIECE_HEADS[piece.headId].label} Head`]);
+    if (piece.auraId) markers.push(['piece-marker aura-marker', piece.auraId === 'laminated' ? 'L' : 'N', `${PIECE_AURAS[piece.auraId].label} aura`]);
+    for (const [className, label, title] of markers) { const marker = document.createElement('span'); marker.className = className; marker.textContent = label; marker.title = title; marker.setAttribute('aria-hidden', 'true'); visual.append(marker); }
+    if (markers.length) { button.classList.add('has-piece-modifiers'); button.title = prepPieceDetails(pieceId!); }
+  }
+  button.append(visual);
+}
 
 function outcomeText() {
   const outcome = game.outcome();
@@ -92,9 +108,11 @@ function update() {
     button.type = 'button';
     if (mode === 'lab' && challenge?.state.result) button.disabled = true;
     if (mode === 'solo' && (!engineReady || engineBusy || game.turn() !== 'w' || !!game.outcome() || run.phase !== 'playing' || run.turn !== 'player')) button.disabled = true;
-    button.setAttribute('aria-label', `${square}${piece ? ` ${piece.color==='w'?'White':'Black'} ${piece.type}`:''}`);
+    const pieceId = mode === 'solo' ? run.boardIds[square] : undefined;
+    const details = pieceId && run.army.pieces[pieceId] ? prepPieceDetails(pieceId) : '';
+    button.setAttribute('aria-label', `${square}${piece ? ` ${piece.color==='w'?'White':'Black'} ${piece.type}`:''}${details ? `. ${details}` : ''}`);
     button.dataset.square = square;
-    if (piece) button.textContent = pieceGlyph[piece.color+piece.type];
+    if (piece) appendPieceVisual(button, pieceGlyph[piece.color+piece.type], pieceId);
     button.addEventListener('click', () => { focusedSquare = square; choose(square); });
     boardEl.append(button);
   }));
@@ -508,7 +526,7 @@ function renderPrepBoard(host: HTMLElement) {
     const selectedHere = !!prepSelectedId && run.army.lineup[square] === prepSelectedId;
     button.className = `prep-square ${(r+c)%2 ? 'dark' : 'light'}${selectedHere ? ' selected' : ''}`;
     const id = run.boardIds[square];
-    button.textContent = piece ? pieceGlyph[piece.color + piece.type] : '';
+    if (piece) appendPieceVisual(button, pieceGlyph[piece.color + piece.type], id && run.army.pieces[id] ? id : undefined);
     const pieceDetails = id && run.army.pieces[id] ? prepPieceDetails(id) : '';
     button.setAttribute('role', 'gridcell'); button.setAttribute('aria-pressed', String(selectedHere)); button.setAttribute('aria-label', `${square}${piece ? ` ${piece.color === 'w' ? 'White' : 'Black'} ${piece.type}${id ? `, ${id}` : ''}` : ' empty'}${pieceDetails ? `. ${pieceDetails}` : ''}`);
     if (pieceDetails) button.title = pieceDetails;
@@ -817,7 +835,9 @@ document.addEventListener('keydown', (e) => {
 
 try {
   const search = new URLSearchParams(location.search);
-  if (import.meta.env.DEV && search.has('dev-inquisition-terminal')) {
+  if (devConsumableBench) {
+    history.replaceState(null, '', location.pathname);
+  } else if (import.meta.env.DEV && search.has('dev-inquisition-terminal')) {
     devLivePlayFixture = true;
     devInquisitionTerminalFixture = true;
     const seed = 'qa-inquisition-terminal-8';
@@ -960,7 +980,7 @@ try {
       soloGame = createGame(fen); game = soloGame;
     }
   }
-  void ensureAppIsolation().then((isolated) => {
+  if (!devConsumableBench) void ensureAppIsolation().then((isolated) => {
     if (!isolated) return null;
     return createLocalEngine().then((created) => { engine = created; return created.initialize(); });
   }).then((lines) => {
@@ -983,4 +1003,12 @@ try {
   document.querySelector<HTMLElement>('#launch-help')!.hidden = false;
   document.querySelector<HTMLButtonElement>('#recover-engine')!.hidden = false;
 }
-update();
+if (devConsumableBench) {
+  document.querySelector<HTMLElement>('.shell')!.hidden = true;
+  const bench = document.createElement('main'); bench.id = 'dev-consumable-bench'; bench.className = 'shell dev-consumable-bench'; bench.setAttribute('aria-labelledby', 'dev-bench-title');
+  const header = document.createElement('header'); const eyebrow = document.createElement('div'); eyebrow.className = 'eyebrow'; eyebrow.textContent = 'DEVELOPMENT ONLY · ISOLATED FIXTURE';
+  const title = document.createElement('h1'); title.id = 'dev-bench-title'; title.textContent = 'Consumable QA Bench';
+  const intro = document.createElement('p'); intro.textContent = 'Uses production consumable reducers against a deterministic in-memory roster. It does not read or write a run save, advance progression, or use the normal run economy.';
+  header.append(eyebrow, title, intro); const content = document.createElement('section'); content.id = 'dev-bench-content'; bench.append(header, content); document.body.append(bench);
+  void import('./dev/consumableBench').then(({ mountConsumableBench }) => mountConsumableBench(content));
+} else update();

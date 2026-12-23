@@ -22,3 +22,17 @@
 @media(max-width:420px){.prep-board{width:min(100%,88vw)}.prep-square{font-size:clamp(1rem,9vw,2.2rem)}.consumable-hand{grid-template-columns:1fr}}
 /* Owner-approved compact illustrated market fronts: two ordinary slots, price at the foot, accessible detail disclosure. */
 .market-offers{grid-template-columns:repeat(2,minmax(0,1fr));max-width:860px}.market-tile{display:flex;flex-direction:column;min-height:310px;padding:12px;border-radius:7px;background:linear-gradient(155deg,#38443a,#202722 70%);border-color:#a28d55}.market-card-art{display:grid;place-items:center;min-height:112px;margin:-12px -12px 12px;border-bottom:1px solid #92814d;background:radial-gradient(ellipse at 50% 35%,#62715b 0,#344236 50%,#212a24 100%);color:#ead9a1;font:normal 4.5rem Georgia,serif;text-shadow:0 4px 12px #0009}.market-tile h4{min-height:2.4em}.market-card-detail{margin:0 0 8px;color:#d5d8cd}.market-card-detail summary{cursor:pointer;color:#d9c47f;font-size:.84rem}.market-card-detail summary:focus-visible,.market-card button:focus-visible{outline:2px solid #f1d07f;outline-offset:3px}.market-card-detail p{min-height:0;margin:8px 0}.market-tile .market-odds{min-height:0;margin-top:auto;font-size:.72rem;color:#aeb9ac}.market-price{align-self:flex-end;padding:5px 12px;margin:2px 0 10px;background:#d8b763;color:#20231f;border-radius:2px;font-weight:850;font-size:1.05rem;box-shadow:0 2px 0 #78602c}@media(max-width:700px){.market-offers{grid-template-columns:1fr}.market-tile{min-height:0}.market-card-art{min-height:90px;font-size:3.7rem}}
+/* Larger, cell-relative glyphs preserve square geometry from desktop through phone widths. */
+.board,.prep-board{container-type:inline-size}
+.square{position:relative}
+.piece-visual{position:relative;display:grid;place-items:center;width:100%;height:100%;line-height:1;pointer-events:none}
+.piece-glyph{display:block;font-size:min(11cqi,4.4rem);line-height:.94;text-shadow:0 1px 1px #0005}
+.prep-square .piece-glyph{font-size:min(11cqi,4rem)}
+.piece-marker{position:absolute;display:grid;place-items:center;width:15%;height:15%;min-width:10px;min-height:10px;border:1px solid #fff9;border-radius:3px;color:#161a17;font:800 min(2.6cqi,12px)/1 system-ui,sans-serif;box-shadow:0 1px 2px #0008}
+.edition-marker{top:7%;left:7%;background:#b9d3a5}
+.head-marker{top:7%;right:7%;background:#e17669;color:#1c1010;border-radius:50%}
+.aura-marker{right:7%;bottom:7%;background:#eccb72}
+.square.has-piece-modifiers .piece-glyph,.prep-square.has-piece-modifiers .piece-glyph{text-shadow:0 1px 2px #0009,0 0 1px #fff8}
+.prep-square{position:relative}
+.prep-square .piece-marker{width:17%;height:17%;min-width:10px;min-height:10px}
+.market-card-art{font-size:5rem;text-shadow:0 3px 0 #1b211c,0 6px 12px #000b;-webkit-text-stroke:1px #f6edcb}
