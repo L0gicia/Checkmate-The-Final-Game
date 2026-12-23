@@ -514,6 +514,7 @@ export function useConsumable(run: AnteRun, index: number, targetPieceId?: strin
     return { ...run, message: 'Sacrifice Trio is unavailable because reserve pieces are not part of the approved army rules. The card was kept.' };
   }
   if (consumable === 'Cards of Chess: Apocalypse') {
+    if (!confirmed) return run;
     const sourceId = typeof targetPieceId === 'string' ? targetPieceId : Array.isArray(targetPieceId) ? targetPieceId[0] : undefined;
     if (!sourceId) return run;
     const vacantSquares = (Array.isArray(targetPieceId) && targetPieceId.length === 3 ? targetPieceId.slice(1) : Array.from({ length: 24 }, (_, n) => `${String.fromCharCode(97 + n % 8)}${1 + Math.floor(n / 8)}`).filter((square) => !run.army.lineup[square as Square])).map((square) => square as Square);
