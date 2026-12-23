@@ -20,7 +20,7 @@ Status: observed local browser interaction in the development build; fixture-bac
 | Open cash-out | UI showed Base $5, unused moves +$4, interest +$2, total $11. |
 | Continue and buy The True Knight | Shop showed $32 and charged $4; owned Master Card instance persisted. |
 | Buy Cards of Chess pack; choose Apocalypse | Pack cost $4; held Apocalypse appeared. |
-| Use Apocalypse on `white:n:b1`, squares a3/c3, confirm | Two fresh copies `piece:17` and `piece:18` appeared; hand consumed. |
+| Use Apocalypse on `white:n:b1`, squares a3/c3, explicitly confirm both copies | Two fresh copies `piece:17` and `piece:18` appeared; hand consumed. |
 | Reload while in shop | Market purchase, both copies, and sold pack choice remained. |
 | Leave shop; reload next prep | Big Blind preview and copies on a3/c3 remained. |
 | Skip Big Blind; begin Boss | Boss preview and live board showed The Crusader, four added Black knights at a6,b6,g6,h6, 0/150 and 50 moves. No Boss skip control appeared. |
@@ -31,3 +31,4 @@ The screenshot deliverable from this browser session shows the live Crusader enc
 
 - This is a bounded dev fixture, not an unseeded run or a full Boss win. No Boss moves/outcome were played after reaching the current Boss.
 - The fixture's seed is for Glass determinism. All check, engine reply, score, cash-out, shop decisions, purchases, use, transitions, and Boss setup above came from visible app interaction.
+- Automated replay coverage also round-trips actual scoring-shatter cash-out/draw with retained capture cash and a separate legal `Qg7#` Glass mutation fixture. The terminal loss replay keeps the mate SAN and exact destroyed ID in its mutation ledger.

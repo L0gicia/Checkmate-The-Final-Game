@@ -155,6 +155,13 @@ describe('versioned local run persistence', () => {
     }
     run = commitSoloPlayerMove(run, game, 'c4', 'f7', undefined, 'qa:bxf7')!.run;
     expect(run.glassShatterMutations.map((mutation) => mutation.pieceId)).toContain(bishopId);
+    const draw = recordEngineOutcome({ ...run, turn: 'engine' }, 'draw', 'qa:draw-after-glass');
+    expect(draw.cashOutBreakdown).toMatchObject({ total: 0, base: 0 });
+    expect(draw.cash).toBe(run.cash);
+    const drawReload = roundTrip(draw, game);
+    expect(drawReload.run.cash).toBe(run.cash);
+    expect(drawReload.run.cashOutBreakdown?.total).toBe(0);
+    expect(drawReload.game.history()).toEqual(game.history());
     const nf6 = game.move('g8','f6')!;
     run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: nf6.from, to: nf6.to, color: 'b', flags: nf6.flags })!;
     const cleared = recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'qa:nf6');
@@ -228,6 +235,26 @@ describe('versioned local run persistence', () => {
     expect(restored.fen()).toBe(game.fen());
     expect(restored.history()).toEqual(['Re2+']);
     expect(restored.get('e2')).toBeUndefined();
+  });
+
+  it('preserves a legal Glass checkmate replay and mutation in terminal loss persistence', () => {
+    const fen = '7k/8/5KQ1/8/8/8/8/8 w - - 0 1';
+    const game = createGame(fen);
+    expect(game.move('g6', 'g7')?.san).toBe('Qg7#');
+    expect(game.outcome()).toBe('checkmate');
+    const queenId = 'white:q:d1';
+    expect(game.removePiece('g7')).toBe(true);
+    const base = createAnteRun('glass-mate-terminal', 'playing');
+    const lineup = { ...base.army.lineup }; delete lineup.d1;
+    const pieces = { ...base.army.pieces, [queenId]: { ...base.army.pieces[queenId], status: 'destroyed' as const, editionId: 'glass' as const, modifierIds: ['glass'] } };
+    const terminal = { ...base, phase: 'lost' as const, turn: 'done' as const, encounterStartFen: fen,
+      army: { ...base.army, pieces, lineup, destroyedIds: [...base.army.destroyedIds, queenId] }, boardIds: { h8: 'black:0:back:e8' },
+      glassShatterMutations: [{ eventId: 'glass:Qg7#', pieceId: queenId, square: 'g7' as const, startSquare: 'd1' as const, ply: 1 }] };
+    const restored = readSave(serializeSave(createSave(terminal, game)));
+    expect(restored.kind).toBe('valid');
+    if (restored.kind !== 'valid') return;
+    expect(restoreGame(restored.value).history()).toEqual(['Qg7#']);
+    expect(restored.value.run.glassShatterMutations[0].pieceId).toBe(queenId);
   });
 
   it('round-trips new Chessvolution, Chaturanga and Cards of Chess inventory without changing the legacy pack transaction', () => {
