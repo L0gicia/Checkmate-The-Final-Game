@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Chess, type Square } from 'chess.js';
 import { createGame } from '../src/game';
-import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, PACK_FAMILY_DEFINITIONS, choosePackConsumable, continueCashOut, createAnteRun, deployRunPiece, leaveShop, purchaseRecruitAt, purchaseShopOffer, recordEngineOutcome, repositionRunPiece, SHOP_OFFERS, useConsumable, type AnteRun, type Consumable } from '../src/roguelike/anteRun';
+import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, PACK_FAMILY_DEFINITIONS, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, deployRunPiece, getAnteVoucherOffer, leaveShop, purchaseRecruitAt, purchaseShopOffer, recordEngineOutcome, repositionRunPiece, SHOP_OFFERS, useConsumable, type AnteRun, type Consumable } from '../src/roguelike/anteRun';
 import { armyAtEncounterStart, buildEncounterPosition, recruitTemperedRook } from '../src/roguelike/army';
 import { encounterAt } from '../src/roguelike/progression';
 import { createSave, readSave, restoreGame, serializeSave, SAVE_VERSION } from '../src/roguelike/save';
@@ -372,7 +372,7 @@ describe('versioned local run persistence', () => {
     expect(readSave(serializeSave(createSave(wrongTurn, createGame()))).kind).toBe('invalid');
   });
 
-  it('migrates schema 7 protected packs and voucher into schema 10 without charging or rerolling old choices', () => {
+  it('migrates schema 7 protected packs without charging, rerolling, or inventing a voucher ID', () => {
     const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('schema-seven-market', 'prep')), turn: 'engine', score: 70 }, 'live', 'schema-seven:clear'));
     const oldRun = structuredClone(shop) as unknown as Record<string, unknown>;
     delete oldRun.anteVoucherOfferId; delete oldRun.anteVoucherSold;
@@ -382,8 +382,41 @@ describe('versioned local run persistence', () => {
     expect(result, result.kind === 'invalid' ? result.reason : '').toMatchObject({ kind: 'valid', migrated: true, value: { schema: 11 } });
     if (result.kind !== 'valid') return;
     expect(result.value.run.cash).toBe(shop.cash);
-    expect(result.value.run.anteVoucherOfferId).toMatch(/:ante:1$/);
+    expect(result.value.run.anteVoucherOfferId).toBe('');
+    expect(result.value.run.randomCounters.voucher).toBeUndefined();
     expect(result.value.run.packSlots.every((slot) => slot.sizeId === 'legacy')).toBe(true);
+  });
+
+  it('preserves a previously saved voucher identity and flags without making it a new offer', () => {
+    const saved = createSave(createAnteRun('legacy-voucher-preservation', 'prep'), createGame());
+    saved.run.anteVoucherOfferId = 'match-purse-voucher:ante:1';
+    saved.run.anteVoucherSold = true;
+    saved.run.cashoutVoucherRedeemed = true;
+    const result = readSave(serializeSave(saved));
+    expect(result.kind).toBe('valid');
+    if (result.kind !== 'valid') return;
+    expect(result.value.run).toMatchObject({ anteVoucherOfferId: 'match-purse-voucher:ante:1', anteVoucherSold: true, cashoutVoucherRedeemed: true });
+    expect(getAnteVoucherOffer(result.value.run)?.id).toBe('match-purse-voucher:ante:1');
+    expect(buyVoucherOffer({ ...result.value.run, phase: 'shop' }, 'match-purse-voucher:ante:1').cashoutVoucherRedeemed).toBe(true);
+  });
+
+  it('preserves a stale blocked pack across save and rejects wrong-family grants while allowing skip', () => {
+    const base = createAnteRun('legacy-blocked-pack', 'prep');
+    const blocked = { id: 'legacy:strategy-pack', family: 'strategy' as const, sizeId: 'normal' as const, price: 4, status: 'open' as const,
+      offers: ['Strategy: File Scholar', 'Strategy: Capture Focus', 'Strategy: Rook Tempering'] as Consumable[], choice: null, choices: [] };
+    const other = { id: 'legacy:chaturanga-pack', family: 'chaturanga' as const, sizeId: 'normal' as const, price: 4, status: 'sealed' as const,
+      offers: [] as Consumable[], choice: null, choices: [] };
+    const open: AnteRun = { ...base, phase: 'pack', cash: 9, packSlots: [blocked, other], packOfferId: blocked.id, packOfferSold: true,
+      packOffers: [...blocked.offers], activePackId: blocked.id };
+    const restored = roundTrip(open).run;
+    expect(choosePackConsumables(restored, blocked.id, ['Strategy: File Scholar'])).toBe(restored);
+    const skipped = choosePackConsumable(restored, blocked.id, null);
+    expect(skipped).toMatchObject({ phase: 'shop', cash: 9, consumables: [], heldConsumableIds: [], packOfferSold: true });
+
+    const wrongFamily: AnteRun = { ...open, packSlots: [{ ...blocked, id: 'saved:wrong-family', family: 'chaturanga', offers: ['Cards of Chess: Greed', 'Cards of Chess: Deja Vu', 'Cards of Chess: Apocalypse'] }, other],
+      packOfferId: 'saved:wrong-family', packOfferSold: true, packOffers: ['Cards of Chess: Greed', 'Cards of Chess: Deja Vu', 'Cards of Chess: Apocalypse'], activePackId: 'saved:wrong-family' };
+    const wrongRestored = roundTrip(wrongFamily).run;
+    expect(choosePackConsumable(wrongRestored, 'saved:wrong-family', 'Cards of Chess: Greed')).toBe(wrongRestored);
   });
 
   it('migrates schema 9 piece chips to historical bases while preserving identity, modifiers, and replay', () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createAnteRun,
   CATALOG_PROVENANCE,
+  catalogStatusFor,
   PACK_FAMILY_DEFINITIONS,
   seededPackFamily,
   offerRarity,
@@ -76,17 +77,36 @@ describe('source and owner fidelity regressions', () => {
     // substitutions and requires unresolved effects to stay unavailable. Catalog parity alone is
     // not evidence: each negative case checks the source/owner status plus an actual reducer edge.
     expect(CATALOG_PROVENANCE['rook-tempering']).toMatchObject({ provenance: 'source-supported', status: 'eligible', priceConfidence: 'source', rarity: 'common' });
-    expect(CATALOG_PROVENANCE['rarity:legendary']).toMatchObject({ provenance: 'source-supported', status: 'unresolved', rarity: 'legendary', rarityConfidence: 'source', eligibilityConfidence: 'unknown' });
+    expect(CATALOG_PROVENANCE['rarity:legendary']).toMatchObject({ provenance: 'source-supported', status: 'unresolved', rarity: 'legendary', rarityConfidence: 'source', sourceRarityValue: 3, sourceBasePrice: 20, eligibilityConfidence: 'unknown' });
     expect(CATALOG_PROVENANCE['voucher:savings-voucher']?.status).toBe('blocked');
     expect(CATALOG_PROVENANCE['voucher:match-purse-voucher']?.status).toBe('blocked');
     expect(CATALOG_PROVENANCE.recruitment).toMatchObject({ provenance: 'revival-prototype', status: 'blocked' });
     expect(CATALOG_PROVENANCE.strategy).toMatchObject({ provenance: 'revival-prototype', status: 'blocked' });
+    expect(catalogStatusFor('Chessvolution: An Unapproved Variant').status).toBe('blocked');
+    expect(catalogStatusFor('piece-bonus:Queen:99').status).toBe('blocked');
+    expect(catalogStatusFor('Chessvolution: Chaturanji Study')).toMatchObject({ status: 'eligible', priceConfidence: 'unknown', rarity: null, rarityConfidence: 'unknown' });
+    const approvedOfferIds = [
+      'rook-tempering', 'knight-drill', 'chessvolution-chaturanji', 'chessvolution-chaturanga', 'chessvolution-courier-chess',
+      'chessvolution-shatranj', 'chessvolution-xiangqi', 'chessvolution-shogi', 'chessvolution-makruk', 'chessvolution-sittuyin', 'chaturanga-princess',
+    ].sort();
+    const fixedRuntimeOfferIds = [...approvedOfferIds, 'file-scholar', 'capture-focus', 'tempered-rook'].sort();
+    expect(SHOP_OFFERS.map((offer) => offer.id).sort()).toEqual(fixedRuntimeOfferIds);
+    expect(fixedRuntimeOfferIds.filter((id) => catalogStatusFor(id).status === 'eligible')).toEqual(approvedOfferIds);
     expect(PACK_FAMILY_DEFINITIONS.recruitment.reveals.flat()).toContain('Recruitment: Tempered Rook');
 
     const shop = { ...createAnteRun('catalog-gate', 'prep'), phase: 'shop' as const, cash: 50, offers: SHOP_OFFERS };
     const stale = { ...SHOP_OFFERS.find((offer) => offer.id === 'rook-tempering')!, id: 'stale:rook', price: 1, name: 'unverified wrapper' };
     expect(purchaseShopOffer({ ...shop, offers: [stale] }, stale.id)).toBeDefined();
     expect(purchaseShopOffer({ ...shop, offers: [stale] }, stale.id).cash).toBe(shop.cash);
+    const sourceRook = SHOP_OFFERS.find((offer) => offer.id === 'rook-tempering')!;
+    const descriptiveFixtureId = { ...sourceRook, id: 'fixture:plausible-rook' };
+    expect(purchaseShopOffer({ ...shop, offers: [descriptiveFixtureId] }, descriptiveFixtureId.id).cash).toBe(shop.cash);
+    const generatedRook = { ...sourceRook, id: 'catalog-gate:offer:0:0:0:0' };
+    const positive = purchaseShopOffer({ ...shop, offers: [generatedRook] }, generatedRook.id);
+    expect(positive).toMatchObject({ cash: shop.cash - 4, masterCards: [{ cardId: 'rook-tempering' }] });
+    expect(purchaseShopOffer({ ...shop, rerolls: 1, offers: [generatedRook] }, generatedRook.id).cash).toBe(shop.cash);
+    const plausiblePrefixButUnapproved = { ...sourceRook, id: 'catalog-gate:offer:0:0:0:0', bonus: 99 };
+    expect(purchaseShopOffer({ ...shop, offers: [plausiblePrefixButUnapproved] }, plausiblePrefixButUnapproved.id).cash).toBe(shop.cash);
     const held = { ...shop, consumables: ['Chaturanga: Laminated Polish' as const], heldConsumableIds: ['legacy-wrapper'] };
     const blockedHeld = useConsumable(held, 'legacy-wrapper', 'white:r:a1');
     expect(blockedHeld.consumables).toEqual(held.consumables);

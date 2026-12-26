@@ -297,26 +297,28 @@ describe('approved market instance contracts', () => {
     expect(done.packSlots[0]).toMatchObject({ status: 'sold', choices: selected });
   });
 
-  it('draws at most one stable voucher instance per ante and never rerolls it with ordinary offers', () => {
+  it('does not synthesize a voucher identity for a new ante or migration fallback', () => {
     const select = (anteRunModule as unknown as { getAnteVoucherOffer?: (run: ReturnType<typeof createAnteRun>) => { id: string } | null }).getAnteVoucherOffer;
-    expect(select, 'voucher identity must be seeded and stored at ante initialization').toBeTypeOf('function');
+    expect(select).toBeTypeOf('function');
     if (!select) return;
     const base = { ...createAnteRun('voucher-per-ante', 'prep'), phase: 'shop' as const, cash: 20 };
     const firstAnte = [0, 1, 2].map((encounterIndex) => select({ ...base, ante: 1, encounterIndex }));
-    expect(new Set(firstAnte.filter(Boolean).map((offer) => offer!.id)).size).toBeLessThanOrEqual(1);
-    expect(firstAnte[0]?.id).toBe(firstAnte[1]?.id);
-    expect(firstAnte[1]?.id).toBe(firstAnte[2]?.id);
+    expect(firstAnte).toEqual([null, null, null]);
+    expect(base.anteVoucherOfferId).toBe('');
+    expect(base.randomCounters.voucher).toBeUndefined();
     const rerolled = anteRunModule.rerollShop(base);
-    expect(select(rerolled)?.id).toBe(firstAnte[0]?.id);
+    expect(select(rerolled)).toBeNull();
     const nextAnte = select({ ...base, ante: 2, encounterIndex: 3 });
-    expect(nextAnte === null || nextAnte.id !== firstAnte[0]?.id).toBe(true);
-    const purchased = anteRunModule.buyVoucherOffer(base, firstAnte[0]!.id);
+    expect(nextAnte).toBeNull();
+    const purchased = anteRunModule.buyVoucherOffer(base, 'savings-voucher:ante:1');
     expect(purchased.anteVoucherSold).toBe(false);
     expect(purchased.cash).toBe(base.cash);
-    expect(anteRunModule.rerollShop(purchased).anteVoucherOfferId).toBe(firstAnte[0]!.id);
+    expect(anteRunModule.rerollShop(purchased).anteVoucherOfferId).toBe('');
     const nextBlind = anteRunModule.leaveShop(purchased);
+    expect(nextBlind.anteVoucherOfferId).toBe('');
+    expect(nextBlind.randomCounters.voucher).toBeUndefined();
     const nextShop = continueCashOut(recordEngineOutcome({ ...anteRunModule.beginEncounter(nextBlind), turn: 'engine', score: nextBlind.goal }, 'live', 'voucher-second-shop'));
-    expect(getAnteVoucherOffer(nextShop)?.id).toBe(firstAnte[0]?.id);
+    expect(getAnteVoucherOffer(nextShop)).toBeNull();
     expect(nextShop.anteVoucherSold).toBe(false);
   });
 });

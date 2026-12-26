@@ -8,7 +8,7 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, CATALOG_PROVENANCE, CONSUMABLE_DEFINITIONS, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { encounterSelectionCards } from './roguelike/encounterSelection';
@@ -262,14 +262,14 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
     host.append(ante, blinds);
   } else {
     const selected = getAnteVoucherOffer(run);
-    const current = document.createElement('p'); current.className = 'guide-current-ante'; current.textContent = `${currentAnteLabel(run.encounterIndex)} · one seeded voucher offer`;
+    const current = document.createElement('p'); current.className = 'guide-current-ante'; current.textContent = `${currentAnteLabel(run.encounterIndex)} · voucher prototypes are unavailable in new runs`;
     const vouchers = document.createElement('div'); vouchers.className = 'guide-voucher-list';
     for (const offer of [VOUCHER_OFFER, CASHOUT_VOUCHER_OFFER]) {
       const row = document.createElement('article'); row.className = 'guide-voucher-row';
       const title = document.createElement('strong'); title.textContent = offer.name;
       const description = document.createElement('span'); description.textContent = `${offer.description} · $${offer.price}`;
       const state = document.createElement('span'); state.className = 'guide-voucher-state';
-      state.textContent = selected?.id.startsWith(offer.id) ? (run.anteVoucherSold ? 'Current offer · sold' : 'Current ante offer') : 'Not this ante’s offer';
+      state.textContent = selected?.id.startsWith(offer.id) ? `Legacy saved identity · unavailable${run.anteVoucherSold ? ' · previously sold' : ''}` : 'Prototype unavailable';
       row.append(title, description, state); vouchers.append(row);
     }
     host.append(current, vouchers);
@@ -804,7 +804,7 @@ function renderRunTransition(screen: HTMLElement) {
   shopHeading.id = 'shop-heading';
   if (import.meta.env.DEV && devRecruitFixture) { const recruit = run.army.pieces['piece:17']; const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = `Development recruit QA record · phase ${run.phase} · encounter ${run.encounterIndex} · cash $${run.cash} · piece:17 ${recruit?.status ?? 'missing'} · square ${Object.entries(run.army.lineup).find(([, id]) => id === 'piece:17')?.[0] ?? 'none'} · FEN ${run.encounterStartFen}`; screen.append(fixture); }
   const cash = document.createElement('p'); cash.className = 'market-cash'; cash.textContent = `Cash: $${run.cash}`; screen.append(cash);
-  const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; the voucher and pack offers remain available.`; screen.append(subtitle);
+  const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; protected pack identities remain stable.`; screen.append(subtitle);
 
   const collection = document.createElement('section'); collection.className = 'market-collection'; collection.setAttribute('aria-label', 'Owned cards and held consumables');
   const cardsHeading = document.createElement('h3'); cardsHeading.textContent = `Owned Master Cards (${run.masterCards.length}/5)`; collection.append(cardsHeading);
@@ -870,9 +870,9 @@ function renderRunTransition(screen: HTMLElement) {
   const marketShelf = document.createElement('div'); marketShelf.className = 'market-shelf'; marketShelf.append(actionStack, regularShelf); screen.append(marketShelf);
 
   const protectedSlots = document.createElement('div'); protectedSlots.className = 'market-protected';
-  protectedSlots.setAttribute('aria-label', 'Voucher and pack offers');
+  protectedSlots.setAttribute('aria-label', 'Protected pack offers');
   const anteVoucher = getAnteVoucherOffer(run);
-  const visibleAnteVoucher = anteVoucher && CATALOG_PROVENANCE[`voucher:${anteVoucher.id.split(':ante:')[0]}`]?.status === 'eligible' ? anteVoucher : null;
+  const visibleAnteVoucher = anteVoucher && catalogStatusFor(`voucher:${anteVoucher.id.split(':ante:')[0]}`).status === 'eligible' ? anteVoucher : null;
   for (const offer of visibleAnteVoucher ? [visibleAnteVoucher] : []) {
     const baseId = offer.id.split(':ante:')[0];
     const redeemed = run.anteVoucherSold || (baseId === VOUCHER_OFFER.id ? run.voucherRedeemed : run.cashoutVoucherRedeemed);

@@ -128,15 +128,11 @@ export const VOUCHER_OFFER = { id: 'savings-voucher', name: 'Voucher · Savings 
 export const CASHOUT_VOUCHER_OFFER = { id: 'match-purse-voucher', name: 'Voucher · Match Purse', price: 1, description: 'Prototype effect: costs $1 and adds $3 to the next successful match payout, then is consumed.' } as const;
 export const VOUCHER_OFFERS = [VOUCHER_OFFER, CASHOUT_VOUCHER_OFFER] as const;
 export function getAnteVoucherOffer(run: Pick<AnteRun, 'anteVoucherOfferId' | 'ante' | 'seed'>) {
+  if (!run.anteVoucherOfferId) return null;
   const storedAnte = Number(run.anteVoucherOfferId.match(/:ante:(\d+)$/)?.[1]);
-  const id = storedAnte === run.ante ? run.anteVoucherOfferId : `${VOUCHER_OFFERS[Math.floor(seededValue(run.seed, 'voucher', Math.max(0, run.ante - 1)) * VOUCHER_OFFERS.length)].id}:ante:${run.ante}`;
-  const base = VOUCHER_OFFERS.find((offer) => id.startsWith(`${offer.id}:ante:`));
-  return base ? { ...base, id } : null;
-}
-function drawAnteVoucher(seed: string, ante: number, counters: AnteRun['randomCounters']) {
-  const draw = consumeSeed(seed, counters, 'voucher');
-  const base = VOUCHER_OFFERS[Math.floor(draw.value * VOUCHER_OFFERS.length)];
-  return { id: `${base.id}:ante:${ante}`, randomCounters: draw.counters };
+  if (storedAnte !== run.ante) return null;
+  const base = VOUCHER_OFFERS.find((offer) => run.anteVoucherOfferId.startsWith(`${offer.id}:ante:`));
+  return base ? { ...base, id: run.anteVoucherOfferId } : null;
 }
 export const PACK_SIZE_DEFINITIONS: readonly { id: PackSizeId; name: 'Normal' | 'Jumbo' | 'Mega'; offerCount: number; chooseCount: number; price: number }[] = [
   { id: 'normal', name: 'Normal', offerCount: 3, chooseCount: 1, price: 4 },
@@ -157,9 +153,12 @@ export const PACK_FAMILY_DEFINITIONS: Readonly<Record<PackFamily, { name: string
 };
 const PACK_FAMILY_ORDER: readonly PackFamily[] = ['chessvolution', 'chaturanga', 'cards-of-chess'];
 export function eligiblePackConsumables(family: PackFamily): readonly Consumable[] {
-  if (family === 'recruitment') return ['Recruitment: Tempered Rook'];
-  if (family === 'strategy') return ['Strategy: Rook Tempering', 'Strategy: Knight Drill', 'Strategy: File Scholar', 'Strategy: Capture Focus'];
-  if (family === 'chessvolution') return CHESSVOLUTION_CARDS.map(({ name }) => `Chessvolution: ${name} Study` as ChessvolutionStudy);
+  if (family === 'recruitment' || family === 'strategy') return [];
+  if (family === 'chessvolution') return [
+    'Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study', 'Chessvolution: Courier Chess Study',
+    'Chessvolution: Shatranj Study', 'Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study',
+    'Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study',
+  ];
   if (family === 'chaturanga') return ['Chaturanga: The Princess'];
   return ['Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse'];
 }
@@ -181,51 +180,86 @@ export interface CatalogProvenanceStatus {
   rarity: ShopRarity | 'legendary' | null;
   rarityConfidence: CatalogConfidence;
   eligibilityConfidence: CatalogConfidence;
+  sourceRarityValue?: number | null;
+  sourceBasePrice?: number | null;
 }
 const catalogStatus = (provenance: CatalogProvenance, status: CatalogStatus, source: string | null, ownerDecision: string | null,
   priceConfidence: CatalogConfidence, rarity: CatalogProvenanceStatus['rarity'], rarityConfidence: CatalogConfidence, eligibilityConfidence: CatalogConfidence): CatalogProvenanceStatus =>
   ({ provenance, status, source, ownerDecision, priceConfidence, rarity, rarityConfidence, eligibilityConfidence });
+/** Exact allowed offer descriptors. Runtime registries and string prefixes cannot authorize additions. */
+const SHOP_OFFER_FACTS: readonly ShopOffer[] = [
+  { id: 'rook-tempering', name: 'Master Card · The True Rook', price: 4, description: 'Each checking rook adds 20 chips.', kind: 'piece-bonus', piece: 'rook', bonus: 20 },
+  { id: 'knight-drill', name: 'Master Card · The True Knight', price: 4, description: 'Each checking knight adds 30 chips.', kind: 'piece-bonus', piece: 'knight', bonus: 30 },
+  { id: 'chessvolution-chaturanji', name: 'Chessvolution · Chaturanji', price: 4, description: 'Hold a source-named one-use card that raises Direct Check one level.', kind: 'consumable', consumable: 'Chessvolution: Chaturanji Study' },
+  { id: 'chessvolution-chaturanga', name: 'Chessvolution · Chaturanga', price: 4, description: 'Hold a source-named one-use card that raises Capture Bonus one level.', kind: 'consumable', consumable: 'Chessvolution: Chaturanga Study' },
+  { id: 'chessvolution-courier-chess', name: 'Chessvolution · Courier Chess', price: 4, description: 'Hold a source-named one-use card that raises Double Check one level.', kind: 'consumable', consumable: 'Chessvolution: Courier Chess Study' },
+  { id: 'chessvolution-shatranj', name: 'Chessvolution · Shatranj', price: 4, description: 'Hold a source-named one-use card that raises Discovered Check one level.', kind: 'consumable', consumable: 'Chessvolution: Shatranj Study' },
+  { id: 'chessvolution-xiangqi', name: 'Chessvolution · Xiangqi', price: 4, description: 'Hold a source-named one-use card that raises Promotion Check one level.', kind: 'consumable', consumable: 'Chessvolution: Xiangqi Study' },
+  { id: 'chessvolution-shogi', name: 'Chessvolution · Shogi', price: 4, description: 'Hold a source-named one-use card that raises Castling Check one level.', kind: 'consumable', consumable: 'Chessvolution: Shogi Study' },
+  { id: 'chessvolution-makruk', name: 'Chessvolution · Makruk', price: 4, description: 'Hold a source-named one-use card that raises Cross Check one level.', kind: 'consumable', consumable: 'Chessvolution: Makruk Study' },
+  { id: 'chessvolution-sittuyin', name: 'Chessvolution · Sittuyin', price: 4, description: 'Hold a source-named one-use card that raises En Passant Check one level.', kind: 'consumable', consumable: 'Chessvolution: Sittuyin Study' },
+  { id: 'chaturanga-princess', name: 'Chaturanga · The Princess', price: 4, description: 'Hold a one-use source effect that applies the Glass edition to an eligible piece.', kind: 'consumable', consumable: 'Chaturanga: The Princess' },
+];
 /** Single machine-readable authority for new catalog generation and acquisition gates. Unknown source decisions remain explicit. */
 export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus>> = Object.freeze({
-  ...Object.fromEntries(SHOP_OFFERS.map((offer) => {
-    const historicalCard = offer.kind === 'piece-bonus';
-    const recruit = offer.kind === 'recruit';
-    const supportedConsumable = offer.kind === 'consumable' && (offer.consumable === 'Chaturanga: The Princess' || offer.consumable.startsWith('Chessvolution: '));
-    const provenance: CatalogProvenance = historicalCard || supportedConsumable ? (offer.kind === 'consumable' && offer.consumable === 'Chessvolution: Chaturanga Study' ? 'owner-approved' : 'source-supported') : 'revival-prototype';
-    const rarity = offerRarity(offer);
-    return [offer.id, catalogStatus(provenance, provenance === 'revival-prototype' ? 'blocked' : 'eligible', historicalCard ? 'MasterCard.cs' : supportedConsumable ? 'Consumables.cs' : null,
-      offer.kind === 'consumable' && offer.consumable === 'Chessvolution: Chaturanga Study' ? 'Capture bonus interpretation' : null,
-      historicalCard ? 'source' : 'unknown', rarity, historicalCard ? 'source' : 'unknown', historicalCard ? 'source' : 'prototype')];
-  })),
-  ...Object.fromEntries(Object.entries(CONSUMABLE_DEFINITIONS).map(([id]) => {
-    const offered = SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === id);
-    const sourceBacked = id === 'Chaturanga: The Princess' || id === 'Cards of Chess: Deja Vu' || id === 'Cards of Chess: Greed' || id === 'Cards of Chess: Apocalypse' || id.startsWith('Chessvolution:');
-    const legacy = id === 'Cards of Chess: Sacrifice!' || id === 'Recruitment: Reserve Knight' || id === 'Cards of Chess: Sacrifice Pair' || id === 'Cards of Chess: Sacrifice Trio' || id.startsWith('Chessvolution: Singly') || id.startsWith('Chessvolution: Doubly') || id === 'Chessvolution: Chaturanga';
-    const supportedPackCard = id === 'Cards of Chess: Deja Vu' || id === 'Cards of Chess: Greed' || id === 'Cards of Chess: Apocalypse';
-    const eligible = !legacy && (offered || supportedPackCard);
-    return [id, catalogStatus(legacy ? 'legacy-only' : sourceBacked ? 'source-supported' : 'revival-prototype', eligible ? 'eligible' : legacy ? 'held-only' : sourceBacked ? 'unresolved' : 'blocked', sourceBacked ? 'Consumables.cs' : null, null, 'unknown', null, 'unknown', eligible ? (offered ? 'owner' : 'source') : 'unknown')];
-  })),
-  ...Object.fromEntries(Object.entries(PACK_FAMILY_DEFINITIONS).map(([id]) => [id, catalogStatus(
-    id === 'chaturanga' || id === 'cards-of-chess' || id === 'chessvolution' ? 'source-supported' : 'revival-prototype',
-    id === 'chaturanga' || id === 'cards-of-chess' || id === 'chessvolution' ? 'eligible' : 'blocked',
-    id === 'chaturanga' || id === 'cards-of-chess' || id === 'chessvolution' ? 'Consumables.cs' : null, null, 'unknown', null, 'unknown', 'unknown')])) ,
+  'rook-tempering': catalogStatus('source-supported', 'eligible', 'MasterCard.cs:31–50,75', null, 'source', 'common', 'source', 'source'),
+  'knight-drill': catalogStatus('source-supported', 'eligible', 'MasterCard.cs:31–50,78', null, 'source', 'common', 'source', 'source'),
+  'file-scholar': catalogStatus('revival-prototype', 'blocked', null, null, 'unknown', null, 'unknown', 'unknown'),
+  'capture-focus': catalogStatus('revival-prototype', 'blocked', null, null, 'unknown', null, 'unknown', 'unknown'),
+  'tempered-rook': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
+  'chessvolution-chaturanji': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'chessvolution-chaturanga': catalogStatus('owner-approved', 'eligible', 'Consumables.cs:204–227', 'Capture bonus mapping', 'unknown', null, 'unknown', 'owner'),
+  'chessvolution-courier-chess': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'chessvolution-shatranj': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'chessvolution-xiangqi': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'chessvolution-shogi': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'chessvolution-makruk': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'chessvolution-sittuyin': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'chaturanga-princess': catalogStatus('source-supported', 'eligible', 'Consumables.cs:54–89', null, 'unknown', null, 'unknown', 'source'),
+  'Chessvolution: Chaturanji Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'Chessvolution: Chaturanga Study': catalogStatus('owner-approved', 'eligible', 'Consumables.cs:204–227', 'Capture bonus mapping', 'unknown', null, 'unknown', 'owner'),
+  'Chessvolution: Courier Chess Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'Chessvolution: Shatranj Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'Chessvolution: Xiangqi Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'Chessvolution: Shogi Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'Chessvolution: Makruk Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'Chessvolution: Sittuyin Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  'Chaturanga: The Princess': catalogStatus('source-supported', 'eligible', 'Consumables.cs:54–89', null, 'unknown', null, 'unknown', 'source'),
+  'Cards of Chess: Deja Vu': catalogStatus('source-supported', 'eligible', 'Consumables.cs:140', null, 'unknown', null, 'unknown', 'source'),
+  'Cards of Chess: Greed': catalogStatus('source-supported', 'eligible', 'Consumables.cs:173', 'One $25 payment total', 'unknown', null, 'unknown', 'owner'),
+  'Cards of Chess: Apocalypse': catalogStatus('source-supported', 'eligible', 'Consumables.cs:183–201', null, 'unknown', null, 'unknown', 'source'),
+  'Chessvolution: Chaturanga': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'unknown'),
+  'Chaturanga: Direct Study': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
+  'Chaturanga: Capture Study': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'unknown'),
+  'Chaturanga: Knight Drill': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
+  'Chaturanga: Tempered Training': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
+  'Chaturanga: Laminated Polish': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
+  'Cards of Chess: Sacrifice!': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:140', null, 'unknown', null, 'unknown', 'unknown'),
+  'Cards of Chess: Sacrifice Pair': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:173', null, 'unknown', null, 'unknown', 'unknown'),
+  'Cards of Chess: Sacrifice Trio': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:173', null, 'unknown', null, 'unknown', 'unknown'),
+  'Recruitment: Tempered Rook': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
+  'Recruitment: Reserve Knight': catalogStatus('legacy-only', 'held-only', null, null, 'unknown', null, 'unknown', 'unknown'),
+  'Strategy: Rook Tempering': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
+  'Strategy: Knight Drill': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
+  'Strategy: File Scholar': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
+  'Strategy: Capture Focus': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
+  recruitment: catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
+  strategy: catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'prototype', 'prototype'),
+  chessvolution: catalogStatus('source-supported', 'eligible', 'Consumables.cs:338–370', null, 'unknown', null, 'unknown', 'source'),
+  chaturanga: catalogStatus('source-supported', 'eligible', 'Consumables.cs:338–370', null, 'unknown', null, 'unknown', 'source'),
+  'cards-of-chess': catalogStatus('source-supported', 'eligible', 'Consumables.cs:338–370', null, 'unknown', null, 'unknown', 'source'),
   'voucher:savings-voucher': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'unknown'),
   'voucher:match-purse-voucher': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'unknown'),
-  'rarity:legendary': catalogStatus('source-supported', 'unresolved', 'MasterCard.cs:14–50', null, 'source', 'legendary', 'source', 'unknown'),
+  'rarity:legendary': { ...catalogStatus('source-supported', 'unresolved', 'MasterCard.cs:14–50', null, 'source', 'legendary', 'source', 'unknown'), sourceRarityValue: 3, sourceBasePrice: 20 },
 });
-export function catalogStatusFor(id: string): CatalogProvenanceStatus | undefined { return CATALOG_PROVENANCE[id]; }
+const UNKNOWN_CATALOG_STATUS = catalogStatus('unresolved', 'blocked', null, null, 'unknown', null, 'unknown', 'unknown');
+export function catalogStatusFor(id: string): CatalogProvenanceStatus { return CATALOG_PROVENANCE[id] ?? UNKNOWN_CATALOG_STATUS; }
 function catalogAllowsOffer(offer: ShopOffer, run?: AnteRun): boolean {
-  const source = SHOP_OFFERS.find((candidate) => candidate.kind === offer.kind && candidate.name === offer.name && candidate.description === offer.description && candidate.price === offer.price &&
-    (candidate.kind === 'consumable' && offer.kind === 'consumable' ? candidate.consumable === offer.consumable :
-      candidate.kind === 'piece-bonus' && offer.kind === 'piece-bonus' ? candidate.piece === offer.piece && candidate.bonus === offer.bonus :
-        candidate.kind === 'category' && offer.kind === 'category' ? candidate.category === offer.category :
-          candidate.kind === 'recruit' && offer.kind === 'recruit' ? candidate.definitionId === offer.definitionId :
-            candidate.kind === 'master-card' && offer.kind === 'master-card' ? candidate.cardId === offer.cardId : false));
-  if (!source || CATALOG_PROVENANCE[source.id]?.status !== 'eligible') return false;
-  if (offer.id === source.id) return true;
-  // Unit/QA fixtures can use descriptive IDs. Persisted generated IDs are recognized by their
-  // stable seeded shape and must belong to this exact encounter/reroll generation.
-  if (!/^.+:offer:\d+:\d+:\d+:\d+$/.test(offer.id)) return true;
+  const registered = SHOP_OFFER_FACTS.find((fact) => fact.name === offer.name && fact.price === offer.price && fact.description === offer.description && fact.kind === offer.kind &&
+    (fact.kind === 'consumable' && offer.kind === 'consumable' ? fact.consumable === offer.consumable :
+      fact.kind === 'piece-bonus' && offer.kind === 'piece-bonus' ? fact.piece === offer.piece && fact.bonus === offer.bonus : false));
+  if (!registered || catalogStatusFor(registered.id).status !== 'eligible') return false;
+  if (offer.id === registered.id) return true;
   if (!run) return false;
   const prefix = `${run.seed}:offer:${run.encounterIndex}:${run.rerolls}:`;
   const suffix = offer.id.startsWith(prefix) ? offer.id.slice(prefix.length) : '';
@@ -387,9 +421,8 @@ export function createAnteRun(seed = 'checkmate-default-seed', initialPhase: 'pl
   const army = createInitialArmy();
   const start = buildEncounterPosition(army, 0);
   if ('reason' in start) throw new Error(start.reason);
-  const voucher = drawAnteVoucher(seed, 1, {});
-  return { ante: 1, seed, randomCounters: voucher.randomCounters, encounterIndex: 0, encounterStartFen: start.fen, army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
-    cash: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: voucher.id, anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
+  return { ante: 1, seed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
+    cash: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     boss: initialBossState(bossForOrdinal(seed, 0).id), bossOrdinal: 1,
     message: 'Opening Match · Small Blind. Review the quota and opponent tier, then begin.' };
@@ -531,7 +564,7 @@ export function rerollShop(run: AnteRun): AnteRun {
   const rerolls = run.rerolls + 1;
   const generated = offersForShop(run, rerolls);
   return { ...run, cash: run.cash - cost, rerolls, offers: generated.offers, randomCounters: generated.randomCounters, purchasedThisShop: [],
-    message: `Regular offers rerolled for $${cost}. The seeded voucher and both protected pack slots stayed in place; next reroll costs $${cost + 1}.` };
+    message: `Regular offers rerolled for $${cost}. Both protected pack slots stayed in place; next reroll costs $${cost + 1}.` };
 }
 
 export function buyVoucher(run: AnteRun): AnteRun {
@@ -542,7 +575,7 @@ export function buyVoucherOffer(run: AnteRun, offerId: string): AnteRun {
   const selected = getAnteVoucherOffer(run);
   if (!selected || run.anteVoucherSold || (offerId !== selected.id && offerId !== selected.id.split(':ante:')[0])) return run;
   const baseId = selected.id.split(':ante:')[0];
-  if (CATALOG_PROVENANCE[`voucher:${baseId}`]?.status !== 'eligible') return { ...run, message: `${selected.name} is blocked: its source effect and eligibility are unresolved.` };
+  if (catalogStatusFor(`voucher:${baseId}`).status !== 'eligible') return { ...run, message: `${selected.name} is blocked: its source effect and eligibility are unresolved.` };
   if (baseId === VOUCHER_OFFER.id) {
     if (run.voucherRedeemed || run.cash < VOUCHER_OFFER.price) return run;
     return { ...run, cash: run.cash - VOUCHER_OFFER.price, voucherRedeemed: true, anteVoucherSold: true, message: 'Savings Mark redeemed. Future match interest cap is $4.' };
@@ -559,7 +592,7 @@ export function buyPack(run: AnteRun, offerInstanceId: string): AnteRun {
   if (run.phase !== 'shop') return run;
   const slot = run.packSlots.find((offer) => offer.id === offerInstanceId);
   const size = slot && packSizeForSlot(slot);
-  if (!slot || !size || slot.status !== 'sealed' || CATALOG_PROVENANCE[slot.family]?.status !== 'eligible' || run.cash < slot.price || run.consumables.length + size.chooseCount > 2) return run;
+  if (!slot || !size || slot.status !== 'sealed' || catalogStatusFor(slot.family).status !== 'eligible' || run.cash < slot.price || run.consumables.length + size.chooseCount > 2) return run;
   let randomCounters = run.randomCounters;
   let reveal: Consumable[] = [];
   if (slot.sizeId === 'legacy') {
@@ -582,7 +615,10 @@ export function choosePackConsumables(run: AnteRun, offerInstanceId: string, sel
   const slot = run.packSlots.find((offer) => offer.id === offerInstanceId);
   const size = slot && packSizeForSlot(slot);
   if (run.phase !== 'pack' || !slot || !size || slot.status !== 'open' || offerInstanceId !== run.activePackId) return run;
-  if (selected.some((item) => CATALOG_PROVENANCE[item]?.status !== 'eligible')) return run;
+  if (selected.length) {
+    const familyCards = eligiblePackConsumables(slot.family);
+    if (catalogStatusFor(slot.family).status !== 'eligible' || selected.some((item) => catalogStatusFor(item).status !== 'eligible' || !familyCards.includes(item))) return run;
+  }
   if (selected.length !== 0 && selected.length !== size.chooseCount) return run;
   if (run.consumables.length + selected.length > 2) return run;
   const remaining = [...slot.offers];
@@ -606,7 +642,7 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
   const transactionId = eventId || `consume-held:${heldId}`;
   if (run.processedEventIds.includes(transactionId) || consumableUseReason(run, run.consumables[index])) return run;
   const consumable = run.consumables[index];
-  if (CATALOG_PROVENANCE[consumable]?.status !== 'eligible') return { ...run, message: `${consumable} is held for compatibility; its acquisition/effect status does not permit use.` };
+  if (catalogStatusFor(consumable).status !== 'eligible') return { ...run, message: `${consumable} is held for compatibility; its acquisition/effect status does not permit use.` };
   const finish = (next: AnteRun): AnteRun => withEvent({ ...next, consumables: run.consumables.filter((_, i) => i !== index), heldConsumableIds: run.consumables.map((_, i) => heldConsumableId(run, i)).filter((_, i) => i !== index) }, transactionId);
   if (consumable === 'Chaturanga: Knight Drill') return finish({ ...run, permanentPieceChipBonus: { ...run.permanentPieceChipBonus, knight: run.permanentPieceChipBonus.knight + 2 }, message: 'Knight Drill used. Checking knights gain +2 provisional chips.' });
   if (consumable === 'Chaturanga: Tempered Training') {
@@ -779,8 +815,7 @@ export function leaveShop(run: AnteRun): AnteRun {
   const boss = startsNextAnte ? initialBossState(bossForOrdinal(run.seed, bossOrdinal).id) : run.boss;
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
-  const voucher = next.ante !== run.ante ? drawAnteVoucher(run.seed, next.ante, run.randomCounters) : null;
-  return { ...run, ...(voucher ? { anteVoucherOfferId: voucher.id, anteVoucherSold: false, randomCounters: voucher.randomCounters } : {}), boss, bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: 4, goal: next.goal, movesLeft: MOVES_PER_ANTE,
+  return { ...run, boss, bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: 4, goal: next.goal, movesLeft: MOVES_PER_ANTE,
     cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${next.goal} points · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }

@@ -8,7 +8,6 @@ import {
 import { getAnteEngineConfig } from '../src/engine/anteStrength';
 import { encounterAt } from '../src/roguelike/progression';
 import { rosterCount } from '../src/roguelike/army';
-import { seededValue } from '../src/roguelike/seeded';
 import { getAnteVoucherOffer } from '../src/roguelike/anteRun';
 
 const directFen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
@@ -116,19 +115,22 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(createAnteRun()).toMatchObject({ phase: 'playing', turn: 'player', cash: 0, cashOut: 0, movesLeft: MOVES_PER_ANTE });
   });
 
-  it('blocks source-unresolved voucher effects and keeps protected offer identity across rerolls', () => {
-    const seed = Array.from({ length: 100 }, (_, i) => `savings-seed-${i}`).find((value) => seededValue(value, 'voucher', 0) < 0.5)!;
-    const shop = continueCashOut(engineReply({ ...createAnteRun(seed), cash: 20, score: MATCH_GOALS[0] }));
-    const voucher = buyVoucherOffer(shop, getAnteVoucherOffer(shop)!.id);
-    expect(voucher).toMatchObject({ cash: shop.cash, voucherRedeemed: false, anteVoucherSold: false });
-    expect(buyVoucher(voucher).cash).toBe(voucher.cash);
+  it('does not assign, reroll, or purchase unresolved voucher identities', () => {
+    const start = createAnteRun('no-voucher-draw');
+    expect(start.anteVoucherOfferId).toBe('');
+    expect(start.randomCounters.voucher).toBeUndefined();
+    expect(getAnteVoucherOffer(start)).toBeNull();
+    const shop = continueCashOut(engineReply({ ...start, cash: 20, score: MATCH_GOALS[0] }));
+    const voucher = buyVoucherOffer(shop, VOUCHER_OFFER.id);
+    expect(voucher).toBe(shop);
+    expect(buyVoucher(voucher)).toBe(voucher);
     const packId = shop.packOfferId;
     const rerolled = rerollShop(shop);
     expect(rerolled.cash).toBe(shop.cash - REROLL_START_COST);
     expect(rerolled.offers.map((offer) => offer.id)).not.toEqual(shop.offers.map((offer) => offer.id));
     expect(rerolled.packOfferId).toBe(packId);
     expect(rerolled.packOfferSold).toBe(false);
-    expect(rerolled.message).toContain('The seeded voucher and both protected pack slots stayed in place');
+    expect(rerolled.message).toContain('Both protected pack slots stayed in place');
     expect(rerollShop(rerolled).cash).toBe(rerolled.cash - 6);
     const nextMatch = beginEncounter(leaveShop(voucher));
     const cleared = engineReply({ ...nextMatch, cash: 20, score: MATCH_GOALS[1], movesLeft: 40 });
@@ -142,7 +144,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const alphaB = fromSeed('alpha');
     const beta = fromSeed('beta');
     expect(alphaA.offers).toEqual(alphaB.offers);
-    expect(alphaA.randomCounters).toEqual({ 'pack-market': 2, shop: 6, voucher: 1, 'pack-size': 2 });
+    expect(alphaA.randomCounters).toEqual({ 'pack-market': 2, shop: 6, 'pack-size': 2 });
     expect(alphaA.offers.map((offer) => offer.name)).not.toEqual(beta.offers.map((offer) => offer.name));
     expect(alphaA.randomCounters?.pack).toBeUndefined();
   });
@@ -197,24 +199,21 @@ describe('Small → Big → Boss run and shop transactions', () => {
     }
   });
 
-  it('does not grant the unresolved Match Purse prototype', () => {
-    const seed = Array.from({ length: 100 }, (_, i) => `purse-seed-${i}`).find((value) => seededValue(value, 'voucher', 0) >= 0.5)!;
-    const shop = continueCashOut(engineReply({ ...createAnteRun(seed), cash: 20, score: MATCH_GOALS[0] }));
-    const purchased = buyVoucherOffer(shop, getAnteVoucherOffer(shop)!.id);
+  it('does not grant or seed the unresolved Match Purse prototype', () => {
+    const start = createAnteRun('no-purse-draw');
+    const shop = continueCashOut(engineReply({ ...start, cash: 20, score: MATCH_GOALS[0] }));
+    const purchased = buyVoucherOffer(shop, CASHOUT_VOUCHER_OFFER.id);
     expect(CASHOUT_VOUCHER_OFFER).toMatchObject({ price: 1 });
-    expect(purchased).toMatchObject({ cash: shop.cash, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, anteVoucherSold: false });
-    expect(buyVoucherOffer(purchased, CASHOUT_VOUCHER_OFFER.id).cash).toBe(purchased.cash);
+    expect(purchased).toBe(shop);
+    expect(getAnteVoucherOffer(shop)).toBeNull();
     const insufficient = { ...shop, cash: 0 };
     expect(buyVoucherOffer(insufficient, CASHOUT_VOUCHER_OFFER.id).cash).toBe(0);
   });
 
   it('keeps unresolved voucher prototypes out of payout arithmetic', () => {
-    for (let startingCash = 0; startingCash <= 100; startingCash++) {
-      const seed = Array.from({ length: 100 }, (_, i) => `purse-check-${i}`).find((value) => seededValue(value, 'voucher', 0) >= 0.5)!;
-      const shop = continueCashOut(engineReply({ ...createAnteRun(seed), cash: startingCash, score: MATCH_GOALS[0] }));
-      expect(buyVoucherOffer(shop, getAnteVoucherOffer(shop)!.id)).toMatchObject({ cash: shop.cash, cashoutVoucherRedeemed: false });
-      expect(shop.cashOutBreakdown?.cashoutVoucherBonus).toBe(0);
-    }
+    const shop = continueCashOut(engineReply({ ...createAnteRun('no-purse-payout'), cash: 50, score: MATCH_GOALS[0] }));
+    expect(buyVoucherOffer(shop, CASHOUT_VOUCHER_OFFER.id)).toBe(shop);
+    expect(shop.cashOutBreakdown?.cashoutVoucherBonus).toBe(0);
   });
 
   it('blocks unsupported Master Card offers while preserving source True cards', () => {
