@@ -388,27 +388,40 @@ Scholar’s Lesson examines actual checking attackers, not merely a Queen that m
 
 Test-first evidence: legal score-entry regressions ran against `e58ade74d076210fbf3fe8d53a52b3536c56205d` before definitions were added and failed because the new typed registry IDs were absent. Acceptance covers f7 and alternate seventh-rank Queen checkers, White move 1/5 versus 6, a legal noncheck returning no score, fewer versus equal Pawn counts, and material advantage above threshold versus a one-point advantage. Registry/shop/save-reload, Field Guide, source-fidelity, and dev-console grant integration are included.
 
+## Owner-approved stateful/economy Common trial cohort
+
+These four owner-reviewed Gemini proposals are Common trial implementations, not historical source mechanics or balance. Each costs $4 and sells for $2; all are excluded from copying and Master Pack output. Their state changes occur only at existing committed transaction boundaries.
+
+| Card | Approved effect and transaction |
+|---|---|
+| Pawn Broker (C36, previously Purse) | Adds $2 as a separate cash-out line only when the encounter is actually cleared. Draw, skip, and loss pay $0. Cash is credited once by the existing collect-cash-out transaction. |
+| Check Tax (C37) | Adds $1 immediately for each committed scored check, tracked in a separate cumulative `checkTaxEarned` ledger and included in held cash. Suppressed and nonchecking moves earn nothing; event IDs guard duplicate commits. Draw retains earned cash. No second terminal payout is added. |
+| Capture Rebate (C40) | Adds $1 immediately on an actual White capture of a Black Pawn, capped at five per encounter. The legal move transaction supplies the captured piece type; the existing event guard makes each event idempotent. Normal capture income remains independent. The cap resets when the next encounter starts. |
+| Bargain Hunter (C41) | Reduces the first successful paid regular-offer reroll in a shop by $1. Existing reroll count is the per-shop boundary; rejected rerolls do not increment it or use the reduction. Price is floored at $0 and no future Ticket stacking policy is introduced. |
+
+These cards have `copyEligible: false`; payment, discount, and cash growth do not copy. Schema 13 persists and validates the separate check-tax amount/event ledger and the per-encounter capture-rebate amount/event ledger. Those event lists preserve card idempotency independently from the bounded general event cache. Schema-12 and earlier saves migrate with zero values and empty event lists; prior cash-out receipts receive a zero Pawn Broker line, preserving their total. The cash-out receipt displays Pawn Broker separately, and the run HUD labels Check Tax as already earned. Pack output remains disabled for all Master Card trials.
+
+Test-first evidence: reducer and legal-move tests ran before these definitions/state changes and failed at the absent transaction effects. Acceptance covers win/draw/loss/skip outcomes; repeated Check Tax and capture events, suppressed checks, draw retention, Pawn versus non-Pawn legal captures, the five-rebate cap and next-encounter reset, failed and paid rerolls, second-reroll price, schema-12 migration, shop purchase/save-reload, Field Guide, dev-console grants, and provenance.
+
 ## Common proposal roster coverage checkpoint C01–C60
 
-This checkpoint records only candidate numbers and decisions established in this bounded work. “Live” means present as an owner-approved Common trial definition, not historical provenance or a final balance claim. Candidate numbers without an established name/trigger are left unimplemented. All live trial cards keep `packEligible: false`; no Master Pack output family or odds are approved here.
+This checkpoint uses the exact reviewed candidate mapping. “Live” means present as the stated historical card or owner-approved Common trial; it does not claim final balance. Stateful cards outside this completed cohort remain unimplemented, and every reviewed trial stays excluded from packs.
 
 | C numbers | Coverage |
 |---|---|
-| C01–C09 | Live: Tempo, Sharp Eye, Direct Pressure, Hidden Blade, Twin Strike, Captured Spoils, Quiet Check, First Strike, Closing Blow. |
-| C10–C12 | Not assigned in the reviewed scope captured here; no trigger or effect inferred. |
-| C13–C14 | Live: Pawn’s Ambition and Drawbridge. |
-| C15–C16 | Not assigned in the reviewed scope captured here; no trigger or effect inferred. |
-| C17–C28 | Live: Checkmate Flourish, Opening Salvo, Patience, Even Tempo, Odd Tempo, Light-Square Maestro, Dark-Square Maestro, Center Control, Edge Raider, Enemy Territory, Long Shot, and Point-Blank Check. C29 remains unresolved because no name or trigger was approved. |
-| C30–C35 | Live: Knight on the Rim (C30), Fianchetto Watch, Connected Rooks, Passed Pawn Pride, Minor Piece Harmony, and Heavy Artillery. |
-| C36–C43 | Not assigned in the reviewed scope captured here; no trigger or effect inferred. |
-| C44–C47 | Live: Interest Keeper (C44), Aura Polish (C46), and Fragile Flair (C47). C44 reads pre-move cash; it has an economy snapshot dependency but adds no cash. C45 has no established proposal in this checkpoint. |
-| C48–C49 | C48 remains deferred until Glass shatter and retrigger semantics are settled. Plastic Fantastic (C49) is live. |
-| C50–C56 | Live: Full Ranks, Pawn Shield, Royal Escort, Scholar’s Lesson, Rush to Judgment, Pawn Gambit, and Material Edge. |
-| C57 | Deferred because initial-material normalization has not been resolved. |
-| C58–C59 | Not assigned in the reviewed scope captured here; no trigger or effect inferred. |
-| C60 | Packed Satchel is live and reads the pre-move consumable inventory; it has an inventory-state dependency but performs no inventory mutation. |
+| C01–C05 | Historical live Commons: True Knight, True Rook, True Pawn, True Bishop, True Queen. |
+| C06–C16 | Live trial: Tempo, Sharp Eye, First Strike, Closing Blow, Direct Pressure, Hidden Blade, Twin Strike, Pawn’s Ambition, Drawbridge, Captured Spoils, Quiet Check, respectively. |
+| C17–C28 | Live trial: Checkmate Flourish, Opening Salvo, Patience, Even Tempo, Odd Tempo, Light-Square Maestro, Dark-Square Maestro, Center Control, Edge Raider, Enemy Territory, Long Shot, Point-Blank Check. |
+| C29 | Deferred: no name or trigger decision. |
+| C30–C35 | Live trial: Knight on the Rim, Fianchetto Watch, Connected Rooks, Passed Pawn Pride, Minor Piece Harmony, Heavy Artillery. |
+| C36–C43 | C36 Purse (implemented as Pawn Broker), C37 Check Tax, C40 Capture Rebate, and C41 Bargain Hunter are live. C38 Quick Win Bonus, C39 Thrifty Tactician, C42 Frugal Guard, and C43 Salvage Rights are reviewed stateful/economy proposals but remain unimplemented; their exact mechanics are not in this bounded approval. |
+| C44–C49 | C44 Interest Keeper, C46 Aura Polish, C47 Fragile Flair, and C49 Plastic Fantastic are live. C45 Pack Rat is deferred pending typed pack support. C48 Red Head Stamp is deferred until Glass shatter/retrigger semantics are settled. |
+| C50–C56 | Live trial: Full Ranks, Pawn Shield, Royal Escort, Scholar’s Lesson, Rush to Judgment, Pawn Gambit, Material Edge. |
+| C57 | Underdog Grit deferred because initial-material normalization is unresolved. |
+| C58–C59 | Tempo Gainer and Patient Setup deferred pending committed White-move gap tracking. |
+| C60 | Packed Satchel is live and reads existing pre-move consumable inventory without consuming it. |
 
-The implemented pure-scoring set is C01–C09, C13–C14, C17–C28, C30–C35, C44, C46–C47, C49–C56, and C60. Remaining explicitly unresolved decisions are C29 (name/trigger), C48 (Glass lifecycle semantics), and C57 (initial-material normalization). C10–C12, C15–C16, C36–C43, C45, and C58–C59 lack a reviewed identity/trigger in the bounded evidence above and are unimplemented; they are not asserted as historical or stateful. Pack dependency remains unresolved globally, so every trial definition stays excluded from packs.
+U01–U05 False cards are historical live Common cards and are not C-numbered. The live C-number set is C01–C28, C30–C37, C40–C41, C44, C46–C47, C49–C56, and C60. Deferred decisions are C29, C45, C48, C57, C58, and C59. Reviewed but not implemented are C38, C39, C42, and C43. Pack generation remains unresolved globally and disabled for every trial card.
 
 ## Cash-out and encounter progression corrective checkpoint
 

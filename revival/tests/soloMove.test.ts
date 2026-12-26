@@ -50,6 +50,21 @@ describe('single solo player move transaction', () => {
     expect(game.history()).toHaveLength(1);
   });
 
+  it('passes the actual captured Black Pawn identity into the rebate transaction', () => {
+    const pawnCapture = createGame('4k3/8/8/8/p7/8/8/R3K3 w - - 0 1');
+    const source = { ...createAnteRun('pawn-capture-rebate'), boardIds: { a1: 'white:r:a1', e1: 'white:k:e1', e8: 'black:0:back:e8', a4: 'black:0:back:a4' },
+      masterCards: [{ id: 'capture-rebate:owned', cardId: 'capture-rebate' as never }] };
+    const result = commitSoloPlayerMove(source, pawnCapture, 'a1', 'a4', undefined, 'rebate:white-takes-black-pawn');
+    expect(result?.move.captured).toBe('p');
+    expect(result?.run).toMatchObject({ cash: 2, captureCashEarned: 1, captureRebateEarned: 1 });
+
+    const rookCapture = createGame('4k3/8/8/8/r7/8/8/R3K3 w - - 0 1');
+    const noRebateSource = { ...source, seed: 'rook-is-not-pawn', masterCards: source.masterCards };
+    const noRebate = commitSoloPlayerMove(noRebateSource, rookCapture, 'a1', 'a4', undefined, 'rebate:white-takes-black-rook');
+    expect(noRebate?.move.captured).toBe('r');
+    expect(noRebate?.run).toMatchObject({ cash: 5, captureCashEarned: 5, captureRebateEarned: 0 });
+  });
+
   it('applies checkmate and draw precedence through the same one-move transaction', () => {
     const mate = createGame('7k/7p/5KQ1/8/8/8/8/8 w - - 0 1');
     const source = createAnteRun();

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, eligiblePackConsumables, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, selectHierarchicalOffer,
-  beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, purchaseShopOffer, shopOfferBlockReason, packOfferBlockReason, reorderMasterCard, sellMasterCard,
+  beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, purchaseShopOffer, shopOfferBlockReason, packOfferBlockReason, reorderMasterCard, sellMasterCard, skipBlind,
   recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable, consumableUseReason, repositionRunPiece,
-  type Consumable,
+  type AnteRun, type Consumable,
 } from '../src/roguelike/anteRun';
 import { getAnteEngineConfig } from '../src/engine/anteStrength';
 import { encounterAt } from '../src/roguelike/progression';
@@ -36,6 +36,61 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(captured.cashOutBreakdown?.captureCashEarned).toBe(3);
     expect(captured.cashOutBreakdown?.total).toBe(captured.cashOutBreakdown!.base + captured.cashOutBreakdown!.unusedMoves + captured.cashOutBreakdown!.interest);
     expect(recordPlayerMove(captured, null, 'draw', 'capture-cash:one', null, 3)).toBe(captured);
+  });
+
+  it('pays Pawn Broker only in a real cleared-match cash-out line', () => {
+    const card = { id: 'pawn-broker:owned', cardId: 'pawn-broker' as never };
+    const holding = { ...createAnteRun('pawn-broker-win'), masterCards: [card], cash: 4 };
+    const won = engineReply({ ...holding, score: holding.goal });
+    expect(won).toMatchObject({ phase: 'cashout', cash: 4, cashOutBreakdown: { pawnBrokerBonus: 2, total: 11 } });
+    const collected = continueCashOut(won);
+    expect(collected.cash).toBe(15);
+    expect(continueCashOut(collected)).toBe(collected);
+
+    const draw = recordPlayerMove({ ...holding, turn: 'player' }, null, 'draw', 'pawn-broker:draw');
+    expect(draw).toMatchObject({ phase: 'cashout', cash: 4, cashOutBreakdown: { pawnBrokerBonus: 0 } });
+    const loss = recordPlayerMove({ ...holding, turn: 'player' }, null, 'checkmate', 'pawn-broker:loss');
+    expect(loss).toMatchObject({ phase: 'lost', cash: 4, cashOutBreakdown: null });
+    expect(skipBlind({ ...holding, phase: 'prep' })).toMatchObject({ phase: 'prep', cash: 4, cashOutBreakdown: null });
+  });
+
+  it('credits Check Tax only for a committed scored check and keeps its separate ledger through draws and reloads', () => {
+    const card = { id: 'check-tax:owned', cardId: 'check-tax' as never };
+    const start = { ...createAnteRun('check-tax-ledger'), masterCards: [card], cash: 3 };
+    const scored = recordPlayerMove(start, check(), 'live', 'check-tax:scored');
+    expect(scored).toMatchObject({ cash: 4, checkTaxEarned: 1 });
+    expect(recordPlayerMove({ ...scored, turn: 'player' }, check(), 'live', 'check-tax:scored')).toMatchObject({ cash: 4, checkTaxEarned: 1 });
+    expect(recordPlayerMove({ ...scored, turn: 'player', processedEventIds: [] }, check(), 'live', 'check-tax:scored')).toMatchObject({ cash: 4, checkTaxEarned: 1 });
+    const suppressed = recordPlayerMove({ ...scored, turn: 'player' }, null, 'live', 'check-tax:suppressed', null, 0, true);
+    expect(suppressed).toMatchObject({ cash: 4, checkTaxEarned: 1 });
+    const drawn = recordPlayerMove({ ...suppressed, turn: 'player' }, null, 'draw', 'check-tax:draw');
+    expect(drawn).toMatchObject({ cash: 4, checkTaxEarned: 1, cashOutBreakdown: { total: 0 } });
+  });
+
+  it('caps Capture Rebate at five paid Black Pawn captures per encounter and resets the cap next encounter', () => {
+    const card = { id: 'capture-rebate:owned', cardId: 'capture-rebate' as never };
+    const engineCapture = recordEngineOutcome({ ...createAnteRun('capture-rebate-engine'), masterCards: [card], turn: 'engine' }, 'live', 'capture-rebate:black-capture');
+    expect(engineCapture).toMatchObject({ cash: 0, captureRebateEarned: 0 });
+    let state: AnteRun = { ...createAnteRun('capture-rebate-cap'), masterCards: [card] };
+    const first = recordPlayerMove({ ...state, turn: 'player' }, null, 'live', 'capture-rebate:exact-once', null, 0, false, true);
+    expect(recordPlayerMove({ ...first, turn: 'player' }, null, 'live', 'capture-rebate:exact-once', null, 0, false, true)).toMatchObject({ cash: 1, captureRebateEarned: 1 });
+    expect(recordPlayerMove({ ...first, turn: 'player', processedEventIds: [] }, null, 'live', 'capture-rebate:exact-once', null, 0, false, true)).toMatchObject({ cash: 1, captureRebateEarned: 1 });
+    state = first;
+    for (let index = 1; index <= 6; index++) state = recordPlayerMove({ ...state, turn: 'player' }, null, 'live', `capture-rebate:${index}`, null, 0, false, true);
+    expect(state).toMatchObject({ cash: 5, captureRebateEarned: 5 });
+    const nextEncounter = leaveShop({ ...shopAfterSmall(5), masterCards: [card], captureRebateEarned: 5 });
+    expect(nextEncounter.captureRebateEarned).toBe(0);
+  });
+
+  it('discounts only a successful first paid shop reroll with Bargain Hunter', () => {
+    const card = { id: 'bargain-hunter:owned', cardId: 'bargain-hunter' as never };
+    const noCard = { ...shopAfterSmall(10), cash: 10, offers: [], masterCards: [] };
+    expect(rerollShop(noCard).cash).toBe(5);
+    const holding = { ...shopAfterSmall(3), cash: 3, offers: [], masterCards: [card] };
+    expect(rerollShop(holding)).toBe(holding); // Rejection does not consume the first-reroll reduction.
+    const paid = rerollShop({ ...holding, cash: 10 });
+    expect(paid).toMatchObject({ cash: 6, rerolls: 1 });
+    expect(rerollShop(paid).cash).toBe(0); // Second reroll uses the ordinary $6 price.
   });
 
   it('keeps a legacy Ticket pending flag across draw without applying its unsupported effect', () => {

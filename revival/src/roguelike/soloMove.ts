@@ -78,7 +78,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
     const gameOutcome = deliveredOutcome === 'checkmate' ? 'checkmate' as const : deliveredOutcome === 'draw' ? 'draw' as const : outcomeBoard ? (outcomeBoard.isCheckmate() ? 'checkmate' as const : outcomeBoard.isStalemate() ? 'stalemate' as const : outcomeBoard.isDraw() ? 'draw' as const : null) : game.outcome();
     const tactic = move.flags.includes('c') || move.flags.includes('e') ? 'capture' : move.flags.includes('k') || move.flags.includes('q') ? 'castle' : !game.inCheck() ? 'quiet' : null;
     const captureValue = move.flags.includes('c') || move.flags.includes('e') ? ({ p: 1, n: 3, b: 3, r: 5, q: 9 } as Record<string, number>)[move.flags.includes('e') ? 'p' : move.captured ?? ''] ?? 0 : 0;
-    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue, gaveCheck);
+    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue, gaveCheck, move.captured === 'p');
     if (nextRun === committedRun) { rollback(); return null; }
     return { move, score, run: nextRun };
   } catch (error) {

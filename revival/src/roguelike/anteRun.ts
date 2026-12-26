@@ -64,7 +64,7 @@ function masterCardShopOffer(cardId: MasterCardId): ShopOffer {
 }
 const MASTER_CARD_SHOP_OFFERS: readonly ShopOffer[] = MASTER_CARD_IDS.map(masterCardShopOffer);
 
-export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; bossBonus: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
+export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; pawnBrokerBonus: number; bossBonus: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
 export interface AnteRun {
   ante: number;
   seed: string;
@@ -85,6 +85,14 @@ export interface AnteRun {
   cash: number;
   /** Capture income credited at capture time. Null means a legacy save did not track it separately. */
   captureCashEarned: number | null;
+  /** Check Tax income credited at score commit; cumulative and already held in cash. */
+  checkTaxEarned: number;
+  /** Stable player event IDs already paid by Check Tax, independent of the bounded general event cache. */
+  checkTaxEventIds: readonly string[];
+  /** Capture Rebate income already held in cash; capped and reset per encounter. */
+  captureRebateEarned: number;
+  /** Stable capture event IDs already paid by Capture Rebate in the current encounter. */
+  captureRebateEventIds: readonly string[];
   cashOut: number;
   cashOutBreakdown: CashOutBreakdown | null;
   cashOutCollected: boolean;
@@ -479,7 +487,7 @@ export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 
   if ('reason' in start) throw new Error(start.reason);
   const runSeed = seed ?? globalThis.crypto.randomUUID();
   return { ante: 1, seed: runSeed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
-    cash: 0, captureCashEarned: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
+    cash: 0, captureCashEarned: 0, checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1,
     message: 'Opening Match · Your Friend. Review the quota and opponent tier, then begin.' };
@@ -553,12 +561,12 @@ function resolveDraw(run: AnteRun, eventId: string): AnteRun {
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
   const packed = withPackAliases(run, packs.slots, null);
   const drawResult = { ...packed, randomCounters: packs.randomCounters, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
-    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: run.cash, captureCashEarned: run.captureCashEarned, total: 0 }, cashOutCollected: false,
+    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, bossBonus: 0, prePayoutBankroll: run.cash, captureCashEarned: run.captureCashEarned, total: 0 }, cashOutCollected: false,
     offers: [], rerolls: 0, purchasedThisShop: [] };
   const next = run.processedEventIds.includes(eventId) ? drawResult : withEvent(drawResult, eventId);
   return { ...next, message: 'Draw. Capture cash is retained; no match-end reward is paid.' };
 }
-export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw', eventId: string, tactic: BossTactic | null = null, captureValue = 0, gaveCheck = !!score): AnteRun {
+export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw', eventId: string, tactic: BossTactic | null = null, captureValue = 0, gaveCheck = !!score, capturedBlackPawn = false): AnteRun {
   if (run.phase !== 'playing' || run.turn !== 'player' || run.movesLeft <= 0 || !eventId || run.processedEventIds.includes(eventId)) return run;
   let scoringRun = run;
   const isBossEncounter = run.encounterIndex % 3 === 2;
@@ -585,7 +593,11 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
     operations: [...score.operations, { sequence: score.operations.length + 1, phase: 'final' as const, kind: 'double-points' as const, sourceId: 'final:checkmate-double', sourceLabel: 'Checkmate', targetId: 'run-points', beforeChips: score.chips, afterChips: score.chips, beforeMultiplier: score.multiplier, afterMultiplier: score.multiplier, note: `Checkmate doubles the fully resolved score from ${score.total} to ${score.total * 2} points.` }] } : score;
   const categoryPlayCounts = { ...(scoringRun.categoryPlayCounts ?? {}) };
   if (score) categoryPlayCounts[score.category] = (categoryPlayCounts[score.category] ?? 0) + 1;
-  const next = withEvent({ ...scoringRun, boss, randomCounters, categoryPlayCounts, cash: scoringRun.cash + captureValue,
+  const checkTax = score && hasActiveMasterCard(scoringRun, 'check-tax') && !scoringRun.checkTaxEventIds.includes(eventId) ? 1 : 0;
+  const captureRebate = capturedBlackPawn && hasActiveMasterCard(scoringRun, 'capture-rebate') && scoringRun.captureRebateEarned < 5 && !scoringRun.captureRebateEventIds.includes(eventId) ? 1 : 0;
+  const next = withEvent({ ...scoringRun, boss, randomCounters, categoryPlayCounts, cash: scoringRun.cash + captureValue + checkTax + captureRebate,
+    checkTaxEarned: scoringRun.checkTaxEarned + checkTax, checkTaxEventIds: checkTax ? [...scoringRun.checkTaxEventIds, eventId] : scoringRun.checkTaxEventIds,
+    captureRebateEarned: scoringRun.captureRebateEarned + captureRebate, captureRebateEventIds: captureRebate ? [...scoringRun.captureRebateEventIds, eventId] : scoringRun.captureRebateEventIds,
     captureCashEarned: scoringRun.captureCashEarned === null ? null : scoringRun.captureCashEarned + captureValue,
     turn: outcome === 'live' ? 'engine' : 'done', score: scoringRun.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, scoringRun.checksLeft - (gaveCheck ? 1 : 0)), movesLeft: scoringRun.movesLeft - 1, lastScore: resolvedScore ?? scoringRun.lastScore }, eventId);
   if (outcome === 'checkmate') return next.score >= next.goal ? clearMatch(next, 'You delivered checkmate. Match cleared!') : { ...next, phase: 'lost', message: `Checkmate score ${next.score} did not reach quota ${next.goal}. Run lost.` };
@@ -618,8 +630,13 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
   const prePayoutBankroll = run.cash;
   const interest = Math.min(INTEREST_CAP, Math.floor(prePayoutBankroll / INTEREST_CASH_STEP));
   const cashoutVoucherBonus = 0; // Legacy prototype flags are retained, but their unsupported effect is not applied.
+  const pawnBrokerBonus = hasActiveMasterCard(run, 'pawn-broker') ? 2 : 0;
   const bossBonus = run.encounterIndex % 3 === 2 && bossById(run.boss?.id)?.sourceGrounded ? bossReward(run.boss) : 0;
-  return { base, unusedMoves, interest, cashoutVoucherBonus, bossBonus, prePayoutBankroll, captureCashEarned: run.captureCashEarned, total: base + unusedMoves + interest + cashoutVoucherBonus + bossBonus };
+  return { base, unusedMoves, interest, cashoutVoucherBonus, pawnBrokerBonus, bossBonus, prePayoutBankroll, captureCashEarned: run.captureCashEarned, total: base + unusedMoves + interest + cashoutVoucherBonus + pawnBrokerBonus + bossBonus };
+}
+function hasActiveMasterCard(run: AnteRun, cardId: MasterCardId): boolean {
+  const card = run.masterCards.find((instance) => instance.cardId === cardId);
+  return !!card && run.boss?.disabledMasterCardId !== card.id;
 }
 function clearMatch(run: AnteRun, message: string): AnteRun {
   const cashOutBreakdown = calculateCashOut(run);
@@ -637,12 +654,16 @@ export function continueCashOut(run: AnteRun): AnteRun {
 }
 
 export function rerollShop(run: AnteRun): AnteRun {
-  const cost = REROLL_START_COST + run.rerolls;
+  const cost = shopRerollCost(run);
   if (run.phase !== 'shop' || run.cash < cost) return run;
   const rerolls = run.rerolls + 1;
   const generated = offersForShop(run, rerolls);
   return { ...run, cash: run.cash - cost, rerolls, offers: generated.offers, randomCounters: generated.randomCounters, purchasedThisShop: [],
     message: `Regular offers rerolled for $${cost}. Both pack offers stayed in place; next reroll costs $${cost + 1}.` };
+}
+export function shopRerollCost(run: AnteRun): number {
+  const discount = run.rerolls === 0 && hasActiveMasterCard(run, 'bargain-hunter') ? 1 : 0;
+  return Math.max(0, REROLL_START_COST + run.rerolls - discount);
 }
 
 export function buyVoucher(run: AnteRun): AnteRun {
@@ -945,7 +966,7 @@ export function leaveShop(run: AnteRun): AnteRun {
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
   return { ...run, boss, bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id), goal, movesLeft: moveAllowance, moveAllowance,
-    captureCashEarned: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
+    captureCashEarned: 0, captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points · ${moveAllowance} White moves · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }
 

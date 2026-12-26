@@ -497,6 +497,35 @@ describe('versioned local run persistence', () => {
     expect(readSave(serializeSave(createSave(wrongTurn, createGame()))).kind).toBe('invalid');
   });
 
+  it('migrates schema 12 with zeroed state for the new card ledgers and cash-out line', () => {
+    const cleared = recordEngineOutcome({ ...beginEncounter(createAnteRun('schema-twelve-ledgers', 'prep')), turn: 'engine', score: encounterAt(0).goal }, 'live', 'schema-twelve:clear');
+    const prior = { ...createSave(cleared, createGame(cleared.encounterStartFen)), schema: 12 as const } as unknown as Record<string, unknown>;
+    const oldRun = prior.run as Record<string, unknown>;
+    delete oldRun.checkTaxEarned;
+    delete oldRun.captureRebateEarned;
+    delete (oldRun.cashOutBreakdown as Record<string, unknown>).pawnBrokerBonus;
+    const migrated = readSave(JSON.stringify(prior));
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: SAVE_VERSION, run: {
+      checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOutBreakdown: { pawnBrokerBonus: 0 },
+    } } });
+    if (migrated.kind === 'valid') expect(migrated.value.run.cashOutBreakdown?.total).toBe(cleared.cashOut);
+  });
+
+  it('persists earned Check Tax and Capture Rebate ledgers and the separate Pawn Broker payout line', () => {
+    const accrued = { ...createAnteRun('economy-ledger-save'), checkTaxEarned: 1, checkTaxEventIds: ['tax:scored'], captureRebateEarned: 3,
+      captureRebateEventIds: ['rebate:one', 'rebate:two', 'rebate:three'], cash: 4 };
+    const restoredLedgers = roundTrip(accrued).run;
+    expect(restoredLedgers).toMatchObject({ checkTaxEarned: 1, captureRebateEarned: 3, cash: 4 });
+    const malformed = JSON.parse(serializeSave(createSave(accrued, createGame()))) as { run: Record<string, unknown> };
+    malformed.run.captureRebateEarned = 6;
+    expect(readSave(JSON.stringify(malformed))).toMatchObject({ kind: 'invalid', reason: expect.stringContaining('cash ledger') });
+
+    const broker = { ...createAnteRun('pawn-broker-receipt'), masterCards: [{ id: 'broker:owned', cardId: 'pawn-broker' as const }] };
+    const cleared = recordEngineOutcome({ ...broker, turn: 'engine', score: broker.goal }, 'live', 'pawn-broker:win');
+    const receipt = roundTrip(cleared, createGame(cleared.encounterStartFen)).run.cashOutBreakdown;
+    expect(receipt).toMatchObject({ pawnBrokerBonus: 2, total: cleared.cashOut });
+  });
+
   it('migrates schema 7 protected packs without charging, rerolling, or inventing a voucher ID', () => {
     const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('schema-seven-market', 'prep')), turn: 'engine', score: encounterAt(0).goal }, 'live', 'schema-seven:clear'));
     const oldRun = structuredClone(shop) as unknown as Record<string, unknown>;
@@ -504,7 +533,7 @@ describe('versioned local run persistence', () => {
     const packSlots = oldRun.packSlots as Array<Record<string, unknown>>;
     for (const slot of packSlots) { slot.price = PACK_FAMILY_DEFINITIONS[slot.family as keyof typeof PACK_FAMILY_DEFINITIONS].price; delete slot.sizeId; delete slot.choices; }
     const result = readSave(JSON.stringify({ schema: 7, savedAt: Date.now(), run: oldRun, pgn: '' }));
-    expect(result, result.kind === 'invalid' ? result.reason : '').toMatchObject({ kind: 'valid', migrated: true, value: { schema: 12 } });
+    expect(result, result.kind === 'invalid' ? result.reason : '').toMatchObject({ kind: 'valid', migrated: true, value: { schema: SAVE_VERSION } });
     if (result.kind !== 'valid') return;
     expect(result.value.run.cash).toBe(shop.cash);
     expect(result.value.run.anteVoucherOfferId).toBe('');
@@ -556,7 +585,7 @@ describe('versioned local run persistence', () => {
     const game = createGame(run.encounterStartFen);
     const prior = { ...createSave(run, game), schema: 9 as const };
     const migrated = readSave(JSON.stringify(prior));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 12 } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: SAVE_VERSION } });
     if (migrated.kind !== 'valid') return;
     expect(migrated.value.run.army.pieces['white:p:a2']).toMatchObject({ id: 'white:p:a2', type: 'p', baseChips: 1 });
     expect(migrated.value.run.army.pieces['piece:17']).toMatchObject({ id: 'piece:17', type: 'r', baseChips: 5, editionId: 'tempered', modifierIds: ['tempered'] });
@@ -572,7 +601,7 @@ describe('versioned local run persistence', () => {
     const prior = { ...createSave(run, createGame(run.encounterStartFen)), schema: 8 as const } as Record<string, unknown>;
     delete prior.pgnStartFen;
     const migrated = readSave(JSON.stringify(prior));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 12 } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: SAVE_VERSION } });
     if (migrated.kind === 'valid') expect(migrated.value.run.army.pieces[id].headId).toBe('red');
   });
 
@@ -595,7 +624,7 @@ describe('versioned local run persistence', () => {
     delete oldRun.checksLeft;
     const old = JSON.stringify({ schema: 5, savedAt: Date.now(), run: oldRun, pgn: game.pgn() });
     const migrated = readSave(old);
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 12, run: { checksLeft: 3 } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: SAVE_VERSION, run: { checksLeft: 3 } } });
     expect(migrated.kind === 'valid' && migrated.value.pgn).toBe(game.pgn());
     expect(readSave(JSON.stringify({ schema: 5, savedAt: Date.now(), run: { ...oldRun, checksLeft: 99 }, pgn: game.pgn() })).kind).toBe('invalid');
   });
@@ -632,7 +661,7 @@ describe('versioned local run persistence', () => {
     expect(restored.kind).toBe('valid');
     if (restored.kind !== 'valid') return;
     expect(restored.migrated).toBe(true);
-    expect(restored.value.schema).toBe(12);
+    expect(restored.value.schema).toBe(SAVE_VERSION);
     expect(restored.value.run.masterCards).toEqual([{ id: 'old-rook-card', cardId: 'rook-tempering' }]);
     expect(restored.value.run.army.pieces['piece:17'].editionId).toBe('tempered');
   });

@@ -68,11 +68,15 @@ describe('typed Master Card registry integration', () => {
       ['rush-to-judgment', 'Rush to Judgment', 'Adds 25 chips and 4 multiplier on White moves 1 through 5.'],
       ['pawn-gambit', 'Pawn Gambit', 'Adds 20 chips and 3 multiplier when White has fewer live on-board Pawns than Black after the move.'],
       ['material-edge', 'Material Edge', 'Adds 15 chips and 3 multiplier when White’s live on-board standard material exceeds Black’s by at least 2 points (P1, N3, B3, R5, Q9). Kings do not count.'],
+      ['pawn-broker', 'Pawn Broker', 'Adds $2 on a real encounter win as a separate cash-out line. Draws, skips, and losses pay $0.'],
+      ['check-tax', 'Check Tax', 'Adds $1 immediately to a separate earned ledger for each committed scored check.'],
+      ['capture-rebate', 'Capture Rebate', 'Adds $1 for each actual White capture of a Black Pawn, up to five per encounter.'],
+      ['bargain-hunter', 'Bargain Hunter', 'Reduces the first successful paid reroll in each shop by $1; rerolls cannot become free or negative.'],
     ] as const;
     const guide = buildFieldGuideEntries();
     for (const [id, name, description] of cards) {
       const definition = MASTER_CARD_REGISTRY[id];
-      expect(definition).toMatchObject({ name, description, rarity: 'common', price: 4, sellPrice: 2, status: 'eligible', provenance: 'owner-approved', eligibilityConfidence: 'owner', packEligible: false, copyEligible: true });
+      expect(definition).toMatchObject({ name, description, rarity: 'common', price: 4, sellPrice: 2, status: 'eligible', provenance: 'owner-approved', eligibilityConfidence: 'owner', packEligible: false, copyEligible: !['pawn-broker', 'check-tax', 'capture-rebate', 'bargain-hunter'].includes(id) });
       const offer = SHOP_OFFERS.find((item) => item.kind === 'master-card' && item.cardId === id)!;
       expect(offer).toMatchObject({ name: `Master Card · ${name}`, price: 4, description });
       const purchased = purchaseShopOffer({ ...createAnteRun(`whole-check:${id}`, 'prep'), phase: 'shop', cash: 4, offers: [offer] }, offer.id);
@@ -82,7 +86,8 @@ describe('typed Master Card registry integration', () => {
       if (restored.kind === 'valid') expect(restored.value.run.masterCards[0].cardId).toBe(id);
       const entry = guide.find((item) => item.id === `master-${id}`);
       expect(entry).toMatchObject({ name, effect: description, risk: expect.stringContaining('Rarity: common. Buy $4; sell exact instance for $2.'), status: 'live' });
-      expect(entry?.timing).toContain(id.includes('square-maestro') || id === 'knight-on-the-rim' || ['aura-polish', 'fragile-flair', 'plastic-fantastic'].includes(id) ? 'participating' : id === 'checkmate-flourish' ? 'actual legal checkmate' : 'once per scored check');
+      const timing = id === 'pawn-broker' ? 'real encounter win' : id === 'check-tax' ? 'committed scored check' : id === 'capture-rebate' ? 'actual White capture' : id === 'bargain-hunter' ? 'successful paid regular-offer reroll' : id.includes('square-maestro') || id === 'knight-on-the-rim' || ['aura-polish', 'fragile-flair', 'plastic-fantastic'].includes(id) ? 'participating' : id === 'checkmate-flourish' ? 'actual legal checkmate' : 'once per scored check';
+      expect(entry?.timing).toContain(timing);
     }
   });
 });
