@@ -32,4 +32,9 @@ describe('encounter selection cards', () => {
     const cards = encounterSelectionCards(21, undefined, 'the-press');
     expect(cards.map(({ encounter }) => encounter.goal)).toEqual([125000, 187500, 750000]);
   });
+
+  it('previews One-Check at the ante base without changing the other current-ante targets', () => {
+    expect(encounterSelectionCards(0, undefined, 'the-one-check').map(({ encounter }) => encounter.goal)).toEqual([100, 150, 100]);
+    expect(encounterSelectionCards(21, undefined, 'the-ai').map(({ encounter }) => encounter.goal)).toEqual([125000, 187500, 375000]);
+  });
 });

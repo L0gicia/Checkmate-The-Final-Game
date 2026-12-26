@@ -3,7 +3,7 @@ import { CHECK_CATEGORIES, type CheckCategory, type CheckScoreBreakdown } from '
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
 import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, type MasterCardId } from './scoreEngine';
 import { consumeSeed, seededValue } from './seeded';
-import { advanceBoss, bossById, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossReward, initialBossState, type BossId, type BossState, type BossTactic } from './bosses';
+import { advanceBoss, bossById, bossCheckAllowance, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossReward, initialBossState, type BossId, type BossState, type BossTactic } from './bosses';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
 import { benchPiece, buildEncounterPosition, clonePiece, clonePieceAt, clonePiecesAt, createInitialArmy, currentPurchaseValue, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, repositionDeployedPiece, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, PIECE_BASE_CHIPS, TEMPERED_ROOK, validateArmy } from './army';
 
@@ -929,7 +929,7 @@ export function leaveShop(run: AnteRun): AnteRun {
   const moveAllowance = bossMoveAllowance(next.index, boss?.id);
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
-  return { ...run, boss, bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: 4, goal, movesLeft: moveAllowance, moveAllowance,
+  return { ...run, boss, bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id), goal, movesLeft: moveAllowance, moveAllowance,
     captureCashEarned: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points · ${moveAllowance} White moves · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }

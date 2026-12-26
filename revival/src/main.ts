@@ -7,7 +7,7 @@ import { ensureAppIsolation } from './engine/crossOriginIsolation';
 import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
+import { bossById, bossCheckAllowance, bossOpponentPieces, initialBossState } from './roguelike/bosses';
 import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligiblePackConsumables, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, purchaseShopOffer, shopOfferBlockReason, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
@@ -263,7 +263,8 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
       const card = document.createElement('article'); card.className = `guide-blind-row ${row.status}`; card.setAttribute('role', 'listitem');
       const status = document.createElement('span'); status.className = 'guide-blind-status'; status.textContent = row.status;
       const name = document.createElement('strong'); name.textContent = row.name;
-      const info = document.createElement('span'); info.textContent = `${row.goal} points${row.savedGoalDiffers ? ' · saved quota' : ''} · $${row.basePayout} provisional clear amount (rule unresolved) · ${opponentSettingLabel(getEncounterEngineConfig(row.index))}`;
+      const guideBossId = row.ante === run.ante && row.index % 3 === 2 ? run.boss?.id : undefined;
+      const info = document.createElement('span'); info.textContent = `${row.goal} points${row.savedGoalDiffers ? ' · saved quota' : ''} · $${row.basePayout} provisional clear amount (rule unresolved) · ${opponentSettingLabel(getEncounterEngineConfig(row.index, guideBossId))}`;
       card.append(status, name, info);
       if (row.ante === run.ante && row.index % 3 === 2 && run.boss) {
         const boss = bossById(run.boss.id);
@@ -403,7 +404,7 @@ async function requestEngineMove() {
   }
   const token = soloEpoch;
   const beforeFen = soloGame.fen();
-  const config = getEncounterEngineConfig(run.encounterIndex);
+  const config = getEncounterEngineConfig(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined);
   engineBusy = true;
   engineMessage = `${config.tierName} · ${opponentSettingLabel(config)} · thinking…`;
   update();
@@ -512,7 +513,7 @@ function renderSolo() {
   masterPanel.hidden = transitionVisible;
   leftRail.hidden = false;
   boardTurn.hidden = transitionVisible;
-  const config = getEncounterEngineConfig(run.encounterIndex);
+  const config = getEncounterEngineConfig(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined);
   const hud = document.querySelector<HTMLElement>('#run-hud')!;
   hud.hidden = false;
   document.querySelector<HTMLElement>('#engine-station-heading')!.textContent = config.tierName;
@@ -530,7 +531,7 @@ function renderSolo() {
   const meter = document.querySelector<HTMLProgressElement>('#run-progress-meter')!;
   meter.max = run.goal;
   meter.value = Math.min(run.score, run.goal);
-  document.querySelector<HTMLElement>('#run-check-text')!.textContent = `Checks remaining: ${run.checksLeft} of 4`;
+  document.querySelector<HTMLElement>('#run-check-text')!.textContent = `Checks remaining: ${run.checksLeft} of ${bossCheckAllowance(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined)}`;
   document.querySelector<HTMLElement>('#run-move-text')!.textContent = `White moves remaining: ${run.movesLeft} of ${run.moveAllowance}`;
   document.querySelector<HTMLElement>('#run-cash-text')!.textContent = `Cash: $${run.cash}${run.phase === 'cashout' && run.cashOutBreakdown ? ` · +$${run.cashOutBreakdown.total} pending` : ''}`;
   const liveStatus = document.querySelector<HTMLElement>('#run-live-status')!;
@@ -658,10 +659,10 @@ function renderEncounterSelection(screen: HTMLElement) {
     const card = document.createElement('article'); card.className = `encounter-select-card ${status}`;
     const statusText = document.createElement('p'); statusText.className = 'encounter-card-status'; statusText.textContent = status === 'current' ? 'Current encounter' : status === 'completed' ? 'Completed' : 'Locked';
     const title = document.createElement('h3'); title.textContent = encounter.name;
-    const config = getEncounterEngineConfig(encounter.index);
+    const config = getEncounterEngineConfig(encounter.index, encounter.ante === run.ante && encounter.slot === 2 ? run.boss?.id : undefined);
     const quota = document.createElement('p'); quota.className = 'encounter-card-quota'; quota.textContent = `${encounter.goal} point quota${savedGoalDiffers ? ' · saved quota' : ''}`;
     const reward = document.createElement('p'); reward.className = 'encounter-card-reward'; reward.textContent = `$${BASE_PAYOUTS[encounter.slot]} current provisional clear amount · rule unresolved`;
-    const target = document.createElement('p'); target.className = 'encounter-card-target'; target.textContent = `Approx. target ${config.approximateTargetElo}${config.approximateTargetElo > 2850 ? ' · engine cap 2850' : ''}${encounter.tier === 'placeholder' ? ' · provisional ladder' : ''}`;
+    const target = document.createElement('p'); target.className = 'encounter-card-target'; target.textContent = `${config.mode === 'full-strength' ? 'Fairy-Stockfish full strength · no Elo target' : `Approx. target ${config.approximateTargetElo}${config.mode === 'native-elo' && config.targetElo < (config.approximateTargetElo ?? 0) ? ` · capped at ${config.targetElo}` : ''}`}${encounter.tier === 'placeholder' ? ' · provisional ladder' : ''}`;
     card.append(statusText, title, quota, reward, target);
     if (encounter.slot === 2 && run.boss) {
       const definition = bossById(run.boss.id);
@@ -688,7 +689,7 @@ function renderRunTransition(screen: HTMLElement) {
     if (prepView === 'selection') { renderEncounterSelection(screen); return; }
     const next = encounterAt(run.encounterIndex);
     const currentGoal = run.goal;
-    const cfg = getEncounterEngineConfig(next.index);
+    const cfg = getEncounterEngineConfig(next.index, next.slot === 2 ? run.boss?.id : undefined);
     transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, 'Set up your pieces');
     const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `${next.name} · quota ${currentGoal}${currentGoal !== next.goal ? ' (saved quota)' : ''} · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${next.tier === 'placeholder' ? currentGoal !== next.goal ? 'This in-progress save keeps its previous score quota.' : 'The engine tier remains provisional; this score quota uses the restored historical point curve.' : ''}`; screen.append(detail);
     const readiness = document.createElement('p'); readiness.className = 'transition-note'; readiness.setAttribute('role', 'status');

@@ -10,7 +10,8 @@ export interface EngineTimeouts { handshakeMs?: number; readyMs?: number; search
 export interface EngineOptions { threads?: number }
 export type EngineStrengthSetting =
   | { readonly mode: 'skill'; readonly skillLevel: number }
-  | { readonly mode: 'native-elo'; readonly targetElo: number };
+  | { readonly mode: 'native-elo'; readonly targetElo: number }
+  | { readonly mode: 'full-strength' };
 interface ReadyWaiter { resolve: () => void; reject: (error: Error) => void; timeout: ReturnType<typeof setTimeout> }
 interface SearchPending {
   resolve: (move: string | null) => void;
@@ -143,7 +144,7 @@ export class UciEngine {
       const skillOption = lines.find((line) => /^option name Skill Level\s/.test(line));
       const skillRange = skillOption?.match(/\bmin (-?\d+) max (-?\d+)/);
       if (!skillRange || !Number.isInteger(setting.skillLevel) || setting.skillLevel < Number(skillRange[1]) || setting.skillLevel > Number(skillRange[2])) throw new RangeError(`Configured Skill Level ${setting.skillLevel} is outside the engine's advertised range.`);
-    } else {
+    } else if (setting.mode === 'native-elo') {
       const eloOption = lines.find((line) => /^option name UCI_Elo\s/.test(line));
       const eloRange = eloOption?.match(/\bmin (-?\d+) max (-?\d+)/);
       if (!eloRange || !Number.isInteger(setting.targetElo) || setting.targetElo < Number(eloRange[1]) || setting.targetElo > Number(eloRange[2])) throw new RangeError(`Configured native UCI_Elo target ${setting.targetElo} is outside the engine's advertised range.`);
@@ -151,7 +152,7 @@ export class UciEngine {
     if (!Number.isFinite(moveTimeMs) || moveTimeMs <= 0) throw new RangeError('Engine search time must be a positive finite number.');
     this.send(`setoption name UCI_LimitStrength value ${setting.mode === 'native-elo' ? 'true' : 'false'}`);
     if (setting.mode === 'native-elo') this.send(`setoption name UCI_Elo value ${setting.targetElo}`);
-    else this.send(`setoption name Skill Level value ${setting.skillLevel}`);
+    else if (setting.mode === 'skill') this.send(`setoption name Skill Level value ${setting.skillLevel}`);
     await this.ready();
     if (sequence !== this.cancelSequence) return null;
     this.send(`position fen ${fen}`);

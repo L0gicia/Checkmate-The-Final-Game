@@ -184,6 +184,21 @@ Implementation checkpoint: the exact approved regular/final pools, move caps, Th
 
 Dot-review correction: historical `Checkmate The Final Game/Chess Mechanics/Defunct/Bosses.cs:59–65` declares Cheater, Press, and Force of the Jedi as final-tier entries (`1`), while Crusader, Inquisition, Fifty-Move Rule, Stubborn, and Various are regular entries in lines 36–56. The playable pools include only the complete owner-approved subset; source-declared incomplete AI/Invincible remain out. The Stubborn's saved category now suppresses when the standard highest-priority selected primary category differs, including overlapping direct/discovered/double tags. Targeted Boss regressions passed **22/22 across 2 files**; consolidated `npm test` passed **236/236 across 29 files**; typecheck, production build with console exclusion scan, and `git diff --check` passed. The saved-Boss identity regression confirms an active Cheater save is retained after pool correction.
 
+### Dec 26, 1:25 PM Central owner-confirmed straightforward Boss defaults
+
+This direct owner instruction supersedes earlier matrix wording that left Wise, One-Check, and AI incomplete. Keep these separate from the still-deferred broader rules.
+
+| Boss | Acceptance | Edge and preservation constraints | Status |
+|---|---|---|---|
+| The Wise (regular) | 1.5× the ordinary Boss effective Elo: first round ante base ×1.2, apply 2850 cap, multiply that effective target by 1.5 and clamp again. Show desired and effective rating separately. | Not measured human Elo. Existing target/cap is kept for other Bosses. | Implemented in the engine config path; focused tests cover ordinary and capped desired targets. |
+| One-Check (regular) | 1× ante-base quota and exactly one legal White checking move. | Resolve score/mate/draw/quota before exhausted checks; the quota-clearing check counts and wins normally. Active saved quota/check count is preserved. | Implemented in encounter target/allowance and reducer path; focused transaction test covers exhaustion and first-check quota clear. |
+| AI (final Ante 8) | Native Fairy-Stockfish full strength with `UCI_LimitStrength` disabled; no artificial Elo. Quota 3× base = 375,000; Press remains 6× = 750,000 and ordinary Boss remains 2× = 250,000. | Final-pool selection remains seeded; only the already revealed current ante Boss can affect preview/config. | Implemented in engine config/UCI and final pool; focused tests cover no Elo/Skill option and quota. |
+| The Clock | 3:00 +2 seconds increment per legal committed move for either side; starts on match start, active side only, White timeout loses, opponent timeout uses existing terminal score contract. Persist/reload; no prep/shop/cashout timer. | Defer implementation if broader architecture or terminal policy ambiguity is found. | Confirmed and documented; implementation deferred. |
+| Botez Gambit | All White Queens gone before White move 11; evaluate after Black's 10th reply and before White's 11th move, including promoted Queens. | Existing terminal resolution before deadline is unchanged; no required capture type. | Confirmed and documented; implementation deferred. |
+| Royal Coup / Viva la Revolution | Royal Coup suppresses P/N/B piece-modifier scoring; Viva suppresses R/Q. Kings unaffected. Suppress Edition/Aura/Head scoring on affected pieces, including Glass roll and Red Head retrigger; retain modifiers. | Base piece chips and ordinary Master Card effects still count; policy only applies for current Boss. | Confirmed and documented; implementation deferred. |
+
+No Fairy-Stockfish variant or public-release change is included. A dedicated later feasibility audit remains requested. Skip Tag's one random-Aura behavior is also deferred, with no code change.
+
 ## First Master Card cohort — owner-approved source-backed stage
 
 | Requirement | Positive acceptance | Negative/edge acceptance | Status |

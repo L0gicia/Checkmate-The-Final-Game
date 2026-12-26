@@ -9,13 +9,13 @@ import { encounterAt } from '../src/roguelike/progression';
 
 describe('seeded boss registry and tactic counters', () => {
   it('uses a no-repeat regular Boss pool and the distinct Ante 8 Press pool', () => {
-    expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various']);
-    expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-press', 'the-cheater', 'the-force-of-the-jedi']);
+    expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various', 'the-wise', 'the-one-check']);
+    expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-press', 'the-cheater', 'the-force-of-the-jedi', 'the-ai']);
     const regular = Array.from({ length: REGULAR_BOSS_REGISTRY.length }, (_, ordinal) => bossForOrdinal('confirmed-boss-pools', ordinal));
     expect(regular.map((boss) => boss.id)).toContain('the-crusader');
     expect(regular.map((boss) => boss.id)).toContain('the-inquisition');
     expect(new Set(regular.map((boss) => boss.id)).size).toBe(REGULAR_BOSS_REGISTRY.length);
-    expect(['the-press', 'the-cheater', 'the-force-of-the-jedi']).toContain(bossForOrdinal('confirmed-boss-pools', 7).id);
+    expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toContain(bossForOrdinal('confirmed-boss-pools', 7).id);
     expect(bossForOrdinal('confirmed-boss-pools', 7)).toEqual(bossForOrdinal('confirmed-boss-pools', 7));
     for (let seed = 0; seed < 50; seed++) {
       for (let ordinal = 0; ordinal < 7; ordinal++) expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toContain(bossForOrdinal(`pool-seed-${seed}`, ordinal).id);
@@ -46,6 +46,25 @@ describe('seeded boss registry and tactic counters', () => {
     expect(bossGoalForEncounter(23, 'the-press')).toBe(750000);
     expect(bossGoalForEncounter(23, 'the-crusader')).toBe(250000);
     expect(bossGoalForEncounter(21, 'the-press')).toBe(125000);
+  });
+
+  it('uses owner-confirmed Wise, AI, and One-Check quota defaults', () => {
+    expect(bossGoalForEncounter(2, 'the-one-check')).toBe(100);
+    expect(bossGoalForEncounter(5, 'the-one-check')).toBe(250);
+    expect(bossGoalForEncounter(23, 'the-ai')).toBe(375000);
+    expect(bossGoalForEncounter(23, 'the-press')).toBe(750000);
+    expect(bossGoalForEncounter(23, 'the-crusader')).toBe(250000);
+  });
+
+  it('starts a newly selected One-Check Boss with its quota and single check', () => {
+    const seed = Array.from({ length: 2000 }, (_, index) => `one-check-boss-${index}`).find((value) => bossForOrdinal(value, 0).id === 'the-one-check');
+    expect(seed).toBeTruthy();
+    if (!seed) return;
+    let run = createAnteRun(seed, 'prep');
+    run = leaveShop({ ...run, phase: 'shop' });
+    run = leaveShop({ ...run, phase: 'shop' });
+    expect(run).toMatchObject({ encounterIndex: 2, goal: 100, checksLeft: 1, moveAllowance: 100, movesLeft: 100 });
+    expect(run.boss?.id).toBe('the-one-check');
   });
 
   it('draws and stores only the current ante Boss before Your Friend begins', () => {
@@ -83,7 +102,7 @@ describe('seeded boss registry and tactic counters', () => {
   it('selects deterministically without repeats across each eligible pool cycle', () => {
     const length = REGULAR_BOSS_REGISTRY.length;
     const first = Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', i).id);
-    const secondOrdinals = [5, 6, 8, 9, 10];
+    const secondOrdinals = Array.from({ length }, (_, index) => index + 8);
     const second = secondOrdinals.map((ordinal) => bossForOrdinal('boss-seed', ordinal).id);
     expect(new Set(first).size).toBe(length);
     expect(new Set(second).size).toBe(length);

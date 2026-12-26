@@ -3,7 +3,7 @@ import { createGame, pgnSanTokens, replayPgnWithMutations } from '../game';
 import { CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, MOVES_PER_ANTE, seededPackFamily, type AnteRun, type Consumable, type ProtectedPackSlot, type ShopOffer } from './anteRun';
 import { encounterAt } from './progression';
 import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, migrateReservePiecesToSetup, validateArmy, applyMoveIdentity, PIECE_BASE_CHIPS } from './army';
-import { BOSS_REGISTRY, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
+import { BOSS_REGISTRY, bossCheckAllowance, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
 import { isMasterCardId } from './scoreEngine';
 
 export const SAVE_VERSION = 12;
@@ -125,7 +125,7 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
   delete (run as unknown as Record<string, unknown>).glassShatteredPendingIds;
   run.heldConsumableIds = Array.isArray(run.heldConsumableIds) && run.heldConsumableIds.length === run.consumables?.length ? run.heldConsumableIds : (run.consumables ?? []).map((card, index) => `${run.seed}:migrated-held:${index}:${card}`);
   run.nextHeldConsumableSerial = Number.isInteger(run.nextHeldConsumableSerial) && run.nextHeldConsumableSerial >= 0 ? run.nextHeldConsumableSerial : run.heldConsumableIds.length;
-  if (run.checksLeft === undefined) run.checksLeft = run.phase === 'playing' ? migratedChecksLeft(pgn) : 4;
+  if (run.checksLeft === undefined) run.checksLeft = run.phase === 'playing' ? migratedChecksLeft(pgn) : bossCheckAllowance(run.encounterIndex, run.boss?.id);
   if (run.levels && Number.isInteger(run.levels['Capture Check']) && !run.levels['Capture Bonus']) run.levels['Capture Bonus'] = run.levels['Capture Check'];
   if (run.levels) delete run.levels['Capture Check'];
   run.lastScore = run.lastScore ?? null;
@@ -188,8 +188,8 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
     run.moveAllowance = Number.isInteger(run.moveAllowance) ? run.moveAllowance : 50;
     if (!Number.isInteger(run.movesLeft)) run.movesLeft = Math.max(0, run.moveAllowance - pgnWhiteMoves);
   } else if (run.phase === 'prep') {
-    run.moveAllowance = bossMoveAllowance(run.encounterIndex, run.boss?.id);
-    run.movesLeft = run.moveAllowance;
+    run.moveAllowance = Number.isInteger(run.moveAllowance) ? run.moveAllowance : bossMoveAllowance(run.encounterIndex, run.boss?.id);
+    if (!Number.isInteger(run.movesLeft)) run.movesLeft = run.moveAllowance;
   } else {
     run.moveAllowance = Number.isInteger(run.moveAllowance) ? run.moveAllowance : MOVES_PER_ANTE;
     if (!Number.isInteger(run.movesLeft)) run.movesLeft = 0;

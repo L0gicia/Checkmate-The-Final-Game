@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANTE_ENGINE_CONFIGS, getAnteEngineConfig } from '../src/engine/anteStrength';
+import { ANTE_ENGINE_CONFIGS, getAnteEngineConfig, getEncounterEngineConfig, opponentSettingLabel } from '../src/engine/anteStrength';
 import { UciEngine, type WorkerLike } from '../src/engine/uciEngine';
 
 class FakeWorker implements WorkerLike {
@@ -61,6 +61,30 @@ describe('local engine ante settings and UCI bridge', () => {
       expect(config.targetElo).toBeGreaterThanOrEqual(500);
       expect(config.targetElo).toBeLessThanOrEqual(2850);
     }
+  });
+
+  it('applies Wise after the ordinary Boss target and distinguishes desired from capped strength', () => {
+    expect(getEncounterEngineConfig(2, 'the-wise')).toMatchObject({ mode: 'native-elo', baseRating: 500, approximateTargetElo: 900, targetElo: 900 });
+    const late = getEncounterEngineConfig(23, 'the-wise');
+    expect(late.mode).toBe('native-elo');
+    if (late.mode !== 'native-elo') return;
+    expect(late).toMatchObject({ baseRating: 2500, approximateTargetElo: 4275, targetElo: 2850 });
+    expect(opponentSettingLabel(late)).toContain('Approximate target 4275; local engine UCI_Elo 2850 (engine cap 2850)');
+  });
+
+  it('configures AI as native full strength with no artificial Elo target', () => {
+    const config = getEncounterEngineConfig(23, 'the-ai');
+    expect(config.mode).toBe('full-strength');
+    expect(opponentSettingLabel(config)).toContain('Fairy-Stockfish full strength');
+    expect(opponentSettingLabel(config)).not.toContain('UCI_Elo');
+    const worker = new FakeWorker();
+    const engine = new UciEngine(worker);
+    return engine.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', config.moveTimeMs, config).then((move) => {
+      expect(move).toBe('e7e5');
+      expect(worker.commands).toContain('setoption name UCI_LimitStrength value false');
+      expect(worker.commands.some((command) => command.startsWith('setoption name UCI_Elo'))).toBe(false);
+      expect(worker.commands.some((command) => command.startsWith('setoption name Skill Level'))).toBe(false);
+    });
   });
 
   it('sends the configured strength and returns the engine UCI move', async () => {

@@ -1,8 +1,8 @@
 import { seededValue } from './seeded';
 import type { OpponentSetupPiece } from './army';
-import { encounterAt } from './progression';
+import { ENCOUNTER_BASE_POINT_TARGETS, encounterAt } from './progression';
 
-export type BossId = 'capture-contract' | 'castle-dividend' | 'quiet-study' | 'the-crusader' | 'the-inquisition' | 'the-fifty-move-rule' | 'the-stubborn' | 'the-various' | 'the-press' | 'the-cheater' | 'the-force-of-the-jedi';
+export type BossId = 'capture-contract' | 'castle-dividend' | 'quiet-study' | 'the-crusader' | 'the-inquisition' | 'the-fifty-move-rule' | 'the-stubborn' | 'the-various' | 'the-wise' | 'the-one-check' | 'the-press' | 'the-cheater' | 'the-force-of-the-jedi' | 'the-ai';
 export type BossTactic = 'capture' | 'castle' | 'quiet';
 export interface BossDefinition {
   readonly id: BossId;
@@ -17,6 +17,9 @@ export interface BossDefinition {
   readonly pool?: 'regular' | 'final';
   readonly moveLimit?: number;
   readonly goalMultiplier?: number;
+  readonly engineMultiplier?: number;
+  readonly fullStrength?: boolean;
+  readonly checkLimit?: number;
 }
 export const BOSS_REGISTRY: readonly BossDefinition[] = Object.freeze([
   { id: 'capture-contract', name: 'Capture Contract', description: 'Make at least one legal capture as White; prototype reward not applied.', tactic: 'capture', required: 1, cashBonus: 2, expiration: 'Prototype only; legacy state may retain counters.' },
@@ -27,9 +30,12 @@ export const BOSS_REGISTRY: readonly BossDefinition[] = Object.freeze([
   { id: 'the-fifty-move-rule', name: 'The Fifty-Move Rule', description: 'This Boss encounter has a hard cap of 50 White moves; it is not an orthodox halfmove draw.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular', moveLimit: 50 },
   { id: 'the-stubborn', name: 'The Stubborn', description: 'The first scored primary check category is the only category that can score in this Boss encounter.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular' },
   { id: 'the-various', name: 'The Various', description: 'Each selected primary check category can score once in this Boss encounter.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular' },
+  { id: 'the-wise', name: 'The Wise', description: 'The local engine targets 1.5× the ordinary Boss rating, then applies the bundled engine cap.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular', engineMultiplier: 1.5 },
+  { id: 'the-one-check', name: 'One-Check', description: 'Exactly one legal White checking move can score; its quota is 1× the ante base.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular', goalMultiplier: 1, checkLimit: 1 },
   { id: 'the-press', name: 'The Press', description: 'The Ante 8 Boss quota is 6× its ante base: 750,000 points.', required: 0, cashBonus: 0, expiration: 'Ante 8 final-tier Boss only.', ownerApproved: true, pool: 'final', goalMultiplier: 6 },
   { id: 'the-cheater', name: 'The Cheater', description: 'After each scored check, one seeded-random owned Master Card is disabled through the next check, then recovers.', required: 0, cashBonus: 0, expiration: 'Final-tier Boss only.', ownerApproved: true, pool: 'final' },
   { id: 'the-force-of-the-jedi', name: 'The Force of the Jedi', description: 'After each scored check, seeded-shuffle the ordered Master Card instances. Manual ordering remains available.', required: 0, cashBonus: 0, expiration: 'Final-tier Boss only.', ownerApproved: true, pool: 'final' },
+  { id: 'the-ai', name: 'AI', description: 'Final Boss: Fairy-Stockfish searches at native full strength; quota is 3× the ante base.', required: 0, cashBonus: 0, expiration: 'Ante 8 final-tier Boss only.', ownerApproved: true, pool: 'final', goalMultiplier: 3, fullStrength: true },
 ]);
 export interface BossState {
   readonly id: BossId;
@@ -80,10 +86,16 @@ export function bossMoveAllowance(encounterIndex: number, bossId: string | null 
   return encounterIndex % 3 === 2 && bossById(bossId)?.moveLimit ? bossById(bossId)!.moveLimit! : 100;
 }
 
+export function bossCheckAllowance(encounterIndex: number, bossId: string | null | undefined): number {
+  return encounterIndex % 3 === 2 && bossById(bossId)?.checkLimit ? bossById(bossId)!.checkLimit! : 4;
+}
+
 export function bossGoalForEncounter(encounterIndex: number, bossId: string | null | undefined): number {
   const encounter = encounterAt(encounterIndex);
   const definition = bossById(bossId);
-  return encounterIndex === 23 && definition?.goalMultiplier
-    ? Math.round(encounter.goal / 2 * definition.goalMultiplier)
-    : encounter.goal;
+  const finalQuotaBoss = encounterIndex === 23 && definition?.pool === 'final' && definition.goalMultiplier !== undefined;
+  const oneCheckBoss = encounterIndex % 3 === 2 && definition?.id === 'the-one-check';
+  if (!definition?.goalMultiplier || (!finalQuotaBoss && !oneCheckBoss)) return encounter.goal;
+  const anteBase = ENCOUNTER_BASE_POINT_TARGETS[Math.floor(encounterIndex / 3)];
+  return Math.round(anteBase * definition.goalMultiplier);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createAnteRun, recordPlayerMove, scorePlayerCheckForRun, type AnteRun } from '../src/roguelike/anteRun';
+import { createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheckForRun, type AnteRun } from '../src/roguelike/anteRun';
 import { initialBossState } from '../src/roguelike/bosses';
 import { classifyCheckMove } from '../src/roguelike/classifyCheck';
 
@@ -18,6 +18,21 @@ function bossRun(id: Parameters<typeof initialBossState>[0], masterCards: AnteRu
 }
 
 describe('owner-confirmed scoring Boss policies', () => {
+  it('allows one legal checking move on One-Check and resolves quota before exhausted checks', () => {
+    const start = { ...bossRun('the-one-check'), checksLeft: 1, goal: 999 };
+    const score = scorePlayerCheckForRun(start, directFen, directMove);
+    expect(score).not.toBeNull();
+    if (!score) return;
+    const afterWhite = recordPlayerMove(start, score, 'live', 'one-check:scored', null, 2, true);
+    expect(afterWhite).toMatchObject({ score: score.total, checksLeft: 0, movesLeft: 99, cash: 2 });
+    expect(recordPlayerMove({ ...afterWhite, turn: 'player' }, score, 'live', 'one-check:duplicate', null, 0, true).checksLeft).toBe(0);
+    expect(recordEngineOutcome(afterWhite, 'live', 'one-check:reply')).toMatchObject({ phase: 'lost', score: score.total, checksLeft: 0, movesLeft: 99 });
+
+    const winsOnFirstCheck = { ...start, goal: score.total };
+    const quota = recordPlayerMove(winsOnFirstCheck, score, 'live', 'one-check:quota', null, 0, true);
+    expect(recordEngineOutcome(quota, 'live', 'one-check:quota-reply')).toMatchObject({ phase: 'cashout', score: score.total, checksLeft: 0 });
+  });
+
   it('locks The Stubborn to its first scored primary category; off-category check spends allowance without score', () => {
     const start = bossRun('the-stubborn');
     const first = scorePlayerCheckForRun(start, directFen, directMove);
