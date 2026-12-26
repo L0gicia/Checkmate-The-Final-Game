@@ -425,6 +425,22 @@ These seven Uncommon Master Cards are owner-reviewed Gemini proposal trials, not
 
 All effects execute once per scored check in held-slot order, after piece and Red Head activations and before the existing mate double. Multipliers use fixed-point arithmetic. Pure scoring copies resolve to terminal effects at the copier’s held position and preserve the full attribution path; they do not copy state or economy effects. Test-first coverage exercises actual legal category checks and overlapping tags, One-Check commitment, cash boundaries, occupied and disabled slots, copy factor order, and unchanged inventory. Registry, shop price/rarity, save purchase/reload, Field Guide, and dev-console integration are included in the acceptance surface.
 
+## Owner-approved Uncommon board, cash, and Boss trial cohort
+
+This second seven-card Uncommon group is also an owner-reviewed proposal trial, not historical content. The historical price rule remains $6 buy / $3 sale from `MasterCard.cs:31–50`; odds, weights, packs, and inventory capacity are unchanged. Every card is `packEligible: false`.
+
+| Stable ID / display name | Reviewed trial trigger | Acceptance boundary |
+|---|---|---|
+| `consumable-hoarder` / Consumable Hoarder | Multiplies by `1 + 0.4n`, where `n` is the actual pre-move held consumable count. | 0→×1, 1→×1.4, 2→×1.8; reads existing capacity and does not change inventory. |
+| `high-roller` / High Roller | ×1.5 when pre-move cash is at most $4. | Reads cash before any move or capture payout. |
+| `boss-slayer` / Boss Slayer | ×1.5 in an actual Boss encounter. | Derived from the run’s existing Boss encounter tier; does not suppress or disable a Boss. |
+| `open-file-highway` / Open File Highway | ×1.5 when an actual checking Rook or Queen attacks the Black King along the same file. | No Pawn of either color may occupy that file anywhere on the post-move board; a stationary discovered checker qualifies. |
+| `long-diagonal` / Long Diagonal | +20 chips then ×1.5 when an actual checking Bishop or Queen attacks along a1–h8 or h1–a8. | The checker and Black King must share the same full-board diagonal; merely standing on one does not qualify. |
+| `kings-march` / King’s March | ×1.5 when White legally moves its King to rank 4 or higher and that move produces the scored check. | The review interprets participation as the moved White King in a legal move that yields a check, including a discovered check; it does not treat adjacent kings as legal checkers. |
+| `pawn-storm` / Pawn Storm | +15 chips and +2 additive multiplier for each live White Pawn on ranks 6–7. | One aggregate application per scored check, capped at four Pawns; reads the actual post-move pre-shatter board snapshot. |
+
+All seven are whole-check effects in held order, after per-piece/Red Head activations and before mate doubling. Multiplicative factors use the existing fixed-point ordered phase. Pawn Storm adds chips before its additive multiplier. Copies remain pure, score-only terminal effects applied at copier position. Acceptance coverage uses legal moves for open files and a pawn-occupied file, both full-diagonal and off-diagonal slider checks, a moved-King discovered check and a lower-rank exclusion, cash $4 versus above, Boss versus ordinary tiers, consumable counts 0/1/2, and Pawn Storm’s cap. Registry, shop, save/reload, Field Guide, dev console, and provenance are covered.
+
 ## Common proposal roster coverage checkpoint C01–C60
 
 This checkpoint uses the exact reviewed candidate mapping. “Live” means present as the stated historical card or owner-approved Common trial; it does not claim final balance. Stateful cards outside this completed cohort remain unimplemented, and every reviewed trial stays excluded from packs.

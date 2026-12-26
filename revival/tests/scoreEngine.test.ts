@@ -227,6 +227,79 @@ describe('typed attributed scoring engine', () => {
     ]);
   });
 
+  it('scores seven reviewed Uncommon board, cash and Boss trials from actual legal transactions', () => {
+    const card = (id: string) => ({ id: `owned:${id}`, cardId: id as never });
+    const score = (id: string, fen: string, from: string, to: string, overrides: Partial<AnteRun> = {}) => scorePlayerCheckForRun({
+      ...createAnteRun(`trial:${id}:${from}:${to}`), masterCards: [card(id)], ...overrides,
+    }, fen, { from: from as never, to: to as never });
+    const factorFor = (result: ReturnType<typeof scorePlayerCheckForRun>, id: string) => result?.operations.find((op) => op.sourceId === `owned:${id}` && op.kind === 'multiply-multiplier');
+
+    const hoarder = (count: number) => score('consumable-hoarder', '4k3/8/8/8/8/8/8/R6K w - - 0 1', 'a1', 'e1', {
+      consumables: Array.from({ length: count }, () => 'Chaturanga: The Princess'),
+    });
+    expect(factorFor(hoarder(0), 'consumable-hoarder')).toBeUndefined();
+    expect(factorFor(hoarder(1), 'consumable-hoarder')).toMatchObject({ beforeMultiplier: 1, afterMultiplier: 1.4 });
+    expect(factorFor(hoarder(2), 'consumable-hoarder')).toMatchObject({ beforeMultiplier: 1, afterMultiplier: 1.8 });
+
+    const lowCash = score('high-roller', '4k3/8/8/8/8/8/8/R6K w - - 0 1', 'a1', 'e1', { cash: 4 });
+    expect(factorFor(lowCash, 'high-roller')).toMatchObject({ beforeMultiplier: 1, afterMultiplier: 1.5 });
+    expect(factorFor(score('high-roller', '4k3/8/8/8/8/8/8/R6K w - - 0 1', 'a1', 'e1', { cash: 4.01 }), 'high-roller')).toBeUndefined();
+
+    const boss = score('boss-slayer', '4k3/8/8/8/8/8/8/R6K w - - 0 1', 'a1', 'e1', { encounterIndex: 2 });
+    const ordinary = score('boss-slayer', '4k3/8/8/8/8/8/8/R6K w - - 0 1', 'a1', 'e1', { encounterIndex: 1 });
+    expect(factorFor(boss, 'boss-slayer')).toMatchObject({ beforeMultiplier: 1, afterMultiplier: 1.5 });
+    expect(factorFor(ordinary, 'boss-slayer')).toBeUndefined();
+
+    const openFile = score('open-file-highway', '4k3/8/8/8/R7/8/8/7K w - - 0 1', 'a4', 'e4');
+    expect(openFile?.category).toBe('Direct Check');
+    expect(factorFor(openFile, 'open-file-highway')).toMatchObject({ beforeMultiplier: 1, afterMultiplier: 1.5 });
+    const queenFile = score('open-file-highway', '4k3/8/8/8/Q7/8/8/7K w - - 0 1', 'a4', 'e4');
+    expect(factorFor(queenFile, 'open-file-highway')).toMatchObject({ beforeMultiplier: 1, afterMultiplier: 1.5 });
+    const pawnOnFile = score('open-file-highway', '4k3/8/8/8/R7/8/4P3/7K w - - 0 1', 'a4', 'e4');
+    expect(pawnOnFile?.category).toBe('Direct Check');
+    expect(factorFor(pawnOnFile, 'open-file-highway')).toBeUndefined();
+    const blackPawnOnFile = score('open-file-highway', '4k3/8/8/8/R7/8/4p3/7K w - - 0 1', 'a4', 'e4');
+    expect(blackPawnOnFile?.category).toBe('Direct Check');
+    expect(factorFor(blackPawnOnFile, 'open-file-highway')).toBeUndefined();
+
+    const mainDiagonal = score('long-diagonal', '7k/8/8/8/8/8/8/B3K3 w - - 0 1', 'a1', 'd4');
+    expect(mainDiagonal?.category).toBe('Direct Check');
+    expect(mainDiagonal?.operations.find((op) => op.sourceId === 'owned:long-diagonal' && op.kind === 'add-chips')).toMatchObject({ afterChips: 30 });
+    expect(factorFor(mainDiagonal, 'long-diagonal')).toMatchObject({ beforeMultiplier: 1, afterMultiplier: 1.5 });
+    const queenDiagonal = score('long-diagonal', '7k/8/8/8/8/8/8/Q3K3 w - - 0 1', 'a1', 'd4');
+    expect(factorFor(queenDiagonal, 'long-diagonal')).toMatchObject({ beforeMultiplier: 1, afterMultiplier: 1.5 });
+    const otherDiagonal = score('long-diagonal', '1B6/8/8/8/5k2/8/8/7K w - - 0 1', 'b8', 'd6');
+    expect(otherDiagonal?.category).toBe('Direct Check');
+    expect(factorFor(otherDiagonal, 'long-diagonal')).toBeUndefined();
+
+    const kingMarch = score('kings-march', '4k3/8/8/8/4K3/8/8/4R3 w - - 0 1', 'e4', 'f4');
+    expect(kingMarch?.category).toBe('Discovered Check');
+    expect(factorFor(kingMarch, 'kings-march')).toMatchObject({ beforeMultiplier: 3, afterMultiplier: 4.5 });
+    const lowKing = score('kings-march', '4k3/8/8/8/8/4K3/8/4R3 w - - 0 1', 'e3', 'f3');
+    expect(lowKing?.category).toBe('Discovered Check');
+    expect(factorFor(lowKing, 'kings-march')).toBeUndefined();
+
+    const pawnStorm = score('pawn-storm', '4k3/PPPP4/PPP5/8/8/8/8/R6K w - - 0 1', 'a1', 'e1');
+    expect(pawnStorm?.operations.filter((op) => op.sourceId === 'owned:pawn-storm').map((op) => [op.kind, op.afterChips, op.afterMultiplier])).toEqual([
+      ['add-chips', 96, 4], ['add-multiplier', 96, 12],
+    ]);
+    expect(pawnStorm?.operations.filter((op) => op.sourceId === 'owned:pawn-storm')).toHaveLength(2);
+    const noPawnStorm = score('pawn-storm', '4k3/8/8/8/8/8/8/R6K w - - 0 1', 'a1', 'e1');
+    expect(noPawnStorm?.operations.some((op) => op.sourceId === 'owned:pawn-storm')).toBe(false);
+  });
+
+  it('orders copied Uncommon multiplicative factors by held slot and keeps Pawn Storm before multipliers', () => {
+    const copyOrder = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [], preMoveCash: 3, preMoveConsumableCount: 1,
+      masterCards: [
+        { id: 'owned:copy', cardId: 'praggnanandhaa-r' },
+        { id: 'owned:hoarder', cardId: 'consumable-hoarder' as never },
+        { id: 'owned:roller', cardId: 'high-roller' as never },
+      ] });
+    expect(copyOrder.operations.filter((op) => op.kind === 'multiply-multiplier' && op.phase === 'whole-check').map((op) => [op.sourceId, op.beforeMultiplier, op.afterMultiplier])).toEqual([
+      ['owned:copy->owned:hoarder', 1, 1.4], ['owned:hoarder', 1.4, 1.96], ['owned:roller', 1.96, 2.94],
+    ]);
+  });
+
   it('copies whole-check effects once in their phase while preserving disabled slots and blocking cycles', () => {
     const card = (id: string, cardId: string, disabled = false) => ({ id, cardId: cardId as never, ...(disabled ? { disabled: true } : {}) });
     const copy = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [

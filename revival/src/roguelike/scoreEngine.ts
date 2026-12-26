@@ -26,6 +26,9 @@ export type MasterCardEffect =
   | { readonly kind: 'primary-category-factor'; readonly categories: readonly ('Discovered Check' | 'Double Check' | 'Cross Check' | 'En Passant Check' | 'Singly Disambiguated Check' | 'Doubly Disambiguated Check')[]; readonly factor: number }
   | { readonly kind: 'cash-chip-rate'; readonly chipsPerDollar: number; readonly maxDollars: number }
   | { readonly kind: 'single-slot-factor'; readonly factor: number }
+  | { readonly kind: 'consumable-count-factor'; readonly base: number; readonly perConsumable: number }
+  | { readonly kind: 'cash-at-most-factor'; readonly maximum: number; readonly factor: number }
+  | { readonly kind: 'boss-encounter-factor'; readonly factor: number }
   | { readonly kind: 'queen-seventh-rank-bonus'; readonly specialSquare: Square; readonly specialChips: number; readonly specialMultiplier: number; readonly otherMultiplier: number }
   | { readonly kind: 'pawn-population-advantage'; readonly chips: number; readonly multiplier: number }
   | { readonly kind: 'material-edge-bonus'; readonly minimumAdvantage: number; readonly chips: number; readonly multiplier: number }
@@ -33,7 +36,7 @@ export type MasterCardEffect =
   | { readonly kind: 'scored-check-cash'; readonly amount: number }
   | { readonly kind: 'black-pawn-capture-rebate'; readonly amount: number; readonly cap: number }
   | { readonly kind: 'first-reroll-discount'; readonly amount: number }
-  | { readonly kind: 'board-position-bonus'; readonly trigger: 'moved-piece-center' | 'actual-checker-rim' | 'actual-checker-black-half' | 'actual-slider-long-shot' | 'actual-checker-point-blank'; readonly chips: number; readonly multiplier: number }
+  | { readonly kind: 'board-position-bonus'; readonly trigger: 'moved-piece-center' | 'actual-checker-rim' | 'actual-checker-black-half' | 'actual-slider-long-shot' | 'actual-checker-point-blank' | 'actual-rook-queen-open-file' | 'actual-slider-main-diagonal' | 'moved-white-king-rank-four' | 'white-pawn-ranks-six-seven'; readonly chips: number; readonly multiplier: number; readonly cap?: number }
   | { readonly kind: 'knight-rim-bonus'; readonly chips: number; readonly multiplier: number }
   | { readonly kind: 'cash-threshold-multiplier'; readonly minimum: number; readonly amount: number }
   | { readonly kind: 'consumable-count-multiplier'; readonly minimum: number; readonly amount: number }
@@ -207,6 +210,13 @@ export const MASTER_CARD_REGISTRY = Object.freeze({
   'twin-notation': { name: 'Twin Notation', description: 'Multiplies the scored check by 1.5 when the primary category is Singly or Doubly Disambiguated Check; excludes the secret Doubly Disambiguated Bishop Capture Mate category.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'primary-category-factor', categories: ['Singly Disambiguated Check', 'Doubly Disambiguated Check'], factor: 1.5 } },
   'golden-ledger': { name: 'Golden Ledger', previousNames: ['Zugzwang Ledger'], description: 'Adds 2 chips per whole pre-move dollar held, counting at most $25; adds no multiplier.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'cash-chip-rate', chipsPerDollar: 2, maxDollars: 25 } },
   'empty-throne': { name: 'Empty Throne', description: 'Multiplies the scored check by 2.4 when exactly one held Master Card slot is occupied, including this card; disabled cards still occupy slots.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'single-slot-factor', factor: 2.4 } },
+  'consumable-hoarder': { name: 'Consumable Hoarder', description: 'Multiplies the scored check by 1 + 0.4 for each pre-move held consumable (0: ×1, 1: ×1.4, 2: ×1.8).', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon board/cash/Boss pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'consumable-count-factor', base: 1, perConsumable: 0.4 } },
+  'high-roller': { name: 'High Roller', description: 'Multiplies the scored check by 1.5 when pre-move cash is $4 or less.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon board/cash/Boss pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'cash-at-most-factor', maximum: 4, factor: 1.5 } },
+  'boss-slayer': { name: 'Boss Slayer', description: 'Multiplies a scored check by 1.5 during an actual Boss encounter; does not disable the Boss.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon board/cash/Boss pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'boss-encounter-factor', factor: 1.5 } },
+  'open-file-highway': { name: 'Open File Highway', description: 'Multiplies the scored check by 1.5 when an actual checking Rook or Queen attacks the Black King along a file with no Pawn of either color anywhere on that file.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon board/cash/Boss pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-position-bonus', trigger: 'actual-rook-queen-open-file', chips: 0, multiplier: 1.5 } },
+  'long-diagonal': { name: 'Long Diagonal', description: 'Adds 20 chips and multiplies the scored check by 1.5 when an actual checking Bishop or Queen attacks along a1–h8 or h1–a8.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon board/cash/Boss pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-position-bonus', trigger: 'actual-slider-main-diagonal', chips: 20, multiplier: 1.5 } },
+  'kings-march': { name: "King's March", description: 'Multiplies a scored check by 1.5 when White legally moves its King to rank 4 or higher and that move produces the check.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon board/cash/Boss pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-position-bonus', trigger: 'moved-white-king-rank-four', chips: 0, multiplier: 1.5 } },
+  'pawn-storm': { name: 'Pawn Storm', description: 'Adds 15 chips and 2 multiplier for each live White Pawn on ranks 6–7, capped at four Pawns, once per scored check.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon board/cash/Boss pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-position-bonus', trigger: 'white-pawn-ranks-six-seven', chips: 15, multiplier: 2, cap: 4 } },
   'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-discovered-multiplier', amount: 2 } },
   'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-capture-chip-factor', factor: 1.5 } },
 } as const satisfies Readonly<Record<string, MasterCardDefinition>>);
@@ -219,7 +229,7 @@ type MasterCardPhase = 'piece' | 'whole-check' | 'copy';
 function masterCardPhase(effect: MasterCardEffect): MasterCardPhase {
   if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') return 'copy';
   if (effect.kind === 'square-color-bonus') return 'piece';
-  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'previous-check-gap-bonus' || effect.kind === 'last-check-factor' || effect.kind === 'primary-category-factor' || effect.kind === 'cash-chip-rate' || effect.kind === 'single-slot-factor' || effect.kind === 'queen-seventh-rank-bonus' || effect.kind === 'pawn-population-advantage' || effect.kind === 'material-edge-bonus' || effect.kind === 'board-position-bonus' || effect.kind === 'cash-threshold-multiplier' || effect.kind === 'consumable-count-multiplier' || effect.kind === 'board-composition-bonus' ? 'whole-check' : 'piece';
+  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'previous-check-gap-bonus' || effect.kind === 'last-check-factor' || effect.kind === 'primary-category-factor' || effect.kind === 'cash-chip-rate' || effect.kind === 'single-slot-factor' || effect.kind === 'consumable-count-factor' || effect.kind === 'cash-at-most-factor' || effect.kind === 'boss-encounter-factor' || effect.kind === 'queen-seventh-rank-bonus' || effect.kind === 'pawn-population-advantage' || effect.kind === 'material-edge-bonus' || effect.kind === 'board-position-bonus' || effect.kind === 'cash-threshold-multiplier' || effect.kind === 'consumable-count-multiplier' || effect.kind === 'board-composition-bonus' ? 'whole-check' : 'piece';
 }
 
 export interface ScoreEngineInput {
@@ -234,9 +244,10 @@ export interface ScoreEngineInput {
   readonly whiteMoveNumber?: number;
   readonly checkingMoveNumber?: number;
   readonly checksLeft?: number;
+  readonly bossEncounter?: boolean;
   readonly previousCheckingWhiteMoveNumber?: number | null;
   readonly whiteCheckHistoryComplete?: boolean;
-  readonly boardPosition?: { readonly movedPieceSquare: Square; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whitePieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly blackPieces: readonly { readonly square: Square; readonly type: PieceSymbol }[] };
+  readonly boardPosition?: { readonly movedPieceSquare: Square; readonly movedPieceType: PieceSymbol; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whitePieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly blackPieces: readonly { readonly square: Square; readonly type: PieceSymbol }[] };
   readonly preMoveCash?: number;
   readonly preMoveConsumableCount?: number;
 }
@@ -413,6 +424,13 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
       if (chips) add('whole-check', 'add-chips', sourceId, definition.name, target, chips, 0, `${note}Counts $${countedDollars} whole pre-move dollars, capped at $${effect.maxDollars}`);
     } else if (effect.kind === 'single-slot-factor' && cards.length === 1) {
       add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(effect.factor, 'Master Card multiplier factor'), `${note}Exactly one occupied held Master Card slot`);
+    } else if (effect.kind === 'consumable-count-factor' && Number.isSafeInteger(input.preMoveConsumableCount) && input.preMoveConsumableCount! > 0) {
+      const count = input.preMoveConsumableCount!;
+      add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(effect.base + effect.perConsumable * count, 'Consumable Hoarder multiplier factor'), `${note}${count} actual pre-move held consumables`);
+    } else if (effect.kind === 'cash-at-most-factor' && Number.isFinite(input.preMoveCash) && input.preMoveCash! <= effect.maximum) {
+      add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(effect.factor, 'Master Card multiplier factor'), `${note}Pre-move cash $${input.preMoveCash} is at most $${effect.maximum}`);
+    } else if (effect.kind === 'boss-encounter-factor' && input.bossEncounter === true) {
+      add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(effect.factor, 'Master Card multiplier factor'), `${note}Actual Boss encounter`);
     } else if (effect.kind === 'queen-seventh-rank-bonus' && input.boardPosition) {
       const queenCheckers = input.boardPosition.actualCheckers.filter(({ square, type }) => type === 'q' && square[1] === '7');
       const special = queenCheckers.some(({ square }) => square === effect.specialSquare);
@@ -435,19 +453,38 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
         add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * MULT_SCALE, `${note}White’s post-move material lead meets ${effect.minimumAdvantage}`);
       }
     } else if (effect.kind === 'board-position-bonus' && input.boardPosition) {
-      const { movedPieceSquare, blackKingSquare, actualCheckers } = input.boardPosition;
+      const { movedPieceSquare, movedPieceType, blackKingSquare, actualCheckers, whitePieces, blackPieces } = input.boardPosition;
+      const file = (square: Square) => square.charCodeAt(0) - 'a'.charCodeAt(0);
+      const rank = (square: Square) => Number(square[1]);
+      const onMainBoardDiagonal = (square: Square) => file(square) === rank(square) - 1 || file(square) + rank(square) === 8;
+      let count = 0;
       const matches = effect.trigger === 'moved-piece-center'
-        ? 'cdef'.includes(movedPieceSquare[0]) && Number(movedPieceSquare[1]) >= 3 && Number(movedPieceSquare[1]) <= 6
+        ? 'cdef'.includes(movedPieceSquare[0]) && rank(movedPieceSquare) >= 3 && rank(movedPieceSquare) <= 6
         : effect.trigger === 'actual-checker-rim'
           ? actualCheckers.some(({ square }) => isOuterRim(square))
           : effect.trigger === 'actual-checker-black-half'
-            ? actualCheckers.some(({ square }) => Number(square[1]) >= 5)
+            ? actualCheckers.some(({ square }) => rank(square) >= 5)
             : effect.trigger === 'actual-slider-long-shot'
               ? actualCheckers.some(({ square, type }) => ['b', 'r', 'q'].includes(type) && chebyshevDistance(square, blackKingSquare) >= 4)
-              : actualCheckers.some(({ square }) => chebyshevDistance(square, blackKingSquare) === 1);
-      if (matches) {
+              : effect.trigger === 'actual-checker-point-blank'
+                ? actualCheckers.some(({ square }) => chebyshevDistance(square, blackKingSquare) === 1)
+                : effect.trigger === 'actual-rook-queen-open-file'
+                  ? actualCheckers.some(({ square, type }) => (type === 'r' || type === 'q') && square[0] === blackKingSquare[0] && ![...whitePieces, ...blackPieces].some((piece) => piece.type === 'p' && piece.square[0] === square[0]))
+                  : effect.trigger === 'actual-slider-main-diagonal'
+                    ? actualCheckers.some(({ square, type }) => (type === 'b' || type === 'q') && onMainBoardDiagonal(square) && onMainBoardDiagonal(blackKingSquare) && ((file(square) - rank(square) === file(blackKingSquare) - rank(blackKingSquare)) || (file(square) + rank(square) === file(blackKingSquare) + rank(blackKingSquare))))
+                    : effect.trigger === 'moved-white-king-rank-four'
+                      ? movedPieceType === 'k' && rank(movedPieceSquare) >= 4
+                      : (count = Math.min(effect.cap ?? 4, whitePieces.filter(({ type, square }) => type === 'p' && (rank(square) === 6 || rank(square) === 7)).length)) > 0;
+      if (effect.trigger === 'white-pawn-ranks-six-seven' && count > 0) {
+        if (effect.chips) add('whole-check', 'add-chips', sourceId, definition.name, target, effect.chips * count, 0, `${note}${count} post-move White Pawns on ranks 6–7 (cap ${effect.cap ?? 4})`);
+        if (effect.multiplier) add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * count * MULT_SCALE, `${note}${count} post-move White Pawns on ranks 6–7 (cap ${effect.cap ?? 4})`);
+      } else if (matches) {
         if (effect.chips) add('whole-check', 'add-chips', sourceId, definition.name, target, effect.chips, 0, `${note}Actual check position qualifies: ${effect.trigger}`);
-        if (effect.multiplier) add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * MULT_SCALE, `${note}Actual check position qualifies: ${effect.trigger}`);
+        if (effect.multiplier) {
+          const multiplicative = effect.trigger === 'actual-rook-queen-open-file' || effect.trigger === 'actual-slider-main-diagonal' || effect.trigger === 'moved-white-king-rank-four';
+          add('whole-check', multiplicative ? 'multiply-multiplier' : 'add-multiplier', sourceId, definition.name, target, 0,
+            multiplicative ? factor(effect.multiplier, 'Master Card multiplier factor') : effect.multiplier * MULT_SCALE, `${note}Actual check position qualifies: ${effect.trigger}`);
+        }
       }
     } else if (effect.kind === 'cash-threshold-multiplier' && Number.isFinite(input.preMoveCash) && input.preMoveCash! >= effect.minimum) {
       add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.amount * MULT_SCALE, `${note}Pre-move cash $${input.preMoveCash} meets $${effect.minimum}`);

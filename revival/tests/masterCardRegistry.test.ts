@@ -25,7 +25,7 @@ describe('typed Master Card registry integration', () => {
     if (restored.kind === 'valid') expect(restored.value.run.masterCards).toEqual(rarePurchased.masterCards);
   });
 
-  it('integrates the owner-reviewed Common trial cohort through registry, shop, save and guide', () => {
+  it('integrates owner-reviewed Common and Uncommon trial cards through registry, shop, save and guide', () => {
     const cards = [
       ['tempo', 'Tempo', 'Adds 3 multiplier once per scored check.'],
       ['sharp-eye', 'Sharp Eye', 'Adds 30 chips once per scored check.'],
@@ -81,9 +81,16 @@ describe('typed Master Card registry integration', () => {
       ['twin-notation', 'Twin Notation', 'Multiplies the scored check by 1.5 when the primary category is Singly or Doubly Disambiguated Check; excludes the secret Doubly Disambiguated Bishop Capture Mate category.'],
       ['golden-ledger', 'Golden Ledger', 'Adds 2 chips per whole pre-move dollar held, counting at most $25; adds no multiplier.'],
       ['empty-throne', 'Empty Throne', 'Multiplies the scored check by 2.4 when exactly one held Master Card slot is occupied, including this card; disabled cards still occupy slots.'],
+      ['consumable-hoarder', 'Consumable Hoarder', 'Multiplies the scored check by 1 + 0.4 for each pre-move held consumable (0: ×1, 1: ×1.4, 2: ×1.8).'],
+      ['high-roller', 'High Roller', 'Multiplies the scored check by 1.5 when pre-move cash is $4 or less.'],
+      ['boss-slayer', 'Boss Slayer', 'Multiplies a scored check by 1.5 during an actual Boss encounter; does not disable the Boss.'],
+      ['open-file-highway', 'Open File Highway', 'Multiplies the scored check by 1.5 when an actual checking Rook or Queen attacks the Black King along a file with no Pawn of either color anywhere on that file.'],
+      ['long-diagonal', 'Long Diagonal', 'Adds 20 chips and multiplies the scored check by 1.5 when an actual checking Bishop or Queen attacks along a1–h8 or h1–a8.'],
+      ['kings-march', "King's March", 'Multiplies a scored check by 1.5 when White legally moves its King to rank 4 or higher and that move produces the check.'],
+      ['pawn-storm', 'Pawn Storm', 'Adds 15 chips and 2 multiplier for each live White Pawn on ranks 6–7, capped at four Pawns, once per scored check.'],
     ] as const;
     const guide = buildFieldGuideEntries();
-    const uncommon = new Set(['overtime', 'battery-alignment', 'crossfire', 'en-passant-specialist', 'twin-notation', 'golden-ledger', 'empty-throne']);
+    const uncommon = new Set(['overtime', 'battery-alignment', 'crossfire', 'en-passant-specialist', 'twin-notation', 'golden-ledger', 'empty-throne', 'consumable-hoarder', 'high-roller', 'boss-slayer', 'open-file-highway', 'long-diagonal', 'kings-march', 'pawn-storm']);
     for (const [id, name, description] of cards) {
       const definition = MASTER_CARD_REGISTRY[id];
       const price = uncommon.has(id) ? 6 : 4;
@@ -98,7 +105,7 @@ describe('typed Master Card registry integration', () => {
       if (restored.kind === 'valid') expect(restored.value.run.masterCards[0].cardId).toBe(id);
       const entry = guide.find((item) => item.id === `master-${id}`);
       expect(entry).toMatchObject({ name, effect: description, risk: expect.stringContaining(`Rarity: ${uncommon.has(id) ? 'uncommon' : 'common'}. Buy $${price}; sell exact instance for $${price / 2}.`), status: 'live' });
-      const timing = id === 'pawn-broker' ? 'real encounter win' : id === 'check-tax' ? 'committed scored check' : id === 'capture-rebate' ? 'actual White capture' : id === 'bargain-hunter' ? 'successful paid regular-offer reroll' : id === 'tempo-gainer' ? '1–4 moves' : id === 'patient-setup' ? 'six quiet White moves' : id === 'overtime' ? 'checksLeft is exactly 1' : id === 'battery-alignment' ? 'primary Discovered Check' : id === 'crossfire' ? 'primary Cross Check' : id === 'en-passant-specialist' ? 'primary En Passant Check' : id === 'twin-notation' ? 'primary Singly' : id === 'golden-ledger' ? 'whole pre-move dollars' : id === 'empty-throne' ? 'exactly one held Master Card slot' : id.includes('square-maestro') || id === 'knight-on-the-rim' || ['aura-polish', 'fragile-flair', 'plastic-fantastic'].includes(id) ? 'participating' : id === 'checkmate-flourish' ? 'actual legal checkmate' : 'once per scored check';
+      const timing = id === 'pawn-broker' ? 'real encounter win' : id === 'check-tax' ? 'committed scored check' : id === 'capture-rebate' ? 'actual White capture' : id === 'bargain-hunter' ? 'successful paid regular-offer reroll' : id === 'tempo-gainer' ? '1–4 moves' : id === 'patient-setup' ? 'six quiet White moves' : id === 'overtime' ? 'checksLeft is exactly 1' : id === 'battery-alignment' ? 'primary Discovered Check' : id === 'crossfire' ? 'primary Cross Check' : id === 'en-passant-specialist' ? 'primary En Passant Check' : id === 'twin-notation' ? 'primary Singly' : id === 'golden-ledger' ? 'whole pre-move dollars' : id === 'empty-throne' ? 'exactly one held Master Card slot' : id === 'consumable-hoarder' ? 'actual pre-move held consumables' : id === 'high-roller' ? 'pre-move cash' : id === 'boss-slayer' ? 'actual Boss encounter' : id === 'open-file-highway' ? 'actual checking Rook or Queen' : id === 'long-diagonal' ? 'actual checking Bishop or Queen' : id === 'kings-march' ? 'White King move' : id === 'pawn-storm' ? 'pre-shatter board snapshot' : id.includes('square-maestro') || id === 'knight-on-the-rim' || ['aura-polish', 'fragile-flair', 'plastic-fantastic'].includes(id) ? 'participating' : id === 'checkmate-flourish' ? 'actual legal checkmate' : 'once per scored check';
       expect(entry?.timing).toContain(timing);
     }
   });
