@@ -1,5 +1,12 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Shop and pack transaction UX — pending independent review
+
+- Regular shop offers now show the price once above the item. Selection is a separate action; it raises the selected tile and exposes a distinct Buy action below. A successful purchase clears that visible slot until reroll. The UI reports actual funds, phase, ownership, capacity, and provenance blockers, while reducers leave cash, inventory, slots, and RNG unchanged on failed purchases.
+- Pack offers likewise show one price and a separate Open action. Unresolved family/output offers have no purchase control. Reveal cards show their names and source/owner effect details on inspect; one-choice clicks replace the prior selection, multi-choice count is explicit, and confirm/skip remain separate. Pack identity and the supported output set are unchanged.
+- Removed the player-facing protected-slot wording and duplicate price labels. Draw still preserves a legacy Ticket pending flag without applying its unsupported effect.
+- Validation: targeted `tests/anteRun.test.ts` **34/34**; consolidated `npm test` **212/212 across 27 files**; `npm run typecheck`, `npm run build`, and `git diff --check` pass. The local browser fixture was not inspected: browser access to `127.0.0.1:5173` was denied by an origin-approval timeout, so no live UI behavior is claimed. No release; independent Dot review is required before another phase.
+
 ## Competency assessment checkpoint — documentation only
 
 - Dot independently evaluated the remediated competency assessment and marked it **PASSED for understanding/provenance only**. The first assessment was **not passed**; the remediated assessment passed after read-only correction. This is not game-quality acceptance and does not authorize implementation. Feature development remains suspended until David explicitly authorizes it.

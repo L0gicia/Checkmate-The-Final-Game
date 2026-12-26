@@ -109,3 +109,18 @@ The corrected guide-family names and independent eight-item Chessvolution target
 - Ticket cost/effects/timing/eligibility and prior effects are unresolved. Legacy Ticket flags persist without new offers or applied prototype effects. Skip remains unavailable until a source-backed reward can be previewed; no random reward is generated. Existing base and unused-move amounts remain provisional and are labeled unresolved.
 - Corrected source references are in `CATALOG_PROVENANCE`: True Knight `MasterCard.cs:75; effect 213–216`, True Rook `78; effect 225–228`, Princess `Consumables.cs:140,173–174`, Deja Vu `65,81–82`, Greed `70,91–101` plus the owner-approved $25 total, and source typo “Apcoalypse” `68,85–89` mapped to Apocalypse.
 - Validation: targeted suite **124/124 across 8 files**; consolidated `npm test` **209/209 across 27 files**; typecheck, production build, and `git diff --check` passed. This remains reducer/save/guide evidence, not natural-play/browser acceptance. Independent Dot review remains required.
+# Shop and pack transaction UX — current implementation evidence
+
+| Requirement | Evidence | Status / boundary |
+|---|---|---|
+| Price once; select before explicit buy | `main.ts` market tile + selected-actions render; transaction reducers | Implemented; reducer interaction coverage. No live browser result. |
+| Successful purchase clears slot; rerollable offers only | `purchasedThisShop` rendering and reroll behavior | Implemented; stable pack identities remain. |
+| Failure preserves cash, inventory, slot, RNG and reports blocker | `shopOfferBlockReason`, `packOfferBlockReason`, transaction tests | Implemented for funds, phase, ownership, capacity, stale and provenance blockers. |
+| Unsupported pack family/output is not buyable | Existing fixed catalog and family/card membership checks; market hides unresolved offers | Implemented; no new family, content, price, odds, or policy. |
+| Pack names/effects and choice count; replace one choice; explicit confirm/skip | Pack reveal render and selection handlers | Implemented; reducer test coverage retained. |
+| No player-facing protected-slot tag or duplicate prices | Market/reveal labels and price placement | Implemented in source. |
+| Legacy Ticket pending flag | Draw reducer regression and save compatibility | Preserved; effect remains unresolved and unapplied. |
+| Browser evidence | Attempted local `?dev-gate3-recruit` fixture | Not verified: Cloud browser origin approval timed out for `127.0.0.1:5173`. |
+
+This UX milestone is pending independent Dot review. It does not close Gate 3 natural-cycle or browser acceptance.
+Validation for this checkpoint: focused `anteRun.test.ts` **34/34**, consolidated suite **212/212 across 27 files**, typecheck, production build, and diff check pass. Evidence is reducer/save/build only; the local browser origin check timed out.

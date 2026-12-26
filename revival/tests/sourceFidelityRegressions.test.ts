@@ -70,7 +70,9 @@ describe('source and owner fidelity regressions', () => {
     const withKnight = purchaseShopOffer(shop, knight.id);
     expect(withKnight.cash).toBe(shop.cash - 4);
     expect(withKnight.masterCards).toEqual([{ id: 'knight-drill:0', cardId: 'knight-drill' }]);
-    expect(purchaseShopOffer(withKnight, knight.id)).toBe(withKnight);
+    expect(purchaseShopOffer(withKnight, knight.id)).toMatchObject({
+      cash: withKnight.cash, masterCards: withKnight.masterCards, offers: withKnight.offers,
+    });
     const knightScore = scorePlayerCheck(
       '4k3/8/8/1N6/8/8/8/K7 w - - 0 1', { from: 'b5', to: 'd6' }, {}, 0, 0,
       createInitialArmy(), { b5: 'white:n:b1' }, withKnight.masterCards,

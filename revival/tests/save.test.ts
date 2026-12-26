@@ -625,7 +625,9 @@ describe('versioned local run persistence', () => {
     if (oldSold.kind !== 'valid') return;
     expect(oldSold.value.run.packSlots[0]).toMatchObject({ id: skipped.packOfferId, status: 'sold', offers: [], choice: null });
     expect(oldSold.value.run.cash).toBe(skipped.cash);
-    expect(buyPack(oldSold.value.run, skipped.packOfferId)).toBe(oldSold.value.run);
+    expect(buyPack(oldSold.value.run, skipped.packOfferId)).toMatchObject({
+      cash: oldSold.value.run.cash, packSlots: oldSold.value.run.packSlots, randomCounters: oldSold.value.run.randomCounters,
+    });
   });
 
   it('round-trips a tracked White capture and rejects identity that disagrees with legal history', () => {

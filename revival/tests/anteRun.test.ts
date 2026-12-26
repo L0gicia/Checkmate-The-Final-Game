@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, eligiblePackConsumables, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, selectHierarchicalOffer,
-  beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, purchaseShopOffer, reorderMasterCard, sellMasterCard,
+  beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, purchaseShopOffer, shopOfferBlockReason, packOfferBlockReason, reorderMasterCard, sellMasterCard,
   recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable, consumableUseReason, repositionRunPiece,
   type Consumable,
 } from '../src/roguelike/anteRun';
@@ -36,6 +36,44 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(captured.cashOutBreakdown?.captureCashEarned).toBe(3);
     expect(captured.cashOutBreakdown?.total).toBe(captured.cashOutBreakdown!.base + captured.cashOutBreakdown!.unusedMoves + captured.cashOutBreakdown!.interest);
     expect(recordPlayerMove(captured, null, 'draw', 'capture-cash:one', null, 3)).toBe(captured);
+  });
+
+  it('keeps a legacy Ticket pending flag across draw without applying its unsupported effect', () => {
+    const started = { ...createAnteRun('draw-ticket-flag'), phase: 'playing' as const, turn: 'player' as const,
+      cashoutVoucherRedeemed: true, cashoutVoucherPending: true, cash: 7 };
+    const drawn = recordPlayerMove(started, null, 'draw', 'draw-ticket-flag:once', null, 2);
+    expect(drawn).toMatchObject({ cash: 9, cashoutVoucherRedeemed: true, cashoutVoucherPending: true, cashOut: 0 });
+    expect(drawn.cashOutBreakdown?.cashoutVoucherBonus).toBe(0);
+  });
+
+  it('reports shop offer blockers with the real transaction boundary and makes no purchase mutation', () => {
+    const offer = SHOP_OFFERS.find((item) => item.kind === 'consumable' && item.consumable === 'Chaturanga: The Princess')!;
+    const shop = { ...shopAfterSmall(), cash: 0, offers: [offer] };
+    expect(shopOfferBlockReason(shop, offer.id)).toContain('Need $4');
+    const failed = purchaseShopOffer(shop, offer.id);
+    expect(failed).toMatchObject({ cash: shop.cash, consumables: shop.consumables, heldConsumableIds: shop.heldConsumableIds,
+      offers: shop.offers, randomCounters: shop.randomCounters });
+    expect(failed.message).toContain('Need $4');
+    const blocked = { ...shop, phase: 'prep' as const };
+    expect(shopOfferBlockReason(blocked, offer.id)).toContain('Shop is not open');
+    expect(shopOfferBlockReason(shop, 'stale-offer')).toContain('no longer available');
+  });
+
+  it('distinguishes eligible pack capacity/funds from a blocked legacy family', () => {
+    const base = shopAfterSmall(30);
+    const slot = { id: 'test:mega-pack', family: 'chessvolution' as const, sizeId: 'mega' as const, price: 8,
+      status: 'sealed' as const, offers: [], choice: null, choices: [] };
+    const full = { ...base, cash: 30, consumables: ['Chessvolution: Chaturanji Study' as Consumable], heldConsumableIds: ['held:one'], packSlots: [slot] };
+    expect(packOfferBlockReason(full, slot.id)).toContain('Held-consumable capacity');
+    const failed = buyPack(full, slot.id);
+    expect(failed).toMatchObject({ phase: 'shop', cash: full.cash, randomCounters: full.randomCounters, packSlots: full.packSlots });
+    expect(failed.message).toContain('Held-consumable capacity');
+    const blocked = { ...full, consumables: ['Chessvolution: Chaturanji Study', 'Chessvolution: Shogi Study'] as Consumable[],
+      heldConsumableIds: ['held:one', 'held:two'], packSlots: [{ ...slot, family: 'strategy' as const }] };
+    expect(packOfferBlockReason(blocked, slot.id)).toContain('provenance');
+    const poor = { ...full, cash: 2, consumables: [], heldConsumableIds: [] };
+    expect(packOfferBlockReason(poor, slot.id)).toContain('Need $8');
+    expect(packOfferBlockReason({ ...full, cash: 2 }, slot.id)).toMatch(/Held-consumable capacity.*Need \$8/);
   });
   it('reorders owned Master Cards by instance ID and leaves scoring order unchanged on rejected moves', () => {
     const run = { ...createAnteRun('master-order', 'playing'), masterCards: [
@@ -150,7 +188,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(rerolled.offers.map((offer) => offer.id)).not.toEqual(shop.offers.map((offer) => offer.id));
     expect(rerolled.packOfferId).toBe(packId);
     expect(rerolled.packOfferSold).toBe(false);
-    expect(rerolled.message).toContain('Both protected pack slots stayed in place');
+    expect(rerolled.message).toContain('Both pack offers stayed in place');
     expect(rerollShop(rerolled).cash).toBe(rerolled.cash - 6);
     const nextMatch = beginEncounter(leaveShop(voucher));
     const cleared = engineReply({ ...nextMatch, cash: 20, score: MATCH_GOALS[1], movesLeft: 40 });
@@ -175,14 +213,16 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const price = shop.packSlots[0].price;
     const bought = buyPack(shop, id);
     expect(bought).toMatchObject({ phase: 'pack', packOfferId: id, packOfferSold: true, cash: shop.cash - price });
-    expect(buyPack(shop, 'stale-id')).toBe(shop);
+    const stale = buyPack(shop, 'stale-id');
+    expect(stale).toMatchObject({ cash: shop.cash, packSlots: shop.packSlots, randomCounters: shop.randomCounters });
+    expect(stale.message).toContain('no longer available');
     expect(choosePackConsumable(bought, 'stale-id', null)).toBe(bought);
     const skipped = choosePackConsumable(bought, id, null);
     expect(skipped).toMatchObject({ phase: 'shop', packOfferId: id, packOfferSold: true, cash: bought.cash, consumables: [] });
-    expect(buyPack(skipped, id)).toBe(skipped);
+    expect(buyPack(skipped, id)).toMatchObject({ cash: skipped.cash, packSlots: skipped.packSlots, randomCounters: skipped.randomCounters });
     const rerolled = rerollShop(skipped);
     expect(rerolled).toMatchObject({ packOfferId: id, packOfferSold: true, cash: skipped.cash - REROLL_START_COST });
-    expect(buyPack(rerolled, id)).toBe(rerolled);
+    expect(buyPack(rerolled, id)).toMatchObject({ cash: rerolled.cash, packSlots: rerolled.packSlots, randomCounters: rerolled.randomCounters });
   });
 
   it('keeps two independent protected packs stable across reroll, purchase, skip and repeat attempts', () => {
@@ -197,11 +237,11 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(opened.cash).toBe(rerolled.cash - second.price);
     expect(opened.packSlots[1]).toMatchObject({ id: second.id, family: second.family, status: 'open', offers: opened.packOffers });
     expect(opened.activePackId).toBe(second.id);
-    expect(buyPack(opened, shop.packSlots[0].id)).toBe(opened);
+    expect(buyPack(opened, shop.packSlots[0].id)).toMatchObject({ cash: opened.cash, packSlots: opened.packSlots, randomCounters: opened.randomCounters });
     const skipped = choosePackConsumable(opened, second.id, null);
     expect(skipped.cash).toBe(opened.cash);
     expect(skipped.packSlots[1]).toMatchObject({ id: second.id, status: 'sold', choice: null });
-    expect(buyPack(skipped, second.id)).toBe(skipped);
+    expect(buyPack(skipped, second.id)).toMatchObject({ cash: skipped.cash, packSlots: skipped.packSlots, randomCounters: skipped.randomCounters });
     expect(rerollShop(skipped).packSlots).toEqual(skipped.packSlots);
     const firstOpened = buyPack(skipped, shop.packSlots[0].id);
     expect(firstOpened.phase).toBe('pack');
@@ -240,7 +280,8 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const shop = { ...shopAfterSmall(20), offers: SHOP_OFFERS };
     const offer = shop.offers.find((item) => item.kind === 'master-card' && item.cardId === 'file-scholar')!;
     const purchased = purchaseShopOffer(shop, offer.id);
-    expect(purchased).toBe(shop);
+    expect(purchased).toMatchObject({ cash: shop.cash, masterCards: shop.masterCards, offers: shop.offers });
+    expect(purchased.message).toContain('provenance');
     expect(offerRarity(offer)).toBe('uncommon');
   });
 
@@ -266,7 +307,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const purchased = purchaseShopOffer(base, offer.id);
     expect(purchased).toMatchObject({ cash: base.cash - offer.price, consumables: ['Chaturanga: The Princess'] });
     const full = { ...base, consumables: ['Chaturanga: Direct Study', 'Chaturanga: Capture Study'] as Consumable[] };
-    expect(purchaseShopOffer(full, offer.id)).toBe(full);
+    expect(purchaseShopOffer(full, offer.id)).toMatchObject({ cash: full.cash, consumables: full.consumables, offers: full.offers });
   });
 
   it('retains unsupported Chaturanga modifier wrappers without applying effects', () => {
@@ -388,14 +429,14 @@ describe('Small → Big → Boss run and shop transactions', () => {
       { ...SHOP_OFFERS.find((offer) => offer.id === 'rook-tempering')!, id: `${baseShop.seed}:offer:${baseShop.encounterIndex}:${baseShop.rerolls}:0:0` },
       ...baseShop.offers.filter((offer) => offer.kind !== 'piece-bonus' || offer.piece !== 'rook').slice(0, 2),
     ] };
-    expect(purchaseShopOffer(shop, 'unknown')).toBe(shop);
+    expect(purchaseShopOffer(shop, 'unknown')).toMatchObject({ cash: shop.cash, offers: shop.offers, randomCounters: shop.randomCounters });
     const rookOffer = shop.offers.find((offer) => offer.kind === 'piece-bonus' && offer.piece === 'rook')!;
     const bought = purchaseShopOffer(shop, rookOffer.id);
     expect(bought.cash).toBe(shop.cash - 4);
     expect(bought.masterCards).toEqual([{ id: 'rook-tempering:0', cardId: 'rook-tempering' }]);
-    expect(purchaseShopOffer(bought, rookOffer.id)).toBe(bought);
+    expect(purchaseShopOffer(bought, rookOffer.id)).toMatchObject({ cash: bought.cash, masterCards: bought.masterCards, randomCounters: bought.randomCounters });
     const noFunds = { ...shop, cash: 0 };
-    expect(purchaseShopOffer(noFunds, rookOffer.id)).toBe(noFunds);
+    expect(purchaseShopOffer(noFunds, rookOffer.id)).toMatchObject({ cash: noFunds.cash, masterCards: noFunds.masterCards, randomCounters: noFunds.randomCounters });
     const packed = buyPack(shop, shop.packOfferId);
     expect(packed.phase).toBe('pack');
     expect(packed.cash).toBe(shop.cash - packed.packSlots[0].price);

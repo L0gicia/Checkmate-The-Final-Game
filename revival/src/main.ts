@@ -8,7 +8,7 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligiblePackConsumables, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, purchaseShopOffer, shopOfferBlockReason, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { encounterSelectionCards } from './roguelike/encounterSelection';
@@ -30,6 +30,8 @@ let practiceGame = createGame();
 let challenge: ReturnType<typeof createScoringChallenge> | null = null;
 let game = soloGame;
 let run: AnteRun = createAnteRun(undefined, 'prep');
+let selectedShopOfferId: string | null = null;
+let selectedRecruitSquare: Square | undefined;
 let saveAllowed = true;
 let saveInvalid = false;
 let saveNotice = '';
@@ -102,6 +104,10 @@ function outcomeText() {
 }
 
 function update() {
+  if (run.phase !== 'shop' || !selectedShopOfferId || !run.offers.some((offer) => offer.id === selectedShopOfferId) || run.purchasedThisShop.includes(selectedShopOfferId)) {
+    selectedShopOfferId = null;
+    selectedRecruitSquare = undefined;
+  }
   boardEl.replaceChildren();
   game.board().forEach((row, r) => row.forEach((piece, c) => {
     const square = `${files[c]}${8-r}` as Square;
@@ -746,6 +752,7 @@ function renderRunTransition(screen: HTMLElement) {
     const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = `${activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].description : ''} Choose ${size?.chooseCount ?? 1} item(s) to hold or skip. The pack was already purchased; skipping does not refund it.`; screen.append(note);
     const offerInstanceId = run.activePackId ?? '';
     const selected: number[] = [];
+    const choiceButtons: Array<{ index: number; button: HTMLButtonElement }> = [];
     const packCards = document.createElement('div'); packCards.className = 'pack-choice-grid'; packCards.setAttribute('aria-label', 'Pack offers');
     const cards = run.packOffers.map((card, index) => {
       const definition = CONSUMABLE_DEFINITIONS[card];
@@ -756,29 +763,49 @@ function renderRunTransition(screen: HTMLElement) {
       const inspect = document.createElement('details'); inspect.className = 'pack-inspect';
       const summary = document.createElement('summary'); summary.textContent = 'Inspect effect';
       const info = document.createElement('div'); info.className = 'pack-inspect-content';
-      const effect = document.createElement('p'); effect.textContent = definition.effect;
-      const timing = document.createElement('p'); timing.textContent = `When: ${definition.timing}`;
-      const target = document.createElement('p'); target.textContent = `Target: ${definition.target}`;
-      const limits = document.createElement('p'); limits.textContent = `Limits: ${definition.risk}`;
-      const rarity = document.createElement('p'); rarity.className = 'pack-rarity'; rarity.textContent = 'Pack rarity: not assigned in the current offer registry.';
-      info.append(effect, timing, target, limits, rarity); inspect.append(summary, info);
-      const choose = transitionButton(`Select ${card}`, `pack-choice-${index}`, () => {
-        const at = selected.indexOf(index); if (at >= 0) selected.splice(at, 1); else if (selected.length < (size?.chooseCount ?? 1)) selected.push(index);
-        choose.textContent = `${selected.includes(index) ? 'Selected' : 'Select'} ${card}`;
-        choose.setAttribute('aria-pressed', String(selected.includes(index)));
-        confirm.disabled = selected.length !== (size?.chooseCount ?? 1);
-        packCards.setAttribute('aria-label', `Pack offers. ${selected.length} of ${size?.chooseCount ?? 1} selections made.`);
-      });
-      choose.setAttribute('aria-pressed', 'false');
-      article.append(art, category, name, inspect, choose); packCards.append(article);
-      return choose;
+      const familyEligible = !!activePack && catalogStatusFor(activePack.family).status === 'eligible' && eligiblePackConsumables(activePack.family).includes(card);
+      const effect = document.createElement('p'); effect.textContent = familyEligible ? definition.effect : 'Unavailable saved card. Its source/owner permission or effect is unresolved; no grant will be made.';
+      info.append(effect);
+      if (familyEligible) {
+        const timing = document.createElement('p'); timing.textContent = `When: ${definition.timing}`;
+        const target = document.createElement('p'); target.textContent = `Target: ${definition.target}`;
+        const limits = document.createElement('p'); limits.textContent = `Limits: ${definition.risk}`;
+        const rarity = document.createElement('p'); rarity.className = 'pack-rarity'; rarity.textContent = 'Pack rarity: not assigned in the current offer registry.';
+        info.append(timing, target, limits, rarity);
+      }
+      inspect.append(summary, info);
+      article.append(art, category, name, inspect);
+      if (familyEligible) {
+        const choose = transitionButton(`Select ${card}`, `pack-choice-${index}`, () => {
+          const chooseCount = size?.chooseCount ?? 1;
+          if (chooseCount === 1) selected.splice(0, selected.length, index);
+          else {
+            const at = selected.indexOf(index);
+            if (at >= 0) selected.splice(at, 1);
+            else if (selected.length < chooseCount) selected.push(index);
+          }
+          for (const choice of choiceButtons) {
+            const active = selected.includes(choice.index);
+            choice.button.textContent = `${active ? 'Selected' : 'Select'} ${run.packOffers[choice.index]}`;
+            choice.button.setAttribute('aria-pressed', String(active));
+          }
+          confirm.disabled = selected.length !== chooseCount;
+          packCards.setAttribute('aria-label', `Pack offers. ${selected.length} of ${chooseCount} selections made.`);
+          updateRemaining();
+        });
+        choose.setAttribute('aria-pressed', 'false');
+        choiceButtons.push({ index, button: choose });
+        article.append(choose);
+      }
+      packCards.append(article);
+      return familyEligible ? choiceButtons.at(-1)?.button ?? null : null;
     });
     screen.append(packCards);
     const confirm = transitionButton(`Take ${size?.chooseCount ?? 1} selection(s)`, 'pack-confirm', () => { run = choosePackConsumables(run, offerInstanceId, selected.map((index) => run.packOffers[index])); update(); focusTransition('#shop-heading'); }, true);
     const packFooter = document.createElement('div'); packFooter.className = 'pack-choice-footer';
     const remaining = document.createElement('p'); remaining.setAttribute('aria-live', 'polite'); remaining.textContent = `Choose ${size?.chooseCount ?? 1} · 0 selected`;
     const updateRemaining = () => { remaining.textContent = `Choose ${size?.chooseCount ?? 1} · ${selected.length} selected`; };
-    for (const button of cards) button.addEventListener('click', updateRemaining);
+    for (const button of cards) button?.addEventListener('click', updateRemaining);
     packFooter.append(remaining, confirm, transitionButton('Skip pack', 'pack-skip', () => { run = choosePackConsumables(run, offerInstanceId, []); update(); focusTransition('#shop-heading'); }));
     screen.append(packFooter);
     return;
@@ -794,7 +821,7 @@ function renderRunTransition(screen: HTMLElement) {
   shopHeading.id = 'shop-heading';
   if (import.meta.env.DEV && devRecruitFixture) { const recruit = run.army.pieces['piece:17']; const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = `Development recruit QA record · phase ${run.phase} · encounter ${run.encounterIndex} · cash $${run.cash} · piece:17 ${recruit?.status ?? 'missing'} · square ${Object.entries(run.army.lineup).find(([, id]) => id === 'piece:17')?.[0] ?? 'none'} · FEN ${run.encounterStartFen}`; screen.append(fixture); }
   const cash = document.createElement('p'); cash.className = 'market-cash'; cash.textContent = `Cash: $${run.cash}`; screen.append(cash);
-  const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; protected pack identities remain stable.`; screen.append(subtitle);
+  const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll changes regular offers; pack offers keep their identity.`; screen.append(subtitle);
 
   const collection = document.createElement('section'); collection.className = 'market-collection'; collection.setAttribute('aria-label', 'Owned cards and held consumables');
   const cardsHeading = document.createElement('h3'); cardsHeading.textContent = `Owned Master Cards (${run.masterCards.length}/5)`; collection.append(cardsHeading);
@@ -822,9 +849,17 @@ function renderRunTransition(screen: HTMLElement) {
 
   const offersHeading = document.createElement('h3'); offersHeading.textContent = 'Regular offers · rerollable';
   const offers = document.createElement('div'); offers.className = 'market-offers';
-  run.offers.forEach((offer) => {
-    const card = document.createElement('article'); card.className = 'market-card market-tile';
+  let hiddenUnavailableOffers = 0;
+  for (const offer of run.offers) {
+    if (run.purchasedThisShop.includes(offer.id)) {
+      const empty = document.createElement('div'); empty.className = 'market-empty-slot'; empty.setAttribute('aria-label', 'Offer slot cleared until reroll'); empty.textContent = 'Offer slot cleared until reroll.'; offers.append(empty); continue;
+    }
+    const blocked = shopOfferBlockReason(run, offer.id, selectedRecruitSquare);
+    if (blocked?.includes('provenance is unresolved') || blocked?.includes('no longer available')) { hiddenUnavailableOffers++; continue; }
+    const isSelected = selectedShopOfferId === offer.id;
+    const card = document.createElement('article'); card.className = `market-card market-tile${isSelected ? ' selected' : ''}`;
     card.dataset.offerType = offerType(offer);
+    const price = document.createElement('div'); price.className = 'market-price'; price.textContent = `$${offer.price}`;
     const art = document.createElement('div'); art.className = 'market-card-art'; art.setAttribute('aria-hidden', 'true');
     art.textContent = offer.kind === 'recruit' ? '♜' : offer.kind === 'master-card' || offer.kind === 'piece-bonus' ? '✦' : offer.kind === 'consumable' && offer.consumable.startsWith('Chessvolution:') ? '♛' : '♞';
     const heading = document.createElement('h4'); heading.textContent = offer.name;
@@ -833,34 +868,50 @@ function renderRunTransition(screen: HTMLElement) {
     const description = document.createElement('p'); description.textContent = offer.description;
     detail.append(detailSummary, description);
     const odds = document.createElement('p'); odds.className = 'market-odds'; odds.textContent = `${offerType(offer)} · ${offerRarity(offer)} · provisional hierarchy`;
-    const bought = run.purchasedThisShop.includes(offer.id);
-    const owned = (offer.kind === 'piece-bonus' && run.masterCards.some((card) => card.cardId === (offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill'))) || (offer.kind === 'master-card' && run.masterCards.some((card) => card.cardId === offer.cardId));
-    const full = (offer.kind === 'consumable' && run.consumables.length >= 2) || (offer.kind === 'recruit' && rosterCount(run.army) >= run.army.rosterCapacity) || (offer.kind === 'master-card' && run.masterCards.length >= 5);
-    let recruitSquare: HTMLSelectElement | null = null;
-    if (offer.kind === 'recruit') {
-      recruitSquare = document.createElement('select'); recruitSquare.setAttribute('aria-label', `Vacant setup square for ${offer.name}`);
+    const select = transitionButton(isSelected ? 'Selected' : 'Select item', `select-${offer.id}`, () => { selectedShopOfferId = offer.id; selectedRecruitSquare = undefined; update(); }, false);
+    select.setAttribute('aria-pressed', String(isSelected));
+    card.append(price, art, heading, detail, odds);
+    if (isSelected && offer.kind === 'recruit') {
+      const recruitSquare = document.createElement('select'); recruitSquare.setAttribute('aria-label', `Vacant setup square for ${offer.name}`);
+      const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = 'Choose a vacant square'; recruitSquare.append(placeholder);
       const vacant = Array.from({length: 24}, (_, n) => `${String.fromCharCode(97 + n % 8)}${1 + Math.floor(n / 8)}` as Square).filter((square) => !run.army.lineup[square]);
       for (const square of vacant) { const option = document.createElement('option'); option.value = square; option.textContent = square; recruitSquare.append(option); }
+      recruitSquare.value = selectedRecruitSquare ?? '';
+      recruitSquare.addEventListener('change', () => { selectedRecruitSquare = recruitSquare.value as Square || undefined; update(); });
       card.append(recruitSquare);
     }
-    const buy = transitionButton(bought ? 'Bought this shop' : owned ? 'Already owned' : full && offer.kind === 'recruit' ? 'Roster full' : full && offer.kind === 'master-card' ? 'Master Card slots full' : `Buy · $${offer.price}`, `buy-${offer.id}`, () => { run = purchaseShopOffer(run, offer.id, recruitSquare?.value as Square | undefined); update(); focusTransition('#shop-heading'); }, bought || owned || full || run.cash < offer.price || (offer.kind === 'recruit' && !recruitSquare?.value));
-    const price = document.createElement('div'); price.className = 'market-price'; price.textContent = `$${offer.price}`;
-    card.append(art, heading, detail, odds, price, buy); offers.append(card);
-  });
+    card.append(select);
+    offers.append(card);
+  }
+  const selectedOffer = run.offers.find((offer) => offer.id === selectedShopOfferId && !run.purchasedThisShop.includes(offer.id));
+  const offerAction = document.createElement('div'); offerAction.className = 'market-selected-actions'; offerAction.setAttribute('aria-live', 'polite');
+  if (selectedOffer) {
+    const reason = shopOfferBlockReason(run, selectedOffer.id, selectedRecruitSquare);
+    if (reason?.includes('provenance is unresolved') || reason?.includes('no longer available')) selectedShopOfferId = null;
+    else {
+      const buy = transitionButton(`Buy ${selectedOffer.name}`, `buy-${selectedOffer.id}`, () => {
+        run = purchaseShopOffer(run, selectedOffer.id, selectedRecruitSquare);
+        update(); focusTransition('#shop-heading');
+      }, !!reason);
+      offerAction.append(buy);
+      if (reason) { const status = document.createElement('p'); status.className = 'market-transaction-status'; status.textContent = reason; offerAction.append(status); }
+    }
+  }
+  if (hiddenUnavailableOffers) { const status = document.createElement('p'); status.className = 'market-transaction-status'; status.textContent = 'An unavailable saved offer is hidden because source/owner provenance is unresolved.'; offerAction.append(status); }
   const regularShelf = document.createElement('section'); regularShelf.className = 'market-regular-shelf'; regularShelf.setAttribute('aria-label', 'Regular market offers');
-  regularShelf.append(offersHeading, offers);
+  regularShelf.append(offersHeading, offers, offerAction);
   const oddsNote = document.createElement('details'); oddsNote.className = 'market-odds-panel';
   const oddsSummary = document.createElement('summary'); oddsSummary.textContent = 'Regular offer odds (provisional)';
   const typeWeightTotal = Object.values(SHOP_TYPE_WEIGHTS).reduce((sum, weight) => sum + weight, 0);
-  const oddsText = document.createElement('p'); oddsText.textContent = `Type odds from source weights (${Object.entries(SHOP_TYPE_WEIGHTS).map(([type, weight]) => `${type} ${weight}/${typeWeightTotal} (${(weight * 100 / typeWeightTotal).toFixed(1)}%)`).join(' · ')}). Rarity weights are conditional by type: ${Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join(' · ')}. Empty buckets are removed and weights renormalized; later slots are conditional on earlier removals. Protected packs and vouchers use separate availability.`;
+  const oddsText = document.createElement('p'); oddsText.textContent = `Type odds from source weights (${Object.entries(SHOP_TYPE_WEIGHTS).map(([type, weight]) => `${type} ${weight}/${typeWeightTotal} (${(weight * 100 / typeWeightTotal).toFixed(1)}%)`).join(' · ')}). Rarity weights are conditional by type: ${Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join(' · ')}. Empty buckets are removed and weights renormalized; later slots are conditional on earlier removals. Pack offers use separate availability.`;
   oddsNote.append(oddsSummary, oddsText);
   const rerollCost = REROLL_START_COST + run.rerolls;
   const actionStack = document.createElement('aside'); actionStack.className = 'market-action-stack'; actionStack.setAttribute('aria-label', 'Market actions');
   actionStack.append(transitionButton(`Reroll regular offers · $${rerollCost}`, 'shop-reroll', () => { run = rerollShop(run); update(); focusTransition('#shop-heading'); }, run.cash < rerollCost), oddsNote);
   const marketShelf = document.createElement('div'); marketShelf.className = 'market-shelf'; marketShelf.append(actionStack, regularShelf); screen.append(marketShelf);
 
-  const protectedSlots = document.createElement('div'); protectedSlots.className = 'market-protected';
-  protectedSlots.setAttribute('aria-label', 'Protected pack offers');
+  const protectedSlots = document.createElement('div'); protectedSlots.className = 'market-packs';
+  protectedSlots.setAttribute('aria-label', 'Pack offers');
   const anteVoucher = getAnteVoucherOffer(run);
   const visibleAnteVoucher = anteVoucher && catalogStatusFor(`voucher:${anteVoucher.id.split(':ante:')[0]}`).status === 'eligible' ? anteVoucher : null;
   for (const offer of visibleAnteVoucher ? [visibleAnteVoucher] : []) {
@@ -877,14 +928,26 @@ function renderRunTransition(screen: HTMLElement) {
   }
   for (const slot of run.packSlots) {
     const definition = PACK_FAMILY_DEFINITIONS[slot.family];
-    const pack = document.createElement('article'); pack.className = 'market-card protected-card';
+    const pack = document.createElement('article'); pack.className = 'market-card pack-market-card';
     const packSize = PACK_SIZE_DEFINITIONS.find((item) => item.id === slot.sizeId);
-    const packHeading = document.createElement('h3'); packHeading.textContent = `${packSize?.name ?? 'Legacy'} ${definition.name}`;
-    const packDescription = document.createElement('p'); packDescription.textContent = slot.status === 'sold'
-      ? `${definition.name} · sold${slot.choices.length ? ` · chose ${slot.choices.join(' + ')}` : ' · skipped'}. This identity cannot be rerolled or reopened.`
-      : `${definition.name} · $${slot.price}. Choose ${(packSize?.chooseCount ?? 1)} of ${(packSize?.offerCount ?? 2)} offers. ${definition.description} This offer remains available through rerolls.`;
-    const packButton = transitionButton(slot.status === 'sold' ? 'Sold out' : `Open pack · $${slot.price}`, `buy-pack-${slot.id}`, () => { run = buyPack(run, slot.id); update(); focusTransition('#pack-heading'); }, slot.status !== 'sealed' || run.cash < slot.price || run.consumables.length + (packSize?.chooseCount ?? 1) > 2);
-    pack.append(packHeading, packDescription, packButton); protectedSlots.append(pack);
+    const reason = packOfferBlockReason(run, slot.id);
+    if (reason?.includes('provenance is unresolved') || reason?.includes('output type is unresolved')) {
+      const unavailable = document.createElement('p'); unavailable.className = 'market-transaction-status'; unavailable.textContent = 'A saved pack is unavailable because its family/output provenance is unresolved.'; pack.append(unavailable);
+      protectedSlots.append(pack); continue;
+    }
+    if (slot.status === 'sealed') {
+      const price = document.createElement('div'); price.className = 'market-price'; price.textContent = `$${slot.price}`;
+      const packHeading = document.createElement('h3'); packHeading.textContent = `${packSize?.name ?? 'Legacy'} ${definition.name}`;
+      const packDescription = document.createElement('p'); packDescription.textContent = `Choose ${packSize?.chooseCount ?? 1} of ${packSize?.offerCount ?? 2} revealed cards. ${definition.description} Pack identity stays stable through rerolls.`;
+      const packButton = transitionButton('Open pack', `buy-pack-${slot.id}`, () => { run = buyPack(run, slot.id); update(); focusTransition('#pack-heading'); }, !!reason);
+      pack.append(price, packHeading, packDescription, packButton);
+      if (reason) { const status = document.createElement('p'); status.className = 'market-transaction-status'; status.textContent = reason; pack.append(status); }
+    } else {
+      const packHeading = document.createElement('h3'); packHeading.textContent = `${packSize?.name ?? 'Legacy'} ${definition.name}`;
+      const packDescription = document.createElement('p'); packDescription.textContent = `${slot.status === 'sold' ? 'Sold' : 'Already open'}${slot.choices.length ? ` · chose ${slot.choices.join(' + ')}` : slot.status === 'sold' ? ' · skipped' : ''}. This identity stays unchanged.`;
+      pack.append(packHeading, packDescription);
+    }
+    protectedSlots.append(pack);
   }
   screen.append(protectedSlots);
   const continueText = run.encounterIndex === CONFIGURED_ENCOUNTER_COUNT - 1 ? 'Finish Run' : 'Leave shop · preview next encounter';

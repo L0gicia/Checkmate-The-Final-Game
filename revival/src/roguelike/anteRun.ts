@@ -499,7 +499,7 @@ function resolveDraw(run: AnteRun, eventId: string): AnteRun {
   const packed = withPackAliases(run, packs.slots, null);
   const drawResult = { ...packed, randomCounters: packs.randomCounters, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
     cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: run.cash, captureCashEarned: run.captureCashEarned, total: 0 }, cashOutCollected: false,
-    cashoutVoucherPending: false, offers: [], rerolls: 0, purchasedThisShop: [] };
+    offers: [], rerolls: 0, purchasedThisShop: [] };
   const next = run.processedEventIds.includes(eventId) ? drawResult : withEvent(drawResult, eventId);
   return { ...next, message: 'Draw. Capture cash is retained; no match-end reward is paid.' };
 }
@@ -567,7 +567,7 @@ export function rerollShop(run: AnteRun): AnteRun {
   const rerolls = run.rerolls + 1;
   const generated = offersForShop(run, rerolls);
   return { ...run, cash: run.cash - cost, rerolls, offers: generated.offers, randomCounters: generated.randomCounters, purchasedThisShop: [],
-    message: `Regular offers rerolled for $${cost}. Both protected pack slots stayed in place; next reroll costs $${cost + 1}.` };
+    message: `Regular offers rerolled for $${cost}. Both pack offers stayed in place; next reroll costs $${cost + 1}.` };
 }
 
 export function buyVoucher(run: AnteRun): AnteRun {
@@ -592,10 +592,11 @@ export function buyVoucherOffer(run: AnteRun, offerId: string): AnteRun {
 }
 
 export function buyPack(run: AnteRun, offerInstanceId: string): AnteRun {
-  if (run.phase !== 'shop') return run;
+  const block = packOfferBlockReason(run, offerInstanceId);
+  if (block) return run.phase === 'shop' ? { ...run, message: block } : run;
   const slot = run.packSlots.find((offer) => offer.id === offerInstanceId);
   const size = slot && packSizeForSlot(slot);
-  if (!slot || !size || slot.status !== 'sealed' || catalogStatusFor(slot.family).status !== 'eligible' || run.cash < slot.price || run.consumables.length + size.chooseCount > 2) return run;
+  if (!slot || !size) return run;
   let randomCounters = run.randomCounters;
   let reveal: Consumable[] = [];
   if (slot.sizeId === 'legacy') {
@@ -765,28 +766,74 @@ export function consumableUseReason(run: AnteRun, consumable: Consumable): strin
   return `Consumables are unavailable during the ${run.phase} screen.`;
 }
 
-export function purchaseRecruitAt(run: AnteRun, offerId: string, targetSquare: Square, eventId: string): AnteRun {
-  if (!eventId || run.processedEventIds.includes(eventId) || run.phase !== 'shop' || run.purchasedThisShop.includes(offerId)) return run;
+/** Human-readable transaction blocker shared by the reducer and market UI. */
+export function shopOfferBlockReason(run: AnteRun, offerId: string, targetSquare?: Square): string | null {
+  if (run.phase !== 'shop') return 'Shop is not open; no purchase was made.';
+  if (run.purchasedThisShop.includes(offerId)) return 'Already purchased this shop; the offer slot stays empty until reroll.';
   const offer = run.offers.find((candidate) => candidate.id === offerId);
-  if (!offer || !catalogAllowsOffer(offer, run) || offer.kind !== 'recruit' || offer.definitionId !== TEMPERED_ROOK.definitionId || offer.price !== TEMPERED_ROOK.price || run.cash < offer.price || rosterCount(run.army) >= run.army.rosterCapacity) return run;
+  if (!offer) return 'This offer is no longer available; reroll to refresh it.';
+  if (!catalogAllowsOffer(offer, run)) return 'This saved offer is blocked because source/owner provenance is unresolved.';
+  const reasons: string[] = [];
+  if (run.cash < offer.price) reasons.push(`Need $${offer.price}; you have $${run.cash}.`);
+  if (offer.kind === 'piece-bonus') {
+    const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
+    if (run.masterCards.some((card) => card.cardId === cardId)) reasons.push('Already owned; cash and inventory are unchanged.');
+  }
+  if (offer.kind === 'master-card') {
+    if (run.masterCards.length >= 5) reasons.push('Master Card inventory is full (5/5).');
+    if (run.masterCards.some((card) => card.cardId === offer.cardId)) reasons.push('Already owned; cash and inventory are unchanged.');
+  }
+  if (offer.kind === 'recruit') {
+    const count = rosterCount(run.army);
+    if (count >= run.army.rosterCapacity) reasons.push(`Roster capacity is full (${count}/${run.army.rosterCapacity}).`);
+    else if (!targetSquare) reasons.push('Choose a vacant legal setup square before buying this piece.');
+    else {
+      const recruited = recruitTemperedRook(run.army, targetSquare);
+      if ('error' in recruited) reasons.push(`${recruited.error} No purchase was made.`);
+      else {
+        const position = buildEncounterPosition(recruited.army, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex));
+        if ('reason' in position) reasons.push(`${position.reason} No purchase was made.`);
+      }
+    }
+  }
+  if (offer.kind === 'category' && !CHECK_CATEGORIES.some((category) => category.name === offer.category)) return 'This category is unavailable under the current catalog provenance.';
+  if (offer.kind === 'consumable' && run.consumables.length >= 2) reasons.push('Held-consumable capacity is full (2/2).');
+  return reasons.length ? reasons.join(' ') : null;
+}
+
+export function packOfferBlockReason(run: AnteRun, offerInstanceId: string): string | null {
+  if (run.phase !== 'shop') return 'Shop is not open; this pack cannot be purchased.';
+  const slot = run.packSlots.find((offer) => offer.id === offerInstanceId);
+  if (!slot) return 'This pack offer is no longer available.';
+  if (slot.status !== 'sealed') return slot.status === 'sold' ? 'This pack is already sold.' : 'This pack is already open.';
+  if (catalogStatusFor(slot.family).status !== 'eligible') return 'This pack is blocked because its family/output provenance is unresolved.';
+  const cards = eligiblePackConsumables(slot.family);
+  if (!cards.length) return 'This pack output type is unresolved; no charge or reveal was made.';
+  const size = packSizeForSlot(slot);
+  const reasons: string[] = [];
+  if (run.consumables.length + size.chooseCount > 2) reasons.push(`Held-consumable capacity is full (${run.consumables.length}/2); this proven pack output needs ${size.chooseCount} space.`);
+  if (run.cash < slot.price) reasons.push(`Need $${slot.price}; you have $${run.cash}.`);
+  return reasons.length ? reasons.join(' ') : null;
+}
+
+export function purchaseRecruitAt(run: AnteRun, offerId: string, targetSquare: Square, eventId: string): AnteRun {
+  if (!eventId || run.processedEventIds.includes(eventId)) return run;
+  const block = shopOfferBlockReason(run, offerId, targetSquare);
+  if (block) return { ...run, message: block };
+  const offer = run.offers.find((candidate) => candidate.id === offerId);
+  if (!offer || offer.kind !== 'recruit' || offer.definitionId !== TEMPERED_ROOK.definitionId || offer.price !== TEMPERED_ROOK.price) return { ...run, message: 'This offer is unavailable; no purchase was made.' };
   const recruited = recruitTemperedRook(run.army, targetSquare);
-  if ('error' in recruited) return run;
+  if ('error' in recruited) return { ...run, message: `${recruited.error} No purchase was made.` };
   const position = buildEncounterPosition(recruited.army, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex));
-  if ('reason' in position) return run;
+  if ('reason' in position) return { ...run, message: `${position.reason} No purchase was made.` };
   return withEvent({ ...run, cash: run.cash - offer.price, army: recruited.army, encounterStartFen: position.fen, boardIds: position.boardIds, purchasedThisShop: [...run.purchasedThisShop, offer.id], message: `${recruited.piece.id} · ${TEMPERED_ROOK.displayName} recruited onto ${targetSquare} for $${offer.price}.` }, eventId);
 }
 
 export function purchaseShopOffer(run: AnteRun, offerId: string, targetSquare?: Square): AnteRun {
-  if (run.phase !== 'shop' || run.purchasedThisShop.includes(offerId)) return run;
+  const block = shopOfferBlockReason(run, offerId, targetSquare);
+  if (block) return run.phase === 'shop' ? { ...run, message: block } : run;
   const offer = run.offers.find((candidate) => candidate.id === offerId);
-  if (!offer || !catalogAllowsOffer(offer, run) || run.cash < offer.price) return run;
-  if (offer.kind === 'piece-bonus') {
-    const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
-    if (run.masterCards.some((card) => card.cardId === cardId)) return run;
-  }
-  if (offer.kind === 'recruit' && rosterCount(run.army) >= run.army.rosterCapacity) return run;
-  if (offer.kind === 'category' && !CHECK_CATEGORIES.some((category) => category.name === offer.category)) return run;
-  if (offer.kind === 'consumable' && run.consumables.length >= 2) return run;
+  if (!offer) return run;
   const purchasedThisShop = [...run.purchasedThisShop, offer.id];
   if (offer.kind === 'category') {
     const level = (run.levels[offer.category] ?? 1) + 1;

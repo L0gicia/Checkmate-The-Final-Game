@@ -123,7 +123,7 @@ describe('typed attributed scoring engine', () => {
       { id: 'scholar', name: 'File Scholar', price: 6, description: '', kind: 'master-card' as const, cardId: 'file-scholar' as const },
       { id: 'capture', name: 'Capture Focus', price: 6, description: '', kind: 'master-card' as const, cardId: 'capture-focus' as const },
     ] };
-    expect(purchaseShopOffer(base, 'scholar')).toBe(base);
+    expect(purchaseShopOffer(base, 'scholar')).toMatchObject({ cash: base.cash, masterCards: base.masterCards, offers: base.offers });
     let run: AnteRun = { ...base, masterCards: [
       { id: 'file-scholar:0:scholar', cardId: 'file-scholar' },
       { id: 'capture-focus:0:capture', cardId: 'capture-focus' },
