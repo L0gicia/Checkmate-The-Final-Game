@@ -60,6 +60,41 @@ describe('development-only full-game test controls', () => {
     expect(used.consumables).toEqual([]);
   });
 
+  it('places only legal synthetic non-king clones with fresh IDs and no charge', () => {
+    const base = createAnteRun('dev-console-clone', 'prep');
+    const first = applyDevTestCommand(base, 'spawn white:r:a1 a3');
+    expect(first.resetBoard).toBe(true);
+    expect(first.run.cash).toBe(base.cash);
+    expect(first.run.army.lineup.a3).toBe('piece:17');
+    expect(first.run.army.pieces['piece:17']).toMatchObject({ type: 'r', status: 'deployed', provenance: 'clone' });
+    expect(validateArmy(first.run.army)).toEqual({ valid: true });
+    expect(first.run.boardIds.a3).toBe('piece:17');
+    expect(new Chess(first.run.encounterStartFen).isCheck()).toBe(false);
+    const second = applyDevTestCommand(first.run, 'spawn white:r:a1 c3');
+    expect(second.run.army.lineup.c3).toBe('piece:18');
+    expect(new Set([first.run.army.lineup.a3, second.run.army.lineup.c3]).size).toBe(2);
+    for (const input of ['spawn white:k:e1 a3', 'spawn white:r:a1 a1', 'spawn missing:r:a1 a3']) {
+      const rejected = applyDevTestCommand(base, input);
+      expect(rejected.run).toBe(base);
+      expect(rejected.output).toContain('Rejected:');
+    }
+  });
+
+  it('applies only exact source-eligible piece effects through the existing reducer', () => {
+    const base = createAnteRun('dev-console-modifier', 'prep');
+    const glass = applyDevTestCommand(base, 'apply "Chaturanga: The Princess" white:r:a1');
+    expect(glass.run.army.pieces['white:r:a1'].editionId).toBe('glass');
+    expect(glass.run.cash).toBe(base.cash);
+    expect(glass.run.consumables).toEqual(base.consumables);
+    const head = applyDevTestCommand(glass.run, 'apply "Cards of Chess: Deja Vu" white:n:b1');
+    expect(head.run.army.pieces['white:n:b1'].headId).toBe('red');
+    for (const input of ['apply "Chaturanga: Laminated Polish" white:r:a1', 'apply "Cards of Chess: Deja Vu" white:k:e1', 'apply "Cards of Chess: Deja Vu" missing:n:b1', 'apply "Cards of Chess: The Queen" white:n:b1']) {
+      const rejected = applyDevTestCommand(base, input);
+      expect(rejected.run).toBe(base);
+      expect(rejected.output).toContain('Rejected:');
+    }
+  });
+
   it('rejects capacity overflow without changing the full-card scratch run', () => {
     const base = createAnteRun('dev-console-capacity', 'prep');
     const run = { ...base, masterCards: [

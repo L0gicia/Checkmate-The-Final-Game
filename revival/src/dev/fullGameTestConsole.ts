@@ -1,7 +1,9 @@
 import { CHECK_CATEGORIES } from '../roguelike/checkScore';
+import type { Square } from 'chess.js';
+import { buildEncounterPosition, clonePieceAt } from '../roguelike/army';
 import {
   CONSUMABLE_DEFINITIONS, catalogStatusFor, createAnteRun,
-  type AnteRun, type Consumable,
+  useConsumable, type AnteRun, type Consumable,
 } from '../roguelike/anteRun';
 import { MASTER_CARD_DEFINITIONS, type MasterCardId } from '../roguelike/scoreEngine';
 
@@ -12,7 +14,9 @@ type DevCommand =
   | { kind: 'reset'; seed: string }
   | { kind: 'set'; field: SetField; value: number }
   | { kind: 'level'; category: string; value: number }
-  | { kind: 'give'; family: 'mc' | 'consumable'; id: string };
+  | { kind: 'give'; family: 'mc' | 'consumable'; id: string }
+  | { kind: 'spawn'; sourceId: string; square: Square }
+  | { kind: 'apply'; consumable: Consumable; pieceId: string };
 
 export interface DevCommandResult {
   run: AnteRun;
@@ -37,6 +41,10 @@ export function parseDevTestCommand(input: string): DevCommand | null {
   if (match) return { kind: 'give', family: 'mc', id: match[2] };
   match = /^give (consumable) "([^"\r\n]{1,80})"$/.exec(text);
   if (match) return { kind: 'give', family: 'consumable', id: match[2] };
+  match = /^spawn ([A-Za-z0-9:-]{1,64}) ([a-h][123])$/.exec(text);
+  if (match) return { kind: 'spawn', sourceId: match[1], square: match[2] as Square };
+  match = /^apply "([^"\r\n]{1,80})" ([A-Za-z0-9:-]{1,64})$/.exec(text);
+  if (match) return { kind: 'apply', consumable: match[1] as Consumable, pieceId: match[2] };
   return null;
 }
 
@@ -49,6 +57,8 @@ export function devTestHelp(): string {
     'set cash <0..999999> | set moves <0..50> | set checks <0..4> | set score <0..1000000>',
     'level "<exact category>" <1..99> (Capture Bonus is also valid)',
     'give mc <exact-id> | give consumable "<exact-id>"',
+    'spawn <deployed non-king piece-id> <vacant a1-h3 square> (synthetic clone, prep only, no charge)',
+    'apply "Chaturanga: The Princess"|"Cards of Chess: Deja Vu" <exact deployed non-king piece-id> (synthetic no-charge use)',
     `Approved Master Card IDs: ${masters.join(', ') || 'none'}`,
     `Approved consumable IDs: ${consumables.map((id) => `"${id}"`).join(', ') || 'none'}`,
     'Commands change only this in-memory dev run. No normal player save is read or written.',
@@ -83,6 +93,32 @@ export function applyDevTestCommand(run: AnteRun, input: string): DevCommandResu
     if (command.field === 'moves') return { run: { ...run, movesLeft: command.value, message: 'Development-only move count set.' }, resetBoard: false, output: `Dev moves remaining set to ${command.value}.` };
     if (command.field === 'checks') return { run: { ...run, checksLeft: command.value, message: 'Development-only check count set.' }, resetBoard: false, output: `Dev checks remaining set to ${command.value}.` };
     return { run: { ...run, score: command.value, message: 'Development-only score value set; no score event occurred.' }, resetBoard: false, output: `Dev score set to ${command.value}; no score event occurred.` };
+  }
+  if (command.kind === 'spawn') {
+    if (run.phase !== 'prep') return rejected(run, 'synthetic piece placement is available only during prep.');
+    const source = run.army.pieces[command.sourceId];
+    if (!source || source.type === 'k' || source.status !== 'deployed' || !Object.values(run.army.lineup).includes(source.id)) return rejected(run, 'source must be an exact deployed non-king piece ID on the setup board.');
+    const cloned = clonePieceAt(run.army, command.sourceId, command.square);
+    if ('error' in cloned) return rejected(run, cloned.error);
+    const position = buildEncounterPosition(cloned.army, run.encounterIndex);
+    if ('reason' in position) return rejected(run, position.reason);
+    const next: AnteRun = { ...run, army: cloned.army, encounterStartFen: position.fen, boardIds: position.boardIds, message: `DEVELOPMENT ONLY: synthetic clone ${cloned.piece.id} at ${command.square}; no charge or reserve created.` };
+    return { run: next, resetBoard: true, output: `Synthetic dev clone ${cloned.piece.id} placed on ${command.square}; no cash charged.` };
+  }
+  if (command.kind === 'apply') {
+    const supported = command.consumable === 'Chaturanga: The Princess' || command.consumable === 'Cards of Chess: Deja Vu';
+    if (!supported || catalogStatusFor(command.consumable).status !== 'eligible') return rejected(run, 'only the source-eligible Glass and Red Head effects can be applied by this command.');
+    if (run.phase !== 'prep' && run.phase !== 'shop') return rejected(run, 'synthetic modifier application is available only during prep or shop.');
+    if (run.consumables.length >= 2) return rejected(run, 'held-consumable capacity is full (2/2).');
+    const target = run.army.pieces[command.pieceId];
+    if (!target || target.type === 'k' || target.status !== 'deployed' || !Object.values(run.army.lineup).includes(target.id)) return rejected(run, 'target must be an exact deployed non-king piece ID on the setup board.');
+    const serial = run.nextHeldConsumableSerial;
+    const heldId = `dev:${run.seed}:modifier:${serial}`;
+    if (run.heldConsumableIds.includes(heldId)) return rejected(run, 'dev held-card identity already exists; reset before reusing it.');
+    const staged: AnteRun = { ...run, consumables: [...run.consumables, command.consumable], heldConsumableIds: [...run.heldConsumableIds, heldId], nextHeldConsumableSerial: serial + 1 };
+    const applied = useConsumable(staged, heldId, command.pieceId, false, `dev:${run.seed}:apply:${serial}`);
+    if (applied.heldConsumableIds.includes(heldId)) return rejected(run, applied.message || 'existing reducer rejected the effect for this target.');
+    return { run: { ...applied, message: `DEVELOPMENT ONLY: ${command.consumable} applied to ${command.pieceId}; no purchase occurred.` }, resetBoard: false, output: `Synthetic dev use applied ${command.consumable} to ${command.pieceId}; normal effect reducer used, no charge.` };
   }
   if (command.kind === 'level') {
     const validCategory = command.category === 'Capture Bonus' || CHECK_CATEGORIES.some((category) => category.name === command.category);

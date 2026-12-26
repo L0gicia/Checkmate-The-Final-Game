@@ -1,10 +1,11 @@
 # Restoration gate — owner-approved behavior contracts
 
-## Full-game dev test console — implementation checkpoint
+## Full-game dev test console and representative deterministic path — implementation checkpoint
 
 - Added a development-only `?dev-full-game-test` route that starts an in-memory scratch run, skips every normal player-save read, and has a hard save-write guard. The panel uses a strict command grammar, exact source/owner-eligible IDs, safe numeric bounds, and the normal reducers for later gameplay. Legal seeded prep reset retains the visible setup/game flow.
-- Commands currently cover help/status/reset, cash, moves/checks/score, approved check/Capture Bonus levels, and supported Master Card/consumable grants. No shell/eval/network, modifier, Legendary, Ticket, skip, arbitrary FEN, or unsupported card controls are present.
-- Verification: focused console suite **5/5**; consolidated suite **219/219 across 28 files**; typecheck, production build, production bundle exclusion scan, and `git diff --check` pass. No live browser test was run after the previous origin-approval timeout; UI/touch behavior remains unverified. This checkpoint is ready for independent review.
+- Commands currently cover help/status/reset, cash, moves/checks/score, approved check/Capture Bonus levels, eligible Master Card/consumable grants, legal prep-only synthetic non-king clones, and Glass/Red Head application via existing reducers. Prototype Tempered Training and Laminated Polish remain blocked by provenance. No shell/eval/network, Legendary, Ticket, skip, arbitrary FEN, or unsupported card controls are present.
+- Added one deterministic legal capture-check path using a chess.js legal simulated Black reply through the engine-outcome reducer; it follows the capture receipt, cash-out, supported shop purchase, consumable use, source-grounded pack choice, save/reload, and next encounter. It does not claim live Stockfish transport or natural-play coverage.
+- Verification: focused console suite **7/7**; save suite **36/36**; consolidated suite **222/222 across 28 files**; typecheck, production build, production bundle exclusion scan, and `git diff --check` pass. No live browser test was run after the previous origin-approval timeout; UI/touch behavior remains unverified. Final bounded checkpoint is ready for review.
 
 ## Shop and pack transaction UX — previous checkpoint
 

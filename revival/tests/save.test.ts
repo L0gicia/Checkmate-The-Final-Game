@@ -159,6 +159,55 @@ describe('versioned local run persistence', () => {
     expect(roundTrip({ ...active, phase: 'lost' }).run.phase).toBe('lost');
   });
 
+  it('integrates a legal capture-check, simulated legal engine reply, cash-out, supported purchase, pack choice, and next encounter', () => {
+    const seed = Array.from({ length: 60 }, (_, index) => `integration-cycle-${index}`)
+      .find((candidate) => { const value = seededValue(candidate, 'pack-market', 0); return value >= 1 / 3 && value < 2 / 3; })!;
+    expect(seed).toBeTruthy();
+    const base = createAnteRun(seed, 'prep');
+    const bishopId = 'white:b:f1';
+    const arranged = repositionRunPiece(base, bishopId, 'b3');
+    let run: AnteRun = { ...arranged, encounterIndex: 2, ante: 1, match: 'Boss', phase: 'prep', boss: initialBossState('the-inquisition'), bossOrdinal: 0, cash: 25 };
+    run = { ...beginEncounter(run), score: 149, cash: 25 };
+    const game = createGame(run.encounterStartFen);
+    const white = commitSoloPlayerMove(run, game, 'b3', 'f7', undefined, 'cycle:white-capture-check');
+    expect(white?.move.flags).toContain('c');
+    expect(white?.score?.tags).toEqual(['direct', 'capture']);
+    expect(white?.run).toMatchObject({ turn: 'engine', score: expect.any(Number), captureCashEarned: 1 });
+    run = white!.run;
+
+    // Exercise the engine-outcome reducer with a legal chess.js Black reply; this is simulated, not a live engine transport result.
+    const blackMove = game.move('g6', 'f7');
+    expect(blackMove).toBeTruthy();
+    const identified = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: blackMove!.from, to: blackMove!.to, color: 'b', flags: blackMove!.flags });
+    expect(identified).toBeTruthy();
+    const cleared = recordEngineOutcome({ ...identified!, turn: 'engine' }, 'live', 'cycle:simulated-engine-reply');
+    expect(cleared).toMatchObject({ phase: 'cashout', cash: 26, captureCashEarned: 1, cashOutCollected: false });
+    expect(cleared.cashOutBreakdown).toMatchObject({ prePayoutBankroll: 26, captureCashEarned: 1 });
+    const shop = continueCashOut(cleared);
+    expect(shop).toMatchObject({ phase: 'shop', cashOutCollected: true, cash: 26 + cleared.cashOutBreakdown!.total });
+
+    const princessOffer = SHOP_OFFERS.find((offer) => offer.id === 'chaturanga-princess')!;
+    const rookOffer = SHOP_OFFERS.find((offer) => offer.id === 'rook-tempering')!;
+    const purchasable = { ...shop, offers: [princessOffer, rookOffer] };
+    const bought = purchaseShopOffer(purchasable, princessOffer.id);
+    expect(bought.cash).toBe(shop.cash - princessOffer.price);
+    expect(bought.consumables).toEqual(['Chaturanga: The Princess']);
+    const applied = useConsumable(bought, bought.heldConsumableIds[0], 'white:r:a1', false, 'cycle:apply-glass');
+    expect(applied.army.pieces['white:r:a1'].editionId).toBe('glass');
+
+    const packSlot = applied.packSlots.find((slot) => slot.family === 'chaturanga')!;
+    const opened = buyPack(applied, packSlot.id);
+    expect(opened).toMatchObject({ phase: 'pack', activePackId: packSlot.id, cash: applied.cash - packSlot.price });
+    const count = ({ normal: 1, jumbo: 1, mega: 2 } as const)[packSlot.sizeId as 'normal' | 'jumbo' | 'mega'];
+    const selected = choosePackConsumables(opened, packSlot.id, opened.packOffers.slice(0, count));
+    expect(selected).toMatchObject({ phase: 'shop', packSlots: expect.arrayContaining([expect.objectContaining({ id: packSlot.id, status: 'sold' })]) });
+    expect(selected.consumables).toHaveLength(count);
+    expect(selected.consumables.every((item) => item === 'Chaturanga: The Princess')).toBe(true);
+    const next = leaveShop(selected);
+    expect(next).toMatchObject({ phase: 'prep', encounterIndex: 3, ante: 2, match: 'Your Friend', turn: 'done' });
+    expect(roundTrip(next, createGame(next.encounterStartFen)).run.encounterIndex).toBe(3);
+  });
+
   it('keeps schema-11 saves valid when display labels and capture ledgers predate this change', () => {
     const saved = createSave(createAnteRun('old-label-save', 'prep'), createGame());
     (saved.run as unknown as Record<string, unknown>).match = 'Small Blind';
