@@ -1,5 +1,11 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Full-game dev test console — implementation checkpoint
+
+- Added a development-only `?dev-full-game-test` route that starts an in-memory scratch run, skips every normal player-save read, and has a hard save-write guard. The panel uses a strict command grammar, exact source/owner-eligible IDs, safe numeric bounds, and the normal reducers for later gameplay. Legal seeded prep reset retains the visible setup/game flow.
+- Commands currently cover help/status/reset, cash, moves/checks/score, approved check/Capture Bonus levels, and supported Master Card/consumable grants. No shell/eval/network, modifier, Legendary, Ticket, skip, arbitrary FEN, or unsupported card controls are present.
+- Verification: focused console suite **5/5**; consolidated suite **219/219 across 28 files**; typecheck, production build, production bundle exclusion scan, and `git diff --check` pass. No live browser test was run after the previous origin-approval timeout; UI/touch behavior remains unverified. This checkpoint is ready for independent review.
+
 ## Shop and pack transaction UX — previous checkpoint
 
 - Regular shop offers now show the price once above the item. Selection is a separate action; it raises the selected tile and exposes a distinct Buy action below. A successful purchase clears that visible slot until reroll. The UI reports actual funds, phase, ownership, capacity, and provenance blockers, while reducers leave cash, inventory, slots, and RNG unchanged on failed purchases.

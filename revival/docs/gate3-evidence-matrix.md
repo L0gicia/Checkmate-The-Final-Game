@@ -137,3 +137,15 @@ Validation for this checkpoint: focused `anteRun.test.ts` **34/34**, consolidate
 | Live layout and touch/browser evidence | Cloud browser local-origin approval previously timed out | Not verified; the delegated instruction says no repeated approval attempts. |
 
 Validation for this checkpoint: focused market/Field Guide suites **43/43 across 3 files**; consolidated suite **214/214 across 27 files**; typecheck, production build, and diff check pass. Independent review is still required; no natural-cycle or browser gate is claimed.
+
+## Dev full-game testing controls — current bounded stage
+
+| Requirement | Evidence | Status / boundary |
+|---|---|---|
+| Explicit dev route; normal player save isolated | `dev/fullGameTestIsolation.ts` and `main.ts` route/save guards | Automated policy test; nonpersistent scratch state only. |
+| Validated state commands and exact supported IDs | `dev/fullGameTestConsole.ts`, focused command tests | Help/status/reset, cash/moves/checks/score, exact level IDs, eligible MC/consumable grants. Unsupported effects reject. |
+| Legal setup, stable identities/order, exact effects | Console tests call `createAnteRun`, `validateArmy`, `scorePlayerCheck`, and `useConsumable` | Reducer-level coverage; no board mutation from scalar commands; grants use existing IDs/effects. |
+| Production excludes panel and command grammar | `scripts/check-production-no-dev-test-console.mjs` runs from default build | Verified; default production build passed and scan found no console/grammar markers. |
+| Browser testing | Existing Cloud browser approval already timed out | Not repeated; no live UI claim. |
+
+The console is a developer-only harness, not evidence that a grant is a normal market acquisition or that Gate 3 is accepted. Final validation: **219/219 tests across 28 files**, typecheck, production build and exclusion scan, and `git diff --check` pass. No live browser or touch evidence is claimed; independent review remains pending.

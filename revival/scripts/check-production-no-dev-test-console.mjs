@@ -1,0 +1,15 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const assets = join(new URL('../dist/', import.meta.url).pathname, 'assets');
+const files = readdirSync(assets).filter((name) => name.endsWith('.js'));
+const output = files.map((name) => readFileSync(join(assets, name), 'utf8')).join('\n');
+const forbidden = [
+  'dev-full-game-test',
+  'Developer test controls · nonpersistent scratch run',
+  'Type help for the validated command grammar',
+  'Master Card ID is not source/owner-eligible',
+];
+const found = forbidden.filter((text) => output.includes(text));
+if (found.length) throw new Error(`Production bundle contains dev test console text: ${found.join(', ')}`);
+process.stdout.write('Production bundle excludes the full-game dev console and command grammar.\n');

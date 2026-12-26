@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { Chess } from 'chess.js';
+import { applyDevTestCommand, devTestHelp, parseDevTestCommand } from '../src/dev/fullGameTestConsole';
+import { shouldReadPlayerSave } from '../src/dev/fullGameTestIsolation';
+import { createAnteRun, scorePlayerCheck, useConsumable } from '../src/roguelike/anteRun';
+import { validateArmy } from '../src/roguelike/army';
+
+describe('development-only full-game test controls', () => {
+  it('does not read the player save for either isolated dev scratch route', () => {
+    expect(shouldReadPlayerSave(false, false)).toBe(true);
+    expect(shouldReadPlayerSave(true, false)).toBe(false);
+    expect(shouldReadPlayerSave(false, true)).toBe(false);
+  });
+
+  it('has a strict command grammar and rejects eval, unknown IDs and unsupported effects', () => {
+    expect(parseDevTestCommand('set cash 20')).toEqual({ kind: 'set', field: 'cash', value: 20 });
+    expect(parseDevTestCommand('give mc file-scholar')).toEqual({ kind: 'give', family: 'mc', id: 'file-scholar' });
+    const run = createAnteRun('dev-console-reject', 'prep');
+    for (const input of ['eval("1+1")', 'set phase playing', 'give mc file-scholar', 'give consumable "Chaturanga: Laminated Polish"', 'set cash -1']) {
+      const result = applyDevTestCommand(run, input);
+      expect(result.run).toBe(run);
+      expect(result.output).toContain('Rejected:');
+    }
+    expect(devTestHelp()).toContain('Approved Master Card IDs: rook-tempering, knight-drill');
+    expect(devTestHelp()).not.toContain('file-scholar');
+    expect(devTestHelp()).not.toContain('Legendary');
+  });
+
+  it('resets to a legal seeded prep board and scalar commands preserve board IDs and RNG', () => {
+    const starting = createAnteRun('dev-console-start', 'prep');
+    const reset = applyDevTestCommand(starting, 'reset legal-seed-42');
+    expect(reset.resetBoard).toBe(true);
+    expect(reset.run.seed).toBe('legal-seed-42');
+    expect(reset.run.encounterStartFen).toBe(createAnteRun('legal-seed-42', 'prep').encounterStartFen);
+    expect(new Chess(reset.run.encounterStartFen).isCheck()).toBe(false);
+    expect(validateArmy(reset.run.army)).toMatchObject({ valid: true });
+    const configured = applyDevTestCommand(reset.run, 'set cash 125');
+    expect(configured.run.cash).toBe(125);
+    expect(configured.run.boardIds).toEqual(reset.run.boardIds);
+    expect(configured.run.encounterStartFen).toBe(reset.run.encounterStartFen);
+    expect(configured.run.randomCounters).toEqual(reset.run.randomCounters);
+    expect(applyDevTestCommand(configured.run, 'set moves 51').run).toBe(configured.run);
+  });
+
+  it('grants exact eligible cards with stable identities and leaves their effects to normal reducers', () => {
+    const base = createAnteRun('dev-console-effects', 'prep');
+    const rook = applyDevTestCommand(base, 'give mc rook-tempering').run;
+    const knight = applyDevTestCommand(rook, 'give mc knight-drill').run;
+    expect(knight.masterCards.map((card) => card.cardId)).toEqual(['rook-tempering', 'knight-drill']);
+    expect(new Set(knight.masterCards.map((card) => card.id)).size).toBe(2);
+    expect(knight.cash).toBe(base.cash);
+    const score = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, undefined, undefined, [rook.masterCards[0]]);
+    expect(score?.total).toBe(30);
+
+    const held = applyDevTestCommand(base, 'give consumable "Chessvolution: Chaturanji Study"').run;
+    expect(held.consumables).toEqual(['Chessvolution: Chaturanji Study']);
+    expect(held.heldConsumableIds[0]).toBe('dev:dev-console-effects:held:0');
+    const used = useConsumable(held, 0);
+    expect(used.levels['Direct Check']).toBe(2);
+    expect(used.consumables).toEqual([]);
+  });
+
+  it('rejects capacity overflow without changing the full-card scratch run', () => {
+    const base = createAnteRun('dev-console-capacity', 'prep');
+    const run = { ...base, masterCards: [
+      { id: 'legacy:file:1', cardId: 'file-scholar' as const },
+      { id: 'legacy:capture:2', cardId: 'capture-focus' as const },
+      { id: 'legacy:file:3', cardId: 'file-scholar' as const },
+      { id: 'legacy:capture:4', cardId: 'capture-focus' as const },
+      { id: 'legacy:file:5', cardId: 'file-scholar' as const },
+    ] };
+    expect(run.masterCards).toHaveLength(5);
+    const rejected = applyDevTestCommand(run, 'give mc rook-tempering');
+    expect(rejected.run).toBe(run);
+    expect(rejected.output).toContain('Master Card capacity is full');
+  });
+});

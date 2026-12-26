@@ -22,6 +22,7 @@ import { repositionRunPiece, consumableUseReason } from './roguelike/anteRun';
 import { buildFieldGuideEntries, type FieldGuideEntry } from './roguelike/fieldGuide';
 import { currentAnteLabel, projectBlindGuideRows, projectCaptureBonus, projectCheckGuideRows } from './roguelike/fieldGuideProjection';
 import { seededValue } from './roguelike/seeded';
+import { shouldReadPlayerSave } from './dev/fullGameTestIsolation';
 import './style.css';
 
 let mode: 'solo' | 'practice' | 'lab' = 'solo';
@@ -58,8 +59,11 @@ let prepView: 'selection' | 'setup' = 'selection';
 let prepInspectText = '';
 let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 const devConsumableBench = import.meta.env.DEV && new URLSearchParams(location.search).has('dev-consumable-bench');
+const devFullGameTest = import.meta.env.DEV && !devConsumableBench && new URLSearchParams(location.search).has('dev-full-game-test');
+const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest);
 
-if (!devConsumableBench) try {
+if (!normalSaveMayBeRead) saveAllowed = false;
+if (normalSaveMayBeRead) try {
   const currentRaw = localStorage.getItem(SAVE_KEY);
   const stored = readSave(currentRaw ?? localStorage.getItem(TENTH_SAVE_KEY) ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(SEVENTH_SAVE_KEY) ?? localStorage.getItem(EIGHTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
   if (stored.kind === 'valid') { run = stored.value.run; soloGame = restoreGame(stored.value); game = soloGame; if (import.meta.env.DEV && run.seed === 'qa-inquisition-terminal-8') { devLivePlayFixture = true; devInquisitionTerminalFixture = true; } if (import.meta.env.DEV && run.seed === 'qa-gate3-recruit') devRecruitFixture = true; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
@@ -135,7 +139,7 @@ function update() {
   const saveStatus = document.querySelector<HTMLElement>('#save-status');
   if (saveStatus) { saveStatus.textContent = saveNotice; saveStatus.hidden = !saveNotice; }
   renderLab();
-  if (mode === 'solo' && saveAllowed && (!devPreviewSeeded || devArmyPreview || devPersistentPackFixture || devBossCashoutFixture || devLivePlayFixture) && !devPromotionPreview && !devScoreFixture) {
+  if (mode === 'solo' && saveAllowed && !devFullGameTest && (!devPreviewSeeded || devArmyPreview || devPersistentPackFixture || devBossCashoutFixture || devLivePlayFixture) && !devPromotionPreview && !devScoreFixture) {
     try { localStorage.setItem(SAVE_KEY, serializeSave(createSave(run, soloGame))); saveNotice = ''; }
     catch { saveNotice = 'Save unavailable: browser storage is blocked or full.'; }
   }
@@ -436,7 +440,7 @@ function startSoloRun() {
   soloEpoch += 1;
   void engine?.stop();
   run = createAnteRun(crypto.randomUUID(), 'prep');
-  saveAllowed = true;
+  saveAllowed = !devFullGameTest;
   saveInvalid = false;
   saveNotice = '';
   soloGame = createGame();
@@ -1026,6 +1030,10 @@ try {
   const search = new URLSearchParams(location.search);
   if (devConsumableBench) {
     history.replaceState(null, '', location.pathname);
+  } else if (devFullGameTest) {
+    const seed = `dev-full-game-test-${crypto.randomUUID()}`;
+    run = { ...createAnteRun(seed, 'prep'), message: 'Development-only nonpersistent test state. No normal player save is read or written.' };
+    soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-inquisition-terminal')) {
     devLivePlayFixture = true;
     devInquisitionTerminalFixture = true;
@@ -1220,4 +1228,28 @@ if (devConsumableBench) {
   const intro = document.createElement('p'); intro.textContent = 'Uses production consumable reducers against a deterministic in-memory roster. It does not read or write a run save, advance progression, or use the normal run economy.';
   header.append(eyebrow, title, intro); const content = document.createElement('section'); content.id = 'dev-bench-content'; bench.append(header, content); document.body.append(bench);
   void import('./dev/consumableBench').then(({ mountConsumableBench }) => mountConsumableBench(content));
-} else update();
+} else {
+  update();
+  if (devFullGameTest) {
+    void import('./dev/fullGameTestConsole').then(({ applyDevTestCommand, mountFullGameTestConsole }) => {
+      const host = document.createElement('section'); host.setAttribute('aria-label', 'Developer test controls'); document.querySelector('.shell')?.append(host);
+      mountFullGameTestConsole(host, (input) => {
+        const result = applyDevTestCommand(run, input);
+        run = result.run;
+        if (result.resetBoard) {
+          soloEpoch += 1; void engine?.stop();
+          soloGame = createGame(run.encounterStartFen); game = soloGame;
+          selected = null; targets = []; pendingPromotion = null; mode = 'solo';
+          prepView = 'selection'; prepSelectedId = null; prepInspectText = '';
+          const promotion = document.querySelector<HTMLElement>('#promotion'); if (promotion) promotion.hidden = true;
+        }
+        update();
+        return result.output;
+      });
+    }).catch(() => {
+      const notice = document.createElement('p'); notice.className = 'dev-preview-label';
+      notice.textContent = 'Developer-only test controls failed to load. No player save was read or written.';
+      document.querySelector('.shell')?.append(notice);
+    });
+  }
+}

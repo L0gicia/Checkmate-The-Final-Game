@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build --base=./ && node scripts-inline.mjs",
+    "build": "tsc --noEmit && vite build --base=./ && node scripts-inline.mjs && node scripts/check-production-no-dev-test-console.mjs",
     "build:bench": "tsc --noEmit && vite build --config vite.bench.config.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
