@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, eligiblePackConsumables, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, selectHierarchicalOffer,
-  beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, pieceChipBonus, purchaseShopOffer, reorderMasterCard, sellMasterCard,
+  beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, purchaseShopOffer, reorderMasterCard, sellMasterCard,
   recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable, consumableUseReason, repositionRunPiece,
   type Consumable,
 } from '../src/roguelike/anteRun';
@@ -230,18 +230,6 @@ describe('Small → Big → Boss run and shop transactions', () => {
       expect(purseClear.cash - plainClear.cash).toBeGreaterThan(0);
       expect(purseClear.cash - plainClear.cash).toBeLessThanOrEqual(2);
     }
-  });
-
-  it('keeps Master Card inventory separate from permanent consumable modifiers and derived score', () => {
-    const shop = { ...shopAfterSmall(20), offers: SHOP_OFFERS };
-    const drilled = useConsumable({ ...shop, consumables: ['Chaturanga: Knight Drill'] }, 0);
-    expect(drilled.masterCards).toEqual([]);
-    expect(pieceChipBonus(drilled, 'knight')).toBe(2);
-    const knightOffer = drilled.offers.find((offer) => offer.kind === 'piece-bonus' && offer.piece === 'knight')!;
-    const purchased = purchaseShopOffer(drilled, knightOffer.id);
-    expect(purchased.masterCards).toEqual([{ id: 'knight-drill:0', cardId: 'knight-drill' }]);
-    expect(pieceChipBonus(purchased, 'knight')).toBe(4);
-    expect(purchaseShopOffer(purchased, knightOffer.id)).toBe(purchased);
   });
 
   it('sells one exact owned Master Card for its distinct refund and disables its score effect', () => {

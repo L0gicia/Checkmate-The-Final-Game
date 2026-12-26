@@ -42,9 +42,14 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.name === 'Chaturanga: Laminated Polish')?.effect).toContain('Laminated aura');
     expect(entries.find((entry) => entry.id === 'shop-odds')?.effect).toContain('hierarchical odds');
   });
-  it('maps only supported Chessvolution aliases and keeps legacy-only families separate', () => {
-    expect(entries.find((entry) => entry.name === 'Direct Check')?.previousNames).toEqual(['Chaturanji']);
-    expect(entries.find((entry) => entry.name === 'En Passant Check')?.previousNames).toEqual(['Sittuyin']);
+  it('keeps Chessvolution upgrade names and source pack families distinct from revival labels', () => {
+    // Original Consumables.cs:204–227 names these as Chessvolution cards, not former check-category names.
+    expect.soft(entries.find((entry) => entry.name === 'Direct Check')?.previousNames).toBeUndefined();
+    expect.soft(entries.find((entry) => entry.name === 'En Passant Check')?.previousNames).toBeUndefined();
+    // Original Consumables.cs:338–370 declares MC, CC, Chaturanga, Piece and CV families.
+    // Revival `recruitment`/`strategy` families must not be presented as original pack families.
+    expect.soft(entries.find((entry) => entry.id === 'planned-packs')?.effect).not.toContain('five original pack families');
+    expect.soft(entries.find((entry) => entry.id === 'planned-packs')?.effect).toContain('MC, CC, Chaturanga, Piece, and CV');
     expect(entries.find((entry) => entry.id === 'legacy-master-pack')).toMatchObject({ status: 'legacy-only', previousNames: ['MC'] });
     expect(entries.find((entry) => entry.id === 'planned-cardsofchess')?.status).toBe('planned');
     expect(entries.find((entry) => entry.id === 'planned-chaturanga')?.status).toBe('planned');
