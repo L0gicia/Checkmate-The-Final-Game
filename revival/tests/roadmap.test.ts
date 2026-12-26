@@ -5,8 +5,9 @@ import { getEncounterEngineConfig } from '../src/engine/anteStrength';
 import { UNASSIGNED_HISTORICAL_ELO_VALUES } from '../src/roguelike/roadmap';
 
 describe('read-only Ante Roadmap projection', () => {
-  it('shows one base-rating and Small Blind quota row per standard ante with a generic boss catalogue', () => {
-    const { entries } = roadmapPosition(0);
+  it('shows one base-rating and Small Blind quota row per ante without revealing future Bosses', () => {
+    const position = roadmapPosition(0);
+    const { entries } = position;
     expect(entries).toHaveLength(8);
     for (const entry of entries) {
       const index = (entry.ante - 1) * 3;
@@ -17,9 +18,7 @@ describe('read-only Ante Roadmap projection', () => {
     expect(entries.map((entry) => entry.baseTargetElo)).toEqual([500, 700, 900, 1100, 1400, 1700, 2100, 2500]);
     expect(entries[7]).toMatchObject({ ante: 8, baseTargetElo: 2500 });
     expect(UNASSIGNED_HISTORICAL_ELO_VALUES).toEqual([3000]);
-    const catalogue = roadmapPosition(0).bossCatalogue;
-    expect(catalogue.map((boss) => boss.name)).toEqual(['The Crusader', 'The Inquisition']);
-    expect(catalogue.some((boss) => 'selected' in boss)).toBe(false);
+    expect(position).not.toHaveProperty('bossCatalogue');
   });
 
   it('reports current and next, and safely handles a finished run index', () => {

@@ -2,7 +2,6 @@ import { CHECK_CATEGORIES } from './checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from './army';
 import { MASTER_CARD_DEFINITIONS, PIECE_EDITIONS, PIECE_AURAS, PIECE_HEADS } from './scoreEngine';
 import { CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFERS, type Consumable } from './anteRun';
-import { PLAYABLE_BOSS_REGISTRY } from './bosses';
 
 export type GuideSection = 'Pieces' | 'Check scoring' | 'Modifiers' | 'Master Cards' | 'Consumables' | 'Vouchers' | 'Packs' | 'Bosses' | 'Shop' | 'Legacy / planned';
 export type GuideStatus = 'live' | 'prototype' | 'wired, not offered' | 'planned' | 'legacy-only';
@@ -37,10 +36,6 @@ export function buildFieldGuideEntries(): readonly FieldGuideEntry[] {
       timing: 'Unavailable for new generation, purchase, or grant. Legacy saved flags are preserved without applying an effect.',
       target: 'Unresolved.', risk: 'Prior effects already applied to old saves cannot be reconstructed from available state.', status: 'prototype' });
   }
-  for (const boss of PLAYABLE_BOSS_REGISTRY) entries.push({ id: `boss-${boss.id}`, section: 'Bosses', name: `Boss · ${boss.name}`, effect: boss.description,
-    timing: `On Boss Select, add the four source-declared Black pieces. ${boss.expiration}`,
-    target: boss.sourceGrounded ? 'Black pieces at a6, b6, g6, h6.' : `Requires ${boss.required} ${boss.tactic} event(s); +$${boss.cashBonus}.`,
-    risk: boss.sourceGrounded ? 'Source-grounded board setup; legal chess continues with the extra pieces. Seeded current-only selection.' : 'Reward-only revival prototype; excluded from gameplay selection and not claimed as source behavior.', status: boss.sourceGrounded ? 'live' : 'prototype' });
   const typeOdds = Object.entries(SHOP_TYPE_WEIGHTS).map(([name, weight]) => `${name} ${weight}%`).join(', ');
   const rarityOdds = Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join('; ');
   entries.push({ id: 'shop-odds', section: 'Shop', name: 'Regular market offer odds', effect: `Provisional hierarchical odds. First choose type (${typeOdds}); then rarity conditional on type (${rarityOdds}); then uniform among eligible offers in that bucket. Item chance = type chance × conditional rarity chance ÷ eligible bucket size.`, timing: 'Each regular slot; no replacement within a generated shop.', target: 'Eligible regular offers only; protected packs and vouchers are excluded.', risk: 'Empty buckets are removed and remaining weights renormalized at each level. Later slots are conditional on earlier offers being removed. Provisional weights.', status: 'prototype' });

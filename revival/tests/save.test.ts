@@ -110,17 +110,40 @@ describe('versioned local run persistence', () => {
     const pending = commitSoloPlayerMove(player, board, 'e2', 'e4', undefined, 'persist:e4')!.run;
     const restored = roundTrip(pending, board);
     expect(restored.game.history()).toEqual(['e4']);
-    expect(restored.run).toMatchObject({ turn: 'engine', movesLeft: 49, score: 0, processedEventIds: ['persist:e4'] });
+    expect(restored.run).toMatchObject({ turn: 'engine', movesLeft: 99, moveAllowance: 100, score: 0, processedEventIds: ['persist:e4'] });
   });
 
   it('persists an active boss counter and award state without changing the board', () => {
-    const playing = { ...beginEncounter(createAnteRun('boss-save', 'prep')), boss: { ...initialBossState('quiet-study'), counters: { capture: 0, castle: 0, quiet: 2 } } };
+    const playing = { ...beginEncounter(createAnteRun('boss-save', 'prep')), masterCards: [{ id: 'mc:rook', cardId: 'rook-tempering' as const }], randomCounters: { 'boss-effect': 1 }, boss: { ...initialBossState('the-cheater'), counters: { capture: 0, castle: 0, quiet: 2 }, disabledMasterCardId: 'mc:rook' } };
     const restored = roundTrip(playing);
     expect(restored.run.boss).toEqual(playing.boss);
-    expect(restored.run.movesLeft).toBe(50);
+    expect(restored.run.randomCounters['boss-effect']).toBe(1);
+    expect(restored.run.movesLeft).toBe(100);
     expect(restored.game.history()).toEqual([]);
     expect(restored.game.turn()).toBe('w');
     expect(restored.run.boardIds).toEqual(playing.boardIds);
+  });
+
+  it('preserves current and legacy in-progress move caps through schema migration', () => {
+    const current = { ...beginEncounter(createAnteRun('current-cap', 'prep')), movesLeft: 37, moveAllowance: 100 };
+    const currentReload = roundTrip(current);
+    expect(currentReload.run).toMatchObject({ movesLeft: 37, moveAllowance: 100 });
+
+    const legacy = createSave({ ...current, movesLeft: 37, moveAllowance: 50 }, createGame(current.encounterStartFen));
+    legacy.schema = 11 as never;
+    legacy.run.moveAllowance = 50;
+    const migrated = readSave(serializeSave(legacy));
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true });
+    if (migrated.kind === 'valid') expect(migrated.value.run).toMatchObject({ movesLeft: 37, moveAllowance: 50 });
+
+    const missing = structuredClone(legacy) as unknown as { schema: number; run: Record<string, unknown>; [key: string]: unknown };
+    delete missing.run.moveAllowance;
+    delete missing.run.movesLeft;
+    missing.run.boss = null;
+    missing.pgn = '*';
+    const fromPgn = readSave(JSON.stringify(missing));
+    expect(fromPgn, fromPgn.kind === 'invalid' ? fromPgn.reason : '').toMatchObject({ kind: 'valid', migrated: true });
+    if (fromPgn.kind === 'valid') expect(fromPgn.value.run).toMatchObject({ movesLeft: 50, moveAllowance: 50 });
   });
 
   it('preserves h1 rook identity and rejects legacy reserve actions without changing setup', () => {
@@ -335,9 +358,10 @@ describe('versioned local run persistence', () => {
     expect(drawReload.run.cash).toBe(run.cash);
     expect(drawReload.run.cashOutBreakdown?.total).toBe(0);
     expect(drawReload.game.history()).toEqual(game.history());
-    const nf6 = game.move('g8','f6')!;
-    run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: nf6.from, to: nf6.to, color: 'b', flags: nf6.flags })!;
-    const cleared = recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'qa:nf6');
+    const ke7 = game.move('e8','e7')!;
+    run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: ke7.from, to: ke7.to, color: 'b', flags: ke7.flags })!;
+    run = { ...run, turn: 'player' };
+    const cleared = recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'qa:ke7');
     const atCashout = roundTrip(cleared, game);
     expect(atCashout.run.phase).toBe('cashout');
     expect(atCashout.run.glassShatterMutations).toEqual(cleared.glassShatterMutations);
@@ -480,7 +504,7 @@ describe('versioned local run persistence', () => {
     const packSlots = oldRun.packSlots as Array<Record<string, unknown>>;
     for (const slot of packSlots) { slot.price = PACK_FAMILY_DEFINITIONS[slot.family as keyof typeof PACK_FAMILY_DEFINITIONS].price; delete slot.sizeId; delete slot.choices; }
     const result = readSave(JSON.stringify({ schema: 7, savedAt: Date.now(), run: oldRun, pgn: '' }));
-    expect(result, result.kind === 'invalid' ? result.reason : '').toMatchObject({ kind: 'valid', migrated: true, value: { schema: 11 } });
+    expect(result, result.kind === 'invalid' ? result.reason : '').toMatchObject({ kind: 'valid', migrated: true, value: { schema: 12 } });
     if (result.kind !== 'valid') return;
     expect(result.value.run.cash).toBe(shop.cash);
     expect(result.value.run.anteVoucherOfferId).toBe('');
@@ -532,7 +556,7 @@ describe('versioned local run persistence', () => {
     const game = createGame(run.encounterStartFen);
     const prior = { ...createSave(run, game), schema: 9 as const };
     const migrated = readSave(JSON.stringify(prior));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 11 } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 12 } });
     if (migrated.kind !== 'valid') return;
     expect(migrated.value.run.army.pieces['white:p:a2']).toMatchObject({ id: 'white:p:a2', type: 'p', baseChips: 1 });
     expect(migrated.value.run.army.pieces['piece:17']).toMatchObject({ id: 'piece:17', type: 'r', baseChips: 5, editionId: 'tempered', modifierIds: ['tempered'] });
@@ -548,7 +572,7 @@ describe('versioned local run persistence', () => {
     const prior = { ...createSave(run, createGame(run.encounterStartFen)), schema: 8 as const } as Record<string, unknown>;
     delete prior.pgnStartFen;
     const migrated = readSave(JSON.stringify(prior));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 11 } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 12 } });
     if (migrated.kind === 'valid') expect(migrated.value.run.army.pieces[id].headId).toBe('red');
   });
 
@@ -565,11 +589,13 @@ describe('versioned local run persistence', () => {
     run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: blackReply.from, to: blackReply.to, color: 'b', flags: blackReply.flags })!;
     run = recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'migration:nc6');
     const bishopCheck = commitSoloPlayerMove(run, game, 'c4', 'f7', undefined, 'migration:bxf7')!;
-    const oldRun = { ...bishopCheck.run } as Record<string, unknown>;
+    const oldRun = { ...bishopCheck.run, turn: 'engine' as const } as Record<string, unknown>;
+    oldRun.movesLeft = 49;
+    oldRun.moveAllowance = 50;
     delete oldRun.checksLeft;
     const old = JSON.stringify({ schema: 5, savedAt: Date.now(), run: oldRun, pgn: game.pgn() });
     const migrated = readSave(old);
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 11, run: { checksLeft: 3 } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 12, run: { checksLeft: 3 } } });
     expect(migrated.kind === 'valid' && migrated.value.pgn).toBe(game.pgn());
     expect(readSave(JSON.stringify({ schema: 5, savedAt: Date.now(), run: { ...oldRun, checksLeft: 99 }, pgn: game.pgn() })).kind).toBe('invalid');
   });
@@ -578,7 +604,8 @@ describe('versioned local run persistence', () => {
     const playing = beginEncounter(createAnteRun('legacy-seed', 'prep'));
     const game = createGame();
     const moved = commitSoloPlayerMove(playing, game, 'e2', 'e4', undefined, 'legacy:e4')!;
-    const legacyRun = { ...moved.run, matchIndex: moved.run.encounterIndex } as unknown as Record<string, unknown>;
+    const legacyRun = { ...moved.run, turn: 'engine' as const, matchIndex: moved.run.encounterIndex } as unknown as Record<string, unknown>;
+    legacyRun.movesLeft = 49;
     legacyRun.goal = 60; // Historical in-progress quota must survive the new table.
     delete legacyRun.encounterIndex; delete legacyRun.encounterStartFen; delete legacyRun.army; delete legacyRun.boardIds;
     const legacy = JSON.stringify({ schema: 1, savedAt: Date.now(), run: legacyRun, pgn: game.pgn() });
@@ -605,7 +632,7 @@ describe('versioned local run persistence', () => {
     expect(restored.kind).toBe('valid');
     if (restored.kind !== 'valid') return;
     expect(restored.migrated).toBe(true);
-    expect(restored.value.schema).toBe(11);
+    expect(restored.value.schema).toBe(12);
     expect(restored.value.run.masterCards).toEqual([{ id: 'old-rook-card', cardId: 'rook-tempering' }]);
     expect(restored.value.run.army.pieces['piece:17'].editionId).toBe('tempered');
   });

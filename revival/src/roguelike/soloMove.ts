@@ -1,6 +1,6 @@
 import { Chess, type Square } from 'chess.js';
 import type { AnteRun } from './anteRun';
-import { applyRunMoveIdentity, recordPlayerMove, scorePlayerCheck } from './anteRun';
+import { applyRunMoveIdentity, recordPlayerMove, scorePlayerCheckForRun } from './anteRun';
 import { consumeSeed } from './seeded';
 import type { MoveIdentityInput } from './army';
 
@@ -24,11 +24,12 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
   const rollback = () => { if (checkpoint && game.restore) game.restore(checkpoint); else game.undo(); };
   const move = game.move(from, to, promotion);
   if (!move) return null;
+  const gaveCheck = game.inCheck();
   const deliveredOutcome = game.outcome();
   try {
     const identityRun = applyRunMoveIdentity(run, { from: move.from, to: move.to, color: 'w', flags: move.flags });
     if (!identityRun) { rollback(); return null; }
-    const initialScore = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight, run.army, identityRun.boardIds, run.masterCards);
+    const initialScore = gaveCheck ? scorePlayerCheckForRun(identityRun, beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }) : null;
     let score = initialScore;
     let committedRun = identityRun;
     if (initialScore) {
@@ -71,13 +72,13 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
         }
       }
       committedRun = { ...committedRun, glassShatterMutations: mutations };
-      score = scorePlayerCheck(beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight, run.army, identityRun.boardIds, run.masterCards, undefined, activations);
+      score = scorePlayerCheckForRun(run, beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, activations, identityRun.boardIds);
     }
     const outcomeBoard = committedRun.glassShatterMutations.length !== run.glassShatterMutations.length ? new Chess(game.fen()) : null;
     const gameOutcome = deliveredOutcome === 'checkmate' ? 'checkmate' as const : deliveredOutcome === 'draw' ? 'draw' as const : outcomeBoard ? (outcomeBoard.isCheckmate() ? 'checkmate' as const : outcomeBoard.isStalemate() ? 'stalemate' as const : outcomeBoard.isDraw() ? 'draw' as const : null) : game.outcome();
     const tactic = move.flags.includes('c') || move.flags.includes('e') ? 'capture' : move.flags.includes('k') || move.flags.includes('q') ? 'castle' : !game.inCheck() ? 'quiet' : null;
     const captureValue = move.flags.includes('c') || move.flags.includes('e') ? ({ p: 1, n: 3, b: 3, r: 5, q: 9 } as Record<string, number>)[move.flags.includes('e') ? 'p' : move.captured ?? ''] ?? 0 : 0;
-    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue);
+    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue, gaveCheck);
     if (nextRun === committedRun) { rollback(); return null; }
     return { move, score, run: nextRun };
   } catch (error) {

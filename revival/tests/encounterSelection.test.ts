@@ -27,4 +27,9 @@ describe('encounter selection cards', () => {
     ]);
     expect(encounterSelectionCards(0, 100)[0].savedGoalDiffers).toBe(false);
   });
+
+  it('previews The Press at 750000 for the Ante 8 Boss selection card', () => {
+    const cards = encounterSelectionCards(21, undefined, 'the-press');
+    expect(cards.map(({ encounter }) => encounter.goal)).toEqual([125000, 187500, 750000]);
+  });
 });

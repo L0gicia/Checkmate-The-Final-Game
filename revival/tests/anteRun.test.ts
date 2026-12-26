@@ -410,7 +410,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
   it('guards player/engine phase, stable event IDs and explicit engine failure recovery', () => {
     const start = createAnteRun();
     const pending = recordPlayerMove(start, null, 'live', 'player:1');
-    expect(pending).toMatchObject({ turn: 'engine', movesLeft: 49 });
+    expect(pending).toMatchObject({ turn: 'engine', movesLeft: 99 });
     expect(recordPlayerMove(pending, check(), 'live', 'player:1')).toBe(pending);
     expect(recordPlayerMove(pending, check(), 'live', 'player:2')).toBe(pending);
     const exhausted = { ...start, movesLeft: 0 };
@@ -420,7 +420,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(recordEngineOutcome(failed, 'live', 'engine:late')).toBe(failed);
     const resumed = resumeFailedEngineTurn(failed);
     const replied = recordEngineOutcome(resumed, 'live', 'engine:1');
-    expect(replied).toMatchObject({ turn: 'player', movesLeft: 49 });
+    expect(replied).toMatchObject({ turn: 'player', movesLeft: 99 });
     expect(recordEngineOutcome(replied, 'live', 'engine:1')).toBe(replied);
     expect(recordEngineOutcome(replied, 'live', 'engine:2')).toBe(replied);
   });
@@ -470,7 +470,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
 
   it('progresses only after shop, with fresh match and persistent upgrades', () => {
     const afterSmall = leaveShop(shopAfterSmall());
-    expect(afterSmall).toMatchObject({ phase: 'prep', turn: 'done', ante: 1, encounterIndex: 1, match: MATCHES[1], goal: encounterAt(1).goal, score: 0, movesLeft: 50 });
+    expect(afterSmall).toMatchObject({ phase: 'prep', turn: 'done', ante: 1, encounterIndex: 1, match: MATCHES[1], goal: encounterAt(1).goal, score: 0, movesLeft: 100, moveAllowance: 100 });
     const big = beginEncounter(afterSmall);
     expect(big.phase).toBe('playing');
     expect(getAnteEngineConfig(2)).toMatchObject({ tierName: 'Ante 1 · Your Enemy', mode: 'native-elo', targetElo: 550 });

@@ -3,7 +3,6 @@ import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from '../src/roguelike/army';
 import { MASTER_CARD_DEFINITIONS } from '../src/roguelike/scoreEngine';
-import { BOSS_REGISTRY, PLAYABLE_BOSS_REGISTRY } from '../src/roguelike/bosses';
 import { CHESSVOLUTION_CARDS, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
 
 describe('Field Guide registry parity', () => {
@@ -87,13 +86,8 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'planned-cardsofchess')?.status).toBe('planned');
     expect(entries.find((entry) => entry.id === 'planned-chaturanga')?.status).toBe('planned');
   });
-  it('shows only current source-grounded Boss rules and hides reward-only prototypes', () => {
-    for (const boss of PLAYABLE_BOSS_REGISTRY) {
-      const entry = entries.find((item) => item.id === `boss-${boss.id}`);
-      expect(entry).toMatchObject({ section: 'Bosses', status: 'live', effect: boss.description });
-      expect(entry?.target).toContain('a6, b6, g6, h6');
-      expect(entry?.risk).toContain('current-only selection');
-    }
-    for (const boss of BOSS_REGISTRY.filter((item) => !item.sourceGrounded)) expect(entries.some((item) => item.id === `boss-${boss.id}`)).toBe(false);
+  it('does not reveal unselected Boss identities in the generic Field Guide catalogue', () => {
+    expect(entries.filter((item) => item.section === 'Bosses')).toEqual([]);
+    expect(entries.some((item) => item.name.startsWith('Boss ·'))).toBe(false);
   });
 });

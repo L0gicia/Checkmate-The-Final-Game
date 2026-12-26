@@ -12,12 +12,12 @@ import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFIN
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { encounterSelectionCards } from './roguelike/encounterSelection';
-import { readSave, createSave, serializeSave, restoreGame, SAVE_KEY, TENTH_SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY } from './roguelike/save';
+import { readSave, createSave, serializeSave, restoreGame, SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY } from './roguelike/save';
 import { buildEncounterPosition, currentPurchaseValue, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
 import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
 import { roadmapPosition } from './roguelike/roadmap';
-import { ROADMAP_LEGEND, roadmapBossCatalogueText, roadmapPositionText, roadmapRowText } from './roguelike/roadmapPresentation';
+import { ROADMAP_LEGEND, roadmapPositionText, roadmapRowText } from './roguelike/roadmapPresentation';
 import { repositionRunPiece, consumableUseReason } from './roguelike/anteRun';
 import { buildFieldGuideEntries, type FieldGuideEntry } from './roguelike/fieldGuide';
 import { currentAnteLabel, projectBlindGuideRows, projectCaptureBonus, projectCheckGuideRows } from './roguelike/fieldGuideProjection';
@@ -65,7 +65,7 @@ const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGame
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
   const currentRaw = localStorage.getItem(SAVE_KEY);
-  const stored = readSave(currentRaw ?? localStorage.getItem(TENTH_SAVE_KEY) ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(SEVENTH_SAVE_KEY) ?? localStorage.getItem(EIGHTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
+  const stored = readSave(currentRaw ?? localStorage.getItem(ELEVENTH_SAVE_KEY) ?? localStorage.getItem(TENTH_SAVE_KEY) ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(SEVENTH_SAVE_KEY) ?? localStorage.getItem(EIGHTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
   if (stored.kind === 'valid') { run = stored.value.run; soloGame = restoreGame(stored.value); game = soloGame; if (import.meta.env.DEV && run.seed === 'qa-inquisition-terminal-8') { devLivePlayFixture = true; devInquisitionTerminalFixture = true; } if (import.meta.env.DEV && run.seed === 'qa-gate3-recruit') devRecruitFixture = true; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
@@ -259,7 +259,7 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
   } else if (tab === 'blinds') {
     const ante = document.createElement('p'); ante.className = 'guide-current-ante'; ante.textContent = `${currentAnteLabel(run.encounterIndex)} · read-only encounter sequence`;
     const blinds = document.createElement('div'); blinds.className = 'guide-blind-list'; blinds.setAttribute('role', 'list');
-    for (const row of projectBlindGuideRows(run.encounterIndex, run.goal)) {
+    for (const row of projectBlindGuideRows(run.encounterIndex, run.goal, run.boss?.id)) {
       const card = document.createElement('article'); card.className = `guide-blind-row ${row.status}`; card.setAttribute('role', 'listitem');
       const status = document.createElement('span'); status.className = 'guide-blind-status'; status.textContent = row.status;
       const name = document.createElement('strong'); name.textContent = row.name;
@@ -267,7 +267,7 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
       card.append(status, name, info);
       if (row.ante === run.ante && row.index % 3 === 2 && run.boss) {
         const boss = bossById(run.boss.id);
-        if (boss?.sourceGrounded) { const detail = document.createElement('p'); detail.className = 'guide-current-boss'; detail.textContent = `This ante’s revealed Boss · ${boss.name}: ${boss.description}`; card.append(detail); }
+        if (boss?.sourceGrounded || boss?.ownerApproved) { const detail = document.createElement('p'); detail.className = 'guide-current-boss'; detail.textContent = `This ante’s revealed Boss · ${boss.name}: ${boss.description}`; card.append(detail); }
       }
       blinds.append(card);
     }
@@ -319,7 +319,7 @@ guideDialog.addEventListener('close', () => document.querySelector<HTMLButtonEle
 
 const roadmapDialog = document.querySelector<HTMLDialogElement>('#roadmap-dialog')!;
 function renderRoadmap() {
-  const { current, next, entries, bossCatalogue } = roadmapPosition(run.encounterIndex);
+  const { current, next, entries } = roadmapPosition(run.encounterIndex);
   const position = document.querySelector<HTMLElement>('#roadmap-position')!;
   position.textContent = roadmapPositionText(current?.ante ?? null, run.match, next?.ante ?? null);
   document.querySelector<HTMLElement>('#roadmap-legend')!.textContent = ROADMAP_LEGEND;
@@ -329,9 +329,6 @@ function renderRoadmap() {
     const row = document.createElement('p'); row.textContent = roadmapRowText(entry);
     article.append(row); host.append(article);
   }
-  const catalogue = document.createElement('section'); const catalogueTitle = document.createElement('h3'); catalogueTitle.textContent = 'Possible Boss rules'; catalogue.append(catalogueTitle);
-  for (const boss of bossCatalogue) { const item = document.createElement('p'); item.textContent = roadmapBossCatalogueText(boss.name, boss.description); catalogue.append(item); }
-  host.append(catalogue);
 }
 document.querySelector<HTMLButtonElement>('#roadmap-open')!.addEventListener('click', () => { renderRoadmap(); roadmapDialog.showModal(); document.querySelector<HTMLElement>('#roadmap-title')!.focus(); });
 document.querySelector<HTMLButtonElement>('#roadmap-close')!.addEventListener('click', () => roadmapDialog.close());
@@ -534,14 +531,14 @@ function renderSolo() {
   meter.max = run.goal;
   meter.value = Math.min(run.score, run.goal);
   document.querySelector<HTMLElement>('#run-check-text')!.textContent = `Checks remaining: ${run.checksLeft} of 4`;
-  document.querySelector<HTMLElement>('#run-move-text')!.textContent = `White moves remaining: ${run.movesLeft} of ${MOVES_PER_ANTE}`;
+  document.querySelector<HTMLElement>('#run-move-text')!.textContent = `White moves remaining: ${run.movesLeft} of ${run.moveAllowance}`;
   document.querySelector<HTMLElement>('#run-cash-text')!.textContent = `Cash: $${run.cash}${run.phase === 'cashout' && run.cashOutBreakdown ? ` · +$${run.cashOutBreakdown.total} pending` : ''}`;
   const liveStatus = document.querySelector<HTMLElement>('#run-live-status')!;
   const phaseMessage = run.phase === 'lost' ? 'Run lost. Restart is available.'
     : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal} points); waiting for Stockfish’s reply.`
     : run.message;
   const boss = run.boss ? bossById(run.boss.id)! : null;
-  liveStatus.textContent = boss ? boss.sourceGrounded ? `${phaseMessage} ${boss.name}: ${boss.description}` : `${phaseMessage} Legacy saved Boss identity · ${boss.name}; its prototype effect is unresolved and not applied.` : phaseMessage;
+  liveStatus.textContent = boss ? boss.sourceGrounded || boss.ownerApproved ? `${phaseMessage} ${boss.name}: ${boss.description}` : `${phaseMessage} Legacy saved Boss identity · ${boss.name}; its prototype effect is unresolved and not applied.` : phaseMessage;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
     ? `${run.lastScore.primaryCategory} · tags ${run.lastScore.tags.join(', ')} · ${run.lastScore.chips} chips × ${run.lastScore.multiplier} multiplier = ${run.lastScore.points} points. ${run.lastScore.operations.map((op) => `${op.sequence}. ${op.sourceLabel}${op.targetId ? ` [${op.targetId}]` : ''}: ${op.note}`).join(' · ')}`
     : 'Make a legal checking move to score. Checkmate clears the match immediately.';
@@ -559,8 +556,9 @@ function renderMasterCards() {
   if (!cards.length) { const empty = document.createElement('p'); empty.className = 'master-card-empty'; empty.textContent = 'No Master Cards yet · find them in the market.'; list.append(empty); return; }
   for (const item of cards) {
     const card = document.createElement('article'); card.className = 'owned-master-card';
-    const title = document.createElement('h3'); title.textContent = `${item.name} · trigger ${item.triggerIndex + 1}`;
-    const effect = document.createElement('p'); effect.textContent = item.effect;
+    const disabledForBoss = run.boss?.id === 'the-cheater' && run.boss.disabledMasterCardId === item.owned.id;
+    const title = document.createElement('h3'); title.textContent = `${item.name} · trigger ${item.triggerIndex + 1}${disabledForBoss ? ' · disabled until next check' : ''}`;
+    const effect = document.createElement('p'); effect.textContent = `${item.effect}${disabledForBoss ? ' The Cheater has disabled this card until the next check.' : ''}`;
     const controls = document.createElement('div'); controls.className = 'master-card-order';
     for (const [direction, label] of [[-1, 'Move earlier in trigger order'], [1, 'Move later in trigger order']] as const) {
       const button = document.createElement('button'); button.type = 'button'; button.textContent = direction < 0 ? 'Earlier' : 'Later'; button.setAttribute('aria-label', `${label}: ${item.name}`); button.disabled = item.triggerIndex + direction < 0 || item.triggerIndex + direction >= run.masterCards.length;
@@ -655,7 +653,7 @@ function renderEncounterSelection(screen: HTMLElement) {
   intro.textContent = 'Only the current encounter is available. Clear it to advance; then set up your pieces before starting the game.';
   screen.append(intro);
   const grid = document.createElement('div'); grid.className = 'encounter-select-grid'; grid.setAttribute('aria-label', `Ante ${next.ante} encounters`);
-  for (const cardInfo of encounterSelectionCards(run.encounterIndex, run.goal)) {
+  for (const cardInfo of encounterSelectionCards(run.encounterIndex, run.goal, run.boss?.id)) {
     const { encounter, status, savedGoalDiffers } = cardInfo;
     const card = document.createElement('article'); card.className = `encounter-select-card ${status}`;
     const statusText = document.createElement('p'); statusText.className = 'encounter-card-status'; statusText.textContent = status === 'current' ? 'Current encounter' : status === 'completed' ? 'Completed' : 'Locked';
@@ -667,7 +665,7 @@ function renderEncounterSelection(screen: HTMLElement) {
     card.append(statusText, title, quota, reward, target);
     if (encounter.slot === 2 && run.boss) {
       const definition = bossById(run.boss.id);
-      if (definition?.sourceGrounded) { const boss = document.createElement('p'); boss.className = 'encounter-card-boss'; boss.textContent = `This ante's revealed Boss · ${definition.name}: ${definition.description}`; card.append(boss); }
+      if (definition?.sourceGrounded || definition?.ownerApproved) { const boss = document.createElement('p'); boss.className = 'encounter-card-boss'; boss.textContent = `This ante's revealed Boss · ${definition.name}: ${definition.description}`; card.append(boss); }
     }
     if (status === 'current') {
       const select = transitionButton('Select · set up pieces', 'select-encounter', () => { prepView = 'setup'; prepSelectedId = null; prepInspectText = ''; update(); focusTransition('#transition-title'); });
@@ -697,7 +695,7 @@ function renderRunTransition(screen: HTMLElement) {
     readiness.textContent = engineReady ? 'Local Fairy-Stockfish is ready.' : `${engineError ?? 'Local Fairy-Stockfish is still starting.'} The encounter cannot begin until the local engine is ready.`;
     screen.append(readiness);
     if (!engineReady && !engineBusy) screen.append(transitionButton('Retry local engine', 'prep-recover-engine', () => { void recoverLocalEngine(); }, saveInvalid));
-    if (run.boss) { const def = bossById(run.boss.id)!; const boss = document.createElement('p'); boss.className = 'boss-preview'; boss.textContent = def.sourceGrounded ? `This ante’s revealed Boss · ${def.name}: ${def.description}` : `Legacy saved Boss identity · ${def.name}. Its prototype effect is unresolved and not applied.`; screen.append(boss); }
+    if (run.boss) { const def = bossById(run.boss.id)!; const boss = document.createElement('p'); boss.className = 'boss-preview'; boss.textContent = def.sourceGrounded || def.ownerApproved ? `This ante’s revealed Boss · ${def.name}: ${def.description}` : `Legacy saved Boss identity · ${def.name}. Its prototype effect is unresolved and not applied.`; screen.append(boss); }
     if (import.meta.env.DEV && devBossFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development boss fixture: no match was played to reach this preview.'; screen.append(fixture); }
     renderPrepBoard(screen);
     if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts on the setup board. Owned-piece movement preserves its stable identity.'; screen.append(fixture); }
@@ -737,7 +735,7 @@ function renderRunTransition(screen: HTMLElement) {
       [`Capture income already earned (included in held cash; ${total.captureCashEarned === null ? 'legacy amount untracked' : `$${total.captureCashEarned}`})`, 'already held'],
       [`Interest on pre-payout held cash ($${total.prePayoutBankroll}; $1 per full $${INTEREST_CASH_STEP}, capped at $${INTEREST_CAP})`, `+$${total.interest}`],
       ...(total.cashoutVoucherBonus ? [['Match Purse · one-use voucher' as string, `+$${total.cashoutVoucherBonus}`] as [string, string]] : []),
-      ...(run.boss && !bossById(run.boss.id)?.sourceGrounded ? [[`Boss reward · ${bossById(run.boss.id)?.name ?? 'Boss'}`, total.bossBonus ? `+$${total.bossBonus}` : '+$0 · target not met'] as [string, string]] : []),
+      ...(run.boss && !bossById(run.boss.id)?.sourceGrounded && !bossById(run.boss.id)?.ownerApproved ? [[`Boss reward · ${bossById(run.boss.id)?.name ?? 'Boss'}`, total.bossBonus ? `+$${total.bossBonus}` : '+$0 · target not met'] as [string, string]] : []),
       ['Total to collect', `$${total.total}`],
     ];
     for (const [term, value] of rows) { const dt = document.createElement('dt'); dt.textContent = term; const dd = document.createElement('dd'); dd.textContent = value; breakdown.append(dt, dd); }
@@ -1074,7 +1072,7 @@ try {
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-boss')) {
-    const hasStoredRun = [SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossFixture = true;
       const base = createAnteRun('dev-preview-boss', 'prep');
@@ -1121,7 +1119,7 @@ try {
     practiceGame = createGame(mirrored ? 'k7/8/8/8/8/8/8/6RK w - - 0 1' : '7k/8/8/8/8/8/8/KR6 w - - 0 1');
     game = practiceGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-pack-reload')) {
-    const hasStoredRun = [SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devPreviewSeeded = true;
       devPersistentPackFixture = true;
@@ -1133,7 +1131,7 @@ try {
     run = createAnteRun('dev-preview-cashout');
     run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:engine-reply');
   } else if (import.meta.env.DEV && search.has('dev-preview-boss-cashout')) {
-    const hasStoredRun = [SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossCashoutFixture = true;
       const base = createAnteRun('dev-preview-boss-cashout', 'prep');

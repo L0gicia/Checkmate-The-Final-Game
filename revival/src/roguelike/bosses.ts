@@ -1,17 +1,22 @@
 import { seededValue } from './seeded';
 import type { OpponentSetupPiece } from './army';
+import { encounterAt } from './progression';
 
-export type BossId = 'capture-contract' | 'castle-dividend' | 'quiet-study' | 'the-crusader' | 'the-inquisition';
+export type BossId = 'capture-contract' | 'castle-dividend' | 'quiet-study' | 'the-crusader' | 'the-inquisition' | 'the-fifty-move-rule' | 'the-stubborn' | 'the-various' | 'the-press' | 'the-cheater' | 'the-force-of-the-jedi';
 export type BossTactic = 'capture' | 'castle' | 'quiet';
 export interface BossDefinition {
   readonly id: BossId;
   readonly name: string;
   readonly description: string;
-  readonly tactic: BossTactic;
-  readonly required: number;
-  readonly cashBonus: number;
+  readonly tactic?: BossTactic;
+  readonly required?: number;
+  readonly cashBonus?: number;
   readonly expiration: string;
   readonly sourceGrounded?: boolean;
+  readonly ownerApproved?: boolean;
+  readonly pool?: 'regular' | 'final';
+  readonly moveLimit?: number;
+  readonly goalMultiplier?: number;
 }
 export const BOSS_REGISTRY: readonly BossDefinition[] = Object.freeze([
   { id: 'capture-contract', name: 'Capture Contract', description: 'Make at least one legal capture as White; prototype reward not applied.', tactic: 'capture', required: 1, cashBonus: 2, expiration: 'Prototype only; legacy state may retain counters.' },
@@ -19,8 +24,21 @@ export const BOSS_REGISTRY: readonly BossDefinition[] = Object.freeze([
   { id: 'quiet-study', name: 'Quiet Study', description: 'Prototype challenge; effect not applied.', tactic: 'quiet', required: 3, cashBonus: 2, expiration: 'Prototype only; not a source-grounded Boss.' },
   { id: 'the-crusader', name: 'The Crusader', description: 'Source-grounded Boss setup: four Black knights are added on a6, b6, g6 and h6.', tactic: 'capture', required: 1, cashBonus: 0, expiration: 'Current Boss encounter only.', sourceGrounded: true },
   { id: 'the-inquisition', name: 'The Inquisition', description: 'Source-grounded Boss setup: four Black bishops are added on a6, b6, g6 and h6.', tactic: 'capture', required: 1, cashBonus: 0, expiration: 'Current Boss encounter only.', sourceGrounded: true },
+  { id: 'the-fifty-move-rule', name: 'The Fifty-Move Rule', description: 'This Boss encounter has a hard cap of 50 White moves; it is not an orthodox halfmove draw.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular', moveLimit: 50 },
+  { id: 'the-stubborn', name: 'The Stubborn', description: 'The first scored primary check category is the only category that can score in this Boss encounter.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular' },
+  { id: 'the-various', name: 'The Various', description: 'Each selected primary check category can score once in this Boss encounter.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular' },
+  { id: 'the-press', name: 'The Press', description: 'The Ante 8 Boss quota is 6× its ante base: 750,000 points.', required: 0, cashBonus: 0, expiration: 'Ante 8 final-tier Boss only.', ownerApproved: true, pool: 'final', goalMultiplier: 6 },
+  { id: 'the-cheater', name: 'The Cheater', description: 'After each scored check, one seeded-random owned Master Card is disabled through the next check, then recovers.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular' },
+  { id: 'the-force-of-the-jedi', name: 'The Force of the Jedi', description: 'After each scored check, seeded-shuffle the ordered Master Card instances. Manual ordering remains available.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular' },
 ]);
-export interface BossState { readonly id: BossId; readonly counters: Readonly<Record<BossTactic, number>>; readonly awarded: boolean }
+export interface BossState {
+  readonly id: BossId;
+  readonly counters: Readonly<Record<BossTactic, number>>;
+  readonly awarded: boolean;
+  readonly stubbornCategory: string | null;
+  readonly scoredCategories: readonly string[];
+  readonly disabledMasterCardId: string | null;
+}
 export function bossById(id: string | null | undefined): BossDefinition | null { return BOSS_REGISTRY.find((boss) => boss.id === id) ?? null; }
 export function bossOpponentPieces(id: string | null | undefined, encounterIndex: number): OpponentSetupPiece[] {
   if (encounterIndex % 3 !== 2) return [];
@@ -28,13 +46,18 @@ export function bossOpponentPieces(id: string | null | undefined, encounterIndex
   if (!type) return [];
   return (['a6', 'b6', 'g6', 'h6'] as const).map((square) => ({ square, type, id: `black:${encounterIndex}:boss:${id}:${square}` }));
 }
-export const PLAYABLE_BOSS_REGISTRY = BOSS_REGISTRY.filter((boss) => boss.sourceGrounded);
-/** Seeded round-robin over source-grounded board rules; prototypes remain out of gameplay selection. */
+export const REGULAR_BOSS_REGISTRY = BOSS_REGISTRY.filter((boss) => (boss.sourceGrounded || boss.ownerApproved) && boss.pool !== 'final');
+export const FINAL_BOSS_REGISTRY = BOSS_REGISTRY.filter((boss) => (boss.sourceGrounded || boss.ownerApproved) && boss.pool === 'final');
+export const PLAYABLE_BOSS_REGISTRY = [...REGULAR_BOSS_REGISTRY, ...FINAL_BOSS_REGISTRY];
+/** Seeded no-repeat cycles for regular Bosses; Ante 8 uses its separate approved final pool. */
 export function bossForOrdinal(seed: string, ordinal: number): BossDefinition {
   if (!Number.isInteger(ordinal) || ordinal < 0) throw new RangeError('Boss ordinal must be non-negative');
-  const pool = PLAYABLE_BOSS_REGISTRY;
-  const cycle = Math.floor(ordinal / pool.length);
-  const position = ordinal % pool.length;
+  const pool = ordinal === 7 ? FINAL_BOSS_REGISTRY : REGULAR_BOSS_REGISTRY;
+  if (!pool.length) throw new Error('No playable Boss is configured for this pool.');
+  if (ordinal === 7) return pool[Math.floor(seededValue(seed, 'boss', ordinal) * pool.length)] ?? pool[0];
+  const regularOrdinal = ordinal > 7 ? ordinal - 1 : ordinal;
+  const cycle = Math.floor(regularOrdinal / pool.length);
+  const position = regularOrdinal % pool.length;
   const remaining = [...pool];
   for (let i = 0; i <= position; i++) {
     const index = Math.floor(seededValue(seed, 'boss', cycle * pool.length + i) * remaining.length);
@@ -43,12 +66,24 @@ export function bossForOrdinal(seed: string, ordinal: number): BossDefinition {
   }
   return pool[0];
 }
-export function initialBossState(id: BossId): BossState { return { id, counters: { capture: 0, castle: 0, quiet: 0 }, awarded: false }; }
+export function initialBossState(id: BossId): BossState { return { id, counters: { capture: 0, castle: 0, quiet: 0 }, awarded: false, stubbornCategory: null, scoredCategories: [], disabledMasterCardId: null }; }
 export function advanceBoss(state: BossState | null, tactic: BossTactic | null): BossState | null {
   if (!state || !tactic) return state;
   return { ...state, counters: { ...state.counters, [tactic]: state.counters[tactic] + 1 } };
 }
 export function bossReward(state: BossState | null): number {
   const definition = state && bossById(state.id);
-  return definition && !state.awarded && state.counters[definition.tactic] >= definition.required ? definition.cashBonus : 0;
+  return definition?.tactic && definition.required !== undefined && definition.cashBonus !== undefined && !state?.awarded && state!.counters[definition.tactic] >= definition.required ? definition.cashBonus : 0;
+}
+
+export function bossMoveAllowance(encounterIndex: number, bossId: string | null | undefined): number {
+  return encounterIndex % 3 === 2 && bossById(bossId)?.moveLimit ? bossById(bossId)!.moveLimit! : 100;
+}
+
+export function bossGoalForEncounter(encounterIndex: number, bossId: string | null | undefined): number {
+  const encounter = encounterAt(encounterIndex);
+  const definition = bossById(bossId);
+  return encounterIndex === 23 && definition?.goalMultiplier
+    ? Math.round(encounter.goal / 2 * definition.goalMultiplier)
+    : encounter.goal;
 }

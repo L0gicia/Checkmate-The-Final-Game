@@ -54,8 +54,8 @@ export function projectCaptureBonus(level: number): CaptureBonusGuideRow {
 }
 
 /** Restrict the guide to the current ante; it never draws or names a future Boss. */
-export function projectBlindGuideRows(currentIndex: number, savedCurrentGoal?: number): BlindGuideRow[] {
-  return encounterSelectionCards(currentIndex, savedCurrentGoal).map(({ encounter, status, savedGoalDiffers }) => ({
+export function projectBlindGuideRows(currentIndex: number, savedCurrentGoal?: number, bossId?: string | null): BlindGuideRow[] {
+  return encounterSelectionCards(currentIndex, savedCurrentGoal, bossId).map(({ encounter, status, savedGoalDiffers }) => ({
     index: encounter.index,
     ante: encounter.ante,
     name: encounter.name,

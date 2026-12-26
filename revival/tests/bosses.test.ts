@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_REGISTRY, PLAYABLE_BOSS_REGISTRY, advanceBoss, bossForOrdinal, bossReward, initialBossState } from '../src/roguelike/bosses';
+import { BOSS_REGISTRY, REGULAR_BOSS_REGISTRY, advanceBoss, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossReward, initialBossState } from '../src/roguelike/bosses';
 import { beginEncounter, createAnteRun, leaveShop, recordEngineOutcome, recordPlayerMove } from '../src/roguelike/anteRun';
 import { bossOpponentPieces } from '../src/roguelike/bosses';
 import { buildEncounterPosition, createInitialArmy, recruitTemperedRook } from '../src/roguelike/army';
@@ -8,11 +8,45 @@ import { createGame } from '../src/game';
 import { encounterAt } from '../src/roguelike/progression';
 
 describe('seeded boss registry and tactic counters', () => {
+  it('uses a no-repeat regular Boss pool and the distinct Ante 8 Press pool', () => {
+    const regular = Array.from({ length: REGULAR_BOSS_REGISTRY.length }, (_, ordinal) => bossForOrdinal('confirmed-boss-pools', ordinal));
+    expect(regular.map((boss) => boss.id)).toContain('the-crusader');
+    expect(regular.map((boss) => boss.id)).toContain('the-inquisition');
+    expect(new Set(regular.map((boss) => boss.id)).size).toBe(REGULAR_BOSS_REGISTRY.length);
+    expect(bossForOrdinal('confirmed-boss-pools', 7).id).toBe('the-press');
+    expect(bossForOrdinal('confirmed-boss-pools', 7)).toEqual(bossForOrdinal('confirmed-boss-pools', 7));
+  });
+
+  it('uses 100 White moves normally and 50 only for The Fifty-Move Rule Boss', () => {
+    expect(bossMoveAllowance(0, 'the-fifty-move-rule')).toBe(100);
+    expect(bossMoveAllowance(2, 'the-fifty-move-rule')).toBe(50);
+    expect(bossMoveAllowance(23, 'the-press')).toBe(100);
+    expect(bossMoveAllowance(2, 'the-crusader')).toBe(100);
+  });
+
+  it('applies the selected Fifty-Move Rule cap when a new Boss encounter starts', () => {
+    const seed = Array.from({ length: 2000 }, (_, index) => `fifty-boss-${index}`).find((value) => bossForOrdinal(value, 0).id === 'the-fifty-move-rule');
+    expect(seed).toBeTruthy();
+    if (!seed) return;
+    const initial = createAnteRun(seed, 'prep');
+    const enemy = leaveShop({ ...initial, phase: 'shop' });
+    const boss = leaveShop({ ...enemy, phase: 'shop' });
+    expect(boss.boss?.id).toBe('the-fifty-move-rule');
+    expect(boss).toMatchObject({ encounterIndex: 2, movesLeft: 50, moveAllowance: 50 });
+  });
+
+  it('gives The Press 750000 at the Ante 8 Boss while ordinary Boss remains 2x', () => {
+    expect(bossGoalForEncounter(23, 'the-press')).toBe(750000);
+    expect(bossGoalForEncounter(23, 'the-crusader')).toBe(250000);
+    expect(bossGoalForEncounter(21, 'the-press')).toBe(125000);
+  });
+
   it('draws and stores only the current ante Boss before Your Friend begins', () => {
     const first = createAnteRun('ante-boss-visible', 'prep');
     expect(first.match).toBe('Your Friend');
     expect(first.boss?.id).toBe(bossForOrdinal(first.seed, 0).id);
-    expect(BOSS_REGISTRY.find((boss) => boss.id === first.boss?.id)?.sourceGrounded).toBe(true);
+    const selected = BOSS_REGISTRY.find((boss) => boss.id === first.boss?.id);
+    expect(selected?.sourceGrounded || selected?.ownerApproved).toBe(true);
     expect(first.bossOrdinal).toBe(1);
     expect(Object.keys(first).filter((key) => /futureBoss/i.test(key))).toEqual([]);
     expect(createAnteRun(first.seed, 'prep').boss?.id).toBe(first.boss?.id);
@@ -40,11 +74,12 @@ describe('seeded boss registry and tactic counters', () => {
     expect(anteTwo.bossOrdinal).toBe(2);
   });
   it('selects deterministically without repeats across each eligible pool cycle', () => {
-    const length = PLAYABLE_BOSS_REGISTRY.length;
+    const length = REGULAR_BOSS_REGISTRY.length;
     const first = Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', i).id);
-    const second = Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', length + i).id);
+    const second = Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', length + 1 + i).id);
     expect(new Set(first).size).toBe(length);
     expect(new Set(second).size).toBe(length);
+    expect(bossForOrdinal('boss-seed', 7).id).toBe('the-press');
     expect(Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', i).id)).toEqual(first);
     expect(BOSS_REGISTRY.some((boss) => bossForOrdinal('other-seed', 0).id !== boss.id)).toBe(true);
   });
@@ -98,8 +133,7 @@ describe('seeded boss registry and tactic counters', () => {
   });
 
   it('persists a live source-grounded Boss board and exact opponent identities', () => {
-    const boss = bossForOrdinal('boss-save-source', 0);
-    const base = { ...createAnteRun('boss-save-source', 'prep'), encounterIndex: 2, ante: 1, match: 'Boss' as const, goal: encounterAt(2).goal, boss: initialBossState(boss.id), bossOrdinal: 1 };
+    const base = { ...createAnteRun('boss-save-source', 'prep'), encounterIndex: 2, ante: 1, match: 'Boss' as const, goal: encounterAt(2).goal, boss: initialBossState('the-inquisition'), bossOrdinal: 1 };
     const playing = beginEncounter(base);
     const saved = createSave(playing, createGame(playing.encounterStartFen));
     const restored = readSave(serializeSave(saved));
@@ -126,7 +160,7 @@ describe('seeded boss registry and tactic counters', () => {
       boss: initialBossState('capture-contract') };
     const afterCapture = recordPlayerMove(run, null, 'live', 'boss:capture:1', 'capture');
     expect(afterCapture.score).toBe(initial.goal);
-    expect(afterCapture.movesLeft).toBe(49);
+    expect(afterCapture.movesLeft).toBe(99);
     expect(afterCapture.boss?.counters.capture).toBe(1);
     const cleared = recordEngineOutcome(afterCapture, 'live', 'boss:engine:1');
     expect(cleared.phase).toBe('cashout');

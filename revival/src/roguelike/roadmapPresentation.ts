@@ -12,7 +12,3 @@ export function roadmapPositionText(currentAnte: number | null, currentMatch: st
 export function roadmapRowText(entry: RoadmapEntry): string {
   return `Ante ${entry.ante} · Friend quota ${entry.baseQuota} points · Base engine target ${entry.baseTargetElo}${entry.status === 'placeholder' ? ' · engine provisional' : ''}`;
 }
-
-export function roadmapBossCatalogueText(name: string, description: string): string {
-  return `${name}: ${description}`;
-}

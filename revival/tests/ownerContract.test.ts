@@ -96,15 +96,15 @@ describe('approved scoring contract', () => {
     expect.soft(result?.pieceChips.map((piece) => piece.pieceId)).toEqual(expect.arrayContaining(['rook-e1', 'knight-e2']));
   });
 
-  it('decrements the four-check and 50-White-move allowances on their respective events', () => {
+  it('decrements four check opportunities and the ordinary 100-White-move allowance', () => {
     const run = createAnteRun('owner-contract', 'playing');
-    expect.soft(run).toMatchObject({ checksLeft: 4, movesLeft: 50 });
+    expect.soft(run).toMatchObject({ checksLeft: 4, movesLeft: 100, moveAllowance: 100 });
     const check = scoreCheck(CHECK_CATEGORIES[0], 1, []);
     const afterCheck = recordPlayerMove(run, check, 'live', 'contract-check-1');
-    expect.soft(afterCheck).toMatchObject({ movesLeft: 49 });
+    expect.soft(afterCheck).toMatchObject({ movesLeft: 99 });
     expect.soft((afterCheck as typeof afterCheck & { checksLeft?: number }).checksLeft).toBe(3);
     const noCheck = recordPlayerMove({ ...afterCheck, turn: 'player' }, null, 'live', 'contract-quiet-1');
-    expect.soft(noCheck).toMatchObject({ movesLeft: 48 });
+    expect.soft(noCheck).toMatchObject({ movesLeft: 98 });
     expect.soft((noCheck as typeof noCheck & { checksLeft?: number }).checksLeft).toBe(3);
   });
 

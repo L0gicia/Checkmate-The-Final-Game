@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { roadmapPosition } from '../src/roguelike/roadmap';
-import { ROADMAP_LEGEND, roadmapBossCatalogueText, roadmapPositionText, roadmapRowText } from '../src/roguelike/roadmapPresentation';
+import { ROADMAP_LEGEND, roadmapPositionText, roadmapRowText } from '../src/roguelike/roadmapPresentation';
 
 describe('visible Ante Guide copy', () => {
   it('renders only one base quota and target per ante row with one shared scaling legend', () => {
-    const { entries, bossCatalogue } = roadmapPosition(0);
+    const { entries } = roadmapPosition(0);
     const renderedRows = entries.map(roadmapRowText);
     expect(renderedRows).toHaveLength(8);
     expect(renderedRows[0]).toBe('Ante 1 · Friend quota 100 points · Base engine target 500');
@@ -16,10 +16,6 @@ describe('visible Ante Guide copy', () => {
     expect(ROADMAP_LEGEND).toContain('not measured human ratings');
     expect(ROADMAP_LEGEND).toContain('2850');
     expect(ROADMAP_LEGEND).toContain('Your Friend 1×, Your Enemy 1.5×, Boss 2×');
-    expect(bossCatalogue.map((boss) => roadmapBossCatalogueText(boss.name, boss.description))).toEqual([
-      'The Crusader: Source-grounded Boss setup: four Black knights are added on a6, b6, g6 and h6.',
-      'The Inquisition: Source-grounded Boss setup: four Black bishops are added on a6, b6, g6 and h6.',
-    ]);
   });
 
   it('keeps the position line free of selected Boss identity and effect', () => {

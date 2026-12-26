@@ -1,6 +1,5 @@
 import { getEncounterEngineConfig, HISTORICAL_ANTE_BASE_ELO, opponentSettingLabel, PINNED_ENGINE_MAX_ELO, STANDARD_ANTE_COUNT } from '../engine/anteStrength';
 import { encounterAt } from './progression';
-import { PLAYABLE_BOSS_REGISTRY } from './bosses';
 
 export interface RoadmapEntry {
   readonly index: number;
@@ -13,7 +12,6 @@ export interface RoadmapEntry {
   readonly status: 'configured' | 'placeholder';
   readonly strengthLabel: string;
 }
-export interface BossCatalogueEntry { readonly name: string; readonly description: string }
 
 /** One public summary row per ante; boss assignments are intentionally absent. */
 export function buildAnteRoadmap(currentEncounterIndex: number): readonly RoadmapEntry[] {
@@ -29,12 +27,11 @@ export function buildAnteRoadmap(currentEncounterIndex: number): readonly Roadma
   });
 }
 export function roadmapPosition(currentEncounterIndex: number): {
-  current: RoadmapEntry | null; next: RoadmapEntry | null; entries: readonly RoadmapEntry[]; bossCatalogue: readonly BossCatalogueEntry[];
+  current: RoadmapEntry | null; next: RoadmapEntry | null; entries: readonly RoadmapEntry[];
 } {
   const entries = buildAnteRoadmap(currentEncounterIndex);
   const anteIndex = Math.floor(currentEncounterIndex / 3);
-  return { current: entries[anteIndex] ?? null, next: entries[anteIndex + 1] ?? null, entries,
-    bossCatalogue: PLAYABLE_BOSS_REGISTRY.map(({ name, description }) => ({ name, description })) };
+  return { current: entries[anteIndex] ?? null, next: entries[anteIndex + 1] ?? null, entries };
 }
 
 /** Historical base values not currently assigned to the eight-ante standard run. */

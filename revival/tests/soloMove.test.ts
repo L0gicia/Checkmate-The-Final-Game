@@ -9,7 +9,7 @@ describe('single solo player move transaction', () => {
     const game = createGame();
     const source = { ...createAnteRun(), boss: initialBossState('quiet-study') };
     const result = commitSoloPlayerMove(source, game, 'e2', 'e4', undefined, 'move:e2e4');
-    expect(result?.run).toMatchObject({ movesLeft: 49, score: 0, turn: 'engine', processedEventIds: ['move:e2e4'] });
+    expect(result?.run).toMatchObject({ movesLeft: 99, moveAllowance: 100, score: 0, turn: 'engine', processedEventIds: ['move:e2e4'] });
     expect(result?.score).toBeNull();
     expect(result?.run.boss?.counters.quiet).toBe(0);
     expect(game.history()).toEqual(['e4']);
@@ -22,7 +22,7 @@ describe('single solo player move transaction', () => {
     const directRun = { ...createAnteRun(), boardIds: { a1: 'white:r:a1', h1: 'white:k:h1' } };
     const directResult = commitSoloPlayerMove(directRun, direct, 'a1', 'e1', undefined, 'direct-check');
     expect(directResult?.score?.category).toBe('Direct Check');
-    expect(directResult?.run).toMatchObject({ score: 10, movesLeft: 49 });
+    expect(directResult?.run).toMatchObject({ score: 10, movesLeft: 99 });
 
     const capture = createGame('4k3/8/8/8/8/8/8/R3r2K w - - 0 1');
     const captureRun = { ...createAnteRun(), boss: initialBossState('capture-contract'), boardIds: { a1: 'white:r:a1', e1: 'black:0:back:e1', h1: 'white:k:h1' } };
@@ -30,7 +30,7 @@ describe('single solo player move transaction', () => {
     expect(captureResult?.move.flags).toContain('c');
     expect(captureResult?.score?.category).toBe('Direct Check');
     expect(captureResult?.score?.tags).toEqual(['direct','capture']);
-    expect(captureResult?.run.movesLeft).toBe(49);
+    expect(captureResult?.run.movesLeft).toBe(99);
     expect(captureResult?.run.boss?.counters.capture).toBe(0);
   });
 
@@ -44,7 +44,7 @@ describe('single solo player move transaction', () => {
     expect(result?.move.flags).toContain('c');
     expect(result?.score).toBeTruthy();
     expect(result?.score?.category).toBe('Promotion Check');
-    expect(result?.run).toMatchObject({ turn: 'engine', movesLeft: 49, processedEventIds: ['promotion:b7c8r'] });
+    expect(result?.run).toMatchObject({ turn: 'engine', movesLeft: 99, processedEventIds: ['promotion:b7c8r'] });
     expect(game.history()).toEqual(['bxc8=R+']);
     expect(commitSoloPlayerMove(result!.run, game, 'e1', 'e2', undefined, 'promotion:b7c8r')).toBeNull();
     expect(game.history()).toHaveLength(1);
@@ -56,12 +56,12 @@ describe('single solo player move transaction', () => {
     const mateRun = { ...source, boardIds: { g6: 'white:q:d1', f6: 'white:k:e1', h8: 'black:0:back:h8', h7: 'black:0:pawn:h7' } };
     const mateResult = commitSoloPlayerMove(mateRun, mate, 'g6', 'g7', undefined, 'mate:qxg7');
     expect(mateResult?.move.san).toMatch(/#/);
-    expect(mateResult?.run).toMatchObject({ phase: 'lost', turn: 'done', movesLeft: 49 });
+    expect(mateResult?.run).toMatchObject({ phase: 'lost', turn: 'done', movesLeft: 99 });
 
     const stalemate = createGame('k7/2Q5/2K5/8/8/8/8/8 w - - 0 1');
     const drawRun = { ...source, boardIds: { c7: 'white:q:d1', c6: 'white:k:e1', a8: 'black:0:back:a8' } };
     const drawResult = commitSoloPlayerMove(drawRun, stalemate, 'c7', 'b6', undefined, 'draw:qb6');
     expect(stalemate.outcome()).toBe('stalemate');
-    expect(drawResult?.run).toMatchObject({ phase: 'cashout', turn: 'done', movesLeft: 49, cashOut: 0 });
+    expect(drawResult?.run).toMatchObject({ phase: 'cashout', turn: 'done', movesLeft: 99, cashOut: 0 });
   });
 });

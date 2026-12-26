@@ -189,6 +189,28 @@ Existing tests often verify parity with the current registry, not fidelity to so
 
 The same pending UX acceptance includes: inspect consumables from their own hand by hover/focus or non-consuming tap; inspect pack offers before an explicit confirm, with a choose-one selection replacing its previous tentative selection; successful purchases vacate their slots until an authorized refresh; show the actual predetermined skip reward before the choice; reveal only the current ante’s Boss at its start and preserve it through reload; keep Master Card acquisition/manual order instead of sorting by name/effect; and keep the developer command/test surface out of normal production and ordinary saves. These are owner requirements, not historical mechanics.
 
+## Direct owner decision update — Dec 26, 2026, 11:23–12:06 Central
+
+David explicitly authorized the next bounded restoration from `8b8a31cac2cdb2a9c7c8212f62e98d98798b4471`. This supersedes the earlier “development remains suspended” gate for only the decisions listed here; it does not pass Gate 3 or authorize a release. Owner-approved mechanics below are product decisions and are not retroactively classified as historical source effects.
+
+| Identity / decision | Provenance class and approved scope | Still unresolved / excluded |
+|---|---|---|
+| The Crusader / The Inquisition | Historical terminal Boss Select board setups. Keep existing behavior unchanged. | No implied score or economy effect. |
+| The Fifty-Move Rule | Owner-approved Boss identity/rule: 50 White moves in that Boss encounter. | Not an orthodox halfmove draw. |
+| The Stubborn | Owner-approved: first scored primary check category is the only scoring category for that Boss encounter. | No new category, scoring value, or fallback. |
+| The Various | Owner-approved: selected primary categories cannot score more than once per encounter. | No alternate category fallback when the selected category repeats. |
+| The Cheater | Owner-approved: one currently held Master Card is disabled after a scored check through the next check, then recovers; first check has no initial disabled card. | No card in hand means a no-op without RNG use; no card removal or new MC effect. |
+| The Force of the Jedi | Owner-approved: deterministically reshuffle ordered Master Card instances after each scored check. | Preserve identities and all effects; manual ordering stays available; no hidden/locked mechanic. |
+| The Press | Owner-approved final-tier Boss on Ante 8; quota is 6× base (750,000 points), replacing ordinary Boss 2× only there. | No engine Elo change or further ante. |
+| Boss pools and persistence | Seeded random, no-repeat regular pool for Antes 1–7; distinct final pool for Ante 8; persist and reveal only the current ante Boss before Your Friend. | Do not reroll an active saved Boss or expose future assignments. |
+| Movement allowance and legacy state | Ordinary encounter 100 White moves; The Fifty-Move Rule Boss 50. Preserve an active saved allowance; use saved PGN elapsed White moves only to reconstruct a missing allowance; fresh encounters use the new applicable cap. | Do not reinterpret as chess's 50-move rule or retroactively grant/refund moves in a started encounter. |
+
+The Stubborn/Various suppressed-check path remains normal legal chess: every check spends its check opportunity and move; capture cash still credits once. A suppressed check has no points or scoring operations, so it has no Master Card retrigger, Glass activation/shatter roll, or after-scoring Boss effect. Preserve the owner-approved mate/draw/quota/exhaustion ordering. The Press target and active saved goal must be distinguished from ordinary `encounterAt(index).goal` values.
+
+David also approved the following conceptual names/effects for documentation, not activation: The Wise (historical ×1.5 concept, engine cap stays separate); One-Check (one scoring check, proposed 1× target unapproved); The Clock (real clock, controls unresolved); Invincible (probable invulnerable Queen); Botez (sacrifice all Queens, exact turn/deadline unresolved); Royal Coup/Revolution (opposite major/minor modifier suppression, exact modifier/King behavior unresolved); Punisher, Creator, Atomizer, High Ground, Medusa, Taunter, Double Agent, and AI (possible Elo/quota change lacks exact rule); Stalingrad (hold a marked square for 16–25, square/timing unresolved); Volcano (center lava, cadence/cap unresolved); and Boss-emony (seven enhanced back-rank replacements, moves and legality unresolved). These remain non-playable; do not invent details.
+
+For a later separately authorized Master Card stage, preserve this direction: Rare Praggnanandhaa R copies the immediately right Master Card; Judit Polgar copies the leftmost; prevent recursion; historical True/False effects follow matching piece cycles; original Dagger is a right-MC Boss-select sacrifice; Giri has a Stuntman-like first-check chip bonus and 25% fewer moves; Wesley So adds chips reduced as pieces are lost. Exact copyable scoring/stateful effects, prices, rarity/eligibility, Giri/Wesley amounts, and other proposals remain unresolved. No art integration or 145-item bulk import is authorized here.
+
 ## Checkpoint boundary
 
 Dot’s earlier independent PASS applies only to the remediated assessment before David’s four additional findings. This addendum and the related contract/matrix changes require independent Dot review. No gameplay, test code, assets, builds, protected branches, or public artifacts are changed here. Work remains stopped until that review and the next explicit narrow authorization.
@@ -227,6 +249,12 @@ The runtime-derived allowlist has been replaced by exact fixed offer facts and f
 New starts and ante transitions no longer draw or assign voucher IDs or advance a voucher RNG stream. Migration does not synthesize a missing ID; pre-existing saved IDs and redeemed flags remain intact and unavailable for new acquisition. Legendary records source rarity integer `3` and source base price `$20`, with no assigned content, eligibility, weights, or appearance. Pack grant validation checks a fixed family-to-card table and saved reveal membership; wrong-family picks are atomic rejections even after save/reload, while skipping an old blocked open pack remains allowed.
 
 These corrections do not settle historical effects already applied by wrapper items, current prices/rarities/conditional odds where evidence is absent, typed Master Card/Piece output, or Gate 3 natural-play evidence. Targeted tests passed **102/102 across 5 files**; the full suite passed **202/202 across 27 files**; typecheck and production build passed; `git diff --check` passed. Dot’s consolidated review remains the next step; no further phase is started here.
+
+## Dec 26 confirmed Boss policy implementation checkpoint
+
+This bounded implementation follows David's direct Dec 26 owner decisions recorded in `owner-approved-contract.md`. It wires only the complete approved regular/final Boss pools, ordinary 100-White-move and Fifty-Move Rule 50-White-move allowances, The Press's Ante 8 6× goal, The Stubborn/The Various suppression, and persisted deterministic Cheater/Force effects. Active-save quota and allowance are retained; the current ante Boss is persisted and revealed while future Bosses remain undisclosed. The remaining Boss concepts and later Master Card directions stay unresolved and are not playable. No historical source re-audit, catalog import, odds, or new card rules were part of this checkpoint.
+
+Consolidated validation passed: `npm test` **234/234 across 29 files**, `npm run typecheck`, `npm run build` (including the production dev-console exclusion scan), and `git diff --check`. No browser, touch, or natural-play acceptance is claimed. This checkpoint awaits independent review; no release is claimed.
 
 ## Cash-out and encounter progression corrective checkpoint
 

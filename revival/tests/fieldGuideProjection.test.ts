@@ -35,4 +35,8 @@ describe('compact live Field Guide projection', () => {
       { goal: 200, status: 'upcoming', savedGoalDiffers: false },
     ]);
   });
+
+  it('shows the Ante 8 Press target on the current ante Boss row', () => {
+    expect(projectBlindGuideRows(21, undefined, 'the-press').map(({ goal }) => goal)).toEqual([125000, 187500, 750000]);
+  });
 });

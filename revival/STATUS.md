@@ -605,3 +605,10 @@ Latest incremental evidence after partial checkpoint `a23b9ea`: full suite **139
 - Disabled the unsupported random-cash skip reward; ordinary skip is unavailable until its exact source-backed reward can be previewed. Boss skip remains prohibited. Ticket effects, timing, cost, rarity, and eligibility remain unresolved; old saved flags are retained and unsupported effects are not applied. Prototype Boss rewards are hidden from the guide and not paid on legacy runs.
 - Existing base and unused-move payout numbers remain provisional and visibly marked unresolved. No new payout amounts, Bosses, Tickets, skip rewards, or effects were introduced. Independent Dot review is next; no release or follow-on stage was started.
 - Final validation: targeted suite **124/124 across 8 files**; consolidated `npm test` **209/209 across 27 files**; `npm run typecheck`, `npm run build`, and `git diff --check` passed. No browser or natural-play cycle was run.
+
+## Dec 26 owner-confirmed Boss policies — bounded checkpoint
+
+- Implemented the direct owner decisions recorded in `docs/owner-approved-contract.md`: regular Ante 1–7 and separate Ante 8 Boss pools, 100 ordinary / 50 The Fifty-Move Rule White-move caps, The Press's 750,000 goal, Stubborn/Various scoring suppression, and deterministic persisted Cheater/Force effects.
+- Existing active-save Boss, goal, and move allowance remain intact. Fresh encounters use the applicable cap/goal. Only the current ante Boss is revealed in prep and current-ante guide output; future identities/effects are absent from generic Roadmap and Field Guide views. Incomplete Boss concepts and later Master Card proposals remain unresolved and non-playable.
+- Consolidated validation: `npm test` **234/234 across 29 files**; `npm run typecheck` passed; `npm run build` passed, including the production dev-console exclusion scan; `git diff --check` passed. No browser, touch, or natural-play acceptance is claimed.
+- This bounded checkpoint is pending Dot's independent review. No release or follow-on stage is included.
