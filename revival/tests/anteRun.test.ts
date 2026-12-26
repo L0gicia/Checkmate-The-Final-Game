@@ -17,6 +17,26 @@ const clearedSmall = (startingCash = 0, movesLeft = 40) => engineReply({ ...crea
 const shopAfterSmall = (startingCash = 0, movesLeft = 40) => continueCashOut(clearedSmall(startingCash, movesLeft));
 
 describe('Small → Big → Boss run and shop transactions', () => {
+  it('uses the approved $1 per $5 held interest, capped at $5, without adding held cash twice', () => {
+    const expected = new Map([[4, 0], [5, 1], [24, 4], [25, 5]]);
+    for (const [cash, interest] of expected) {
+      const cleared = clearedSmall(cash, 0);
+      expect(cleared.cashOutBreakdown?.interest).toBe(interest);
+      expect(cleared.cashOutBreakdown?.prePayoutBankroll).toBe(cash);
+      expect(cleared.cashOutBreakdown?.total).toBe(cleared.cashOutBreakdown!.base + cleared.cashOutBreakdown!.unusedMoves + interest);
+      expect(continueCashOut(cleared).cash).toBe(cash + cleared.cashOutBreakdown!.total);
+    }
+  });
+
+  it('records capture cash once as already held, keeps it on draw, and carries its exact value in the receipt', () => {
+    const started = { ...createAnteRun('capture-cash-ledger'), phase: 'playing' as const, turn: 'player' as const, cash: 2 };
+    const captured = recordPlayerMove(started, null, 'draw', 'capture-cash:one', null, 3);
+    expect(captured.cash).toBe(5);
+    expect(captured.captureCashEarned).toBe(3);
+    expect(captured.cashOutBreakdown?.captureCashEarned).toBe(3);
+    expect(captured.cashOutBreakdown?.total).toBe(captured.cashOutBreakdown!.base + captured.cashOutBreakdown!.unusedMoves + captured.cashOutBreakdown!.interest);
+    expect(recordPlayerMove(captured, null, 'draw', 'capture-cash:one', null, 3)).toBe(captured);
+  });
   it('reorders owned Master Cards by instance ID and leaves scoring order unchanged on rejected moves', () => {
     const run = { ...createAnteRun('master-order', 'playing'), masterCards: [
       { id: 'master:rook', cardId: 'rook-tempering' as const },
@@ -107,8 +127,8 @@ describe('Small → Big → Boss run and shop transactions', () => {
 
   it('itemizes cash-out from the pre-payout bankroll and awards it exactly once', () => {
     const cleared = clearedSmall(20, 30);
-    expect(cleared).toMatchObject({ phase: 'cashout', cash: 20, cashOut: 10, cashOutBreakdown: { base: BASE_PAYOUTS[0], unusedMoves: 3, interest: 2, prePayoutBankroll: 20, total: 10 } });
-    expect(continueCashOut(cleared)).toMatchObject({ phase: 'shop', cash: 30 });
+    expect(cleared).toMatchObject({ phase: 'cashout', cash: 20, cashOut: 12, cashOutBreakdown: { base: BASE_PAYOUTS[0], unusedMoves: 3, interest: 4, prePayoutBankroll: 20, total: 12 } });
+    expect(continueCashOut(cleared)).toMatchObject({ phase: 'shop', cash: 32 });
     const collected = continueCashOut(cleared);
     expect(continueCashOut(collected)).toBe(collected);
     expect(engineReply({ ...createAnteRun(), score: 20 }, 'checkmate')).toMatchObject({ phase: 'lost', cashOut: 0, cash: 0 });
@@ -134,7 +154,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(rerollShop(rerolled).cash).toBe(rerolled.cash - 6);
     const nextMatch = beginEncounter(leaveShop(voucher));
     const cleared = engineReply({ ...nextMatch, cash: 20, score: MATCH_GOALS[1], movesLeft: 40 });
-    expect(cleared.cashOutBreakdown).toMatchObject({ base: 7, unusedMoves: 4, interest: 2, prePayoutBankroll: 20, total: 13 });
+    expect(cleared.cashOutBreakdown).toMatchObject({ base: 7, unusedMoves: 4, interest: 4, prePayoutBankroll: 20, total: 15 });
     expect(continueCashOut(cleared).packOfferId).not.toBe(packId);
   });
 
@@ -395,11 +415,11 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(afterSmall).toMatchObject({ phase: 'prep', turn: 'done', ante: 1, encounterIndex: 1, match: MATCHES[1], goal: 105, score: 0, movesLeft: 50 });
     const big = beginEncounter(afterSmall);
     expect(big.phase).toBe('playing');
-    expect(getAnteEngineConfig(2)).toMatchObject({ tierName: 'Ante 1 · Big Blind', mode: 'native-elo', targetElo: 550 });
+    expect(getAnteEngineConfig(2)).toMatchObject({ tierName: 'Ante 1 · Your Enemy', mode: 'native-elo', targetElo: 550 });
     const afterBigShop = continueCashOut(engineReply({ ...big, turn: 'engine', score: big.goal }));
     const afterBig = beginEncounter(leaveShop(afterBigShop));
     expect(afterBig).toMatchObject({ phase: 'playing', encounterIndex: 2, match: MATCHES[2], cash: afterBigShop.cash });
-    expect(getAnteEngineConfig(3)).toMatchObject({ tierName: 'Ante 1 · Boss Blind', mode: 'native-elo', targetElo: 600 });
+    expect(getAnteEngineConfig(3)).toMatchObject({ tierName: 'Ante 1 · Boss', mode: 'native-elo', targetElo: 600 });
     const bossCashOut = engineReply({ ...afterBig, turn: 'engine', score: afterBig.goal });
     expect(bossCashOut.phase).toBe('cashout');
     expect(leaveShop(bossCashOut)).toBe(bossCashOut);

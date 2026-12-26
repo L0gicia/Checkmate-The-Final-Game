@@ -1,7 +1,7 @@
 export const ENCOUNTERS_PER_ANTE = 3;
 export const CONFIGURED_ANTE_COUNT = 8;
 export const CONFIGURED_ENCOUNTER_COUNT = ENCOUNTERS_PER_ANTE * CONFIGURED_ANTE_COUNT;
-export const ENCOUNTER_NAMES = ['Small Blind', 'Big Blind', 'Boss Blind'] as const;
+export const ENCOUNTER_NAMES = ['Your Friend', 'Your Enemy', 'Boss'] as const;
 
 export interface EncounterDefinition { index: number; ante: number; slot: number; name: string; goal: number; tier: 'configured' | 'placeholder' }
 

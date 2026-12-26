@@ -199,18 +199,19 @@ describe('approved scoring contract', () => {
     }
   });
 
-  it('allows ordinary random-reward skip but rejects a Boss skip without completion payout', () => {
+  it('keeps skip unavailable until its reward can be previewed without inventing cash or advancing RNG', () => {
     const skip = (anteRunModule as unknown as { skipBlind?: (run: ReturnType<typeof createAnteRun>, eventId: string) => ReturnType<typeof createAnteRun> }).skipBlind;
     expect(skip).toBeTypeOf('function');
     if (!skip) return;
     const ordinary = { ...createAnteRun('skip-ordinary', 'prep'), encounterIndex: 0 };
-    const advanced = skip(ordinary, 'skip-small-once');
-    expect(advanced.encounterIndex).toBe(1);
-    expect(advanced.phase).toBe('prep');
-    expect(advanced.cashOut).toBe(0);
-    expect(advanced.randomCounters).not.toEqual(ordinary.randomCounters);
-    expect(skip(advanced, 'skip-small-once')).toEqual(advanced); // same event cannot mint/advance another random reward
-    const boss = { ...ordinary, encounterIndex: 2, match: 'Boss Blind' as const };
+    const blocked = skip(ordinary, 'skip-small-once');
+    expect(blocked.encounterIndex).toBe(ordinary.encounterIndex);
+    expect(blocked.phase).toBe('prep');
+    expect(blocked.cash).toBe(ordinary.cash);
+    expect(blocked.randomCounters).toEqual(ordinary.randomCounters);
+    expect(blocked.message).toContain('exact reward can be previewed');
+    expect(skip(blocked, 'skip-small-once').cash).toBe(ordinary.cash);
+    const boss = { ...ordinary, encounterIndex: 2, match: 'Boss' as const };
     const rejected = skip(boss, 'skip-boss-once');
     expect(rejected.encounterIndex).toBe(2);
     expect(rejected.phase).toBe('prep');
@@ -458,7 +459,7 @@ describe('approved lineup and Glass contract', () => {
     const move = game.move({ from: 'h8', to: 'h1' });
     const capture = applyMoveIdentity(glassArmy, activeBoardIds(glassArmy, 0), move!);
     const cashout = { ...createAnteRun('glass-choice-block', 'prep'), phase: 'cashout' as const, army: capture!.army,
-      cashOutBreakdown: { base: 5, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: 0, total: 5 } };
+      cashOutBreakdown: { base: 5, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: 0, captureCashEarned: 0, total: 5 } };
     expect(cashout.cash).toBe(0);
     expect(cashout.army.capturedIds).toContain(id);
     const continued = continueCashOut(cashout);

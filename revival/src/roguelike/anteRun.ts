@@ -7,7 +7,7 @@ import { advanceBoss, bossById, bossForOrdinal, bossOpponentPieces, bossReward, 
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
 import { benchPiece, buildEncounterPosition, clonePiece, clonePieceAt, clonePiecesAt, createInitialArmy, currentPurchaseValue, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, repositionDeployedPiece, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, PIECE_BASE_CHIPS, TEMPERED_ROOK, validateArmy } from './army';
 
-export const MATCHES = ['Small Blind', 'Big Blind', 'Boss Blind'] as const;
+export const MATCHES = ['Your Friend', 'Your Enemy', 'Boss'] as const;
 export type MatchName = typeof MATCHES[number];
 export type RunPhase = 'prep' | 'playing' | 'cashout' | 'shop' | 'pack' | 'won' | 'lost';
 export type EngineOutcome = 'live' | 'checkmate' | 'draw';
@@ -55,7 +55,7 @@ export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'recruit'; definitionId: 'tempered-rook' }
   | { id: string; name: string; price: number; description: string; kind: 'master-card'; cardId: 'file-scholar' | 'capture-focus' };
 
-export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; bossBonus: number; prePayoutBankroll: number; total: number }
+export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; bossBonus: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
 export interface AnteRun {
   ante: number;
   seed: string;
@@ -73,6 +73,8 @@ export interface AnteRun {
   goal: number;
   movesLeft: number;
   cash: number;
+  /** Capture income credited at capture time. Null means a legacy save did not track it separately. */
+  captureCashEarned: number | null;
   cashOut: number;
   cashOutBreakdown: CashOutBreakdown | null;
   cashOutCollected: boolean;
@@ -107,13 +109,12 @@ export interface AnteRun {
 
 export const MATCH_GOALS = [70, 105, 150] as const;
 export const MOVES_PER_ANTE = 50;
+/** Existing revival placeholders; their original values have not been owner-approved. */
 export const BASE_PAYOUTS = [5, 7, 9] as const;
 export const UNUSED_MOVE_DIVISOR = 10;
 export const UNUSED_MOVE_CAP = 4;
-export const INTEREST_PER_TEN_CASH = 1;
-export const INTEREST_CAP = 10;
-export const VOUCHER_INTEREST_CAP_BONUS = 1;
-export const INTEREST_CASH_STEP = 10;
+export const INTEREST_CAP = 5;
+export const INTEREST_CASH_STEP = 5;
 export const REROLL_START_COST = 5;
 export const SHOP_OFFERS: readonly ShopOffer[] = [
   { id: 'rook-tempering', name: `Master Card · ${MASTER_CARD_DEFINITIONS['rook-tempering'].name}`, price: MASTER_CARD_DEFINITIONS['rook-tempering'].price, description: MASTER_CARD_DEFINITIONS['rook-tempering'].description, kind: 'piece-bonus', piece: 'rook', bonus: 20 },
@@ -202,8 +203,8 @@ const SHOP_OFFER_FACTS: readonly ShopOffer[] = [
 ];
 /** Single machine-readable authority for new catalog generation and acquisition gates. Unknown source decisions remain explicit. */
 export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus>> = Object.freeze({
-  'rook-tempering': catalogStatus('source-supported', 'eligible', 'MasterCard.cs:31–50,75', null, 'source', 'common', 'source', 'source'),
-  'knight-drill': catalogStatus('source-supported', 'eligible', 'MasterCard.cs:31–50,78', null, 'source', 'common', 'source', 'source'),
+  'rook-tempering': catalogStatus('source-supported', 'eligible', 'MasterCard.cs:31–50,78; effect 225–228', null, 'source', 'common', 'source', 'source'),
+  'knight-drill': catalogStatus('source-supported', 'eligible', 'MasterCard.cs:31–50,75; effect 213–216', null, 'source', 'common', 'source', 'source'),
   'file-scholar': catalogStatus('revival-prototype', 'blocked', null, null, 'unknown', null, 'unknown', 'unknown'),
   'capture-focus': catalogStatus('revival-prototype', 'blocked', null, null, 'unknown', null, 'unknown', 'unknown'),
   'tempered-rook': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
@@ -224,10 +225,10 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
   'Chessvolution: Shogi Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
   'Chessvolution: Makruk Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
   'Chessvolution: Sittuyin Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
-  'Chaturanga: The Princess': catalogStatus('source-supported', 'eligible', 'Consumables.cs:54–89', null, 'unknown', null, 'unknown', 'source'),
-  'Cards of Chess: Deja Vu': catalogStatus('source-supported', 'eligible', 'Consumables.cs:140', null, 'unknown', null, 'unknown', 'source'),
-  'Cards of Chess: Greed': catalogStatus('source-supported', 'eligible', 'Consumables.cs:173', 'One $25 payment total', 'unknown', null, 'unknown', 'owner'),
-  'Cards of Chess: Apocalypse': catalogStatus('source-supported', 'eligible', 'Consumables.cs:183–201', null, 'unknown', null, 'unknown', 'source'),
+  'Chaturanga: The Princess': catalogStatus('source-supported', 'eligible', 'Consumables.cs:140,173–174', null, 'unknown', null, 'unknown', 'source'),
+  'Cards of Chess: Deja Vu': catalogStatus('source-supported', 'eligible', 'Consumables.cs:65,81–82', null, 'unknown', null, 'unknown', 'source'),
+  'Cards of Chess: Greed': catalogStatus('source-supported', 'eligible', 'Consumables.cs:70,91–101', 'One $25 payment total', 'unknown', null, 'unknown', 'owner'),
+  'Cards of Chess: Apocalypse': catalogStatus('source-supported', 'eligible', 'Consumables.cs:68,85–89 (source spelling “Apcoalypse”; approved name “Apocalypse”)', null, 'unknown', null, 'unknown', 'source'),
   'Chessvolution: Chaturanga': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'unknown'),
   'Chaturanga: Direct Study': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
   'Chaturanga: Capture Study': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'unknown'),
@@ -378,7 +379,7 @@ export function offerType(offer: ShopOffer): ShopItemType {
   return 'chaturanga';
 }
 export function offerRarity(offer: ShopOffer): ShopRarity {
-  // Original MasterCard.cs:75,78 constructs True Rook and True Knight as Common.
+  // Original MasterCard.cs:75 True Knight, 78 True Rook; effects at 213–216 and 225–228.
   if (offer.kind === 'piece-bonus') return 'common';
   if (offer.kind === 'consumable' && offer.consumable.startsWith('Cards of Chess:')) return 'rare';
   if ((offer.kind === 'consumable' && offer.consumable.includes('Laminated')) || offer.kind === 'recruit' || offer.kind === 'master-card') return 'uncommon';
@@ -416,16 +417,17 @@ function offersForShop(run: AnteRun, rerolls: number): { offers: readonly ShopOf
   return { offers, randomCounters: counters };
 }
 
-export function createAnteRun(seed = 'checkmate-default-seed', initialPhase: 'playing' | 'prep' = 'playing'): AnteRun {
+export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 'playing'): AnteRun {
   const encounter = encounterAt(0);
   const army = createInitialArmy();
   const start = buildEncounterPosition(army, 0);
   if ('reason' in start) throw new Error(start.reason);
-  return { ante: 1, seed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
-    cash: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
+  const runSeed = seed ?? globalThis.crypto.randomUUID();
+  return { ante: 1, seed: runSeed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
+    cash: 0, captureCashEarned: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
-    boss: initialBossState(bossForOrdinal(seed, 0).id), bossOrdinal: 1,
-    message: 'Opening Match · Small Blind. Review the quota and opponent tier, then begin.' };
+    boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1,
+    message: 'Opening Match · Your Friend. Review the quota and opponent tier, then begin.' };
 }
 
 export function beginEncounter(run: AnteRun): AnteRun {
@@ -496,7 +498,7 @@ function resolveDraw(run: AnteRun, eventId: string): AnteRun {
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
   const packed = withPackAliases(run, packs.slots, null);
   const drawResult = { ...packed, randomCounters: packs.randomCounters, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
-    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: run.cash, total: 0 }, cashOutCollected: false,
+    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, bossBonus: 0, prePayoutBankroll: run.cash, captureCashEarned: run.captureCashEarned, total: 0 }, cashOutCollected: false,
     cashoutVoucherPending: false, offers: [], rerolls: 0, purchasedThisShop: [] };
   const next = run.processedEventIds.includes(eventId) ? drawResult : withEvent(drawResult, eventId);
   return { ...next, message: 'Draw. Capture cash is retained; no match-end reward is paid.' };
@@ -509,7 +511,9 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
   const boss = scoringRun.encounterIndex % 3 === 2 ? advanceBoss(scoringRun.boss, tactic) : scoringRun.boss;
   const categoryPlayCounts = { ...(scoringRun.categoryPlayCounts ?? {}) };
   if (score) categoryPlayCounts[score.category] = (categoryPlayCounts[score.category] ?? 0) + 1;
-  const next = withEvent({ ...scoringRun, categoryPlayCounts, cash: scoringRun.cash + captureValue, turn: outcome === 'live' ? 'engine' : 'done', score: scoringRun.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, scoringRun.checksLeft - (score ? 1 : 0)), movesLeft: scoringRun.movesLeft - 1, lastScore: resolvedScore ?? scoringRun.lastScore, boss }, eventId);
+  const next = withEvent({ ...scoringRun, categoryPlayCounts, cash: scoringRun.cash + captureValue,
+    captureCashEarned: scoringRun.captureCashEarned === null ? null : scoringRun.captureCashEarned + captureValue,
+    turn: outcome === 'live' ? 'engine' : 'done', score: scoringRun.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, scoringRun.checksLeft - (score ? 1 : 0)), movesLeft: scoringRun.movesLeft - 1, lastScore: resolvedScore ?? scoringRun.lastScore, boss }, eventId);
   if (outcome === 'checkmate') return next.score >= next.goal ? clearMatch(next, 'You delivered checkmate. Match cleared!') : { ...next, phase: 'lost', message: `Checkmate score ${next.score} did not reach quota ${next.goal}. Run lost.` };
   if (outcome === 'draw') return resolveDraw(next, eventId);
   if (next.score >= next.goal) return { ...next, message: `Quota reached: ${next.score} / ${next.goal}. Waiting for Stockfish’s reply before the match is cleared.` };
@@ -537,16 +541,15 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
   const base = BASE_PAYOUTS[Math.min(run.encounterIndex, BASE_PAYOUTS.length - 1)];
   const unusedMoves = Math.min(UNUSED_MOVE_CAP, Math.floor(run.movesLeft / UNUSED_MOVE_DIVISOR));
   const prePayoutBankroll = run.cash;
-  const interestCap = INTEREST_CAP + (run.voucherRedeemed ? VOUCHER_INTEREST_CAP_BONUS : 0);
-  const interest = Math.min(interestCap, Math.floor(prePayoutBankroll * INTEREST_PER_TEN_CASH / INTEREST_CASH_STEP));
-  const cashoutVoucherBonus = run.cashoutVoucherPending ? 3 : 0;
-  const bossBonus = run.encounterIndex % 3 === 2 ? bossReward(run.boss) : 0;
-  return { base, unusedMoves, interest, cashoutVoucherBonus, bossBonus, prePayoutBankroll, total: base + unusedMoves + interest + cashoutVoucherBonus + bossBonus };
+  const interest = Math.min(INTEREST_CAP, Math.floor(prePayoutBankroll / INTEREST_CASH_STEP));
+  const cashoutVoucherBonus = 0; // Legacy prototype flags are retained, but their unsupported effect is not applied.
+  const bossBonus = run.encounterIndex % 3 === 2 && bossById(run.boss?.id)?.sourceGrounded ? bossReward(run.boss) : 0;
+  return { base, unusedMoves, interest, cashoutVoucherBonus, bossBonus, prePayoutBankroll, captureCashEarned: run.captureCashEarned, total: base + unusedMoves + interest + cashoutVoucherBonus + bossBonus };
 }
 function clearMatch(run: AnteRun, message: string): AnteRun {
   const cashOutBreakdown = calculateCashOut(run);
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
-  return { ...withPackAliases(run, packs.slots, null), phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, cashoutVoucherPending: false, cashOutBreakdown, cashOut: cashOutBreakdown.total, cashOutCollected: false, purchasedThisShop: [], offers: [], rerolls: 0,
+  return { ...withPackAliases(run, packs.slots, null), phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, cashOutBreakdown, cashOut: cashOutBreakdown.total, cashOutCollected: false, purchasedThisShop: [], offers: [], rerolls: 0,
     boss: run.encounterIndex % 3 === 2 && run.boss ? { ...run.boss, awarded: cashOutBreakdown.bossBonus > 0 } : run.boss,
     message: `${message} Cash-out is ready; continue to collect $${cashOutBreakdown.total}.` };
 }
@@ -816,15 +819,13 @@ export function leaveShop(run: AnteRun): AnteRun {
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
   return { ...run, boss, bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: 4, goal: next.goal, movesLeft: MOVES_PER_ANTE,
-    cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
+    captureCashEarned: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${next.goal} points · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }
 
-/** Provisional seeded cash reward; the source-grounded random skip-tag system remains open. */
+/** Skip is intentionally unavailable until its source-grounded, previewable reward is restored. */
 export function skipBlind(run: AnteRun, eventId = ''): AnteRun {
-  if (run.phase !== 'prep' || run.match === 'Boss Blind' || !eventId || run.processedEventIds.includes(eventId)) return run;
-  const draw = consumeSeed(run.seed, run.randomCounters, 'skip-reward');
-  const reward = 1 + Math.floor(draw.value * 5);
-  const advanced = leaveShop({ ...run, phase: 'shop', cash: run.cash + reward, randomCounters: draw.counters, cashOut: 0, cashOutBreakdown: null });
-  return { ...advanced, processedEventIds: [...run.processedEventIds, eventId].slice(-128), message: `${run.match} skipped for a provisional random cash reward of $${reward}. No normal match payout.` };
+  void eventId;
+  if (run.phase !== 'prep') return run;
+  return { ...run, message: run.match === 'Boss' ? 'Boss encounters cannot be skipped.' : 'Skip is unavailable until its exact reward can be previewed; no cash or run state changed.' };
 }

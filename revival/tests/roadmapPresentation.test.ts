@@ -22,9 +22,9 @@ describe('visible Ante Guide copy', () => {
   });
 
   it('keeps the position line free of selected Boss identity and effect', () => {
-    const text = roadmapPositionText(1, 'Small Blind', 2);
-    expect(text).toBe('Current: Ante 1 · Small Blind. Next ante: 2.');
+    const text = roadmapPositionText(1, 'Your Friend', 2);
+    expect(text).toBe('Current: Ante 1 · Your Friend. Next ante: 2.');
     expect(text).not.toMatch(/Crusader|Inquisition|Boss rule/);
-    expect(roadmapPositionText(null, 'Boss Blind', null)).toBe('Run complete · no next ante.');
+    expect(roadmapPositionText(null, 'Boss', null)).toBe('Run complete · no next ante.');
   });
 });

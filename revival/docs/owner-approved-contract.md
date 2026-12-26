@@ -125,3 +125,9 @@ The existing [Gate 3 evidence matrix](gate3-evidence-matrix.md) records previous
 ### Source pack-family spelling correction — Dec 25 Central
 
 The original `Consumables.cs:338–370` pack labels are **MC (Master Card)**, **CC (The Cards of Chess)**, **Chaturanga**, **Piece**, and **CV (Evolution Pack)**. The prior guide description incorrectly expanded CC as “Chessvolution Card” and CV as “Chessvolution”; the corrected guide/test names above are source-anchored. This label correction does not establish pack contents, current prices/odds, or typed outputs beyond the existing separately supported/approved rules.
+
+### Evidence update — cash-out and progression corrective checkpoint
+
+The implementation now uses the approved $1 per full $5 of pre-payout held cash, capped at $5, and itemizes capture cash as already earned so it is never added twice. Older saves without a capture ledger retain the saved cash and display that capture itemization as unknown. Draws keep capture cash and have no ordinary match-end reward; cash-out collection remains once-only across reload. Existing base and unused-move payout values are still provisional/unresolved and are labeled accordingly.
+
+New ordinary runs receive distinct fresh seeds while explicitly seeded runs remain deterministic. Only the current ante Boss is selected, saved, and revealed before Your Friend; Bosses are drawn without repeats from the source-grounded playable pool. Skip remains disabled while the source-backed reward and preview rule are unresolved. Ticket timing, source effects, costs, rarity, and eligibility remain unresolved; legacy state is retained without applying prototype effects. See the latest Gate 3 evidence matrix for bounded automated results and remaining natural-play evidence.

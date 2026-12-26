@@ -3,8 +3,8 @@ import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from '../src/roguelike/army';
 import { MASTER_CARD_DEFINITIONS } from '../src/roguelike/scoreEngine';
-import { BOSS_REGISTRY } from '../src/roguelike/bosses';
-import { CASHOUT_VOUCHER_OFFER, CHESSVOLUTION_CARDS, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
+import { BOSS_REGISTRY, PLAYABLE_BOSS_REGISTRY } from '../src/roguelike/bosses';
+import { CHESSVOLUTION_CARDS, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
 
 describe('Field Guide registry parity', () => {
   const entries = buildFieldGuideEntries();
@@ -23,10 +23,12 @@ describe('Field Guide registry parity', () => {
       expect(entry?.effect).toContain(CONSUMABLE_DEFINITIONS[offer.consumable].effect);
       expect(entry?.risk).toContain(`Regular market offer: $${offer.price}`);
     }
-    expect(entries.find((entry) => entry.id === 'voucher-savings-mark')?.effect).toBe(VOUCHER_OFFER.description);
-    expect(entries.find((entry) => entry.id === `voucher-${CASHOUT_VOUCHER_OFFER.id}`)?.effect).toBe(CASHOUT_VOUCHER_OFFER.description);
-    expect(CASHOUT_VOUCHER_OFFER.price).toBe(1);
-    expect(entries.find((entry) => entry.id === `voucher-${CASHOUT_VOUCHER_OFFER.id}`)?.risk).toContain('costs $1');
+    for (const offer of VOUCHER_OFFERS) {
+      const entry = entries.find((item) => item.id === (offer.id === VOUCHER_OFFER.id ? 'voucher-savings-mark' : `voucher-${offer.id}`));
+      expect(entry?.effect).toContain('effect disabled');
+      expect(entry?.timing).toContain('Unavailable');
+      expect(entry?.effect).toContain('cost');
+    }
     expect(entries.find((entry) => entry.id === 'pack-chaturanga')?.effect).toBe(PACK_OFFER.description);
     for (const [family, pack] of Object.entries(PACK_FAMILY_DEFINITIONS)) {
       const entry = entries.find((item) => item.id === `pack-${family}`);
@@ -85,12 +87,13 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'planned-cardsofchess')?.status).toBe('planned');
     expect(entries.find((entry) => entry.id === 'planned-chaturanga')?.status).toBe('planned');
   });
-  it('distinguishes current source-grounded boss rules from excluded reward-only prototypes', () => {
-    for (const boss of BOSS_REGISTRY) {
+  it('shows only current source-grounded Boss rules and hides reward-only prototypes', () => {
+    for (const boss of PLAYABLE_BOSS_REGISTRY) {
       const entry = entries.find((item) => item.id === `boss-${boss.id}`);
-      expect(entry).toMatchObject({ section: 'Bosses', status: boss.sourceGrounded ? 'live' : 'prototype', effect: boss.description });
-      if (boss.sourceGrounded) { expect(entry?.target).toContain('a6, b6, g6, h6'); expect(entry?.risk).toContain('current-only selection'); }
-      else { expect(entry?.timing).toContain(boss.tactic); expect(entry?.target).toContain(`+$${boss.cashBonus}`); expect(entry?.risk).toContain('excluded from gameplay selection'); }
+      expect(entry).toMatchObject({ section: 'Bosses', status: 'live', effect: boss.description });
+      expect(entry?.target).toContain('a6, b6, g6, h6');
+      expect(entry?.risk).toContain('current-only selection');
     }
+    for (const boss of BOSS_REGISTRY.filter((item) => !item.sourceGrounded)) expect(entries.some((item) => item.id === `boss-${boss.id}`)).toBe(false);
   });
 });

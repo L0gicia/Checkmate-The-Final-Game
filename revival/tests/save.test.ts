@@ -35,7 +35,7 @@ describe('versioned local run persistence', () => {
       [bishopId]: { ...base.army.pieces[bishopId], editionId: 'glass' as const, modifierIds: ['glass'] },
     };
     const arranged = repositionRunPiece(base, bishopId, 'b3');
-    let run: AnteRun = { ...arranged, encounterIndex: 2, ante: 1, match: 'Boss Blind', goal: 150, phase: 'prep',
+    let run: AnteRun = { ...arranged, encounterIndex: 2, ante: 1, match: 'Boss', goal: 150, phase: 'prep',
       boss: initialBossState('the-inquisition'), bossOrdinal: 0, cash: 0,
       army: { ...arranged.army, pieces },
     };
@@ -67,7 +67,7 @@ describe('versioned local run persistence', () => {
     black('c8', 'h3', 'qa:bh3');
     white('d2', 'd3', 'qa:d3');
     black('h6', 'c1', 'qa:bxc1');
-    expect(run).toMatchObject({ phase: 'playing', match: 'Boss Blind', score: 138, movesLeft: 45, checksLeft: 3, turn: 'player' });
+    expect(run).toMatchObject({ phase: 'playing', match: 'Boss', score: 138, movesLeft: 45, checksLeft: 3, turn: 'player' });
     expect(run.army.pieces[bishopId]).toMatchObject({ status: 'captured', editionId: 'glass' });
     expect(run.army.capturedIds).toEqual(['white:b:f1', 'white:q:d1', 'white:b:c1']);
     expect(game.history()).toEqual(['Bxf7+', 'Bxf7', 'e4', 'd6', 'Qh5', 'Bxh5', 'Nf3', 'Bh3', 'd3', 'Bxc1']);
@@ -78,7 +78,7 @@ describe('versioned local run persistence', () => {
     expect(read.kind).toBe('valid');
     if (read.kind !== 'valid') throw new Error(read.kind === 'invalid' ? read.reason : 'Expected the Boss save to exist.');
     const restored = restoreGame(read.value);
-    expect(read.value.run).toMatchObject({ phase: 'playing', match: 'Boss Blind', score: 138, movesLeft: 45, checksLeft: 3, turn: 'player' });
+    expect(read.value.run).toMatchObject({ phase: 'playing', match: 'Boss', score: 138, movesLeft: 45, checksLeft: 3, turn: 'player' });
     expect(read.value.run.army.pieces[bishopId]).toMatchObject({ status: 'captured', editionId: 'glass' });
     expect(read.value.run.army.capturedIds).toEqual(['white:b:f1', 'white:q:d1', 'white:b:c1']);
     expect(read.value.run.masterCards).toContainEqual({ id: 'qa:true-rook', cardId: 'rook-tempering' });
@@ -157,6 +157,36 @@ describe('versioned local run persistence', () => {
     const finalShop = { ...shop, encounterIndex: 23, ante: finalDefinition.ante, match: finalDefinition.name as AnteRun['match'], goal: finalDefinition.goal, army: finalArmy, boardIds: finalPosition.boardIds, encounterStartFen: finalPosition.fen };
     expect(roundTrip(leaveShop(finalShop)).run.phase).toBe('won');
     expect(roundTrip({ ...active, phase: 'lost' }).run.phase).toBe('lost');
+  });
+
+  it('keeps schema-11 saves valid when display labels and capture ledgers predate this change', () => {
+    const saved = createSave(createAnteRun('old-label-save', 'prep'), createGame());
+    (saved.run as unknown as Record<string, unknown>).match = 'Small Blind';
+    delete (saved.run as unknown as Record<string, unknown>).captureCashEarned;
+    const restored = readSave(serializeSave(saved));
+    expect(restored.kind).toBe('valid');
+    if (restored.kind === 'valid') expect(restored.value.run).toMatchObject({ match: 'Your Friend', captureCashEarned: null });
+  });
+
+  it('reloads an itemized capture receipt and collects its payout exactly once', () => {
+    const active = { ...beginEncounter(createAnteRun('capture-receipt-reload', 'prep')), turn: 'engine' as const,
+      score: 70, cash: 25, captureCashEarned: 3 };
+    const cleared = recordEngineOutcome(active, 'live', 'capture-receipt:clear');
+    expect(cleared.cashOutBreakdown).toMatchObject({ captureCashEarned: 3, prePayoutBankroll: 25, interest: 5 });
+    const reloaded = roundTrip(cleared).run;
+    expect(reloaded.cashOutBreakdown?.captureCashEarned).toBe(3);
+    const shop = continueCashOut(reloaded);
+    expect(shop.cash).toBe(25 + cleared.cashOutBreakdown!.total);
+    expect(continueCashOut(shop)).toBe(shop);
+  });
+
+  it('preserves but does not apply an unresolved legacy Ticket payout flag', () => {
+    const active = { ...beginEncounter(createAnteRun('legacy-ticket-flag', 'prep')), turn: 'engine' as const,
+      score: 70, cash: 25, cashoutVoucherRedeemed: true, cashoutVoucherPending: true };
+    const cleared = recordEngineOutcome(active, 'live', 'legacy-ticket:clear');
+    expect(cleared.cashoutVoucherPending).toBe(true);
+    expect(cleared.cashOutBreakdown).toMatchObject({ cashoutVoucherBonus: 0, interest: 5 });
+    expect(roundTrip(cleared).run.cashoutVoucherPending).toBe(true);
   });
 
   it('migrates legacy paid-reconstruction state without charging cash or losing captured Glass', () => {

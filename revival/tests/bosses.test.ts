@@ -8,11 +8,21 @@ import { createGame } from '../src/game';
 import { encounterAt } from '../src/roguelike/progression';
 
 describe('seeded boss registry and tactic counters', () => {
-  it('draws and stores a deterministic current-ante boss before the first Small Blind', () => {
+  it('draws and stores only the current ante Boss before Your Friend begins', () => {
     const first = createAnteRun('ante-boss-visible', 'prep');
+    expect(first.match).toBe('Your Friend');
     expect(first.boss?.id).toBe(bossForOrdinal(first.seed, 0).id);
+    expect(BOSS_REGISTRY.find((boss) => boss.id === first.boss?.id)?.sourceGrounded).toBe(true);
     expect(first.bossOrdinal).toBe(1);
+    expect(Object.keys(first).filter((key) => /futureBoss/i.test(key))).toEqual([]);
     expect(createAnteRun(first.seed, 'prep').boss?.id).toBe(first.boss?.id);
+  });
+  it('uses fresh seeds for ordinary starts while keeping explicitly seeded starts deterministic', () => {
+    const first = createAnteRun(undefined, 'prep');
+    const second = createAnteRun(undefined, 'prep');
+    expect(first.seed).not.toBe(second.seed);
+    expect(createAnteRun('fixed-run-seed', 'prep').seed).toBe('fixed-run-seed');
+    expect(createAnteRun('fixed-run-seed', 'prep').boss?.id).toBe(createAnteRun('fixed-run-seed', 'prep').boss?.id);
   });
 
   it('keeps the revealed ante Boss stable through Small and Big and advances only at the next ante', () => {
@@ -29,10 +39,13 @@ describe('seeded boss registry and tactic counters', () => {
     expect(anteTwo.boss?.id).toBe(bossForOrdinal(first.seed, 1).id);
     expect(anteTwo.bossOrdinal).toBe(2);
   });
-  it('selects deterministically without repeats until every registry entry is used', () => {
-    const first = Array.from({ length: PLAYABLE_BOSS_REGISTRY.length }, (_, i) => bossForOrdinal('boss-seed', i).id);
-    expect(new Set(first).size).toBe(PLAYABLE_BOSS_REGISTRY.length);
-    expect(Array.from({ length: PLAYABLE_BOSS_REGISTRY.length }, (_, i) => bossForOrdinal('boss-seed', i).id)).toEqual(first);
+  it('selects deterministically without repeats across each eligible pool cycle', () => {
+    const length = PLAYABLE_BOSS_REGISTRY.length;
+    const first = Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', i).id);
+    const second = Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', length + i).id);
+    expect(new Set(first).size).toBe(length);
+    expect(new Set(second).size).toBe(length);
+    expect(Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', i).id)).toEqual(first);
     expect(BOSS_REGISTRY.some((boss) => bossForOrdinal('other-seed', 0).id !== boss.id)).toBe(true);
   });
 
@@ -86,7 +99,7 @@ describe('seeded boss registry and tactic counters', () => {
 
   it('persists a live source-grounded Boss board and exact opponent identities', () => {
     const boss = bossForOrdinal('boss-save-source', 0);
-    const base = { ...createAnteRun('boss-save-source', 'prep'), encounterIndex: 2, ante: 1, match: 'Boss Blind' as const, goal: encounterAt(2).goal, boss: initialBossState(boss.id), bossOrdinal: 1 };
+    const base = { ...createAnteRun('boss-save-source', 'prep'), encounterIndex: 2, ante: 1, match: 'Boss' as const, goal: encounterAt(2).goal, boss: initialBossState(boss.id), bossOrdinal: 1 };
     const playing = beginEncounter(base);
     const saved = createSave(playing, createGame(playing.encounterStartFen));
     const restored = readSave(serializeSave(saved));
@@ -107,9 +120,9 @@ describe('seeded boss registry and tactic counters', () => {
     expect(advanceBoss(null, 'capture')).toBeNull();
   });
 
-  it('snapshots the cash bonus once at clear and leaves ordinary scoring unchanged', () => {
+  it('does not apply an old prototype Boss cash bonus to a saved run', () => {
     const initial = createAnteRun('capture-boss');
-    const run = { ...initial, encounterIndex: 2, match: 'Boss Blind' as const, phase: 'playing' as const, turn: 'player' as const, score: initial.goal,
+    const run = { ...initial, encounterIndex: 2, match: 'Boss' as const, phase: 'playing' as const, turn: 'player' as const, score: initial.goal,
       boss: initialBossState('capture-contract') };
     const afterCapture = recordPlayerMove(run, null, 'live', 'boss:capture:1', 'capture');
     expect(afterCapture.score).toBe(initial.goal);
@@ -117,8 +130,8 @@ describe('seeded boss registry and tactic counters', () => {
     expect(afterCapture.boss?.counters.capture).toBe(1);
     const cleared = recordEngineOutcome(afterCapture, 'live', 'boss:engine:1');
     expect(cleared.phase).toBe('cashout');
-    expect(cleared.cashOutBreakdown).toMatchObject({ bossBonus: 2, total: 15 });
-    expect(cleared.boss?.awarded).toBe(true);
+    expect(cleared.cashOutBreakdown).toMatchObject({ bossBonus: 0, total: 13 });
+    expect(cleared.boss?.awarded).toBe(false);
     expect(recordPlayerMove(cleared, null, 'live', 'boss:capture:1', 'capture')).toBe(cleared);
   });
 

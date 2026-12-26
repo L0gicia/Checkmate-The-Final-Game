@@ -8,7 +8,7 @@ export const HISTORICAL_ANTE_BASE_ELO = [500, 700, 900, 1100, 1400, 1700, 2100, 
 export const STANDARD_ANTE_COUNT = 8;
 export const PINNED_ENGINE_MAX_ELO = 2850;
 const BLIND_MULTIPLIERS = [1, 1.1, 1.2] as const;
-const BLIND_NAMES = ['Small Blind', 'Big Blind', 'Boss Blind'] as const;
+const BLIND_NAMES = ['Your Friend', 'Your Enemy', 'Boss'] as const;
 
 /** Configured target figures are approximate desired strengths, never measured human Elo. */
 export const ANTE_ENGINE_CONFIGS: readonly EncounterEngineConfig[] = Array.from({ length: STANDARD_ANTE_COUNT * 3 }, (_, index) => {

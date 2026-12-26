@@ -8,7 +8,7 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { encounterSelectionCards } from './roguelike/encounterSelection';
@@ -245,17 +245,17 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
     capture.textContent = `Independent Capture bonus · Level ${captureLevel} · +${15 + (captureLevel - 1) * 15} chips / +${captureLevel} multiplier when a legal capture is scored.`;
     host.append(table, capture);
   } else if (tab === 'blinds') {
-    const ante = document.createElement('p'); ante.className = 'guide-current-ante'; ante.textContent = `${currentAnteLabel(run.encounterIndex)} · read-only blind sequence`;
+    const ante = document.createElement('p'); ante.className = 'guide-current-ante'; ante.textContent = `${currentAnteLabel(run.encounterIndex)} · read-only encounter sequence`;
     const blinds = document.createElement('div'); blinds.className = 'guide-blind-list'; blinds.setAttribute('role', 'list');
     for (const row of projectBlindGuideRows(run.encounterIndex)) {
       const card = document.createElement('article'); card.className = `guide-blind-row ${row.status}`; card.setAttribute('role', 'listitem');
       const status = document.createElement('span'); status.className = 'guide-blind-status'; status.textContent = row.status;
       const name = document.createElement('strong'); name.textContent = row.name;
-      const info = document.createElement('span'); info.textContent = `${row.goal} points · $${row.basePayout} base reward · ${opponentSettingLabel(getEncounterEngineConfig(row.index))}`;
+      const info = document.createElement('span'); info.textContent = `${row.goal} points · $${row.basePayout} provisional clear amount (rule unresolved) · ${opponentSettingLabel(getEncounterEngineConfig(row.index))}`;
       card.append(status, name, info);
       if (row.ante === run.ante && row.index % 3 === 2 && run.boss) {
         const boss = bossById(run.boss.id);
-        if (boss) { const detail = document.createElement('p'); detail.className = 'guide-current-boss'; detail.textContent = `This ante’s revealed Boss · ${boss.name}: ${boss.description}`; card.append(detail); }
+        if (boss?.sourceGrounded) { const detail = document.createElement('p'); detail.className = 'guide-current-boss'; detail.textContent = `This ante’s revealed Boss · ${boss.name}: ${boss.description}`; card.append(detail); }
       }
       blinds.append(card);
     }
@@ -267,7 +267,7 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
     for (const offer of [VOUCHER_OFFER, CASHOUT_VOUCHER_OFFER]) {
       const row = document.createElement('article'); row.className = 'guide-voucher-row';
       const title = document.createElement('strong'); title.textContent = offer.name;
-      const description = document.createElement('span'); description.textContent = `${offer.description} · $${offer.price}`;
+      const description = document.createElement('span'); description.textContent = 'Prototype effect and cost are unresolved; unavailable for new grants.';
       const state = document.createElement('span'); state.className = 'guide-voucher-state';
       state.textContent = selected?.id.startsWith(offer.id) ? `Legacy saved identity · unavailable${run.anteVoucherSold ? ' · previously sold' : ''}` : 'Prototype unavailable';
       row.append(title, description, state); vouchers.append(row);
@@ -532,7 +532,7 @@ function renderSolo() {
     : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal} points); waiting for Stockfish’s reply.`
     : run.message;
   const boss = run.boss ? bossById(run.boss.id)! : null;
-  liveStatus.textContent = boss ? boss.sourceGrounded ? `${phaseMessage} ${boss.name}: ${boss.description}` : `${phaseMessage} Boss tactic · ${boss.name}: ${run.boss!.counters[boss.tactic]} / ${boss.required}; ${run.boss!.awarded ? 'reward locked in' : `+$${boss.cashBonus} at successful cash-out; expires after this match`}.` : phaseMessage;
+  liveStatus.textContent = boss ? boss.sourceGrounded ? `${phaseMessage} ${boss.name}: ${boss.description}` : `${phaseMessage} Legacy saved Boss identity · ${boss.name}; its prototype effect is unresolved and not applied.` : phaseMessage;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
     ? `${run.lastScore.primaryCategory} · tags ${run.lastScore.tags.join(', ')} · ${run.lastScore.chips} chips × ${run.lastScore.multiplier} multiplier = ${run.lastScore.points} points. ${run.lastScore.operations.map((op) => `${op.sequence}. ${op.sourceLabel}${op.targetId ? ` [${op.targetId}]` : ''}: ${op.note}`).join(' · ')}`
     : 'Make a legal checking move to score. Checkmate clears the match immediately.';
@@ -643,42 +643,31 @@ function renderEncounterSelection(screen: HTMLElement) {
   const next = encounterAt(run.encounterIndex);
   transitionHeading(screen, `ANTE ${next.ante} · SELECT A BLIND`, 'Choose your next encounter');
   const intro = document.createElement('p'); intro.className = 'transition-lead';
-  intro.textContent = 'Only the current blind is available. Clear it or skip an ordinary blind to advance; then set up your pieces before starting the game.';
+  intro.textContent = 'Only the current encounter is available. Clear it to advance; then set up your pieces before starting the game.';
   screen.append(intro);
   const grid = document.createElement('div'); grid.className = 'encounter-select-grid'; grid.setAttribute('aria-label', `Ante ${next.ante} encounters`);
   for (const cardInfo of encounterSelectionCards(run.encounterIndex)) {
     const { encounter, status } = cardInfo;
     const card = document.createElement('article'); card.className = `encounter-select-card ${status}`;
-    const statusText = document.createElement('p'); statusText.className = 'encounter-card-status'; statusText.textContent = status === 'current' ? 'Current blind' : status === 'completed' ? 'Completed' : 'Locked';
+    const statusText = document.createElement('p'); statusText.className = 'encounter-card-status'; statusText.textContent = status === 'current' ? 'Current encounter' : status === 'completed' ? 'Completed' : 'Locked';
     const title = document.createElement('h3'); title.textContent = encounter.name;
     const config = getEncounterEngineConfig(encounter.index);
     const quota = document.createElement('p'); quota.className = 'encounter-card-quota'; quota.textContent = `${encounter.goal} point quota`;
-    const reward = document.createElement('p'); reward.className = 'encounter-card-reward'; reward.textContent = `$${BASE_PAYOUTS[encounter.slot]} base clear reward`;
+    const reward = document.createElement('p'); reward.className = 'encounter-card-reward'; reward.textContent = `$${BASE_PAYOUTS[encounter.slot]} current provisional clear amount · rule unresolved`;
     const target = document.createElement('p'); target.className = 'encounter-card-target'; target.textContent = `Approx. target ${config.approximateTargetElo}${config.approximateTargetElo > 2850 ? ' · engine cap 2850' : ''}${encounter.tier === 'placeholder' ? ' · provisional ladder' : ''}`;
     card.append(statusText, title, quota, reward, target);
     if (encounter.slot === 2 && run.boss) {
       const definition = bossById(run.boss.id);
-      if (definition) { const boss = document.createElement('p'); boss.className = 'encounter-card-boss'; boss.textContent = `This ante's Boss · ${definition.name}: ${definition.description}`; card.append(boss); }
+      if (definition?.sourceGrounded) { const boss = document.createElement('p'); boss.className = 'encounter-card-boss'; boss.textContent = `This ante's revealed Boss · ${definition.name}: ${definition.description}`; card.append(boss); }
     }
     if (status === 'current') {
       const select = transitionButton('Select · set up pieces', 'select-encounter', () => { prepView = 'setup'; prepSelectedId = null; prepInspectText = ''; update(); focusTransition('#transition-title'); });
       card.append(select);
-      if (encounter.slot !== 2) {
-        const skip = transitionButton(`Skip ${encounter.name}`, 'skip-ordinary-blind', () => {
-          run = skipBlind(run, `${run.seed}:skip:${run.encounterIndex}`);
-          prepView = 'selection'; prepSelectedId = null; prepInspectText = '';
-          engineMessage = run.message;
-          if (run.phase === 'prep') { soloGame = createGame(run.encounterStartFen); game = soloGame; }
-          update(); focusTransition('#transition-title');
-        });
-        skip.setAttribute('aria-label', `Skip ${encounter.name} for a random skip reward; forfeit the normal match payout`);
-        const skipNote = document.createElement('p'); skipNote.className = 'transition-note'; skipNote.textContent = 'Random skip reward · no regular clear payout.';
-        card.append(skip, skipNote);
-      } else {
-        const noSkip = document.createElement('p'); noSkip.className = 'encounter-card-lock'; noSkip.textContent = 'Boss blinds cannot be skipped.'; card.append(noSkip);
-      }
+      const skipNote = document.createElement('p'); skipNote.className = 'encounter-card-lock';
+      skipNote.textContent = encounter.slot === 2 ? 'Boss encounters cannot be skipped.' : 'Skip awaits a source-backed reward that can be previewed before selection.';
+      card.append(skipNote);
     } else if (status === 'upcoming') {
-      const locked = document.createElement('p'); locked.className = 'encounter-card-lock'; locked.textContent = 'Available after the current blind.'; card.append(locked);
+      const locked = document.createElement('p'); locked.className = 'encounter-card-lock'; locked.textContent = 'Available after the current encounter.'; card.append(locked);
     }
     grid.append(card);
   }
@@ -698,7 +687,7 @@ function renderRunTransition(screen: HTMLElement) {
     readiness.textContent = engineReady ? 'Local Fairy-Stockfish is ready.' : `${engineError ?? 'Local Fairy-Stockfish is still starting.'} The encounter cannot begin until the local engine is ready.`;
     screen.append(readiness);
     if (!engineReady && !engineBusy) screen.append(transitionButton('Retry local engine', 'prep-recover-engine', () => { void recoverLocalEngine(); }, saveInvalid));
-    if (run.boss) { const def = bossById(run.boss.id)!; const boss = document.createElement('p'); boss.className = 'boss-preview'; boss.textContent = def.sourceGrounded ? `Boss rule · ${def.name}: ${def.description}` : `Boss rule · ${def.name}: ${def.description} Progress ${run.boss.counters[def.tactic]} / ${def.required}.`; screen.append(boss); }
+    if (run.boss) { const def = bossById(run.boss.id)!; const boss = document.createElement('p'); boss.className = 'boss-preview'; boss.textContent = def.sourceGrounded ? `This ante’s revealed Boss · ${def.name}: ${def.description}` : `Legacy saved Boss identity · ${def.name}. Its prototype effect is unresolved and not applied.`; screen.append(boss); }
     if (import.meta.env.DEV && devBossFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development boss fixture: no match was played to reach this preview.'; screen.append(fixture); }
     renderPrepBoard(screen);
     if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts on the setup board. Owned-piece movement preserves its stable identity.'; screen.append(fixture); }
@@ -725,17 +714,18 @@ function renderRunTransition(screen: HTMLElement) {
     const receipt = document.createElement('section'); receipt.className = 'cashout-receipt'; receipt.setAttribute('aria-label', 'Match cash-out receipt');
     const receiptHead = document.createElement('div'); receiptHead.className = 'cashout-receipt-head';
     const requirement = document.createElement('span'); requirement.textContent = `${run.score} / ${run.goal} points · ${run.match}`;
-    const baseReward = document.createElement('strong'); baseReward.textContent = `Base +$${total.base}`;
+    const baseReward = document.createElement('strong'); baseReward.textContent = `Provisional base +$${total.base}`;
     receiptHead.append(requirement, baseReward);
     const cashoutTotal = document.createElement('div'); cashoutTotal.className = 'cashout-total';
-    const totalLabel = document.createElement('span'); totalLabel.textContent = 'Cash-out total';
+    const totalLabel = document.createElement('span'); totalLabel.textContent = 'Current total · base and unused-move rules unresolved';
     const totalValue = document.createElement('strong'); totalValue.textContent = `+$${total.total}`;
     cashoutTotal.append(totalLabel, totalValue);
     const breakdown = document.createElement('dl'); breakdown.className = 'cashout-breakdown';
     const rows: Array<[string, string]> = [
-      ['Base payout', `$${total.base}`],
-      [`Unused moves (${run.movesLeft} left · $1 per ${10} · cap $4)`, `+$${total.unusedMoves}`],
-      [`Interest on pre-payout bankroll ($${total.prePayoutBankroll}: proposed $1 per $10, cap $${INTEREST_CAP + (run.voucherRedeemed ? VOUCHER_INTEREST_CAP_BONUS : 0)})`, `+$${total.interest}`],
+      ['Provisional base payout (amount unresolved)', `$${total.base}`],
+      [`Provisional unused-move payout (rule unresolved; ${run.movesLeft} moves left)`, `+$${total.unusedMoves}`],
+      [`Capture income already earned (included in held cash; ${total.captureCashEarned === null ? 'legacy amount untracked' : `$${total.captureCashEarned}`})`, 'already held'],
+      [`Interest on pre-payout held cash ($${total.prePayoutBankroll}; $1 per full $${INTEREST_CASH_STEP}, capped at $${INTEREST_CAP})`, `+$${total.interest}`],
       ...(total.cashoutVoucherBonus ? [['Match Purse · one-use voucher' as string, `+$${total.cashoutVoucherBonus}`] as [string, string]] : []),
       ...(run.boss && !bossById(run.boss.id)?.sourceGrounded ? [[`Boss reward · ${bossById(run.boss.id)?.name ?? 'Boss'}`, total.bossBonus ? `+$${total.bossBonus}` : '+$0 · target not met'] as [string, string]] : []),
       ['Total to collect', `$${total.total}`],
@@ -879,7 +869,7 @@ function renderRunTransition(screen: HTMLElement) {
     const voucher = document.createElement('article'); voucher.className = 'market-card protected-card';
     const voucherHeading = document.createElement('h3'); voucherHeading.textContent = offer.name;
     const voucherDescription = document.createElement('p'); voucherDescription.textContent = redeemed
-      ? baseId === CASHOUT_VOUCHER_OFFER.id ? `Redeemed${run.cashoutVoucherPending ? ' · $3 queued for the next successful match cash-out' : ' · one-use payout already applied'}.` : 'Redeemed · future capped interest +$1 per match.'
+      ? baseId === CASHOUT_VOUCHER_OFFER.id ? `Legacy prototype identity preserved${run.cashoutVoucherPending ? ' · prior payout flag retained; effect unresolved and not applied' : ' · prior redemption retained; effect unresolved'}.` : 'Legacy prototype identity preserved · effect unresolved and not applied.'
       : `$${offer.price}. ${offer.description}`;
     voucher.append(voucherHeading, voucherDescription);
     if (!redeemed) voucher.append(transitionButton(`Redeem · $${offer.price}`, `buy-${offer.id}`, () => { run = buyVoucherOffer(run, offer.id); update(); focusTransition('#shop-heading'); }, run.cash < offer.price));
@@ -1019,7 +1009,7 @@ try {
       const base = createAnteRun('dev-preview-boss', 'prep');
       const position = buildEncounterPosition(base.army, 2, bossOpponentPieces('the-crusader', 2));
       if (!('reason' in position)) run = { ...base, encounterIndex: 2, ante: 1, match: MATCHES[2], goal: encounterAt(2).goal, encounterStartFen: position.fen, boardIds: position.boardIds,
-        boss: initialBossState('the-crusader'), bossOrdinal: 1, message: 'Development Boss Blind fixture. The source-grounded Crusader setup adds four Black knights.' };
+        boss: initialBossState('the-crusader'), bossOrdinal: 1, message: 'Development Boss fixture. The source-grounded Crusader setup adds four Black knights.' };
       soloGame = createGame(run.encounterStartFen); game = soloGame;
     }
   } else if (import.meta.env.DEV && search.has('dev-preview-native-elo')) {

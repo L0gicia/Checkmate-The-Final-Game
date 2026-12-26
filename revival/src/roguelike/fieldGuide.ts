@@ -1,8 +1,8 @@
 import { CHECK_CATEGORIES } from './checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from './army';
 import { MASTER_CARD_DEFINITIONS, PIECE_EDITIONS, PIECE_AURAS, PIECE_HEADS } from './scoreEngine';
-import { CASHOUT_VOUCHER_OFFER, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFERS, type Consumable } from './anteRun';
-import { BOSS_REGISTRY } from './bosses';
+import { CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFERS, type Consumable } from './anteRun';
+import { PLAYABLE_BOSS_REGISTRY } from './bosses';
 
 export type GuideSection = 'Pieces' | 'Check scoring' | 'Modifiers' | 'Master Cards' | 'Consumables' | 'Vouchers' | 'Packs' | 'Bosses' | 'Shop' | 'Legacy / planned';
 export type GuideStatus = 'live' | 'prototype' | 'wired, not offered' | 'planned' | 'legacy-only';
@@ -32,14 +32,13 @@ export function buildFieldGuideEntries(): readonly FieldGuideEntry[] {
     entries.push({ id: `consumable-${name}`, section: 'Consumables', name, effect: definition.effect, timing: definition.timing, target: definition.target, risk: `${availability} ${definition.risk}`, status: 'prototype' });
   }
   for (const voucher of VOUCHER_OFFERS) {
-    const isMatchPurse = voucher.id === CASHOUT_VOUCHER_OFFER.id;
-    entries.push({ id: voucher.id === 'savings-voucher' ? 'voucher-savings-mark' : `voucher-${voucher.id}`, section: 'Vouchers', name: voucher.name, effect: voucher.description,
-      timing: isMatchPurse ? 'On the next successful cash-out, once after redemption.' : 'Persists after redemption; applies at future cash-outs.',
-      target: isMatchPurse ? 'One next successful match payout.' : 'Run interest cap.',
-      risk: `At most one seeded offer per ante, stable through its three shops and rerolls; costs $${voucher.price}. Any effect-specific redemption limit is tracked separately.`, status: 'prototype' });
+    entries.push({ id: voucher.id === 'savings-voucher' ? 'voucher-savings-mark' : `voucher-${voucher.id}`, section: 'Vouchers', name: voucher.name,
+      effect: 'Prototype effect disabled; original Ticket source effect, cost, rarity, and eligibility remain unresolved.',
+      timing: 'Unavailable for new generation, purchase, or grant. Legacy saved flags are preserved without applying an effect.',
+      target: 'Unresolved.', risk: 'Prior effects already applied to old saves cannot be reconstructed from available state.', status: 'prototype' });
   }
-  for (const boss of BOSS_REGISTRY) entries.push({ id: `boss-${boss.id}`, section: 'Bosses', name: `Boss Blind · ${boss.name}`, effect: boss.description,
-    timing: boss.sourceGrounded ? `On Boss Select, add the four source-declared Black pieces. ${boss.expiration}` : `Counter tracks legal White ${boss.tactic} tactics during that Boss Blind; reward is added only to successful cash-out. ${boss.expiration}`,
+  for (const boss of PLAYABLE_BOSS_REGISTRY) entries.push({ id: `boss-${boss.id}`, section: 'Bosses', name: `Boss · ${boss.name}`, effect: boss.description,
+    timing: `On Boss Select, add the four source-declared Black pieces. ${boss.expiration}`,
     target: boss.sourceGrounded ? 'Black pieces at a6, b6, g6, h6.' : `Requires ${boss.required} ${boss.tactic} event(s); +$${boss.cashBonus}.`,
     risk: boss.sourceGrounded ? 'Source-grounded board setup; legal chess continues with the extra pieces. Seeded current-only selection.' : 'Reward-only revival prototype; excluded from gameplay selection and not claimed as source behavior.', status: boss.sourceGrounded ? 'live' : 'prototype' });
   const typeOdds = Object.entries(SHOP_TYPE_WEIGHTS).map(([name, weight]) => `${name} ${weight}%`).join(', ');

@@ -14,6 +14,14 @@ import {
 import { createInitialArmy, repositionDeployedPiece } from '../src/roguelike/army';
 
 describe('source and owner fidelity regressions', () => {
+  it('keeps corrected source locations and owner decisions attached to exact catalog identities', () => {
+    expect(CATALOG_PROVENANCE['knight-drill'].source).toContain('MasterCard.cs:31–50,75; effect 213–216');
+    expect(CATALOG_PROVENANCE['rook-tempering'].source).toContain('MasterCard.cs:31–50,78; effect 225–228');
+    expect(CATALOG_PROVENANCE['Chaturanga: The Princess'].source).toBe('Consumables.cs:140,173–174');
+    expect(CATALOG_PROVENANCE['Cards of Chess: Deja Vu'].source).toBe('Consumables.cs:65,81–82');
+    expect(CATALOG_PROVENANCE['Cards of Chess: Greed']).toMatchObject({ source: 'Consumables.cs:70,91–101', ownerDecision: 'One $25 payment total' });
+    expect(CATALOG_PROVENANCE['Cards of Chess: Apocalypse'].source).toContain('Consumables.cs:68,85–89');
+  });
   it('scores a moved King in a legal discovered check and keeps ordinary King play legal', () => {
     // Owner-approved moved-piece participation; original Score.cs:100–102 adds the moved piece.
     // Piece bases: original Pieces.cs; approved level-1 Discovered Check: 30 × 3.
