@@ -478,6 +478,61 @@ describe('typed attributed scoring engine', () => {
     ]);
   });
 
+  it('scores whole-check composition cards from the legal post-move board', () => {
+    const score = (fen: string, from: string, to: string, cardId: string) => scorePlayerCheck(fen, { from: from as 'a1', to: to as 'e1' }, {}, 0, 0, undefined, undefined,
+      [{ id: `${cardId}:owned`, cardId: cardId as never }]);
+    const source = (result: ReturnType<typeof scorePlayerCheck>, id: string) => result?.operations.filter((op) => op.sourceId === `${id}:owned`);
+
+    for (const [fen, expected] of [
+      ['4k3/8/8/8/8/1P6/1B6/4R2K w - - 0 1', true], // b2 bishop with b3 shelter
+      ['4k3/8/8/8/8/6P1/6B1/4R2K w - - 0 1', true], // g2 bishop with g3 shelter
+      ['4k3/8/8/8/8/1P6/6B1/4R2K w - - 0 1', false], // mismatched shelter
+      ['4k3/8/8/8/8/8/1B6/4R2K w - - 0 1', false], // no shelter
+    ] as const) {
+      const result = score(fen, 'e1', 'e4', 'fianchetto-watch')!;
+      expect(!!source(result, 'fianchetto-watch')?.length).toBe(expected);
+    }
+
+    const connected = score('4k3/8/8/8/R7/8/8/4R2K w - - 0 1', 'e1', 'e4', 'connected-rooks')!;
+    expect(source(connected, 'connected-rooks')?.map((op) => op.afterChips - op.beforeChips)).toEqual([25]);
+    const blocked = score('4k3/8/8/8/R1B5/8/8/4R2K w - - 0 1', 'e1', 'e4', 'connected-rooks')!;
+    expect(source(blocked, 'connected-rooks')).toEqual([]);
+
+    const passers = score('7k/8/8/8/8/P1P1P1P1/8/5R1K w - - 0 1', 'f1', 'f8', 'passed-pawn-pride')!;
+    expect(source(passers, 'passed-pawn-pride')?.map((op) => op.afterChips - op.beforeChips)).toEqual([90]); // Four passed, capped at three.
+    const adjacentEnemyPawn = score('7k/8/8/3p4/8/P1P1P1P1/8/5R1K w - - 0 1', 'f1', 'f8', 'passed-pawn-pride')!;
+    expect(source(adjacentEnemyPawn, 'passed-pawn-pride')?.map((op) => op.afterChips - op.beforeChips)).toEqual([60]); // d5 blocks c3/e3 only.
+
+    const minors = score('4k3/8/8/8/8/8/NBN5/R6K w - - 0 1', 'a1', 'e1', 'minor-piece-harmony')!;
+    expect(source(minors, 'minor-piece-harmony')?.map((op) => op.afterMultiplier - op.beforeMultiplier)).toEqual([2]);
+    const twoMinors = score('4k3/8/8/8/8/8/N7/R6K w - - 0 1', 'a1', 'e1', 'minor-piece-harmony')!;
+    expect(source(twoMinors, 'minor-piece-harmony')).toEqual([]);
+
+    const heavy = score('4k3/8/8/8/8/8/RQR5/R6K w - - 0 1', 'a1', 'e1', 'heavy-artillery')!;
+    expect(source(heavy, 'heavy-artillery')?.map((op) => op.afterMultiplier - op.beforeMultiplier)).toEqual([2]);
+    const twoHeavy = score('4k3/8/8/8/8/8/7Q/R6K w - - 0 1', 'a1', 'e1', 'heavy-artillery')!;
+    expect(source(twoHeavy, 'heavy-artillery')).toEqual([]);
+  });
+
+  it('checks Full Ranks, Pawn Shield and Royal Escort at their live-board thresholds', () => {
+    const score = (fen: string, from: string, to: string, cardId: string) => scorePlayerCheck(fen, { from: from as 'b5', to: to as 'c7' }, {}, 0, 0, undefined, undefined,
+      [{ id: `${cardId}:owned`, cardId: cardId as never }]);
+    const source = (result: ReturnType<typeof scorePlayerCheck>, id: string) => result?.operations.filter((op) => op.sourceId === `${id}:owned`);
+    const thirteen = '4k3/8/8/1N6/8/8/PPPPPPP1/RNBQ3K w - - 0 1';
+    const fourteen = '4k3/8/8/1N6/8/8/PPPPPPPP/RNBQ3K w - - 0 1';
+    expect(source(score(thirteen, 'b5', 'c7', 'full-ranks'), 'full-ranks')).toEqual([]);
+    expect(source(score(fourteen, 'b5', 'c7', 'full-ranks'), 'full-ranks')?.map((op) => op.afterMultiplier - op.beforeMultiplier)).toEqual([2]);
+    const ninePawns = '4k3/8/8/1N6/8/P7/PPPPPPPP/RNBQ3K w - - 0 1';
+    expect(source(score(ninePawns, 'b5', 'c7', 'pawn-shield'), 'pawn-shield')?.map((op) => op.afterChips - op.beforeChips)).toEqual([32]);
+
+    const escort = scorePlayerCheck('4k3/8/8/8/8/8/6N1/4R1BK w - - 0 1', { from: 'e1', to: 'e4' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'royal-escort:owned', cardId: 'royal-escort' as never }])!;
+    expect(source(escort, 'royal-escort')?.map((op) => op.afterMultiplier - op.beforeMultiplier)).toEqual([2]);
+    const oneEscort = scorePlayerCheck('4k3/8/8/8/8/8/8/4R1BK w - - 0 1', { from: 'e1', to: 'e4' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'royal-escort:owned', cardId: 'royal-escort' as never }])!;
+    expect(source(oneEscort, 'royal-escort')).toEqual([]);
+  });
+
   it('records whole-check effects in an actual scored capture transaction before mate doubling', () => {
     const army = createInitialArmy();
     const run: AnteRun = { ...createAnteRun('whole-check-transaction', 'playing'), turn: 'player', masterCards: [

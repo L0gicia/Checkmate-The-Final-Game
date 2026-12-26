@@ -28,6 +28,7 @@ export type MasterCardEffect =
   | { readonly kind: 'aura-activation-bonus'; readonly chips: number; readonly multiplier: number }
   | { readonly kind: 'glass-activation-multiplier'; readonly amount: number }
   | { readonly kind: 'plastic-activation-chips'; readonly amount: number }
+  | { readonly kind: 'board-composition-bonus'; readonly condition: 'fianchetto-watch' | 'connected-rooks' | 'passed-pawn-pride' | 'minor-piece-harmony' | 'heavy-artillery' | 'full-ranks' | 'pawn-shield' | 'royal-escort'; readonly chips: number; readonly multiplier: number; readonly perMatchingPiece?: boolean; readonly cap?: number }
   | { readonly kind: 'copy-right' | 'copy-leftmost' }
   | { readonly kind: 'legacy-discovered-multiplier'; readonly amount: number }
   | { readonly kind: 'legacy-capture-chip-factor'; readonly factor: number };
@@ -169,6 +170,14 @@ export const MASTER_CARD_REGISTRY = Object.freeze({
   'fragile-flair': { name: 'Fragile Flair', description: 'Each Glass checker activation adds 4 multiplier after its Edition and Aura effects.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved scoring Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'glass-activation-multiplier', amount: 4 } },
   'plastic-fantastic': { name: 'Plastic Fantastic', description: 'Each Plastic checker activation adds 20 chips after its Edition and Aura effects.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved scoring Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'plastic-activation-chips', amount: 20 } },
   'packed-satchel': { name: 'Packed Satchel', previousNames: ['Reserve Bench'], description: 'Adds 2 multiplier once per scored check when the pre-move inventory holds at least one consumable.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved scoring Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'consumable-count-multiplier', minimum: 1, amount: 2 } },
+  'fianchetto-watch': { name: 'Fianchetto Watch', description: 'Adds 2 multiplier when White has a Bishop on b2 with a b3 pawn shelter, or a Bishop on g2 with a g3 pawn shelter.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-composition Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-composition-bonus', condition: 'fianchetto-watch', chips: 0, multiplier: 2 } },
+  'connected-rooks': { name: 'Connected Rooks', description: 'Adds 25 chips when any two live White Rooks see each other along an unobstructed shared rank or file.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-composition Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-composition-bonus', condition: 'connected-rooks', chips: 25, multiplier: 0 } },
+  'passed-pawn-pride': { name: 'Passed Pawn Pride', description: 'Each genuine passed White Pawn adds 30 chips, capped at three Pawns.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-composition Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-composition-bonus', condition: 'passed-pawn-pride', chips: 30, multiplier: 0, perMatchingPiece: true, cap: 3 } },
+  'minor-piece-harmony': { name: 'Minor Piece Harmony', description: 'Adds 2 multiplier when White has at least three live Knights and Bishops.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-composition Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-composition-bonus', condition: 'minor-piece-harmony', chips: 0, multiplier: 2 } },
+  'heavy-artillery': { name: 'Heavy Artillery', description: 'Adds 2 multiplier when White has at least three live Rooks and Queens; Kings do not count.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-composition Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-composition-bonus', condition: 'heavy-artillery', chips: 0, multiplier: 2 } },
+  'full-ranks': { name: 'Full Ranks', description: 'Adds 2 multiplier with at least 14 live White pieces on the board, including the King.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-composition Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-composition-bonus', condition: 'full-ranks', chips: 0, multiplier: 2 } },
+  'pawn-shield': { name: 'Pawn Shield', description: 'Each live White Pawn adds 4 chips, capped at eight Pawns.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-composition Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-composition-bonus', condition: 'pawn-shield', chips: 4, multiplier: 0, perMatchingPiece: true, cap: 8 } },
+  'royal-escort': { name: 'Royal Escort', description: 'Adds 2 multiplier when the White King has at least two adjacent friendly pieces.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-composition Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-composition-bonus', condition: 'royal-escort', chips: 0, multiplier: 2 } },
   'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-discovered-multiplier', amount: 2 } },
   'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-capture-chip-factor', factor: 1.5 } },
 } as const satisfies Readonly<Record<string, MasterCardDefinition>>);
@@ -181,7 +190,7 @@ type MasterCardPhase = 'piece' | 'whole-check' | 'copy';
 function masterCardPhase(effect: MasterCardEffect): MasterCardPhase {
   if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') return 'copy';
   if (effect.kind === 'square-color-bonus') return 'piece';
-  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'board-position-bonus' || effect.kind === 'cash-threshold-multiplier' || effect.kind === 'consumable-count-multiplier' ? 'whole-check' : 'piece';
+  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'board-position-bonus' || effect.kind === 'cash-threshold-multiplier' || effect.kind === 'consumable-count-multiplier' || effect.kind === 'board-composition-bonus' ? 'whole-check' : 'piece';
 }
 
 export interface ScoreEngineInput {
@@ -195,7 +204,7 @@ export interface ScoreEngineInput {
   readonly checkmate?: boolean;
   readonly whiteMoveNumber?: number;
   readonly checkingMoveNumber?: number;
-  readonly boardPosition?: { readonly movedPieceSquare: Square; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[] };
+  readonly boardPosition?: { readonly movedPieceSquare: Square; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whitePieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly blackPieces: readonly { readonly square: Square; readonly type: PieceSymbol }[] };
   readonly preMoveCash?: number;
   readonly preMoveConsumableCount?: number;
 }
@@ -371,6 +380,43 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
       add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.amount * MULT_SCALE, `${note}Pre-move cash $${input.preMoveCash} meets $${effect.minimum}`);
     } else if (effect.kind === 'consumable-count-multiplier' && Number.isSafeInteger(input.preMoveConsumableCount) && input.preMoveConsumableCount! >= effect.minimum) {
       add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.amount * MULT_SCALE, `${note}Pre-move consumables ${input.preMoveConsumableCount} meets ${effect.minimum}`);
+    } else if (effect.kind === 'board-composition-bonus' && input.boardPosition) {
+      const { whitePieces, blackPieces } = input.boardPosition;
+      const whitePawns = whitePieces.filter(({ type }) => type === 'p');
+      let matchingCount = 0;
+      if (effect.condition === 'fianchetto-watch') {
+        matchingCount = Number(whitePieces.some(({ square, type }) => type === 'b' && (square === 'b2' && whitePawns.some((pawn) => pawn.square === 'b3') || square === 'g2' && whitePawns.some((pawn) => pawn.square === 'g3'))));
+      } else if (effect.condition === 'connected-rooks') {
+        const rooks = whitePieces.filter(({ type }) => type === 'r');
+        const occupied = new Set([...whitePieces, ...blackPieces].map(({ square }) => square));
+        const sees = (a: Square, b: Square) => {
+          if (a === b || a[0] !== b[0] && a[1] !== b[1]) return false;
+          const fileStep = Math.sign(b.charCodeAt(0) - a.charCodeAt(0));
+          const rankStep = Math.sign(Number(b[1]) - Number(a[1]));
+          let file = a.charCodeAt(0) + fileStep;
+          let rank = Number(a[1]) + rankStep;
+          while (file !== b.charCodeAt(0) || rank !== Number(b[1])) {
+            if (occupied.has(`${String.fromCharCode(file)}${rank}` as Square)) return false;
+            file += fileStep; rank += rankStep;
+          }
+          return true;
+        };
+        matchingCount = Number(rooks.some((rook, index) => rooks.slice(index + 1).some((other) => sees(rook.square, other.square))));
+      } else if (effect.condition === 'passed-pawn-pride') {
+        matchingCount = whitePawns.filter((pawn) => !blackPieces.some((enemy) => enemy.type === 'p' && Number(enemy.square[1]) > Number(pawn.square[1]) && Math.abs(enemy.square.charCodeAt(0) - pawn.square.charCodeAt(0)) <= 1)).length;
+      } else if (effect.condition === 'minor-piece-harmony') matchingCount = Number(whitePieces.filter(({ type }) => type === 'n' || type === 'b').length >= 3);
+      else if (effect.condition === 'heavy-artillery') matchingCount = Number(whitePieces.filter(({ type }) => type === 'r' || type === 'q').length >= 3);
+      else if (effect.condition === 'full-ranks') matchingCount = Number(whitePieces.length >= 14);
+      else if (effect.condition === 'pawn-shield') matchingCount = whitePawns.length;
+      else if (effect.condition === 'royal-escort') {
+        const king = whitePieces.find(({ type }) => type === 'k');
+        matchingCount = Number(!!king && whitePieces.filter(({ type, square }) => type !== 'k' && Math.max(Math.abs(square.charCodeAt(0) - king.square.charCodeAt(0)), Math.abs(Number(square[1]) - Number(king.square[1]))) === 1).length >= 2);
+      }
+      const count = effect.perMatchingPiece ? Math.min(matchingCount, effect.cap ?? matchingCount) : Number(matchingCount > 0);
+      if (count > 0) {
+        if (effect.chips) add('whole-check', 'add-chips', sourceId, definition.name, target, effect.chips * count, 0, `${note}Post-move board composition: ${count} qualifying ${effect.condition}`);
+        if (effect.multiplier) add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * count * MULT_SCALE, `${note}Post-move board composition: ${count} qualifying ${effect.condition}`);
+      }
     }
   };
   for (const card of cards) applyWholeCheckCard(card);

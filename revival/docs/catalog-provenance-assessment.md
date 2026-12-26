@@ -354,6 +354,25 @@ Interest Keeper reads `run.cash` from the scoring transaction’s pre-move run s
 
 Test-first evidence: legal scoring transaction tests were run against `2a651b5e7fccee7d51179f4b4ad0955fe1ac2907` before implementation and failed because the five card definitions were absent (the cash-snapshot transaction also required the actual captured piece identity). Acceptance covers cash $14 versus $15, a capture that raises $14 to $15 only after scoring, empty versus held consumable inventory with inventory preserved, Natural and Laminated activations, Plastic activation, and Glass with both completed Red Head retrigger and committed shatter stopping that retrigger. Registry/shop/save-reload, Field Guide, provenance, and dev-console grant integration are included.
 
+## Owner-approved board-composition Common trial cohort
+
+These eight owner-reviewed Gemini proposals are Common trial interpretations, not historical source mechanics. All cost $4 and sell for $2; Master Pack output stays disabled. Composition is evaluated once per scored check from the actual post-legal-move chess board before scoring shatter, using on-board White and Black pieces only; reserves are excluded. No board is changed.
+
+| Card | Approved effect |
+|---|---|
+| Fianchetto Watch | +2 additive multiplier if a White Bishop is on b2 with a friendly Pawn on b3, or on g2 with a friendly Pawn on g3 |
+| Connected Rooks | +25 chips if any two live White Rooks share a rank or file with no occupied square between them |
+| Passed Pawn Pride | +30 chips per White Pawn with no Black Pawn ahead on its file or either adjacent file, capped at three |
+| Minor Piece Harmony | +2 additive multiplier with at least three live White Knights and Bishops |
+| Heavy Artillery | +2 additive multiplier with at least three live White Rooks and Queens; Kings do not count |
+| Full Ranks | +2 additive multiplier with at least 14 live White on-board pieces, including the King |
+| Pawn Shield | +4 chips per live White Pawn, capped at eight |
+| Royal Escort | +2 additive multiplier when at least two friendly on-board pieces are adjacent to the White King |
+
+The scorer builds composition from chess.js’ post-move board, so each condition shares the exact legal position used by the category scorer. Connected Rooks checks every square between the pair for any occupant. Passed Pawn Pride tests each White Pawn independently and counts a Black Pawn only when it is on the same or an adjacent file and a higher rank. Cap-based effects add once with the capped aggregate amount; boolean composition effects add once per scored check, not per piece, checker, or Red Head activation. Suppressed checks still have no score and therefore trigger no composition card.
+
+Test-first evidence: legal scoring fixtures were run against `c0b1eab2a7364a0c417c65019e50fd344c1cf5cf` before implementation and failed because these eight definitions were absent. Acceptance covers both fianchetto colors and mismatched/no shelter; connected and blocked rooks; four passed pawns capped at three and Black Pawns on adjacent files; minor and heavy count thresholds; 13 versus 14 live White pieces; nine pawns capped at eight; and one versus two adjacent escorts. Registry/shop/save-reload, Field Guide, source-fidelity, and dev-console grant integration are included.
+
 ## Cash-out and encounter progression corrective checkpoint
 
 Corrected source references in the exact machine-readable provenance entries without re-auditing content: True Knight constructor/effect `MasterCard.cs:75,213–216`; True Rook `78,225–228`; Princess `Consumables.cs:140,173–174`; Deja Vu `65,81–82`; Greed `70,91–101` with the owner-approved $25 total; “Apcoalypse” source spelling at `68,85–89`, represented as the approved Apocalypse name.

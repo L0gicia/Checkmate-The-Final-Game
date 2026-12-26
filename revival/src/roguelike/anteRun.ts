@@ -353,9 +353,12 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
     return [{ name: `${piece.type.toUpperCase()} on ${square}${pieceId ? ` · ${pieceId}` : ' (provisional)'}`, type: piece.type, chips, ...(extraChipBonuses.length ? { extraChipBonuses } : {}), ...(pieceId ? { pieceId, square } : {}), ...(instance?.editionId ?? instance?.modifierIds.includes('tempered') ? { editionId: (instance?.editionId ?? 'tempered') as 'tempered' } : {}), ...(instance?.auraId ? { auraId: instance.auraId } : {}), ...(instance?.headId ? { headId: instance.headId } : {}) }];
   });
   const blackKingSquare = after.findPiece({ type: 'k', color: 'b' })[0];
+  const boardPieces = (color: 'w' | 'b') => (['p', 'n', 'b', 'r', 'q', 'k'] as const).flatMap((type) => after.findPiece({ type, color }).map((square) => ({ square, type })));
+  const whitePieces = boardPieces('w');
+  const blackPieces = boardPieces('b');
   return calculateCheckScore({ category, tags: classified.tags, level: levels[category.name] ?? 1, pieces, masterCards, captureLevel: levels['Capture Bonus'] ?? levels['Capture Check'] ?? 1,
     checkmate: after.isCheckmate(), boardPosition: { movedPieceSquare: classified.move.to, blackKingSquare,
-      actualCheckers: classified.checkers.flatMap((square) => { const piece = after.get(square); return piece ? [{ square, type: piece.type }] : []; }) },
+      actualCheckers: classified.checkers.flatMap((square) => { const piece = after.get(square); return piece ? [{ square, type: piece.type }] : []; }), whitePieces, blackPieces },
     ...(whiteMoveNumber !== undefined ? { whiteMoveNumber } : {}), ...(checkingMoveNumber !== undefined ? { checkingMoveNumber } : {}),
     ...(preMoveCash !== undefined ? { preMoveCash } : {}), ...(preMoveConsumableCount !== undefined ? { preMoveConsumableCount } : {}),
     ...(glassActivations !== undefined ? { glassActivations } : {}) });

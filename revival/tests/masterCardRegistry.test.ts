@@ -56,6 +56,14 @@ describe('typed Master Card registry integration', () => {
       ['fragile-flair', 'Fragile Flair', 'Each Glass checker activation adds 4 multiplier after its Edition and Aura effects.'],
       ['plastic-fantastic', 'Plastic Fantastic', 'Each Plastic checker activation adds 20 chips after its Edition and Aura effects.'],
       ['packed-satchel', 'Packed Satchel', 'Adds 2 multiplier once per scored check when the pre-move inventory holds at least one consumable.'],
+      ['fianchetto-watch', 'Fianchetto Watch', 'Adds 2 multiplier when White has a Bishop on b2 with a b3 pawn shelter, or a Bishop on g2 with a g3 pawn shelter.'],
+      ['connected-rooks', 'Connected Rooks', 'Adds 25 chips when any two live White Rooks see each other along an unobstructed shared rank or file.'],
+      ['passed-pawn-pride', 'Passed Pawn Pride', 'Each genuine passed White Pawn adds 30 chips, capped at three Pawns.'],
+      ['minor-piece-harmony', 'Minor Piece Harmony', 'Adds 2 multiplier when White has at least three live Knights and Bishops.'],
+      ['heavy-artillery', 'Heavy Artillery', 'Adds 2 multiplier when White has at least three live Rooks and Queens; Kings do not count.'],
+      ['full-ranks', 'Full Ranks', 'Adds 2 multiplier with at least 14 live White pieces on the board, including the King.'],
+      ['pawn-shield', 'Pawn Shield', 'Each live White Pawn adds 4 chips, capped at eight Pawns.'],
+      ['royal-escort', 'Royal Escort', 'Adds 2 multiplier when the White King has at least two adjacent friendly pieces.'],
     ] as const;
     const guide = buildFieldGuideEntries();
     for (const [id, name, description] of cards) {

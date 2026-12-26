@@ -25,7 +25,7 @@ describe('source and owner fidelity regressions', () => {
   });
   it('anchors the first True/False cohort and Rare copiers in the typed Master Card registry', () => {
     expect(Object.keys(MASTER_CARD_REGISTRY).filter((id) => MASTER_CARD_REGISTRY[id as keyof typeof MASTER_CARD_REGISTRY].status === 'eligible')).toEqual([
-      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar','tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check','pawns-ambition','drawbridge','checkmate-flourish','light-square-maestro','dark-square-maestro','even-tempo','odd-tempo','first-strike','closing-blow','opening-salvo','patience','center-control','edge-raider','enemy-territory','long-shot','point-blank-check','knight-on-the-rim','interest-keeper','aura-polish','fragile-flair','plastic-fantastic','packed-satchel',
+      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar','tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check','pawns-ambition','drawbridge','checkmate-flourish','light-square-maestro','dark-square-maestro','even-tempo','odd-tempo','first-strike','closing-blow','opening-salvo','patience','center-control','edge-raider','enemy-territory','long-shot','point-blank-check','knight-on-the-rim','interest-keeper','aura-polish','fragile-flair','plastic-fantastic','packed-satchel','fianchetto-watch','connected-rooks','passed-pawn-pride','minor-piece-harmony','heavy-artillery','full-ranks','pawn-shield','royal-escort',
     ]);
     expect(MASTER_CARD_REGISTRY['rook-tempering']).toMatchObject({ rarity: 'common', price: 4, sellPrice: 2, source: 'MasterCard.cs:31–50,78; effect 225–228' });
     expect(MASTER_CARD_REGISTRY['true-pawn'].effect).toEqual({ kind: 'matching-chips', piece: 'p', amount: 50 });
@@ -56,8 +56,16 @@ describe('source and owner fidelity regressions', () => {
     expect(MASTER_CARD_REGISTRY['fragile-flair'].effect).toEqual({ kind: 'glass-activation-multiplier', amount: 4 });
     expect(MASTER_CARD_REGISTRY['plastic-fantastic'].effect).toEqual({ kind: 'plastic-activation-chips', amount: 20 });
     expect(MASTER_CARD_REGISTRY['packed-satchel']).toMatchObject({ previousNames: ['Reserve Bench'], effect: { kind: 'consumable-count-multiplier', minimum: 1, amount: 2 } });
+    expect(MASTER_CARD_REGISTRY['fianchetto-watch'].effect).toEqual({ kind: 'board-composition-bonus', condition: 'fianchetto-watch', chips: 0, multiplier: 2 });
+    expect(MASTER_CARD_REGISTRY['connected-rooks'].effect).toEqual({ kind: 'board-composition-bonus', condition: 'connected-rooks', chips: 25, multiplier: 0 });
+    expect(MASTER_CARD_REGISTRY['passed-pawn-pride'].effect).toMatchObject({ kind: 'board-composition-bonus', condition: 'passed-pawn-pride', chips: 30, perMatchingPiece: true, cap: 3 });
+    expect(MASTER_CARD_REGISTRY['minor-piece-harmony'].effect).toMatchObject({ kind: 'board-composition-bonus', condition: 'minor-piece-harmony', multiplier: 2 });
+    expect(MASTER_CARD_REGISTRY['heavy-artillery'].effect).toMatchObject({ kind: 'board-composition-bonus', condition: 'heavy-artillery', multiplier: 2 });
+    expect(MASTER_CARD_REGISTRY['full-ranks'].effect).toMatchObject({ kind: 'board-composition-bonus', condition: 'full-ranks', multiplier: 2 });
+    expect(MASTER_CARD_REGISTRY['pawn-shield'].effect).toMatchObject({ kind: 'board-composition-bonus', condition: 'pawn-shield', chips: 4, perMatchingPiece: true, cap: 8 });
+    expect(MASTER_CARD_REGISTRY['royal-escort'].effect).toMatchObject({ kind: 'board-composition-bonus', condition: 'royal-escort', multiplier: 2 });
     expect(Object.entries(MASTER_CARD_REGISTRY).filter(([, definition]) => definition.copyEligible).map(([id]) => id)).toEqual([
-      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar','tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check','pawns-ambition','drawbridge','checkmate-flourish','light-square-maestro','dark-square-maestro','even-tempo','odd-tempo','first-strike','closing-blow','opening-salvo','patience','center-control','edge-raider','enemy-territory','long-shot','point-blank-check','knight-on-the-rim','interest-keeper','aura-polish','fragile-flair','plastic-fantastic','packed-satchel',
+      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar','tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check','pawns-ambition','drawbridge','checkmate-flourish','light-square-maestro','dark-square-maestro','even-tempo','odd-tempo','first-strike','closing-blow','opening-salvo','patience','center-control','edge-raider','enemy-territory','long-shot','point-blank-check','knight-on-the-rim','interest-keeper','aura-polish','fragile-flair','plastic-fantastic','packed-satchel','fianchetto-watch','connected-rooks','passed-pawn-pride','minor-piece-harmony','heavy-artillery','full-ranks','pawn-shield','royal-escort',
     ]);
     expect(offerRarity(SHOP_OFFERS.find((offer) => offer.id === 'praggnanandhaa-r')!)).toBe('rare');
     expect(CATALOG_PROVENANCE['false-queen']).toMatchObject({ provenance: 'source-supported', status: 'eligible', priceConfidence: 'source', rarity: 'common', rarityConfidence: 'source' });
@@ -144,6 +152,7 @@ describe('source and owner fidelity regressions', () => {
       'first-strike','closing-blow','opening-salvo','patience',
       'center-control','edge-raider','enemy-territory','long-shot','point-blank-check','knight-on-the-rim',
       'interest-keeper','aura-polish','fragile-flair','plastic-fantastic','packed-satchel',
+      'fianchetto-watch','connected-rooks','passed-pawn-pride','minor-piece-harmony','heavy-artillery','full-ranks','pawn-shield','royal-escort',
       'chessvolution-chaturanji', 'chessvolution-chaturanga', 'chessvolution-courier-chess',
       'chessvolution-shatranj', 'chessvolution-xiangqi', 'chessvolution-shogi', 'chessvolution-makruk', 'chessvolution-sittuyin', 'chaturanga-princess',
     ].sort();
