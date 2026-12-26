@@ -21,7 +21,7 @@ describe('development-only full-game test controls', () => {
       expect(result.run).toBe(run);
       expect(result.output).toContain('Rejected:');
     }
-    expect(devTestHelp()).toContain('Approved Master Card IDs: rook-tempering, knight-drill, true-pawn, true-bishop, true-queen, false-pawn, false-knight, false-bishop, false-rook, false-queen, praggnanandhaa-r, judit-polgar');
+    expect(devTestHelp()).toContain('Approved Master Card IDs: rook-tempering, knight-drill, true-pawn, true-bishop, true-queen, false-pawn, false-knight, false-bishop, false-rook, false-queen, praggnanandhaa-r, judit-polgar, tempo, sharp-eye, direct-pressure, hidden-blade, twin-strike, captured-spoils, quiet-check');
     expect(devTestHelp()).not.toContain('file-scholar');
     expect(devTestHelp()).not.toContain('Legendary');
     const roster = applyDevTestCommand(run, 'give mc true-pawn');
@@ -55,6 +55,10 @@ describe('development-only full-game test controls', () => {
     expect(knight.cash).toBe(base.cash);
     const score = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, undefined, undefined, [rook.masterCards[0]]);
     expect(score?.total).toBe(30);
+
+    const wholeCheck = applyDevTestCommand(base, 'give mc tempo').run;
+    const wholeScore = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, undefined, undefined, wholeCheck.masterCards);
+    expect(wholeScore?.operations.filter((operation) => operation.phase === 'whole-check')).toMatchObject([{ sourceId: expect.stringContaining('tempo'), kind: 'add-multiplier', afterMultiplier: 4 }]);
 
     const held = applyDevTestCommand(base, 'give consumable "Chessvolution: Chaturanji Study"').run;
     expect(held.consumables).toEqual(['Chessvolution: Chaturanji Study']);

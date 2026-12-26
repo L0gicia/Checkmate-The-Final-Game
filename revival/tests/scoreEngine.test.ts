@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { classifyCheckMove } from '../src/roguelike/classifyCheck';
-import { calculateCheckScore } from '../src/roguelike/scoreEngine';
-import { createAnteRun, purchaseShopOffer, reorderMasterCard, scorePlayerCheck, type AnteRun } from '../src/roguelike/anteRun';
+import { calculateCheckScore, MASTER_CARD_REGISTRY } from '../src/roguelike/scoreEngine';
+import { createAnteRun, purchaseShopOffer, recordPlayerMove, reorderMasterCard, scorePlayerCheck, type AnteRun } from '../src/roguelike/anteRun';
 import { createInitialArmy, PIECE_BASE_CHIPS } from '../src/roguelike/army';
 
 const category = (name: string) => CHECK_CATEGORIES.find((item) => item.name === name)!;
@@ -98,6 +98,74 @@ describe('typed attributed scoring engine', () => {
       masterCards: [{ id: 'true:r', cardId: 'rook-tempering' }], glassActivations: [{ pieceId: 'rook:glass', activationIndex: 1, shattered: true }] });
     expect(glass.operations.filter((operation) => operation.phase === 'master-card')).toHaveLength(1);
     expect(glass.operations.find((operation) => operation.phase === 'master-card')).toMatchObject({ sourceId: 'true:r', targetId: 'rook:glass' });
+  });
+
+  it('applies reviewed whole-check Common Master Cards once after all piece activations', () => {
+    const piece = [
+      { name: 'Rook', type: 'r' as const, pieceId: 'rook:a1', square: 'a1', chips: 5, headId: 'red' as const },
+      { name: 'Bishop', type: 'b' as const, pieceId: 'bishop:b1', square: 'b1', chips: 3 },
+    ];
+    const cardIds = ['tempo', 'sharp-eye'] as const;
+    const result = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: piece,
+      masterCards: cardIds.map((cardId) => ({ id: `owned:${cardId}`, cardId })) });
+    expect(result.operations.map((op) => op.phase)).toEqual(['category', 'category', 'piece', 'piece', 'piece', 'whole-check', 'whole-check', 'final']);
+    expect(result.operations.filter((op) => op.phase === 'whole-check').map((op) => [op.sourceId, op.targetId, op.kind, op.afterChips - op.beforeChips, op.afterMultiplier - op.beforeMultiplier])).toEqual([
+      ['owned:tempo', 'check:Direct Check', 'add-multiplier', 0, 3],
+      ['owned:sharp-eye', 'check:Direct Check', 'add-chips', 30, 0],
+    ]);
+  });
+
+  it('matches whole-check cards only to the primary category and capture state', () => {
+    const ids = ['direct-pressure', 'hidden-blade', 'twin-strike', 'captured-spoils', 'quiet-check'] as const;
+    const cards = ids.map((cardId) => ({ id: `owned:${cardId}`, cardId }));
+    const direct = calculateCheckScore({ category: category('Direct Check'), tags: ['direct', 'discovered', 'double'], level: 1, pieces: [], masterCards: cards });
+    expect(direct.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId)).toEqual(['owned:direct-pressure', 'owned:quiet-check', 'owned:quiet-check']);
+    expect(direct.operations.find((op) => op.sourceId === 'owned:direct-pressure')).toMatchObject({ afterMultiplier: 4 });
+    const discovered = calculateCheckScore({ category: category('Discovered Check'), tags: ['discovered', 'direct'], level: 1, pieces: [], masterCards: cards });
+    expect(discovered.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId)).toEqual(['owned:hidden-blade', 'owned:quiet-check', 'owned:quiet-check']);
+    const double = calculateCheckScore({ category: category('Double Check'), tags: ['double', 'direct', 'discovered'], level: 1, pieces: [], masterCards: cards });
+    expect(double.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId)).toEqual(['owned:twin-strike', 'owned:quiet-check', 'owned:quiet-check']);
+    expect(double.operations.find((op) => op.sourceId === 'owned:twin-strike')).toMatchObject({ afterMultiplier: 9 });
+    const capture = calculateCheckScore({ category: category('Direct Check'), tags: ['direct', 'capture'], level: 1, pieces: [], masterCards: cards });
+    expect(capture.captureBonus).toEqual({ chips: 15, multiplier: 1, level: 1 });
+    expect(capture.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId)).toEqual(['owned:direct-pressure', 'owned:captured-spoils']);
+    expect(capture.operations.find((op) => op.sourceId === 'owned:captured-spoils')).toMatchObject({ afterChips: 40 });
+    const quiet = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [], masterCards: cards });
+    expect(quiet.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId)).toEqual(['owned:direct-pressure', 'owned:quiet-check', 'owned:quiet-check']);
+    expect(quiet.operations.filter((op) => op.sourceId === 'owned:quiet-check').map((op) => [op.kind, op.afterChips, op.afterMultiplier])).toEqual([
+      ['add-chips', 25, 4], ['add-multiplier', 25, 6],
+    ]);
+  });
+
+  it('copies whole-check effects once in their phase while preserving disabled slots and blocking cycles', () => {
+    const card = (id: string, cardId: string, disabled = false) => ({ id, cardId: cardId as never, ...(disabled ? { disabled: true } : {}) });
+    const copy = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [
+      { name: 'Rook A', type: 'r', pieceId: 'rook:a1', square: 'a1', chips: 5 },
+      { name: 'Rook H', type: 'r', pieceId: 'rook:h1', square: 'h1', chips: 5 },
+    ], masterCards: [card('copy', 'praggnanandhaa-r'), card('disabled', 'tempo', true), card('target', 'sharp-eye')] });
+    expect(copy.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId)).toEqual(['target']);
+    expect(copy.operations.find((op) => op.sourceId === 'target')).toMatchObject({ afterChips: 45 });
+    const activeCopy = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [],
+      masterCards: [card('copy', 'praggnanandhaa-r'), card('target', 'tempo')] });
+    expect(activeCopy.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId)).toEqual(['copy->target', 'target']);
+    const cyclic = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [],
+      masterCards: [card('left', 'praggnanandhaa-r'), card('right', 'judit-polgar')] });
+    expect(cyclic.operations.filter((op) => op.phase === 'whole-check')).toEqual([]);
+  });
+
+  it('records whole-check effects in an actual scored capture transaction before mate doubling', () => {
+    const army = createInitialArmy();
+    const run: AnteRun = { ...createAnteRun('whole-check-transaction', 'playing'), turn: 'player', masterCards: [
+      { id: 'tempo:owned', cardId: 'tempo' }, { id: 'spoils:owned', cardId: 'captured-spoils' },
+    ] };
+    const score = scorePlayerCheck('4k3/8/8/8/8/8/R3r3/4K3 w - - 0 1', { from: 'a2', to: 'e2' }, run.levels, 0, 0, army,
+      { a2: 'white:r:a2', e1: 'white:k:e1' }, run.masterCards)!;
+    const committed = recordPlayerMove(run, score, 'checkmate', 'whole-check:mate', null, 3, true);
+    expect(committed.lastScore?.operations.map((op) => op.phase).slice(-4)).toEqual(['whole-check', 'whole-check', 'final', 'final']);
+    expect(committed.lastScore?.operations.at(-1)).toMatchObject({ kind: 'double-points' });
+    expect(committed.cash).toBe(3);
+    expect(committed.score).toBe(score.points * 2);
+    expect(recordPlayerMove(committed, score, 'checkmate', 'whole-check:mate', null, 3, true)).toBe(committed);
   });
 
   it('copies only at the copier position and safely no-ops for missing or self targets', () => {

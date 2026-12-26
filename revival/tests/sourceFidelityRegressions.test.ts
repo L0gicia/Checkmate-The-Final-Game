@@ -25,15 +25,17 @@ describe('source and owner fidelity regressions', () => {
   });
   it('anchors the first True/False cohort and Rare copiers in the typed Master Card registry', () => {
     expect(Object.keys(MASTER_CARD_REGISTRY).filter((id) => MASTER_CARD_REGISTRY[id as keyof typeof MASTER_CARD_REGISTRY].status === 'eligible')).toEqual([
-      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar',
+      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar','tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check',
     ]);
     expect(MASTER_CARD_REGISTRY['rook-tempering']).toMatchObject({ rarity: 'common', price: 4, sellPrice: 2, source: 'MasterCard.cs:31–50,78; effect 225–228' });
     expect(MASTER_CARD_REGISTRY['true-pawn'].effect).toEqual({ kind: 'matching-chips', piece: 'p', amount: 50 });
     expect(MASTER_CARD_REGISTRY['false-pawn'].effect).toEqual({ kind: 'matching-multiplier', piece: 'p', amount: 10 });
     expect(MASTER_CARD_REGISTRY['praggnanandhaa-r']).toMatchObject({ rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, effect: { kind: 'copy-right' }, eligibilityConfidence: 'owner' });
     expect(MASTER_CARD_REGISTRY['judit-polgar']).toMatchObject({ rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, effect: { kind: 'copy-leftmost' }, eligibilityConfidence: 'owner' });
+    expect(MASTER_CARD_REGISTRY.tempo).toMatchObject({ previousNames: ['Opening Move'], rarity: 'common', price: 4, sellPrice: 2, provenance: 'owner-approved', effect: { kind: 'whole-check-multiplier', amount: 3 } });
+    expect(MASTER_CARD_REGISTRY['twin-strike']).toMatchObject({ previousNames: ['Double Trouble'], effect: { kind: 'primary-category-multiplier', category: 'Double Check', amount: 5 } });
     expect(Object.entries(MASTER_CARD_REGISTRY).filter(([, definition]) => definition.copyEligible).map(([id]) => id)).toEqual([
-      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar',
+      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar','tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check',
     ]);
     expect(offerRarity(SHOP_OFFERS.find((offer) => offer.id === 'praggnanandhaa-r')!)).toBe('rare');
     expect(CATALOG_PROVENANCE['false-queen']).toMatchObject({ provenance: 'source-supported', status: 'eligible', priceConfidence: 'source', rarity: 'common', rarityConfidence: 'source' });
@@ -115,6 +117,7 @@ describe('source and owner fidelity regressions', () => {
     expect(catalogStatusFor('Chessvolution: Chaturanji Study')).toMatchObject({ status: 'eligible', priceConfidence: 'unknown', rarity: null, rarityConfidence: 'unknown' });
     const approvedOfferIds = [
       'rook-tempering', 'knight-drill', 'true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar',
+      'tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check',
       'chessvolution-chaturanji', 'chessvolution-chaturanga', 'chessvolution-courier-chess',
       'chessvolution-shatranj', 'chessvolution-xiangqi', 'chessvolution-shogi', 'chessvolution-makruk', 'chessvolution-sittuyin', 'chaturanga-princess',
     ].sort();

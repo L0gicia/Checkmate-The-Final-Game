@@ -10,18 +10,24 @@ export type MasterCardPiece = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
 export type MasterCardEffect =
   | { readonly kind: 'matching-chips'; readonly piece: MasterCardPiece; readonly amount: number }
   | { readonly kind: 'matching-multiplier'; readonly piece: MasterCardPiece; readonly amount: number }
+  | { readonly kind: 'whole-check-chips'; readonly amount: number }
+  | { readonly kind: 'whole-check-multiplier'; readonly amount: number }
+  | { readonly kind: 'primary-category-multiplier'; readonly category: 'Direct Check' | 'Discovered Check' | 'Double Check'; readonly amount: number }
+  | { readonly kind: 'capture-check-chips'; readonly amount: number }
+  | { readonly kind: 'noncapture-check'; readonly chips: number; readonly multiplier: number }
   | { readonly kind: 'copy-right' | 'copy-leftmost' }
   | { readonly kind: 'legacy-discovered-multiplier'; readonly amount: number }
   | { readonly kind: 'legacy-capture-chip-factor'; readonly factor: number };
 export interface MasterCardDefinition {
   readonly name: string;
+  readonly previousNames?: readonly string[];
   readonly description: string;
   readonly rarity: MasterCardRarity;
   readonly rarityValue: number | null;
   readonly price: number;
   readonly sellPrice: number;
-  readonly priceConfidence: 'source' | 'prototype';
-  readonly rarityConfidence: 'source' | 'unknown';
+  readonly priceConfidence: 'source' | 'owner' | 'prototype';
+  readonly rarityConfidence: 'source' | 'owner' | 'unknown';
   readonly eligibilityConfidence: 'source' | 'owner' | 'unknown';
   readonly status: 'eligible' | 'blocked';
   readonly provenance: 'source-supported' | 'owner-approved' | 'revival-prototype';
@@ -41,7 +47,7 @@ export interface PieceScoreSource extends PieceChipInput {
 export interface ScoreCardSource { readonly id: string; readonly cardId: MasterCardId; readonly disabled?: boolean }
 export interface TraceOperation {
   readonly sequence: number;
-  readonly phase: 'category' | 'piece' | 'master-card' | 'final';
+  readonly phase: 'category' | 'piece' | 'master-card' | 'whole-check' | 'final';
   readonly kind: 'add-chips' | 'multiply-chips' | 'add-multiplier' | 'multiply-multiplier' | 'round-points' | 'double-points' | 'glass-activation';
   readonly sourceId: string;
   readonly sourceLabel: string;
@@ -111,6 +117,13 @@ export const MASTER_CARD_REGISTRY = Object.freeze({
   'false-queen': { name: 'The False Queen', description: 'Each participating checking queen adds 3 multiplier.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,74,209–212', ownerDecision: null, packEligible: false, copyEligible: true, effect: { kind: 'matching-multiplier', piece: 'q', amount: 3 } },
   'praggnanandhaa-r': { name: 'Praggnanandhaa R', description: 'Copies the pure scoring effect of the immediately right Master Card.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50,107', ownerDecision: 'David confirmed immediate-right copy direction, Dec 26, 2026 12:55 Central', packEligible: false, copyEligible: true, effect: { kind: 'copy-right' } },
   'judit-polgar': { name: 'Judit Polgar', description: 'Copies the pure scoring effect of the leftmost Master Card.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50,108', ownerDecision: 'David confirmed leftmost copy direction, Dec 26, 2026 12:55 Central', packEligible: false, copyEligible: true, effect: { kind: 'copy-leftmost' } },
+  tempo: { name: 'Tempo', previousNames: ['Opening Move'], description: 'Adds 3 multiplier once per scored check.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'whole-check-multiplier', amount: 3 } },
+  'sharp-eye': { name: 'Sharp Eye', description: 'Adds 30 chips once per scored check.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'whole-check-chips', amount: 30 } },
+  'direct-pressure': { name: 'Direct Pressure', description: 'Adds 3 multiplier when Direct Check is the primary category.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'primary-category-multiplier', category: 'Direct Check', amount: 3 } },
+  'hidden-blade': { name: 'Hidden Blade', description: 'Adds 4 multiplier when Discovered Check is the primary category.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'primary-category-multiplier', category: 'Discovered Check', amount: 4 } },
+  'twin-strike': { name: 'Twin Strike', previousNames: ['Double Trouble'], description: 'Adds 5 multiplier when Double Check is the primary category.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'primary-category-multiplier', category: 'Double Check', amount: 5 } },
+  'captured-spoils': { name: 'Captured Spoils', description: 'Adds 20 chips on a checking capture. Capture bonus and capture cash are unchanged.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'capture-check-chips', amount: 20 } },
+  'quiet-check': { name: 'Quiet Check', description: 'Adds 20 chips and 2 multiplier on a noncapture check.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'noncapture-check', chips: 20, multiplier: 2 } },
   'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-discovered-multiplier', amount: 2 } },
   'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-capture-chip-factor', factor: 1.5 } },
 } as const satisfies Readonly<Record<string, MasterCardDefinition>>);
@@ -118,6 +131,12 @@ export type MasterCardId = keyof typeof MASTER_CARD_REGISTRY;
 export const MASTER_CARD_IDS = Object.freeze(Object.keys(MASTER_CARD_REGISTRY) as MasterCardId[]);
 export const isMasterCardId = (id: string): id is MasterCardId => Object.hasOwn(MASTER_CARD_REGISTRY, id);
 export const MASTER_CARD_DEFINITIONS = MASTER_CARD_REGISTRY;
+
+type MasterCardPhase = 'piece' | 'whole-check' | 'copy';
+function masterCardPhase(effect: MasterCardEffect): MasterCardPhase {
+  if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') return 'copy';
+  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' ? 'whole-check' : 'piece';
+}
 
 export interface ScoreEngineInput {
   readonly category: CheckCategory;
@@ -197,16 +216,17 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
       }
       if (p.auraId === 'natural') add('piece', 'add-chips', source(`aura:${id}`), 'Natural aura', id, PIECE_AURAS.natural.chips, 0, note('Aura chips'));
       if (p.auraId === 'laminated') add('piece', 'add-multiplier', source(`aura:${id}`), 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplierBonus * MULT_SCALE, note('Aura multiplier bonus'));
-      const applyMasterCard = (card: ScoreCardSource, path: readonly string[] = []): void => {
+      const applyMasterCard = (card: ScoreCardSource, phase: MasterCardPhase, path: readonly string[] = []): void => {
         if (card.disabled || path.includes(card.id)) return;
         const definition = MASTER_CARD_REGISTRY[card.cardId];
         const cardPath = [...path, card.id];
         const effect = definition.effect;
+        if (masterCardPhase(effect) !== 'copy' && masterCardPhase(effect) !== phase) return;
         if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') {
           const cardIndex = cards.indexOf(card);
           const target = effect.kind === 'copy-right' ? cards[cardIndex + 1] : cards[0];
-          if (!target || target === card || target.disabled || !MASTER_CARD_REGISTRY[target.cardId].copyEligible || cardPath.includes(target.id)) return;
-          applyMasterCard(target, cardPath);
+          if (!target || target === card || target.disabled || !MASTER_CARD_REGISTRY[target.cardId].copyEligible || masterCardPhase(MASTER_CARD_REGISTRY[target.cardId].effect) !== phase || cardPath.includes(target.id)) return;
+          applyMasterCard(target, phase, cardPath);
           return;
         }
         const sourceIdFor = (base: string) => `${cardPath.length > 1 ? cardPath.join('->') : base}${suffix}`;
@@ -221,13 +241,42 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
           add('master-card', 'multiply-chips', sourceIdFor(card.id), definition.name, `category:${category.name}`, factor(effect.factor, 'Capture multiplier'), 0, withCopyNote(`Capture check ×${effect.factor} chips`));
         }
       };
-      for (const card of cards) applyMasterCard(card);
+      for (const card of cards) applyMasterCard(card, 'piece');
       if (pendingGlassTrace) add('piece', 'glass-activation', `glass:${id}:activation:${pendingGlassTrace.activationIndex}`, 'Glass activation', id, 0, 0, pendingGlassTrace.outcome);
       return Boolean(glassResult?.shattered);
     };
     const primaryShattered = activation(false);
     if (p.headId === 'red' && !primaryShattered) activation(true);
   }
+
+  // Whole-check Master Cards resolve once after every checker activation (including Red Head)
+  // and before points rounding. They are never multiplied by checker count or retriggers.
+  const applyWholeCheckCard = (card: ScoreCardSource, path: readonly string[] = []): void => {
+    if (card.disabled || path.includes(card.id)) return;
+    const definition = MASTER_CARD_REGISTRY[card.cardId];
+    const effect = definition.effect;
+    if (masterCardPhase(effect) !== 'copy' && masterCardPhase(effect) !== 'whole-check') return;
+    const cardPath = [...path, card.id];
+    if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') {
+      const cardIndex = cards.indexOf(card);
+      const target = effect.kind === 'copy-right' ? cards[cardIndex + 1] : cards[0];
+      if (!target || target === card || target.disabled || !MASTER_CARD_REGISTRY[target.cardId].copyEligible || masterCardPhase(MASTER_CARD_REGISTRY[target.cardId].effect) !== 'whole-check' || cardPath.includes(target.id)) return;
+      applyWholeCheckCard(target, cardPath);
+      return;
+    }
+    const sourceId = cardPath.length > 1 ? cardPath.join('->') : card.id;
+    const note = cardPath.length > 1 ? `Copied by ${cardPath.slice(0, -1).join(' → ')}: ` : '';
+    const target = `check:${category.name}`;
+    if (effect.kind === 'whole-check-chips') add('whole-check', 'add-chips', sourceId, definition.name, target, effect.amount, 0, `${note}Once for this scored check`);
+    else if (effect.kind === 'whole-check-multiplier') add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.amount * MULT_SCALE, `${note}Once for this scored check`);
+    else if (effect.kind === 'primary-category-multiplier' && category.name === effect.category) add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.amount * MULT_SCALE, `${note}Primary ${effect.category} check`);
+    else if (effect.kind === 'capture-check-chips' && tags.includes('capture')) add('whole-check', 'add-chips', sourceId, definition.name, target, effect.amount, 0, `${note}Checking capture; independent of capture bonus and cash`);
+    else if (effect.kind === 'noncapture-check' && !tags.includes('capture')) {
+      add('whole-check', 'add-chips', sourceId, definition.name, target, effect.chips, 0, `${note}Noncapture scored check`);
+      add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * MULT_SCALE, `${note}Noncapture scored check`);
+    }
+  };
+  for (const card of cards) applyWholeCheckCard(card);
 
   const exactPoints = chips * mult / MULT_SCALE;
   if (!Number.isFinite(exactPoints) || exactPoints > MAX_POINTS) throw new RangeError('Final points exceed safe scoring range');

@@ -268,6 +268,24 @@ At David's direct **Dec 26, 2026 12:55 Central** direction, Gemini's proposal is
 
 Copiers resolve only to definitions explicitly marked `copyEligible` in the typed registry. That allowlist contains the ten active True/False pure scoring effects and the two approved copiers; active status alone never grants copy eligibility. They run at the copier's held-card position, preserve stable card and copy-path IDs, and use a recursion path guard. Missing, self, cyclic, disabled or blocked targets do nothing; disabled slots are preserved and cannot shift the other copier's target. Existing Red Head and Glass order stays intact. No stateful effects are copyable. All cohort definitions declare no Master Pack output because the typed output policy remains unresolved; no pack family or pack-generation rule is added. Later roster/balance and the named Ticket concepts are documented in the owner contract only and remain unimplemented.
 
+## Owner-approved seven-card whole-check Common trial cohort
+
+The owner reviewed and approved these seven Gemini-proposed effects as a small Common trial cohort. They are product decisions, not historical source facts or a claim that the old Unity source implemented these effects. All are Common, cost $4, sell for $2, are offered through the typed `MASTER_CARD_REGISTRY`, and have Master Pack output disabled. Tempo retains Opening Move as a previous name; Twin Strike retains Double Trouble as a previous name.
+
+| Card | Approved effect |
+|---|---|
+| Tempo (formerly Opening Move) | +3 additive multiplier once per scored check |
+| Sharp Eye | +30 chips once per scored check |
+| Direct Pressure | +3 additive multiplier when Direct Check is the primary category |
+| Hidden Blade | +4 additive multiplier when Discovered Check is the primary category |
+| Twin Strike (formerly Double Trouble) | +5 additive multiplier when Double Check is the primary category |
+| Captured Spoils | +20 chips on a checking capture; independent Capture bonus and capture cash are unchanged |
+| Quiet Check | +20 chips and +2 additive multiplier on a noncapture check |
+
+The pure score engine resolves a new `whole-check` phase after every per-piece activation, including eligible Red Head retriggers, and before points rounding. The phase operates once per scored check and therefore cannot scale with participant count or Red Head. Checkmate's existing ×2 remains a later run-transaction operation. Suppressed checks do not call the scoring transaction and receive no card effect. Pure copy cards can copy an eligible effect at the copyer's held-card slot in its own phase; disabled slots remain in place, and targets are executed only in the matching phase. Captured Spoils has no cash operation.
+
+Test-first evidence: the five newly added behavioral/integration cases were run against the frozen `edbb027c7d3ca7b5fbc87577eac68cb2a47b6479` baseline before implementation. They failed because the seven typed definitions and whole-check phase did not exist; the pre-existing 17 targeted scoring/registry regressions passed. Acceptance coverage now verifies primary-category vs secondary-tag behavior, capture vs noncapture, one application despite Red Head and multiple checkers, copy/disabled/cycle behavior, a committed capture scoring transaction and mate ordering, paid shop purchase, save/reload, Field Guide, source provenance, and dev-console grantability.
+
 ## Cash-out and encounter progression corrective checkpoint
 
 Corrected source references in the exact machine-readable provenance entries without re-auditing content: True Knight constructor/effect `MasterCard.cs:75,213–216`; True Rook `78,225–228`; Princess `Consumables.cs:140,173–174`; Deja Vu `65,81–82`; Greed `70,91–101` with the owner-approved $25 total; “Apcoalypse” source spelling at `68,85–89`, represented as the approved Apocalypse name.

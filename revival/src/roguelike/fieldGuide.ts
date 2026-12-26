@@ -24,9 +24,11 @@ export function buildFieldGuideEntries(): readonly FieldGuideEntry[] {
     timing: id === 'red' ? 'Piece phase, after base contribution.' : 'On capture, when a held-card slot is free.', target: 'One piece instance head slot.',
     risk: id === 'red' ? 'Bounded to one repeat; no recursive trigger. Deja Vu applies this head.' : 'Source mapping is active on Sacrifice!; its random Chaturanga capture effect remains unwired.', status: id === 'red' ? 'live' : 'prototype' });
   for (const [id, def] of Object.entries(MASTER_CARD_DEFINITIONS)) entries.push({ id: `master-${id}`, section: 'Master Cards', name: def.name, effect: def.description,
-    timing: def.effect.kind.startsWith('copy-') ? 'At this held-card position for each eligible checker; copies only enabled source/owner-eligible pure scoring effects. Red Head repeats this ordered scoring sequence once.' : 'For each matching participating checker, after its base, Edition and Aura effects; held-card order applies. Red Head repeats eligible effects for its checker.',
+    timing: def.effect.kind.startsWith('copy-') ? 'At this held-card position; copies one enabled source/owner-eligible pure scoring effect in that effect’s phase. Whole-check effects happen once per scored check; piece effects can repeat for each checker and Red Head activation.'
+      : ['whole-check-chips', 'whole-check-multiplier', 'primary-category-multiplier', 'capture-check-chips', 'noncapture-check'].includes(def.effect.kind) ? 'Whole-check phase, once per scored check after all piece activations (including Red Head) and before points rounding; held-card order applies.'
+        : 'For each matching participating checker, after its base, Edition and Aura effects; held-card order applies. Red Head repeats eligible effects for its checker.',
     target: 'Owned Master Card instance; cap 5.', risk: `Rarity: ${def.rarity}. Buy $${def.price}; sell exact instance for $${def.sellPrice}. ${def.packEligible ? 'Master Pack eligible.' : 'No Master Pack output is enabled.'}${def.status === 'blocked' ? ' Legacy prototype; not offered.' : ''}`,
-    status: def.status === 'eligible' ? 'live' : 'legacy-only', evidence: def.source ?? undefined });
+    status: def.status === 'eligible' ? 'live' : 'legacy-only', ...('previousNames' in def ? { previousNames: def.previousNames } : {}), evidence: def.source ?? undefined });
   for (const [name, definition] of Object.entries(CONSUMABLE_DEFINITIONS)) {
     const offer = SHOP_OFFERS.find((item) => item.kind === 'consumable' && item.consumable === name);
     const packFamilies = Object.entries(PACK_FAMILY_DEFINITIONS).filter(([, pack]) => pack.reveals.some((pair) => pair.includes(name as Consumable))).map(([, pack]) => pack.name);

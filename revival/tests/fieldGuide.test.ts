@@ -13,7 +13,9 @@ describe('Field Guide registry parity', () => {
     for (const category of CHECK_CATEGORIES) expect(entries.find((entry) => entry.name === category.name)?.effect).toContain(`${category.baseChips} chips × ${category.baseMultiplier}`);
     for (const id of Object.keys(MASTER_CARD_DEFINITIONS)) expect(entries.some((entry) => entry.id === `master-${id}`)).toBe(true);
     expect(entries.find((entry) => entry.id === 'master-true-pawn')).toMatchObject({ effect: 'Each participating checking pawn adds 50 chips.', risk: expect.stringContaining('Rarity: common. Buy $4; sell exact instance for $2.') });
-    expect(entries.find((entry) => entry.id === 'master-praggnanandhaa-r')).toMatchObject({ timing: expect.stringContaining('copies only enabled source/owner-eligible pure scoring effects'), risk: expect.stringContaining('Rarity: rare. Buy $10; sell exact instance for $5.') });
+    expect(entries.find((entry) => entry.id === 'master-tempo')).toMatchObject({ name: 'Tempo', previousNames: ['Opening Move'], timing: expect.stringContaining('once per scored check'), risk: expect.stringContaining('Rarity: common. Buy $4; sell exact instance for $2.') });
+    expect(entries.find((entry) => entry.id === 'master-twin-strike')?.previousNames).toEqual(['Double Trouble']);
+    expect(entries.find((entry) => entry.id === 'master-praggnanandhaa-r')).toMatchObject({ timing: expect.stringContaining('copies one enabled source/owner-eligible pure scoring effect'), risk: expect.stringContaining('Rarity: rare. Buy $10; sell exact instance for $5.') });
     expect(entries.find((entry) => entry.id === 'master-file-scholar')?.status).toBe('legacy-only');
     for (const modifier of ['edition-tempered', 'edition-glass', 'edition-plastic', 'aura-natural', 'aura-laminated', 'head-purple', 'head-red']) expect(entries.some((entry) => entry.id === modifier)).toBe(true);
   });
