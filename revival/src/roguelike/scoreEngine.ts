@@ -15,6 +15,10 @@ export type MasterCardEffect =
   | { readonly kind: 'primary-category-multiplier'; readonly category: 'Direct Check' | 'Discovered Check' | 'Double Check'; readonly amount: number }
   | { readonly kind: 'capture-check-chips'; readonly amount: number }
   | { readonly kind: 'noncapture-check'; readonly chips: number; readonly multiplier: number }
+  | { readonly kind: 'primary-category-bonus'; readonly category: 'Promotion Check' | 'Castling Check'; readonly chips: number; readonly multiplier: number }
+  | { readonly kind: 'checkmate-chips'; readonly amount: number }
+  | { readonly kind: 'square-color-bonus'; readonly color: 'light' | 'dark'; readonly chips: number; readonly multiplier: number }
+  | { readonly kind: 'white-move-parity-bonus'; readonly parity: 'even' | 'odd'; readonly chips: number; readonly multiplier: number }
   | { readonly kind: 'copy-right' | 'copy-leftmost' }
   | { readonly kind: 'legacy-discovered-multiplier'; readonly amount: number }
   | { readonly kind: 'legacy-capture-chip-factor'; readonly factor: number };
@@ -91,6 +95,12 @@ function factor(n: number, label: string): number {
   if (!Number.isFinite(n) || n <= 0 || n > 1000) throw new RangeError(`${label} must be positive and bounded`);
   return Math.round(n * FACTOR_SCALE);
 }
+function squareColor(square?: string): 'light' | 'dark' | undefined {
+  if (!square || !/^[a-h][1-8]$/.test(square)) return undefined;
+  const file = square.charCodeAt(0) - 97;
+  const rank = Number(square[1]);
+  return (file + rank) % 2 === 0 ? 'light' : 'dark'; // a1 is dark.
+}
 
 export const PIECE_EDITIONS = {
   tempered: { label: 'Tempered', chips: 2 },
@@ -124,6 +134,13 @@ export const MASTER_CARD_REGISTRY = Object.freeze({
   'twin-strike': { name: 'Twin Strike', previousNames: ['Double Trouble'], description: 'Adds 5 multiplier when Double Check is the primary category.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'primary-category-multiplier', category: 'Double Check', amount: 5 } },
   'captured-spoils': { name: 'Captured Spoils', description: 'Adds 20 chips on a checking capture. Capture bonus and capture cash are unchanged.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'capture-check-chips', amount: 20 } },
   'quiet-check': { name: 'Quiet Check', description: 'Adds 20 chips and 2 multiplier on a noncapture check.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'noncapture-check', chips: 20, multiplier: 2 } },
+  'pawns-ambition': { name: 'Pawn’s Ambition', description: 'Adds 30 chips and 6 multiplier when Promotion Check is the primary category.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'primary-category-bonus', category: 'Promotion Check', chips: 30, multiplier: 6 } },
+  drawbridge: { name: 'Drawbridge', description: 'Adds 30 chips and 6 multiplier when Castling Check is the primary category.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'primary-category-bonus', category: 'Castling Check', chips: 30, multiplier: 6 } },
+  'checkmate-flourish': { name: 'Checkmate Flourish', description: 'Adds 35 chips on an actual legal checkmate, before the final mate double.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'checkmate-chips', amount: 35 } },
+  'light-square-maestro': { name: 'Light-Square Maestro', description: 'Each participating checker on a light square adds 20 chips and 2 multiplier per activation.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'square-color-bonus', color: 'light', chips: 20, multiplier: 2 } },
+  'dark-square-maestro': { name: 'Dark-Square Maestro', description: 'Each participating checker on a dark square adds 20 chips and 2 multiplier per activation.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'square-color-bonus', color: 'dark', chips: 20, multiplier: 2 } },
+  'even-tempo': { name: 'Even Tempo', description: 'Adds 3 multiplier once per scored check on an even White move number.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'white-move-parity-bonus', parity: 'even', chips: 0, multiplier: 3 } },
+  'odd-tempo': { name: 'Odd Tempo', description: 'Adds 35 chips once per scored check on an odd White move number.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved seven-card Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'white-move-parity-bonus', parity: 'odd', chips: 35, multiplier: 0 } },
   'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-discovered-multiplier', amount: 2 } },
   'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-capture-chip-factor', factor: 1.5 } },
 } as const satisfies Readonly<Record<string, MasterCardDefinition>>);
@@ -135,7 +152,8 @@ export const MASTER_CARD_DEFINITIONS = MASTER_CARD_REGISTRY;
 type MasterCardPhase = 'piece' | 'whole-check' | 'copy';
 function masterCardPhase(effect: MasterCardEffect): MasterCardPhase {
   if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') return 'copy';
-  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' ? 'whole-check' : 'piece';
+  if (effect.kind === 'square-color-bonus') return 'piece';
+  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' ? 'whole-check' : 'piece';
 }
 
 export interface ScoreEngineInput {
@@ -146,6 +164,8 @@ export interface ScoreEngineInput {
   readonly masterCards?: readonly ScoreCardSource[];
   readonly captureLevel?: number;
   readonly glassActivations?: readonly { readonly pieceId: string; readonly activationIndex: number; readonly shattered: boolean; readonly cancelledByKingSafety?: boolean }[];
+  readonly checkmate?: boolean;
+  readonly whiteMoveNumber?: number;
 }
 
 /** Pure ordered calculation. Card inventory/order is input data; no event, cash or RNG is consumed. */
@@ -247,6 +267,9 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
           add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, `category:${category.name}`, 0, effect.amount * MULT_SCALE, withCopyNote('Discovered check bonus'));
         } else if (effect.kind === 'legacy-capture-chip-factor' && tags.includes('capture')) {
           add('master-card', 'multiply-chips', sourceIdFor(card.id), definition.name, `category:${category.name}`, factor(effect.factor, 'Capture multiplier'), 0, withCopyNote(`Capture check ×${effect.factor} chips`));
+        } else if (effect.kind === 'square-color-bonus' && squareColor(p.square) === effect.color) {
+          add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, effect.chips, 0, withCopyNote(`${p.square} is a ${effect.color} square; checker activation bonus`));
+          add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, effect.multiplier * MULT_SCALE, withCopyNote(`${p.square} is a ${effect.color} square; checker activation bonus`));
         }
       };
       for (const card of cards) applyMasterCard(card, 'piece');
@@ -274,6 +297,13 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     else if (effect.kind === 'noncapture-check' && !tags.includes('capture')) {
       add('whole-check', 'add-chips', sourceId, definition.name, target, effect.chips, 0, `${note}Noncapture scored check`);
       add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * MULT_SCALE, `${note}Noncapture scored check`);
+    } else if (effect.kind === 'primary-category-bonus' && category.name === effect.category) {
+      add('whole-check', 'add-chips', sourceId, definition.name, target, effect.chips, 0, `${note}Primary ${effect.category} check`);
+      add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * MULT_SCALE, `${note}Primary ${effect.category} check`);
+    } else if (effect.kind === 'checkmate-chips' && input.checkmate) add('whole-check', 'add-chips', sourceId, definition.name, target, effect.amount, 0, `${note}Actual legal checkmate, before final mate double`);
+    else if (effect.kind === 'white-move-parity-bonus' && Number.isSafeInteger(input.whiteMoveNumber) && input.whiteMoveNumber! > 0 && (input.whiteMoveNumber! % 2 === 0 ? 'even' : 'odd') === effect.parity) {
+      if (effect.chips) add('whole-check', 'add-chips', sourceId, definition.name, target, effect.chips, 0, `${note}White move ${input.whiteMoveNumber} is ${effect.parity}`);
+      if (effect.multiplier) add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * MULT_SCALE, `${note}White move ${input.whiteMoveNumber} is ${effect.parity}`);
     }
   };
   for (const card of cards) applyWholeCheckCard(card);

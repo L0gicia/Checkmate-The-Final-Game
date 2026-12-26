@@ -21,13 +21,18 @@ describe('development-only full-game test controls', () => {
       expect(result.run).toBe(run);
       expect(result.output).toContain('Rejected:');
     }
-    expect(devTestHelp()).toContain('Approved Master Card IDs: rook-tempering, knight-drill, true-pawn, true-bishop, true-queen, false-pawn, false-knight, false-bishop, false-rook, false-queen, praggnanandhaa-r, judit-polgar, tempo, sharp-eye, direct-pressure, hidden-blade, twin-strike, captured-spoils, quiet-check');
+    expect(devTestHelp()).toContain('Approved Master Card IDs: rook-tempering, knight-drill, true-pawn, true-bishop, true-queen, false-pawn, false-knight, false-bishop, false-rook, false-queen, praggnanandhaa-r, judit-polgar, tempo, sharp-eye, direct-pressure, hidden-blade, twin-strike, captured-spoils, quiet-check, pawns-ambition, drawbridge, checkmate-flourish, light-square-maestro, dark-square-maestro, even-tempo, odd-tempo');
     expect(devTestHelp()).not.toContain('file-scholar');
     expect(devTestHelp()).not.toContain('Legendary');
     const roster = applyDevTestCommand(run, 'give mc true-pawn');
     const copier = applyDevTestCommand(roster.run, 'give mc praggnanandhaa-r');
     expect(copier.run.masterCards.map((card) => card.cardId)).toEqual(['true-pawn', 'praggnanandhaa-r']);
     expect(copier.output).toContain('no charge or RNG draw');
+    for (const id of ['pawns-ambition', 'drawbridge', 'checkmate-flourish', 'light-square-maestro', 'dark-square-maestro', 'even-tempo', 'odd-tempo']) {
+      const trialGrant = applyDevTestCommand(run, `give mc ${id}`);
+      expect(trialGrant.run.masterCards.map((card) => card.cardId)).toEqual([id]);
+      expect(trialGrant.output).toContain(`added ${id}`);
+    }
   });
 
   it('resets to a legal seeded prep board and scalar commands preserve board IDs and RNG', () => {

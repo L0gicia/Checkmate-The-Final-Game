@@ -5,6 +5,8 @@ import { calculateCheckScore, MASTER_CARD_REGISTRY } from '../src/roguelike/scor
 import { createAnteRun, purchaseShopOffer, recordPlayerMove, reorderMasterCard, scorePlayerCheck, scorePlayerCheckForRun, type AnteRun } from '../src/roguelike/anteRun';
 import { createInitialArmy, PIECE_BASE_CHIPS } from '../src/roguelike/army';
 import { initialBossState } from '../src/roguelike/bosses';
+import { createGame } from '../src/game';
+import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
 
 const category = (name: string) => CHECK_CATEGORIES.find((item) => item.name === name)!;
 describe('typed attributed scoring engine', () => {
@@ -200,6 +202,79 @@ describe('typed attributed scoring engine', () => {
       'copy:prag->target:rook:red-retrigger:white:r:a1', 'target:rook:red-retrigger:white:r:a1', 'copy:judit->copy:prag->target:rook:red-retrigger:white:r:a1',
     ]);
     expect(effects.reduce((sum, op) => sum + op.afterChips - op.beforeChips, 0)).toBe(120);
+  });
+
+  it('scores Pawn’s Ambition and Drawbridge only for their primary legal check categories', () => {
+    const promotion = scorePlayerCheck('4k3/P7/8/8/8/8/8/4K3 w - - 0 1', { from: 'a7', to: 'a8', promotion: 'q' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'pawn-ambition:owned', cardId: 'pawns-ambition' }])!;
+    expect(promotion.primaryCategory).toBe('Promotion Check');
+    expect(promotion.operations.filter((op) => op.sourceId === 'pawn-ambition:owned').map((op) => [op.kind, op.afterChips - op.beforeChips, op.afterMultiplier - op.beforeMultiplier])).toEqual([
+      ['add-chips', 30, 0], ['add-multiplier', 0, 6],
+    ]);
+    const castle = scorePlayerCheck('5k2/8/8/8/8/8/8/4K2R w K - 0 1', { from: 'e1', to: 'g1' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'drawbridge:owned', cardId: 'drawbridge' }])!;
+    expect(castle.primaryCategory).toBe('Castling Check');
+    expect(castle.operations.filter((op) => op.sourceId === 'drawbridge:owned').map((op) => [op.kind, op.afterChips - op.beforeChips, op.afterMultiplier - op.beforeMultiplier])).toEqual([
+      ['add-chips', 30, 0], ['add-multiplier', 0, 6],
+    ]);
+  });
+
+  it('scores Checkmate Flourish only on a legal mate, before the existing mate double, including the secret category', () => {
+    const fen = '7k/B3N3/6K1/8/3p4/8/8/B5B1 w - - 0 1';
+    const score = scorePlayerCheck(fen, { from: 'a1', to: 'd4' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'mate-flourish:owned', cardId: 'checkmate-flourish' }])!;
+    expect(score.primaryCategory).toBe('Doubly Disambiguated Bishop Capture Mate');
+    expect(score.operations.find((op) => op.sourceId === 'mate-flourish:owned')).toMatchObject({ phase: 'whole-check', kind: 'add-chips', afterChips: score.chips });
+    expect(score.operations.find((op) => op.sourceId === 'mate-flourish:owned')!.afterChips - score.operations.find((op) => op.sourceId === 'mate-flourish:owned')!.beforeChips).toBe(35);
+
+    const run = { ...createAnteRun('mate-flourish-transaction', 'playing'), turn: 'player' as const, goal: Number.MAX_SAFE_INTEGER, masterCards: [{ id: 'mate-flourish:owned', cardId: 'checkmate-flourish' as const }] };
+    const committed = recordPlayerMove(run, score, 'checkmate', 'mate-flourish:event');
+    expect(committed.lastScore?.operations.at(-1)).toMatchObject({ phase: 'final', kind: 'double-points', sourceId: 'final:checkmate-double' });
+    expect(committed.score).toBe(score.points * 2);
+
+    const nonmate = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'mate-flourish:owned', cardId: 'checkmate-flourish' }])!;
+    expect(nonmate.operations.some((op) => op.sourceId === 'mate-flourish:owned')).toBe(false);
+  });
+
+  it('uses each post-move participant square color once per checker activation, including Red Head', () => {
+    const initial = createInitialArmy();
+    const redArmy = { ...initial, pieces: { ...initial.pieces, 'white:r:a1': { ...initial.pieces['white:r:a1'], headId: 'red' as const } } };
+    const light = scorePlayerCheck('1k6/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'b1' }, {}, 0, 0, redArmy,
+      { a1: 'white:r:a1', h1: 'white:k:h1' }, [{ id: 'light:owned', cardId: 'light-square-maestro' }])!;
+    expect(light.operations.filter((op) => op.phase === 'master-card' && op.sourceId.startsWith('light:owned')).map((op) => [op.kind, op.afterChips - op.beforeChips, op.afterMultiplier - op.beforeMultiplier])).toEqual([
+      ['add-chips', 20, 0], ['add-multiplier', 0, 2], ['add-chips', 20, 0], ['add-multiplier', 0, 2],
+    ]);
+    const dark = scorePlayerCheck('1k6/8/8/8/8/8/R7/4K3 w - - 0 1', { from: 'a2', to: 'b2' }, {}, 0, 0, redArmy,
+      { a2: 'white:r:a1', e1: 'white:k:e1' }, [{ id: 'dark:owned', cardId: 'dark-square-maestro' }])!;
+    expect(dark.operations.filter((op) => op.phase === 'master-card' && op.sourceId.startsWith('dark:owned')).map((op) => [op.kind, op.afterChips - op.beforeChips, op.afterMultiplier - op.beforeMultiplier])).toEqual([
+      ['add-chips', 20, 0], ['add-multiplier', 0, 2], ['add-chips', 20, 0], ['add-multiplier', 0, 2],
+    ]);
+  });
+
+  it('uses the run’s White move counter for Even Tempo and Odd Tempo, not FEN fullmove/ply', () => {
+    const ids = [
+      { id: 'even:owned', cardId: 'even-tempo' as const },
+      { id: 'odd:owned', cardId: 'odd-tempo' as const },
+    ];
+    const fen37 = '4k3/8/8/8/8/8/8/R6K w - - 0 37';
+    const firstRun = { ...createAnteRun('odd-first-white-move', 'playing'), masterCards: ids, boardIds: { a1: 'white:r:a1', h1: 'white:k:e1' } };
+    const first = commitSoloPlayerMove(firstRun, createGame(fen37), 'a1', 'e1', undefined, 'odd:first-white')!;
+    expect(first.run.movesLeft).toBe(99);
+    expect(first.score?.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId)).toEqual(['odd:owned']);
+    expect(first.score?.operations.find((op) => op.sourceId === 'odd:owned')).toMatchObject({ kind: 'add-chips', afterChips: 45 });
+
+    const fen88 = '4k3/8/8/8/8/8/8/R6K w - - 0 88';
+    const secondRun = { ...firstRun, seed: 'even-second-white-move', movesLeft: 99 };
+    const second = commitSoloPlayerMove(secondRun, createGame(fen88), 'a1', 'e1', undefined, 'even:second-white')!;
+    expect(second.run.movesLeft).toBe(98);
+    expect(second.score?.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId)).toEqual(['even:owned']);
+    expect(second.score?.operations.find((op) => op.sourceId === 'even:owned')).toMatchObject({ kind: 'add-multiplier', afterMultiplier: 4 });
+
+    const quietRun = { ...createAnteRun('parity-does-not-score-quiet', 'playing'), masterCards: [ids[1]] };
+    const quiet = commitSoloPlayerMove(quietRun, createGame(), 'e2', 'e4', undefined, 'parity:quiet-move')!;
+    expect(quiet.score).toBeNull();
+    expect(quiet.run.score).toBe(0);
   });
 
   it('records whole-check effects in an actual scored capture transaction before mate doubling', () => {

@@ -288,6 +288,24 @@ Test-first evidence: the five newly added behavioral/integration cases were run 
 
 Copy-chain correction: against `08a3c965d83e214ef7a79033773ec04293522218`, legal scoring-path regressions for both whole-check and per-piece chains failed when Judit Polgar's copy targeted Praggnanandhaa R, because the intermediate copier was treated as a nonterminal phase mismatch. The resolver now follows stable IDs to a terminal effect before phase dispatch. `[Praggnanandhaa R, Tempo, Judit Polgar]` applies three +3 whole-check effects (+9); a copied per-piece True Rook effect applies at each eligible activation, including Red Head. Reorder, disabled-slot, and cycle cases are covered through the live score adapter/reducer path.
 
+## Owner-approved second Common trial cohort
+
+These seven additional Gemini-reviewed proposals are owner-approved Common trial content, not historical source mechanics or balance. Each is Common, costs $4, sells for $2, and has Master Pack output disabled. Existing registry-driven offer generation, save identity, Field Guide, and dev-console paths apply; no new odds or pack rule is introduced.
+
+| Card | Approved effect |
+|---|---|
+| Pawn’s Ambition | +30 chips and +6 additive multiplier only when Promotion Check is the primary category |
+| Drawbridge | +30 chips and +6 additive multiplier only when Castling Check is the primary category |
+| Checkmate Flourish | +35 chips on actual legal checkmate, before points rounding and the existing final mate ×2 |
+| Light-Square Maestro | +20 chips and +2 additive multiplier on each participating checker activation whose post-move square is light |
+| Dark-Square Maestro | +20 chips and +2 additive multiplier on each participating checker activation whose post-move square is dark |
+| Even Tempo | +3 additive multiplier once per scored check on an even White move number |
+| Odd Tempo | +35 chips once per scored check on an odd White move number; White move 1 is odd |
+
+Square color is derived from the participant’s actual post-move square (`a1` is dark); each matching per-piece effect follows the normal Red Head retrigger policy. White move number is derived from already-saved encounter counters as `moveAllowance - movesLeft + 1`; Black plies and FEN fullmove numbers do not alter it. Checkmate Flourish consumes the legal checkmate fact from the post-move chess position and applies in the whole-check phase before the existing reducer’s mate double; it does not bypass check scoring, category selection, or match outcome rules.
+
+Test-first evidence: legal-move/transaction and registry integration regressions were run against `dfcd81c9ebde960f1ca77511c6c1349e30dbee0b` before implementation. They failed because the seven typed definitions/effects and run move-number context were absent. Acceptance now covers legal Promotion and Castling primary categories, a legal secret-category checkmate and final doubling, mirrored post-move square colors with Red Head, White moves 1 and 2 under unrelated FEN fullmove numbers, plus $4 purchase, save/reload, Field Guide, provenance, and dev-console coverage.
+
 ## Cash-out and encounter progression corrective checkpoint
 
 Corrected source references in the exact machine-readable provenance entries without re-auditing content: True Knight constructor/effect `MasterCard.cs:75,213–216`; True Rook `78,225–228`; Princess `Consumables.cs:140,173–174`; Deja Vu `65,81–82`; Greed `70,91–101` with the owner-approved $25 total; “Apcoalypse” source spelling at `68,85–89`, represented as the approved Apocalypse name.

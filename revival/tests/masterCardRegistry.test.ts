@@ -25,7 +25,7 @@ describe('typed Master Card registry integration', () => {
     if (restored.kind === 'valid') expect(restored.value.run.masterCards).toEqual(rarePurchased.masterCards);
   });
 
-  it('integrates the seven owner-reviewed whole-check cards through registry, shop, save and guide', () => {
+  it('integrates the owner-reviewed Common trial cohort through registry, shop, save and guide', () => {
     const cards = [
       ['tempo', 'Tempo', 'Adds 3 multiplier once per scored check.'],
       ['sharp-eye', 'Sharp Eye', 'Adds 30 chips once per scored check.'],
@@ -34,6 +34,13 @@ describe('typed Master Card registry integration', () => {
       ['twin-strike', 'Twin Strike', 'Adds 5 multiplier when Double Check is the primary category.'],
       ['captured-spoils', 'Captured Spoils', 'Adds 20 chips on a checking capture. Capture bonus and capture cash are unchanged.'],
       ['quiet-check', 'Quiet Check', 'Adds 20 chips and 2 multiplier on a noncapture check.'],
+      ['pawns-ambition', 'Pawn’s Ambition', 'Adds 30 chips and 6 multiplier when Promotion Check is the primary category.'],
+      ['drawbridge', 'Drawbridge', 'Adds 30 chips and 6 multiplier when Castling Check is the primary category.'],
+      ['checkmate-flourish', 'Checkmate Flourish', 'Adds 35 chips on an actual legal checkmate, before the final mate double.'],
+      ['light-square-maestro', 'Light-Square Maestro', 'Each participating checker on a light square adds 20 chips and 2 multiplier per activation.'],
+      ['dark-square-maestro', 'Dark-Square Maestro', 'Each participating checker on a dark square adds 20 chips and 2 multiplier per activation.'],
+      ['even-tempo', 'Even Tempo', 'Adds 3 multiplier once per scored check on an even White move number.'],
+      ['odd-tempo', 'Odd Tempo', 'Adds 35 chips once per scored check on an odd White move number.'],
     ] as const;
     const guide = buildFieldGuideEntries();
     for (const [id, name, description] of cards) {
@@ -46,7 +53,9 @@ describe('typed Master Card registry integration', () => {
       const restored = readSave(serializeSave(createSave({ ...purchased, phase: 'prep', offers: [] }, createGame(purchased.encounterStartFen))));
       expect(restored.kind, restored.kind === 'invalid' ? restored.reason : '').toBe('valid');
       if (restored.kind === 'valid') expect(restored.value.run.masterCards[0].cardId).toBe(id);
-      expect(guide.find((entry) => entry.id === `master-${id}`)).toMatchObject({ name, effect: description, timing: expect.stringContaining('once per scored check'), risk: expect.stringContaining('Rarity: common. Buy $4; sell exact instance for $2.'), status: 'live' });
+      const entry = guide.find((item) => item.id === `master-${id}`);
+      expect(entry).toMatchObject({ name, effect: description, risk: expect.stringContaining('Rarity: common. Buy $4; sell exact instance for $2.'), status: 'live' });
+      expect(entry?.timing).toContain(id.includes('square-maestro') ? 'matching participating checker' : id === 'checkmate-flourish' ? 'actual legal checkmate' : 'once per scored check');
     }
   });
 });
