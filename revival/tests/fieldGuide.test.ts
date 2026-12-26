@@ -12,6 +12,9 @@ describe('Field Guide registry parity', () => {
     expect(entries.some((entry) => entry.id === `piece-${TEMPERED_ROOK.definitionId}`)).toBe(true);
     for (const category of CHECK_CATEGORIES) expect(entries.find((entry) => entry.name === category.name)?.effect).toContain(`${category.baseChips} chips × ${category.baseMultiplier}`);
     for (const id of Object.keys(MASTER_CARD_DEFINITIONS)) expect(entries.some((entry) => entry.id === `master-${id}`)).toBe(true);
+    expect(entries.find((entry) => entry.id === 'master-true-pawn')).toMatchObject({ effect: 'Each participating checking pawn adds 50 chips.', risk: expect.stringContaining('Rarity: common. Buy $4; sell exact instance for $2.') });
+    expect(entries.find((entry) => entry.id === 'master-praggnanandhaa-r')).toMatchObject({ timing: expect.stringContaining('copies only enabled source/owner-eligible pure scoring effects'), risk: expect.stringContaining('Rarity: rare. Buy $10; sell exact instance for $5.') });
+    expect(entries.find((entry) => entry.id === 'master-file-scholar')?.status).toBe('legacy-only');
     for (const modifier of ['edition-tempered', 'edition-glass', 'edition-plastic', 'aura-natural', 'aura-laminated', 'head-purple', 'head-red']) expect(entries.some((entry) => entry.id === modifier)).toBe(true);
   });
   it('describes current market consumables, voucher and pack from their authoritative registries', () => {

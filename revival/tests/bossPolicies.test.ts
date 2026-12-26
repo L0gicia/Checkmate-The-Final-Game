@@ -77,6 +77,17 @@ describe('owner-confirmed scoring Boss policies', () => {
     expect(recordPlayerMove(afterSecond, second, 'live', 'cheater:second', null, 0, true)).toBe(afterSecond);
   });
 
+  it('keeps a disabled Cheater card in its visible copy slot without retargeting its copier', () => {
+    const start = { ...bossRun('the-cheater', [
+      { id: 'copy:prag', cardId: 'praggnanandhaa-r' },
+      { id: 'disabled:rook', cardId: 'rook-tempering' },
+      { id: 'active:false-rook', cardId: 'false-rook' },
+    ]), boss: { ...initialBossState('the-cheater'), disabledMasterCardId: 'disabled:rook' } };
+    const score = scorePlayerCheckForRun(start, directFen, directMove)!;
+    expect(score.operations.filter((operation) => operation.phase === 'master-card').map((operation) => operation.sourceId)).toEqual(['active:false-rook']);
+    expect(score.operations.some((operation) => operation.sourceId.includes('copy:prag->'))).toBe(false);
+  });
+
   it('makes The Cheater an RNG-free no-op with no Master Cards and deterministically reshuffles Force cards', () => {
     const emptyCheater = bossRun('the-cheater');
     const emptyScore = scorePlayerCheckForRun(emptyCheater, directFen, directMove)!;

@@ -5,7 +5,32 @@ import type { PieceSymbol } from 'chess.js';
 export type PieceEditionId = 'tempered' | 'glass' | 'plastic';
 export type PieceAuraId = 'natural' | 'laminated';
 export type PieceHeadId = 'purple' | 'red';
-export type MasterCardId = 'rook-tempering' | 'knight-drill' | 'file-scholar' | 'capture-focus';
+export type MasterCardRarity = 'common' | 'rare' | 'unresolved';
+export type MasterCardPiece = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
+export type MasterCardEffect =
+  | { readonly kind: 'matching-chips'; readonly piece: MasterCardPiece; readonly amount: number }
+  | { readonly kind: 'matching-multiplier'; readonly piece: MasterCardPiece; readonly amount: number }
+  | { readonly kind: 'copy-right' | 'copy-leftmost' }
+  | { readonly kind: 'legacy-discovered-multiplier'; readonly amount: number }
+  | { readonly kind: 'legacy-capture-chip-factor'; readonly factor: number };
+export interface MasterCardDefinition {
+  readonly name: string;
+  readonly description: string;
+  readonly rarity: MasterCardRarity;
+  readonly rarityValue: number | null;
+  readonly price: number;
+  readonly sellPrice: number;
+  readonly priceConfidence: 'source' | 'prototype';
+  readonly rarityConfidence: 'source' | 'unknown';
+  readonly eligibilityConfidence: 'source' | 'owner' | 'unknown';
+  readonly status: 'eligible' | 'blocked';
+  readonly provenance: 'source-supported' | 'owner-approved' | 'revival-prototype';
+  readonly source: string | null;
+  readonly ownerDecision: string | null;
+  readonly packEligible: boolean;
+  readonly copyEligible: boolean;
+  readonly effect: MasterCardEffect;
+}
 export interface PieceScoreSource extends PieceChipInput {
   readonly type: PieceSymbol | '';
   readonly extraChipBonuses?: readonly { readonly id: string; readonly label: string; readonly chips: number }[];
@@ -13,7 +38,7 @@ export interface PieceScoreSource extends PieceChipInput {
   readonly auraId?: PieceAuraId;
   readonly headId?: PieceHeadId;
 }
-export interface ScoreCardSource { readonly id: string; readonly cardId: MasterCardId }
+export interface ScoreCardSource { readonly id: string; readonly cardId: MasterCardId; readonly disabled?: boolean }
 export interface TraceOperation {
   readonly sequence: number;
   readonly phase: 'category' | 'piece' | 'master-card' | 'final';
@@ -72,12 +97,27 @@ export const PIECE_AURAS = {
 } as const;
 export const PIECE_HEADS = { purple: { label: 'Purple Head', onCapture: true }, red: { label: 'Red Head', repeat: true } } as const;
 
-export const MASTER_CARD_DEFINITIONS = {
-  'rook-tempering': { name: 'The True Rook', description: 'Each checking rook adds 20 chips.', price: 4, sellPrice: 2 },
-  'knight-drill': { name: 'The True Knight', description: 'Each checking knight adds 30 chips.', price: 4, sellPrice: 2 },
-  'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', price: 6, sellPrice: 3 },
-  'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', price: 6, sellPrice: 3 },
-} as const;
+/** Source/owner checked Master Card authority. Pack output stays disabled until a typed Master Pack is approved. */
+export const MASTER_CARD_REGISTRY = Object.freeze({
+  'rook-tempering': { name: 'The True Rook', description: 'Each participating checking rook adds 20 chips.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,78; effect 225–228', ownerDecision: null, packEligible: false, copyEligible: true, effect: { kind: 'matching-chips', piece: 'r', amount: 20 } },
+  'knight-drill': { name: 'The True Knight', description: 'Each participating checking knight adds 30 chips.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,75; effect 213–216', ownerDecision: null, packEligible: false, copyEligible: true, effect: { kind: 'matching-chips', piece: 'n', amount: 30 } },
+  'true-pawn': { name: 'The True Pawn', description: 'Each participating checking pawn adds 50 chips.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,77,221–224', ownerDecision: null, packEligible: false, copyEligible: true, effect: { kind: 'matching-chips', piece: 'p', amount: 50 } },
+  'true-bishop': { name: 'The True Bishop', description: 'Each participating checking bishop adds 30 chips.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,76,217–220', ownerDecision: null, packEligible: false, copyEligible: true, effect: { kind: 'matching-chips', piece: 'b', amount: 30 } },
+  'true-queen': { name: 'The True Queen', description: 'Each participating checking queen adds 15 chips.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,79,229–232', ownerDecision: null, packEligible: false, copyEligible: true, effect: { kind: 'matching-chips', piece: 'q', amount: 15 } },
+  'false-pawn': { name: 'The False Pawn', description: 'Each participating checking pawn adds 10 multiplier.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,72,201–204', ownerDecision: null, packEligible: false, copyEligible: true, effect: { kind: 'matching-multiplier', piece: 'p', amount: 10 } },
+  'false-knight': { name: 'The False Knight', description: 'Each participating checking knight adds 6 multiplier.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,70,193–196', ownerDecision: null, packEligible: false, copyEligible: true, effect: { kind: 'matching-multiplier', piece: 'n', amount: 6 } },
+  'false-bishop': { name: 'The False Bishop', description: 'Each participating checking bishop adds 6 multiplier.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,71,197–200', ownerDecision: null, packEligible: false, copyEligible: true, effect: { kind: 'matching-multiplier', piece: 'b', amount: 6 } },
+  'false-rook': { name: 'The False Rook', description: 'Each participating checking rook adds 4 multiplier.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,73,205–208', ownerDecision: null, packEligible: false, copyEligible: true, effect: { kind: 'matching-multiplier', piece: 'r', amount: 4 } },
+  'false-queen': { name: 'The False Queen', description: 'Each participating checking queen adds 3 multiplier.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,74,209–212', ownerDecision: null, packEligible: false, copyEligible: true, effect: { kind: 'matching-multiplier', piece: 'q', amount: 3 } },
+  'praggnanandhaa-r': { name: 'Praggnanandhaa R', description: 'Copies the pure scoring effect of the immediately right Master Card.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50,107', ownerDecision: 'David confirmed immediate-right copy direction, Dec 26, 2026 12:55 Central', packEligible: false, copyEligible: true, effect: { kind: 'copy-right' } },
+  'judit-polgar': { name: 'Judit Polgar', description: 'Copies the pure scoring effect of the leftmost Master Card.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50,108', ownerDecision: 'David confirmed leftmost copy direction, Dec 26, 2026 12:55 Central', packEligible: false, copyEligible: true, effect: { kind: 'copy-leftmost' } },
+  'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-discovered-multiplier', amount: 2 } },
+  'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-capture-chip-factor', factor: 1.5 } },
+} as const satisfies Readonly<Record<string, MasterCardDefinition>>);
+export type MasterCardId = keyof typeof MASTER_CARD_REGISTRY;
+export const MASTER_CARD_IDS = Object.freeze(Object.keys(MASTER_CARD_REGISTRY) as MasterCardId[]);
+export const isMasterCardId = (id: string): id is MasterCardId => Object.hasOwn(MASTER_CARD_REGISTRY, id);
+export const MASTER_CARD_DEFINITIONS = MASTER_CARD_REGISTRY;
 
 export interface ScoreEngineInput {
   readonly category: CheckCategory;
@@ -157,12 +197,31 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
       }
       if (p.auraId === 'natural') add('piece', 'add-chips', source(`aura:${id}`), 'Natural aura', id, PIECE_AURAS.natural.chips, 0, note('Aura chips'));
       if (p.auraId === 'laminated') add('piece', 'add-multiplier', source(`aura:${id}`), 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplierBonus * MULT_SCALE, note('Aura multiplier bonus'));
-      for (const card of cards) {
-        if (card.cardId === 'rook-tempering' && p.type === 'r') add('master-card', 'add-chips', source(card.id), MASTER_CARD_DEFINITIONS[card.cardId].name, id, 20, 0, note('Checking-piece bonus'));
-        else if (card.cardId === 'knight-drill' && p.type === 'n') add('master-card', 'add-chips', source(card.id), MASTER_CARD_DEFINITIONS[card.cardId].name, id, 30, 0, note('Checking-piece bonus'));
-        else if (card.cardId === 'file-scholar' && tags.includes('discovered')) add('master-card', 'add-multiplier', source(card.id), MASTER_CARD_DEFINITIONS[card.cardId].name, `category:${category.name}`, 0, 2 * MULT_SCALE, note('Discovered check bonus'));
-        else if (card.cardId === 'capture-focus' && tags.includes('capture')) add('master-card', 'multiply-chips', source(card.id), MASTER_CARD_DEFINITIONS[card.cardId].name, `category:${category.name}`, factor(1.5, 'Capture multiplier'), 0, note('Capture check ×1.5 chips'));
-      }
+      const applyMasterCard = (card: ScoreCardSource, path: readonly string[] = []): void => {
+        if (card.disabled || path.includes(card.id)) return;
+        const definition = MASTER_CARD_REGISTRY[card.cardId];
+        const cardPath = [...path, card.id];
+        const effect = definition.effect;
+        if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') {
+          const cardIndex = cards.indexOf(card);
+          const target = effect.kind === 'copy-right' ? cards[cardIndex + 1] : cards[0];
+          if (!target || target === card || target.disabled || !MASTER_CARD_REGISTRY[target.cardId].copyEligible || cardPath.includes(target.id)) return;
+          applyMasterCard(target, cardPath);
+          return;
+        }
+        const sourceIdFor = (base: string) => `${cardPath.length > 1 ? cardPath.join('->') : base}${suffix}`;
+        const withCopyNote = (message: string) => note(cardPath.length > 1 ? `Copied by ${cardPath.slice(0, -1).join(' → ')}: ${message}` : message);
+        if (effect.kind === 'matching-chips' && p.type === effect.piece) {
+          add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, effect.amount, 0, withCopyNote(`Matching ${p.name} adds ${effect.amount} chips`));
+        } else if (effect.kind === 'matching-multiplier' && p.type === effect.piece) {
+          add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, effect.amount * MULT_SCALE, withCopyNote(`Matching ${p.name} adds ${effect.amount} multiplier`));
+        } else if (effect.kind === 'legacy-discovered-multiplier' && tags.includes('discovered')) {
+          add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, `category:${category.name}`, 0, effect.amount * MULT_SCALE, withCopyNote('Discovered check bonus'));
+        } else if (effect.kind === 'legacy-capture-chip-factor' && tags.includes('capture')) {
+          add('master-card', 'multiply-chips', sourceIdFor(card.id), definition.name, `category:${category.name}`, factor(effect.factor, 'Capture multiplier'), 0, withCopyNote(`Capture check ×${effect.factor} chips`));
+        }
+      };
+      for (const card of cards) applyMasterCard(card);
       if (pendingGlassTrace) add('piece', 'glass-activation', `glass:${id}:activation:${pendingGlassTrace.activationIndex}`, 'Glass activation', id, 0, 0, pendingGlassTrace.outcome);
       return Boolean(glassResult?.shattered);
     };

@@ -869,7 +869,7 @@ function renderRunTransition(screen: HTMLElement) {
     const detailSummary = document.createElement('summary'); detailSummary.textContent = 'Effect details';
     const description = document.createElement('p'); description.textContent = offer.description;
     detail.append(detailSummary, description);
-    const odds = document.createElement('p'); odds.className = 'market-odds'; odds.textContent = `${offerType(offer)} · ${offerRarity(offer)} · provisional hierarchy`;
+    const odds = document.createElement('p'); odds.className = 'market-odds'; odds.textContent = `${offerType(offer)} · ${offerRarity(offer) ?? 'rarity unresolved'} · provisional hierarchy`;
     const selectId = `select-${offer.id}`;
     const select = transitionButton(isSelected ? 'Selected' : 'Select item', selectId, () => { selectedShopOfferId = offer.id; selectedPackId = null; selectedRecruitSquare = undefined; update(); document.getElementById(selectId)?.focus(); }, false);
     select.setAttribute('aria-pressed', String(isSelected));

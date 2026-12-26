@@ -11,6 +11,7 @@ import {
   SHOP_OFFERS,
   useConsumable,
 } from '../src/roguelike/anteRun';
+import { MASTER_CARD_REGISTRY } from '../src/roguelike/scoreEngine';
 import { createInitialArmy, repositionDeployedPiece } from '../src/roguelike/army';
 
 describe('source and owner fidelity regressions', () => {
@@ -21,6 +22,23 @@ describe('source and owner fidelity regressions', () => {
     expect(CATALOG_PROVENANCE['Cards of Chess: Deja Vu'].source).toBe('Consumables.cs:65,81–82');
     expect(CATALOG_PROVENANCE['Cards of Chess: Greed']).toMatchObject({ source: 'Consumables.cs:70,91–101', ownerDecision: 'One $25 payment total' });
     expect(CATALOG_PROVENANCE['Cards of Chess: Apocalypse'].source).toContain('Consumables.cs:68,85–89');
+  });
+  it('anchors the first True/False cohort and Rare copiers in the typed Master Card registry', () => {
+    expect(Object.keys(MASTER_CARD_REGISTRY).filter((id) => MASTER_CARD_REGISTRY[id as keyof typeof MASTER_CARD_REGISTRY].status === 'eligible')).toEqual([
+      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar',
+    ]);
+    expect(MASTER_CARD_REGISTRY['rook-tempering']).toMatchObject({ rarity: 'common', price: 4, sellPrice: 2, source: 'MasterCard.cs:31–50,78; effect 225–228' });
+    expect(MASTER_CARD_REGISTRY['true-pawn'].effect).toEqual({ kind: 'matching-chips', piece: 'p', amount: 50 });
+    expect(MASTER_CARD_REGISTRY['false-pawn'].effect).toEqual({ kind: 'matching-multiplier', piece: 'p', amount: 10 });
+    expect(MASTER_CARD_REGISTRY['praggnanandhaa-r']).toMatchObject({ rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, effect: { kind: 'copy-right' }, eligibilityConfidence: 'owner' });
+    expect(MASTER_CARD_REGISTRY['judit-polgar']).toMatchObject({ rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, effect: { kind: 'copy-leftmost' }, eligibilityConfidence: 'owner' });
+    expect(Object.entries(MASTER_CARD_REGISTRY).filter(([, definition]) => definition.copyEligible).map(([id]) => id)).toEqual([
+      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar',
+    ]);
+    expect(offerRarity(SHOP_OFFERS.find((offer) => offer.id === 'praggnanandhaa-r')!)).toBe('rare');
+    expect(CATALOG_PROVENANCE['false-queen']).toMatchObject({ provenance: 'source-supported', status: 'eligible', priceConfidence: 'source', rarity: 'common', rarityConfidence: 'source' });
+    expect(offerRarity(SHOP_OFFERS.find((offer) => offer.id === 'file-scholar')!)).toBeNull();
+    expect(Object.values(MASTER_CARD_REGISTRY).every((definition) => definition.packEligible === false)).toBe(true);
   });
   it('scores a moved King in a legal discovered check and keeps ordinary King play legal', () => {
     // Owner-approved moved-piece participation; original Score.cs:100–102 adds the moved piece.
@@ -96,7 +114,8 @@ describe('source and owner fidelity regressions', () => {
     expect(catalogStatusFor('piece-bonus:Queen:99').status).toBe('blocked');
     expect(catalogStatusFor('Chessvolution: Chaturanji Study')).toMatchObject({ status: 'eligible', priceConfidence: 'unknown', rarity: null, rarityConfidence: 'unknown' });
     const approvedOfferIds = [
-      'rook-tempering', 'knight-drill', 'chessvolution-chaturanji', 'chessvolution-chaturanga', 'chessvolution-courier-chess',
+      'rook-tempering', 'knight-drill', 'true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar',
+      'chessvolution-chaturanji', 'chessvolution-chaturanga', 'chessvolution-courier-chess',
       'chessvolution-shatranj', 'chessvolution-xiangqi', 'chessvolution-shogi', 'chessvolution-makruk', 'chessvolution-sittuyin', 'chaturanga-princess',
     ].sort();
     const fixedRuntimeOfferIds = [...approvedOfferIds, 'file-scholar', 'capture-focus', 'tempered-rook'].sort();

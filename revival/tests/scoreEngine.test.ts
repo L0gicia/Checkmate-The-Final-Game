@@ -40,6 +40,91 @@ describe('typed attributed scoring engine', () => {
     expect(input.pieces[0].chips).toBe(4);
   });
 
+  it('scores every source True/False card only on its matching participating piece', () => {
+    const ids = ['true-pawn','knight-drill','true-bishop','rook-tempering','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen'] as const;
+    const cards = ids.map((id) => ({ id: `instance:${id}`, cardId: id as never }));
+    const pieces = (['p','n','b','r','q','k'] as const).map((type, index) => ({ name: type, type, pieceId: `piece:${type}`, square: `${String.fromCharCode(97 + index)}2`, chips: 0 }));
+    const result = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces, masterCards: cards });
+    const effects = result.operations.filter((operation) => operation.phase === 'master-card').map((operation) => ({
+      sourceId: operation.sourceId, targetId: operation.targetId, kind: operation.kind,
+      chips: operation.afterChips - operation.beforeChips, multiplier: operation.afterMultiplier - operation.beforeMultiplier,
+    }));
+    expect(effects).toEqual([
+      { sourceId: 'instance:true-pawn', targetId: 'piece:p', kind: 'add-chips', chips: 50, multiplier: 0 },
+      { sourceId: 'instance:false-pawn', targetId: 'piece:p', kind: 'add-multiplier', chips: 0, multiplier: 10 },
+      { sourceId: 'instance:knight-drill', targetId: 'piece:n', kind: 'add-chips', chips: 30, multiplier: 0 },
+      { sourceId: 'instance:false-knight', targetId: 'piece:n', kind: 'add-multiplier', chips: 0, multiplier: 6 },
+      { sourceId: 'instance:true-bishop', targetId: 'piece:b', kind: 'add-chips', chips: 30, multiplier: 0 },
+      { sourceId: 'instance:false-bishop', targetId: 'piece:b', kind: 'add-multiplier', chips: 0, multiplier: 6 },
+      { sourceId: 'instance:rook-tempering', targetId: 'piece:r', kind: 'add-chips', chips: 20, multiplier: 0 },
+      { sourceId: 'instance:false-rook', targetId: 'piece:r', kind: 'add-multiplier', chips: 0, multiplier: 4 },
+      { sourceId: 'instance:true-queen', targetId: 'piece:q', kind: 'add-chips', chips: 15, multiplier: 0 },
+      { sourceId: 'instance:false-queen', targetId: 'piece:q', kind: 'add-multiplier', chips: 0, multiplier: 3 },
+    ]);
+  });
+
+  it('copies pure scoring at each copier slot, keeps stable trace IDs, and stops cycles or disabled targets', () => {
+    const piece = [{ name: 'Rook', type: 'r' as const, pieceId: 'rook:source', square: 'a2', chips: 0 }];
+    const sourceCard = (id: string, cardId: string, disabled = false) => ({ id, cardId: cardId as never, ...(disabled ? { disabled: true } : {}) });
+    const pragRight = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: piece,
+      masterCards: [sourceCard('copy:prag', 'praggnanandhaa-r'), sourceCard('target:rook', 'rook-tempering')] });
+    expect(pragRight.operations.filter((operation) => operation.phase === 'master-card')).toMatchObject([
+      { sourceId: 'copy:prag->target:rook', targetId: 'rook:source', afterChips: 25 },
+      { sourceId: 'target:rook', targetId: 'rook:source', afterChips: 45 },
+    ]);
+    const juditLeft = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: piece,
+      masterCards: [sourceCard('target:rook', 'rook-tempering'), sourceCard('copy:judit', 'judit-polgar')] });
+    expect(juditLeft.operations.filter((operation) => operation.phase === 'master-card').map((operation) => operation.sourceId)).toEqual(['target:rook','copy:judit->target:rook']);
+    const cycle = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: piece,
+      masterCards: [sourceCard('copy:prag', 'praggnanandhaa-r'), sourceCard('copy:judit', 'judit-polgar')] });
+    expect(cycle.operations.filter((operation) => operation.phase === 'master-card')).toEqual([]);
+    const blockedTarget = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: piece,
+      masterCards: [sourceCard('copy:prag', 'praggnanandhaa-r'), sourceCard('target:rook', 'rook-tempering', true)] });
+    expect(blockedTarget.operations.filter((operation) => operation.phase === 'master-card')).toEqual([]);
+    const blockedPrototype = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: piece,
+      masterCards: [sourceCard('copy:prag', 'praggnanandhaa-r'), sourceCard('legacy:file', 'file-scholar')] });
+    expect(blockedPrototype.operations.filter((operation) => operation.phase === 'master-card')).toEqual([]);
+  });
+
+  it('keeps Red Head and Glass ordering for True/False matching-piece effects', () => {
+    const cards = [{ id: 'true:p', cardId: 'true-pawn' as never }, { id: 'false:p', cardId: 'false-pawn' as never }];
+    const red = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1,
+      pieces: [{ name: 'Pawn', type: 'p', pieceId: 'pawn:red', square: 'a2', chips: 1, headId: 'red' }], masterCards: cards });
+    expect(red.operations.filter((operation) => operation.phase === 'master-card').map((operation) => [operation.sourceId, operation.targetId])).toEqual([
+      ['true:p','pawn:red'], ['false:p','pawn:red'], ['true:p:red-retrigger:pawn:red','pawn:red'], ['false:p:red-retrigger:pawn:red','pawn:red'],
+    ]);
+    const glass = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1,
+      pieces: [{ name: 'Rook', type: 'r', pieceId: 'rook:glass', square: 'a2', chips: 5, editionId: 'glass', headId: 'red' }],
+      masterCards: [{ id: 'true:r', cardId: 'rook-tempering' }], glassActivations: [{ pieceId: 'rook:glass', activationIndex: 1, shattered: true }] });
+    expect(glass.operations.filter((operation) => operation.phase === 'master-card')).toHaveLength(1);
+    expect(glass.operations.find((operation) => operation.phase === 'master-card')).toMatchObject({ sourceId: 'true:r', targetId: 'rook:glass' });
+  });
+
+  it('copies only at the copier position and safely no-ops for missing or self targets', () => {
+    const piece = [{ name: 'Rook', type: 'r' as const, pieceId: 'rook:source', square: 'a2', chips: 0 }];
+    const copy = (id: string, cardId: string) => ({ id, cardId: cardId as never });
+    const rightMissing = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: piece, masterCards: [copy('copy:prag', 'praggnanandhaa-r')] });
+    const selfLeftmost = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: piece, masterCards: [copy('copy:judit', 'judit-polgar')] });
+    expect(rightMissing.operations.filter((operation) => operation.phase === 'master-card')).toEqual([]);
+    expect(selfLeftmost.operations.filter((operation) => operation.phase === 'master-card')).toEqual([]);
+  });
+
+  it('applies True/False effects to actual legal capture and moved-King participating checkers', () => {
+    const army = createInitialArmy();
+    const captured = scorePlayerCheck('4k3/8/8/8/8/8/R3r3/4K3 w - - 0 1', { from: 'a2', to: 'e2' }, {}, 0, 0, army,
+      { a2: 'white:r:a2', e1: 'white:k:e1' }, [{ id: 'true-rook:owned', cardId: 'rook-tempering' }, { id: 'false-rook:owned', cardId: 'false-rook' }]);
+    expect(captured?.tags).toContain('capture');
+    expect(captured?.operations.filter((operation) => operation.phase === 'master-card').map((operation) => [operation.sourceId, operation.targetId])).toEqual([
+      ['true-rook:owned','white:r:a2'], ['false-rook:owned','white:r:a2'],
+    ]);
+    const movedKing = scorePlayerCheck('4k3/8/8/8/8/8/4K3/4R3 w - - 0 1', { from: 'e2', to: 'd2' }, {}, 0, 0, army,
+      { e1: 'white:r:e1', e2: 'white:k:e1' }, [{ id: 'true-rook:owned', cardId: 'rook-tempering' }, { id: 'false-rook:owned', cardId: 'false-rook' }]);
+    expect(movedKing?.pieceChips.map((piece) => piece.pieceId)).toEqual(expect.arrayContaining(['white:k:e1', 'white:r:e1']));
+    expect(movedKing?.operations.filter((operation) => operation.phase === 'master-card').map((operation) => [operation.sourceId, operation.targetId])).toEqual([
+      ['true-rook:owned','white:r:e1'], ['false-rook:owned','white:r:e1'],
+    ]);
+  });
+
   it('wires editions, auras and one bounded piece head by stable checker ID', () => {
     const categoryInput = category('Direct Check');
     const result = calculateCheckScore({ category: categoryInput, tags: ['direct'], level: 1, pieces: [{ name: 'Rook', type: 'r', pieceId: 'rook:17', square: 'e1', chips: 9, editionId: 'tempered', auraId: 'laminated', headId: 'red' }] });

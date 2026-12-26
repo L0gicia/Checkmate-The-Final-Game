@@ -1,7 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { CHECK_CATEGORIES, type CheckCategory, type CheckScoreBreakdown } from './checkScore';
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
-import { calculateCheckScore, MASTER_CARD_DEFINITIONS, type MasterCardId } from './scoreEngine';
+import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, type MasterCardId } from './scoreEngine';
 import { consumeSeed, seededValue } from './seeded';
 import { advanceBoss, bossById, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossReward, initialBossState, type BossId, type BossState, type BossTactic } from './bosses';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
@@ -46,14 +46,23 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   ...Object.fromEntries(CHESSVOLUTION_CARDS.map(({ name, category }) => [`Chessvolution: ${name} Study`, { effect: `Raises ${category} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category} level.`, risk: 'Source-named one-use category upgrade; owned level persists across encounters.' }])) as Record<ChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
   ...Object.fromEntries(CHECK_CATEGORIES.filter((category) => !CHESSVOLUTION_CARDS.some((card) => card.category === category.name)).map((category) => [`Chessvolution: ${category.name} Study`, { effect: `Legacy save alias: raises ${category.name} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category.name} level.`, risk: 'Retained only for saved inventory compatibility; not a current offer.' }])) as Record<LegacyChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
 };
-export interface MasterCardInstance { id: string; cardId: 'rook-tempering' | 'knight-drill' | 'file-scholar' | 'capture-focus' }
+export interface MasterCardInstance { id: string; cardId: MasterCardId }
 export interface GlassShatterMutation { eventId: string; pieceId: string; square: Square; startSquare: Square; ply: number }
 export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' }
-  | { id: string; name: string; price: number; description: string; kind: 'piece-bonus'; piece: 'rook' | 'knight'; bonus: number }
+  | { id: string; name: string; price: number; description: string; kind: 'piece-bonus'; piece: 'rook' | 'knight'; bonus: number; cardId?: MasterCardId }
   | { id: string; name: string; price: number; description: string; kind: 'consumable'; consumable: Consumable }
   | { id: string; name: string; price: number; description: string; kind: 'recruit'; definitionId: 'tempered-rook' }
-  | { id: string; name: string; price: number; description: string; kind: 'master-card'; cardId: 'file-scholar' | 'capture-focus' };
+  | { id: string; name: string; price: number; description: string; kind: 'master-card'; cardId: MasterCardId };
+
+function masterCardShopOffer(cardId: MasterCardId): ShopOffer {
+  const definition = MASTER_CARD_REGISTRY[cardId];
+  const base = { id: cardId, name: `Master Card · ${definition.name}`, price: definition.price, description: definition.description };
+  if (definition.effect.kind === 'matching-chips' && definition.effect.piece === 'r') return { ...base, kind: 'piece-bonus', piece: 'rook', bonus: definition.effect.amount, cardId };
+  if (definition.effect.kind === 'matching-chips' && definition.effect.piece === 'n') return { ...base, kind: 'piece-bonus', piece: 'knight', bonus: definition.effect.amount, cardId };
+  return { ...base, kind: 'master-card', cardId };
+}
+const MASTER_CARD_SHOP_OFFERS: readonly ShopOffer[] = MASTER_CARD_IDS.map(masterCardShopOffer);
 
 export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; bossBonus: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
 export interface AnteRun {
@@ -118,10 +127,7 @@ export const INTEREST_CAP = 5;
 export const INTEREST_CASH_STEP = 5;
 export const REROLL_START_COST = 5;
 export const SHOP_OFFERS: readonly ShopOffer[] = [
-  { id: 'rook-tempering', name: `Master Card · ${MASTER_CARD_DEFINITIONS['rook-tempering'].name}`, price: MASTER_CARD_DEFINITIONS['rook-tempering'].price, description: MASTER_CARD_DEFINITIONS['rook-tempering'].description, kind: 'piece-bonus', piece: 'rook', bonus: 20 },
-  { id: 'knight-drill', name: `Master Card · ${MASTER_CARD_DEFINITIONS['knight-drill'].name}`, price: MASTER_CARD_DEFINITIONS['knight-drill'].price, description: MASTER_CARD_DEFINITIONS['knight-drill'].description, kind: 'piece-bonus', piece: 'knight', bonus: 30 },
-  { id: 'file-scholar', name: `Master Card · ${MASTER_CARD_DEFINITIONS['file-scholar'].name}`, price: MASTER_CARD_DEFINITIONS['file-scholar'].price, description: MASTER_CARD_DEFINITIONS['file-scholar'].description, kind: 'master-card', cardId: 'file-scholar' },
-  { id: 'capture-focus', name: `Master Card · ${MASTER_CARD_DEFINITIONS['capture-focus'].name}`, price: MASTER_CARD_DEFINITIONS['capture-focus'].price, description: MASTER_CARD_DEFINITIONS['capture-focus'].description, kind: 'master-card', cardId: 'capture-focus' },
+  ...MASTER_CARD_SHOP_OFFERS,
   ...CHESSVOLUTION_CARDS.map(({ name, category }) => ({ id: `chessvolution-${name.toLowerCase().replaceAll(' ', '-')}`, name: `Chessvolution · ${name}`, price: 4, description: `Hold a source-named one-use card that raises ${category} one level.`, kind: 'consumable' as const, consumable: `Chessvolution: ${name} Study` as ChessvolutionStudy })),
   { id: 'chaturanga-princess', name: 'Chaturanga · The Princess', price: 4, description: 'Hold a one-use source effect that applies the Glass edition to an eligible piece.', kind: 'consumable', consumable: 'Chaturanga: The Princess' },
   { id: TEMPERED_ROOK.definitionId, name: TEMPERED_ROOK.displayName, price: TEMPERED_ROOK.price, description: 'Recruit one modified rook directly to a selected vacant rank 1–3 setup square. Base 5 chips plus Tempered +2.', kind: 'recruit', definitionId: TEMPERED_ROOK.definitionId },
@@ -190,8 +196,7 @@ const catalogStatus = (provenance: CatalogProvenance, status: CatalogStatus, sou
   ({ provenance, status, source, ownerDecision, priceConfidence, rarity, rarityConfidence, eligibilityConfidence });
 /** Exact allowed offer descriptors. Runtime registries and string prefixes cannot authorize additions. */
 const SHOP_OFFER_FACTS: readonly ShopOffer[] = [
-  { id: 'rook-tempering', name: 'Master Card · The True Rook', price: 4, description: 'Each checking rook adds 20 chips.', kind: 'piece-bonus', piece: 'rook', bonus: 20 },
-  { id: 'knight-drill', name: 'Master Card · The True Knight', price: 4, description: 'Each checking knight adds 30 chips.', kind: 'piece-bonus', piece: 'knight', bonus: 30 },
+  ...MASTER_CARD_SHOP_OFFERS,
   { id: 'chessvolution-chaturanji', name: 'Chessvolution · Chaturanji', price: 4, description: 'Hold a source-named one-use card that raises Direct Check one level.', kind: 'consumable', consumable: 'Chessvolution: Chaturanji Study' },
   { id: 'chessvolution-chaturanga', name: 'Chessvolution · Chaturanga', price: 4, description: 'Hold a source-named one-use card that raises Capture Bonus one level.', kind: 'consumable', consumable: 'Chessvolution: Chaturanga Study' },
   { id: 'chessvolution-courier-chess', name: 'Chessvolution · Courier Chess', price: 4, description: 'Hold a source-named one-use card that raises Double Check one level.', kind: 'consumable', consumable: 'Chessvolution: Courier Chess Study' },
@@ -204,10 +209,11 @@ const SHOP_OFFER_FACTS: readonly ShopOffer[] = [
 ];
 /** Single machine-readable authority for new catalog generation and acquisition gates. Unknown source decisions remain explicit. */
 export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus>> = Object.freeze({
-  'rook-tempering': catalogStatus('source-supported', 'eligible', 'MasterCard.cs:31–50,78; effect 225–228', null, 'source', 'common', 'source', 'source'),
-  'knight-drill': catalogStatus('source-supported', 'eligible', 'MasterCard.cs:31–50,75; effect 213–216', null, 'source', 'common', 'source', 'source'),
-  'file-scholar': catalogStatus('revival-prototype', 'blocked', null, null, 'unknown', null, 'unknown', 'unknown'),
-  'capture-focus': catalogStatus('revival-prototype', 'blocked', null, null, 'unknown', null, 'unknown', 'unknown'),
+  ...Object.fromEntries(MASTER_CARD_IDS.map((id) => {
+    const definition = MASTER_CARD_REGISTRY[id];
+    return [id, catalogStatus(definition.provenance, definition.status, definition.source, definition.ownerDecision,
+      definition.priceConfidence, definition.rarity === 'unresolved' ? null : definition.rarity, definition.rarityConfidence, definition.eligibilityConfidence)];
+  })),
   'tempered-rook': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
   'chessvolution-chaturanji': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
   'chessvolution-chaturanga': catalogStatus('owner-approved', 'eligible', 'Consumables.cs:204–227', 'Capture bonus mapping', 'unknown', null, 'unknown', 'owner'),
@@ -259,7 +265,8 @@ export function catalogStatusFor(id: string): CatalogProvenanceStatus { return C
 function catalogAllowsOffer(offer: ShopOffer, run?: AnteRun): boolean {
   const registered = SHOP_OFFER_FACTS.find((fact) => fact.name === offer.name && fact.price === offer.price && fact.description === offer.description && fact.kind === offer.kind &&
     (fact.kind === 'consumable' && offer.kind === 'consumable' ? fact.consumable === offer.consumable :
-      fact.kind === 'piece-bonus' && offer.kind === 'piece-bonus' ? fact.piece === offer.piece && fact.bonus === offer.bonus : false));
+      fact.kind === 'piece-bonus' && offer.kind === 'piece-bonus' ? fact.piece === offer.piece && fact.bonus === offer.bonus && fact.cardId === offer.cardId :
+        fact.kind === 'master-card' && offer.kind === 'master-card' ? fact.cardId === offer.cardId : false));
   if (!registered || catalogStatusFor(registered.id).status !== 'eligible') return false;
   if (offer.id === registered.id) return true;
   if (!run) return false;
@@ -358,9 +365,9 @@ export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { 
     if (definition?.id === 'the-various' && selected && boss.scoredCategories.includes(selected.name)) return undefined;
     return selected;
   };
-  const cards = definition?.id === 'the-cheater' && boss?.disabledMasterCardId
-    ? run.masterCards.filter((card) => card.id !== boss.disabledMasterCardId)
-    : run.masterCards;
+  const cards = run.masterCards.map((card) => ({ ...card,
+    ...(definition?.id === 'the-cheater' && boss?.disabledMasterCardId === card.id ? { disabled: true } : {}),
+  }));
   return scorePlayerCheck(beforeFen, move, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight,
     run.army, scoreBoardIds, cards, selectCategory, glassActivations);
 }
@@ -408,11 +415,13 @@ export function offerType(offer: ShopOffer): ShopItemType {
   if (offer.kind === 'recruit') return 'piece';
   return 'chaturanga';
 }
-export function offerRarity(offer: ShopOffer): ShopRarity {
-  // Original MasterCard.cs:75 True Knight, 78 True Rook; effects at 213–216 and 225–228.
-  if (offer.kind === 'piece-bonus') return 'common';
+export function offerRarity(offer: ShopOffer): ShopRarity | null {
+  if (offer.kind === 'piece-bonus' || offer.kind === 'master-card') {
+    const rarity = MASTER_CARD_REGISTRY[offer.cardId ?? (offer.kind === 'piece-bonus' ? offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill' : 'file-scholar')].rarity;
+    return rarity === 'common' || rarity === 'rare' ? rarity : null;
+  }
   if (offer.kind === 'consumable' && offer.consumable.startsWith('Cards of Chess:')) return 'rare';
-  if ((offer.kind === 'consumable' && offer.consumable.includes('Laminated')) || offer.kind === 'recruit' || offer.kind === 'master-card') return 'uncommon';
+  if ((offer.kind === 'consumable' && offer.consumable.includes('Laminated')) || offer.kind === 'recruit') return 'uncommon';
   return 'common';
 }
 function weighted<T extends string>(items: readonly T[], weight: (item: T) => number, draw: number): T | undefined {
@@ -423,11 +432,12 @@ function weighted<T extends string>(items: readonly T[], weight: (item: T) => nu
   return items.at(-1);
 }
 export function selectHierarchicalOffer(pool: readonly ShopOffer[], draws: readonly [number, number, number]): ShopOffer | undefined {
-  if (!pool.length) return undefined;
-  const types = [...new Set(pool.map(offerType))];
+  const eligible = pool.filter((offer) => offerRarity(offer) !== null);
+  if (!eligible.length) return undefined;
+  const types = [...new Set(eligible.map(offerType))];
   const type = weighted(types, (candidate) => SHOP_TYPE_WEIGHTS[candidate], draws[0])!;
-  const ofType = pool.filter((offer) => offerType(offer) === type);
-  const rarities = [...new Set(ofType.map(offerRarity))];
+  const ofType = eligible.filter((offer) => offerType(offer) === type);
+  const rarities = [...new Set(ofType.map(offerRarity).filter((rarity): rarity is ShopRarity => rarity !== null))];
   const rarity = weighted(rarities, (candidate) => SHOP_RARITY_WEIGHTS[type][candidate], draws[1])!;
   const bucket = ofType.filter((offer) => offerRarity(offer) === rarity);
   return bucket[Math.min(bucket.length - 1, Math.floor(draws[2] * bucket.length))];
@@ -826,7 +836,7 @@ export function shopOfferBlockReason(run: AnteRun, offerId: string, targetSquare
   const reasons: string[] = [];
   if (run.cash < offer.price) reasons.push(`Need $${offer.price}; you have $${run.cash}.`);
   if (offer.kind === 'piece-bonus') {
-    const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
+    const cardId: MasterCardInstance['cardId'] = offer.cardId ?? (offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill');
     if (run.masterCards.length >= 5) reasons.push('Master Card inventory is full (5/5).');
     if (run.masterCards.some((card) => card.cardId === cardId)) reasons.push('Already owned; cash and inventory are unchanged.');
   }
@@ -901,9 +911,10 @@ export function purchaseShopOffer(run: AnteRun, offerId: string, targetSquare?: 
     const card: MasterCardInstance = { id: `${offer.cardId}:${run.encounterIndex}:${offerId}`, cardId: offer.cardId };
     return { ...run, cash: run.cash - offer.price, masterCards: [...run.masterCards, card], purchasedThisShop: [...run.purchasedThisShop, offerId], message: `${offer.name} added to your ordered Master Card inventory.` };
   }
-  const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
+  const cardId: MasterCardInstance['cardId'] = offer.cardId ?? (offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill');
+  const definition = MASTER_CARD_REGISTRY[cardId];
   return { ...run, cash: run.cash - offer.price, masterCards: [...run.masterCards, { id: `${cardId}:${run.encounterIndex}`, cardId }], purchasedThisShop,
-    message: `${offer.name} purchased for $${offer.price}. Checking ${offer.piece}s gain +${offer.bonus} provisional chips.` };
+    message: `${offer.name} purchased for $${offer.price}. ${definition.description}` };
 }
 
 export function leaveShop(run: AnteRun): AnteRun {

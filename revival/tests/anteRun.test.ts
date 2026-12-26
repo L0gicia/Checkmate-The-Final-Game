@@ -299,7 +299,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const purchased = purchaseShopOffer(shop, offer.id);
     expect(purchased).toMatchObject({ cash: shop.cash, masterCards: shop.masterCards, offers: shop.offers });
     expect(purchased.message).toContain('provenance');
-    expect(offerRarity(offer)).toBe('uncommon');
+    expect(offerRarity(offer)).toBeNull();
   });
 
   it('uses the source-named Chessvolution studies only at their independently mapped targets', () => {
