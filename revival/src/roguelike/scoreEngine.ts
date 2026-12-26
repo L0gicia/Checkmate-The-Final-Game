@@ -182,7 +182,23 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
 
   const orderedPieces = [...input.pieces].sort((a, b) => (a.square ?? '').localeCompare(b.square ?? '') || (a.pieceId ?? '').localeCompare(b.pieceId ?? ''));
   const seenIds = new Set<string>();
-  const cards = input.masterCards ?? [];
+  // Resolve against one immutable inventory-order snapshot. Copy traversal follows stable IDs,
+  // keeps disabled slots in their positions, and never changes owned inventory.
+  const cards = [...(input.masterCards ?? [])];
+  const resolveTerminalEffect = (root: ScoreCardSource): { definition: MasterCardDefinition; path: readonly string[] } | undefined => {
+    const visit = (card: ScoreCardSource, visited: readonly string[]): { definition: MasterCardDefinition; path: readonly string[] } | undefined => {
+      if (card.disabled || visited.includes(card.id)) return undefined;
+      const path = [...visited, card.id];
+      const definition = MASTER_CARD_REGISTRY[card.cardId];
+      const effect = definition.effect;
+      if (effect.kind !== 'copy-right' && effect.kind !== 'copy-leftmost') return { definition, path };
+      const index = cards.indexOf(card);
+      const target = effect.kind === 'copy-right' ? cards[index + 1] : cards[0];
+      if (!target || target === card || target.disabled || !MASTER_CARD_REGISTRY[target.cardId].copyEligible || path.includes(target.id)) return undefined;
+      return visit(target, path);
+    };
+    return visit(root, []);
+  };
   const committedGlassResults = input.glassActivations;
   for (const p of orderedPieces) {
     const id = p.pieceId ?? `unidentified:${p.square ?? p.name}`;
@@ -216,21 +232,13 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
       }
       if (p.auraId === 'natural') add('piece', 'add-chips', source(`aura:${id}`), 'Natural aura', id, PIECE_AURAS.natural.chips, 0, note('Aura chips'));
       if (p.auraId === 'laminated') add('piece', 'add-multiplier', source(`aura:${id}`), 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplierBonus * MULT_SCALE, note('Aura multiplier bonus'));
-      const applyMasterCard = (card: ScoreCardSource, phase: MasterCardPhase, path: readonly string[] = []): void => {
-        if (card.disabled || path.includes(card.id)) return;
-        const definition = MASTER_CARD_REGISTRY[card.cardId];
-        const cardPath = [...path, card.id];
+      const applyMasterCard = (card: ScoreCardSource, phase: MasterCardPhase): void => {
+        const resolved = resolveTerminalEffect(card);
+        if (!resolved || masterCardPhase(resolved.definition.effect) !== phase) return;
+        const { definition, path } = resolved;
         const effect = definition.effect;
-        if (masterCardPhase(effect) !== 'copy' && masterCardPhase(effect) !== phase) return;
-        if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') {
-          const cardIndex = cards.indexOf(card);
-          const target = effect.kind === 'copy-right' ? cards[cardIndex + 1] : cards[0];
-          if (!target || target === card || target.disabled || !MASTER_CARD_REGISTRY[target.cardId].copyEligible || masterCardPhase(MASTER_CARD_REGISTRY[target.cardId].effect) !== phase || cardPath.includes(target.id)) return;
-          applyMasterCard(target, phase, cardPath);
-          return;
-        }
-        const sourceIdFor = (base: string) => `${cardPath.length > 1 ? cardPath.join('->') : base}${suffix}`;
-        const withCopyNote = (message: string) => note(cardPath.length > 1 ? `Copied by ${cardPath.slice(0, -1).join(' → ')}: ${message}` : message);
+        const sourceIdFor = (base: string) => `${path.length > 1 ? path.join('->') : base}${suffix}`;
+        const withCopyNote = (message: string) => note(path.length > 1 ? `Copied by ${path.slice(0, -1).join(' → ')}: ${message}` : message);
         if (effect.kind === 'matching-chips' && p.type === effect.piece) {
           add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, effect.amount, 0, withCopyNote(`Matching ${p.name} adds ${effect.amount} chips`));
         } else if (effect.kind === 'matching-multiplier' && p.type === effect.piece) {
@@ -251,21 +259,13 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
 
   // Whole-check Master Cards resolve once after every checker activation (including Red Head)
   // and before points rounding. They are never multiplied by checker count or retriggers.
-  const applyWholeCheckCard = (card: ScoreCardSource, path: readonly string[] = []): void => {
-    if (card.disabled || path.includes(card.id)) return;
-    const definition = MASTER_CARD_REGISTRY[card.cardId];
+  const applyWholeCheckCard = (card: ScoreCardSource): void => {
+    const resolved = resolveTerminalEffect(card);
+    if (!resolved || masterCardPhase(resolved.definition.effect) !== 'whole-check') return;
+    const { definition, path } = resolved;
     const effect = definition.effect;
-    if (masterCardPhase(effect) !== 'copy' && masterCardPhase(effect) !== 'whole-check') return;
-    const cardPath = [...path, card.id];
-    if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') {
-      const cardIndex = cards.indexOf(card);
-      const target = effect.kind === 'copy-right' ? cards[cardIndex + 1] : cards[0];
-      if (!target || target === card || target.disabled || !MASTER_CARD_REGISTRY[target.cardId].copyEligible || masterCardPhase(MASTER_CARD_REGISTRY[target.cardId].effect) !== 'whole-check' || cardPath.includes(target.id)) return;
-      applyWholeCheckCard(target, cardPath);
-      return;
-    }
-    const sourceId = cardPath.length > 1 ? cardPath.join('->') : card.id;
-    const note = cardPath.length > 1 ? `Copied by ${cardPath.slice(0, -1).join(' → ')}: ` : '';
+    const sourceId = path.length > 1 ? path.join('->') : card.id;
+    const note = path.length > 1 ? `Copied by ${path.slice(0, -1).join(' → ')}: ` : '';
     const target = `check:${category.name}`;
     if (effect.kind === 'whole-check-chips') add('whole-check', 'add-chips', sourceId, definition.name, target, effect.amount, 0, `${note}Once for this scored check`);
     else if (effect.kind === 'whole-check-multiplier') add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.amount * MULT_SCALE, `${note}Once for this scored check`);

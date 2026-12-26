@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { classifyCheckMove } from '../src/roguelike/classifyCheck';
 import { calculateCheckScore, MASTER_CARD_REGISTRY } from '../src/roguelike/scoreEngine';
-import { createAnteRun, purchaseShopOffer, recordPlayerMove, reorderMasterCard, scorePlayerCheck, type AnteRun } from '../src/roguelike/anteRun';
+import { createAnteRun, purchaseShopOffer, recordPlayerMove, reorderMasterCard, scorePlayerCheck, scorePlayerCheckForRun, type AnteRun } from '../src/roguelike/anteRun';
 import { createInitialArmy, PIECE_BASE_CHIPS } from '../src/roguelike/army';
+import { initialBossState } from '../src/roguelike/bosses';
 
 const category = (name: string) => CHECK_CATEGORIES.find((item) => item.name === name)!;
 describe('typed attributed scoring engine', () => {
@@ -151,6 +152,54 @@ describe('typed attributed scoring engine', () => {
     const cyclic = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [],
       masterCards: [card('left', 'praggnanandhaa-r'), card('right', 'judit-polgar')] });
     expect(cyclic.operations.filter((op) => op.phase === 'whole-check')).toEqual([]);
+  });
+
+  it('resolves acyclic copier chains to terminal effects in the original phase at each held slot', () => {
+    const fen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
+    const move = { from: 'a1' as const, to: 'e1' as const };
+    const chain = [
+      { id: 'copy:prag', cardId: 'praggnanandhaa-r' as const },
+      { id: 'target:tempo', cardId: 'tempo' as const },
+      { id: 'copy:judit', cardId: 'judit-polgar' as const },
+    ];
+    const base = { ...createAnteRun('copy-chain-whole', 'playing'), masterCards: chain };
+    const full = scorePlayerCheckForRun(base, fen, move, undefined, { a1: 'white:r:a1', h1: 'white:k:h1' })!;
+    expect(full.operations.filter((op) => op.phase === 'whole-check').map((op) => [op.sourceId, op.afterMultiplier - op.beforeMultiplier])).toEqual([
+      ['copy:prag->target:tempo', 3], ['target:tempo', 3], ['copy:judit->copy:prag->target:tempo', 3],
+    ]);
+    expect(full.multiplier).toBe(10);
+
+    const reordered = reorderMasterCard(reorderMasterCard(base, 'copy:judit', -1), 'copy:judit', -1);
+    expect(reordered.masterCards.map((card) => card.id)).toEqual(['copy:judit', 'copy:prag', 'target:tempo']);
+    const afterReorder = scorePlayerCheckForRun(reordered, fen, move, undefined, { a1: 'white:r:a1', h1: 'white:k:h1' })!;
+    expect(afterReorder.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId)).toEqual(['copy:prag->target:tempo', 'target:tempo']);
+    expect(afterReorder.multiplier).toBe(7);
+
+    const disabled = { ...base, encounterIndex: 2, boss: { ...initialBossState('the-cheater'), disabledMasterCardId: 'target:tempo' } };
+    const disabledScore = scorePlayerCheckForRun(disabled, fen, move, undefined, { a1: 'white:r:a1', h1: 'white:k:h1' })!;
+    expect(disabledScore.operations.filter((op) => op.phase === 'whole-check')).toEqual([]);
+
+    const cyclic = { ...base, masterCards: chain.slice(0, 1).concat(chain.slice(2)) };
+    const cycleScore = scorePlayerCheckForRun(cyclic, fen, move, undefined, { a1: 'white:r:a1', h1: 'white:k:h1' })!;
+    expect(cycleScore.operations.filter((op) => op.phase === 'whole-check')).toEqual([]);
+  });
+
+  it('resolves copied per-piece effects through acyclic chains for each eligible activation', () => {
+    const army = createInitialArmy();
+    const checkingRook = { ...army.pieces['white:r:a1'], headId: 'red' as const };
+    const withRedHead = { ...army, pieces: { ...army.pieces, 'white:r:a1': checkingRook } };
+    const result = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, withRedHead,
+      { a1: 'white:r:a1', h1: 'white:k:h1' }, [
+        { id: 'copy:prag', cardId: 'praggnanandhaa-r' },
+        { id: 'target:rook', cardId: 'rook-tempering' },
+        { id: 'copy:judit', cardId: 'judit-polgar' },
+      ])!;
+    const effects = result.operations.filter((op) => op.phase === 'master-card');
+    expect(effects.map((op) => op.sourceId)).toEqual([
+      'copy:prag->target:rook', 'target:rook', 'copy:judit->copy:prag->target:rook',
+      'copy:prag->target:rook:red-retrigger:white:r:a1', 'target:rook:red-retrigger:white:r:a1', 'copy:judit->copy:prag->target:rook:red-retrigger:white:r:a1',
+    ]);
+    expect(effects.reduce((sum, op) => sum + op.afterChips - op.beforeChips, 0)).toBe(120);
   });
 
   it('records whole-check effects in an actual scored capture transaction before mate doubling', () => {
