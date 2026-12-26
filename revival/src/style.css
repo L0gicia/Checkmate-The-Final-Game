@@ -49,3 +49,18 @@ header>.eyebrow{grid-area:brand}header>h1{grid-area:title}header>p{grid-area:int
 .owned-master-card p{flex:1}
 .master-card-order{margin-top:10px}
 @media(max-width:760px){header{grid-template-columns:minmax(0,1fr);grid-template-areas:"brand" "title" "intro" "nav" "hand";row-gap:0}header>#consumable-hand{margin-top:12px}.play.solo-live-layout>#master-card-panel{grid-column:1}}
+
+.encounter-select-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0 24px}
+.encounter-select-card{display:flex;flex-direction:column;min-width:0;gap:8px;padding:14px;background:#222a24;border:1px solid #536458}
+.encounter-select-card.current{border:2px solid #d9b862;background:linear-gradient(155deg,#303a31,#222823);box-shadow:0 6px 18px #0004}
+.encounter-select-card.completed{opacity:.72}
+.encounter-select-card.upcoming{opacity:.6;filter:saturate(.55)}
+.encounter-card-status{margin:0;color:#d2d8d2;text-transform:uppercase;letter-spacing:.1em;font-size:.68rem;font-weight:750}
+.encounter-select-card.current .encounter-card-status{color:#f0d78e}
+.encounter-select-card h3{margin:0;color:#f0e4c8;font:500 1.25rem Georgia,serif}
+.encounter-card-quota{margin:0;color:#fff;font-size:1.12rem;font-weight:750;font-variant-numeric:tabular-nums}
+.encounter-card-reward,.encounter-card-target,.encounter-card-boss,.encounter-card-lock{margin:0;color:#cbd2cc;font-size:.82rem;line-height:1.4}
+.encounter-card-reward{color:#f0d78e;font-weight:700}
+.encounter-card-boss{padding-top:8px;border-top:1px solid #56604f}
+.encounter-select-card .transition-button{width:100%;margin-top:auto}
+@media(max-width:760px){.encounter-select-grid{grid-template-columns:1fr}.encounter-select-card{padding:12px}.encounter-select-card.upcoming{display:block}}

@@ -8,9 +8,10 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
+import { encounterSelectionCards } from './roguelike/encounterSelection';
 import { readSave, createSave, serializeSave, restoreGame, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY } from './roguelike/save';
 import { buildEncounterPosition, currentPurchaseValue, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
@@ -49,6 +50,7 @@ let engineError: string | null = null;
 let engineMessage = 'Preparing the isolated local Fairy-Stockfish engine…';
 let soloEpoch = 0;
 let prepSelectedId: string | null = null;
+let prepView: 'selection' | 'setup' = 'selection';
 let prepInspectText = '';
 let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 const devConsumableBench = import.meta.env.DEV && new URLSearchParams(location.search).has('dev-consumable-bench');
@@ -366,6 +368,7 @@ function startSoloRun() {
   game = soloGame;
   engineError = engineReady ? null : engineError ?? 'The local engine needs recovery before play can continue.';
   engineMessage = engineReady ? `Ante ${run.ante} is ready. You play White.` : engineError;
+  prepView = 'selection'; prepSelectedId = null; prepInspectText = '';
   mode = 'solo'; selected = null; targets = []; pendingPromotion = null;
   document.querySelector<HTMLDivElement>('#promotion')!.hidden = true;
   update();
@@ -564,13 +567,61 @@ function renderPrepBoard(host: HTMLElement) {
   layout.append(board, sidebar); section.append(title, help, layout); host.append(section);
 }
 function renderPrepInspector() { const inspector = document.querySelector<HTMLElement>('#prep-piece-inspector'); if (inspector) inspector.textContent = prepInspectText; }
+function renderEncounterSelection(screen: HTMLElement) {
+  const next = encounterAt(run.encounterIndex);
+  transitionHeading(screen, `ANTE ${next.ante} · SELECT A BLIND`, 'Choose your next encounter');
+  const intro = document.createElement('p'); intro.className = 'transition-lead';
+  intro.textContent = 'Only the current blind is available. Clear it or skip an ordinary blind to advance; then set up your pieces before starting the game.';
+  screen.append(intro);
+  const grid = document.createElement('div'); grid.className = 'encounter-select-grid'; grid.setAttribute('aria-label', `Ante ${next.ante} encounters`);
+  for (const cardInfo of encounterSelectionCards(run.encounterIndex)) {
+    const { encounter, status } = cardInfo;
+    const card = document.createElement('article'); card.className = `encounter-select-card ${status}`;
+    const statusText = document.createElement('p'); statusText.className = 'encounter-card-status'; statusText.textContent = status === 'current' ? 'Current blind' : status === 'completed' ? 'Completed' : 'Locked';
+    const title = document.createElement('h3'); title.textContent = encounter.name;
+    const config = getEncounterEngineConfig(encounter.index);
+    const quota = document.createElement('p'); quota.className = 'encounter-card-quota'; quota.textContent = `${encounter.goal} point quota`;
+    const reward = document.createElement('p'); reward.className = 'encounter-card-reward'; reward.textContent = `$${BASE_PAYOUTS[encounter.slot]} base clear reward`;
+    const target = document.createElement('p'); target.className = 'encounter-card-target'; target.textContent = `Approx. target ${config.approximateTargetElo}${config.approximateTargetElo > 2850 ? ' · engine cap 2850' : ''}${encounter.tier === 'placeholder' ? ' · provisional ladder' : ''}`;
+    card.append(statusText, title, quota, reward, target);
+    if (encounter.slot === 2 && run.boss) {
+      const definition = bossById(run.boss.id);
+      if (definition) { const boss = document.createElement('p'); boss.className = 'encounter-card-boss'; boss.textContent = `This ante's Boss · ${definition.name}: ${definition.description}`; card.append(boss); }
+    }
+    if (status === 'current') {
+      const select = transitionButton('Select · set up pieces', 'select-encounter', () => { prepView = 'setup'; prepSelectedId = null; prepInspectText = ''; update(); focusTransition('#transition-title'); });
+      card.append(select);
+      if (encounter.slot !== 2) {
+        const skip = transitionButton(`Skip ${encounter.name}`, 'skip-ordinary-blind', () => {
+          run = skipBlind(run, `${run.seed}:skip:${run.encounterIndex}`);
+          prepView = 'selection'; prepSelectedId = null; prepInspectText = '';
+          engineMessage = run.message;
+          if (run.phase === 'prep') { soloGame = createGame(run.encounterStartFen); game = soloGame; }
+          update(); focusTransition('#transition-title');
+        });
+        skip.setAttribute('aria-label', `Skip ${encounter.name} for a random skip reward; forfeit the normal match payout`);
+        const skipNote = document.createElement('p'); skipNote.className = 'transition-note'; skipNote.textContent = 'Random skip reward · no regular clear payout.';
+        card.append(skip, skipNote);
+      } else {
+        const noSkip = document.createElement('p'); noSkip.className = 'encounter-card-lock'; noSkip.textContent = 'Boss blinds cannot be skipped.'; card.append(noSkip);
+      }
+    } else if (status === 'upcoming') {
+      const locked = document.createElement('p'); locked.className = 'encounter-card-lock'; locked.textContent = 'Available after the current blind.'; card.append(locked);
+    }
+    grid.append(card);
+  }
+  screen.append(grid);
+  if (saveNotice) { const notice = document.createElement('p'); notice.className = 'save-notice'; notice.textContent = saveNotice; screen.append(notice); }
+  screen.append(transitionButton('Restart run', 'prep-restart', () => { startSoloRun(); focusTransition('#transition-title'); }));
+}
 function renderRunTransition(screen: HTMLElement) {
   screen.replaceChildren();
   if (run.phase === 'prep') {
+    if (prepView === 'selection') { renderEncounterSelection(screen); return; }
     const next = encounterAt(run.encounterIndex);
     const cfg = getEncounterEngineConfig(next.index);
-    transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, `${next.name} preview`);
-    const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `Quota ${next.goal} · 50 White moves · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${next.tier === 'placeholder' ? 'This later-ante ladder value is a structural placeholder, not calibrated balance.' : ''}`; screen.append(detail);
+    transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, 'Set up your pieces');
+    const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `${next.name} · quota ${next.goal} · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${next.tier === 'placeholder' ? 'This later-ante ladder value is a structural placeholder, not calibrated balance.' : ''}`; screen.append(detail);
     const readiness = document.createElement('p'); readiness.className = 'transition-note'; readiness.setAttribute('role', 'status');
     readiness.textContent = engineReady ? 'Local Fairy-Stockfish is ready.' : `${engineError ?? 'Local Fairy-Stockfish is still starting.'} The encounter cannot begin until the local engine is ready.`;
     screen.append(readiness);
@@ -583,18 +634,8 @@ function renderRunTransition(screen: HTMLElement) {
     if (import.meta.env.DEV && devRecruitFixture) { const recruit = run.army.pieces['piece:17']; const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = `Development recruit QA record · phase ${run.phase} · encounter ${run.encounterIndex} · cash $${run.cash} · piece:17 ${recruit?.status ?? 'missing'} · square ${Object.entries(run.army.lineup).find(([, id]) => id === 'piece:17')?.[0] ?? 'none'} · FEN ${run.encounterStartFen}`; screen.append(fixture); }
     else if (devLivePlayFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development live-play fixture: seeded prep inventory and Glass outcome seed only. All moves, scores, engine replies, purchases and outcomes must be earned through the visible game.'; screen.append(fixture); }
     if (saveNotice) { const notice = document.createElement('p'); notice.className='save-notice'; notice.textContent=saveNotice; screen.append(notice); }
-    if (run.match !== 'Boss Blind') {
-      const skip = transitionButton(`Skip ${run.match}`, 'skip-ordinary-blind', () => {
-        run = skipBlind(run, `${run.seed}:skip:${run.encounterIndex}`);
-        engineMessage = run.message;
-        update();
-        focusTransition('#transition-title');
-      });
-      skip.setAttribute('aria-label', `Skip ${run.match} for its random skip reward; forfeit the normal match payout`);
-      const skipNote = document.createElement('p'); skipNote.className = 'transition-note'; skipNote.textContent = 'Skipping grants a random skip reward and no regular match payout. Boss blinds cannot be skipped.';
-      screen.append(skip, skipNote);
-    }
-    screen.append(transitionButton('Begin encounter', 'begin-encounter', () => { if (!canBeginEncounter(engineReady, saveInvalid)) { update(); focusTransition('#transition-title'); return; } run=beginEncounter(run); if (run.phase !== 'playing') { update(); return; } soloEpoch += 1; soloGame=createGame(run.encounterStartFen); game=soloGame; engineError=null; engineMessage=run.message; update(); focusTransition('#run-hud-heading'); }, !canBeginEncounter(engineReady, saveInvalid)));
+    screen.append(transitionButton('Back to encounter selection', 'back-to-encounters', () => { prepView = 'selection'; prepSelectedId = null; prepInspectText = ''; update(); focusTransition('#transition-title'); }));
+    screen.append(transitionButton('Start match', 'begin-encounter', () => { if (!canBeginEncounter(engineReady, saveInvalid)) { update(); focusTransition('#transition-title'); return; } run=beginEncounter(run); if (run.phase !== 'playing') { update(); return; } soloEpoch += 1; soloGame=createGame(run.encounterStartFen); game=soloGame; engineError=null; engineMessage=run.message; update(); focusTransition('#run-hud-heading'); }, !canBeginEncounter(engineReady, saveInvalid)));
     screen.append(transitionButton('Restart run', 'prep-restart', () => { startSoloRun(); focusTransition('#transition-title'); }));
     return;
   }
@@ -744,7 +785,7 @@ function renderRunTransition(screen: HTMLElement) {
   }
   screen.append(protectedSlots);
   const continueText = run.encounterIndex === CONFIGURED_ENCOUNTER_COUNT - 1 ? 'Finish Run' : 'Leave shop · preview next encounter';
-  screen.append(transitionButton(continueText, 'leave-shop', () => { run = leaveShop(run); if (run.phase === 'prep') { soloGame = createGame(run.encounterStartFen); game = soloGame; } update(); focusTransition('#transition-title'); }));
+  screen.append(transitionButton(continueText, 'leave-shop', () => { run = leaveShop(run); if (run.phase === 'prep') { prepView = 'selection'; prepSelectedId = null; prepInspectText = ''; soloGame = createGame(run.encounterStartFen); game = soloGame; } update(); focusTransition('#transition-title'); }));
 }
 
 function renderLab() {
