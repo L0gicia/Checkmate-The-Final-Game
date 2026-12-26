@@ -1,5 +1,12 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Pregame setup and live inventory layout — checkpoint in progress
+
+- The redundant pregame White Army roster list is removed. The interactive 64-square setup board, select/swap/reposition behavior, accessible piece IDs/chip/modifier labels, and inspector stay in place. Actual app UI still showed and selected the a1 rook; its inspector retained the stable ID and chip/modifier details.
+- During solo play, the shared consumable hand is placed at the upper right of the header on desktop. Master Cards now occupy a full-width row across the top of the play area and display in trigger order; Earlier/Later controls change the durable trigger order and are keyboard-focusable. They affect the next score and do not change card effects.
+- Actual desktop browser check used the pregame entry and a clearly labeled dev-only live inventory fixture. The fixture showed three cards at the top and one consumable at top right. Mouse click reordered True Rook from trigger 1 to 2; Enter on its focused Later button moved it to trigger 3. Engine was not ready in this dev server, so no engine move or scoring activation is claimed. A narrowed native Chromium window could not be inspected because its accessibility provider was unavailable; phone/touch layout remains unverified.
+- Added reducer coverage for stable instance-ID reordering, rejected boundary/unknown-card movement, and nonmutation of the original run. Focused tests (29 passing), typecheck, build and diff check pass. The encounter-selection and cash-out/shop visual requests are subsequent sequential work, not implemented by this checkpoint.
+
 ## Standalone consumable QA bench — current checkpoint
 
 - Starting head: `a94d26a673171606fa8a4cc6aeed972878b80838`. The 22-item bench now has exact reducer-effect assertions, including category levels, modifiers, cash and destroyed identities, two distinct Apocalypse clones and placement, paid recruitment identity/attributes, and exact Strategy Card acquisition. A replayed event ID must return the already-committed run unchanged. Unavailable legacy items remain held without mutating cash/roster or consuming an event.

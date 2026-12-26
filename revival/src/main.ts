@@ -12,7 +12,7 @@ import { CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMI
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { readSave, createSave, serializeSave, restoreGame, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY } from './roguelike/save';
-import { buildEncounterPosition, currentPurchaseValue, deployedCount, legalDeploySquares, rosterCount } from './roguelike/army';
+import { buildEncounterPosition, currentPurchaseValue, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
 import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
 import { roadmapPosition } from './roguelike/roadmap';
@@ -48,7 +48,6 @@ let engineBusy = false;
 let engineError: string | null = null;
 let engineMessage = 'Preparing the isolated local Fairy-Stockfish engine…';
 let soloEpoch = 0;
-let masterCardSort: 'name' | 'effect' = 'name';
 let prepSelectedId: string | null = null;
 let prepInspectText = '';
 let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
@@ -423,21 +422,21 @@ function renderSolo() {
   panel.hidden = mode !== 'solo';
   const play = document.querySelector<HTMLElement>('.play')!;
   const screen = document.querySelector<HTMLElement>('#run-transition-screen')!;
+  const masterPanel = document.querySelector<HTMLElement>('#master-card-panel')!;
   const leftRail = document.querySelector<HTMLElement>('#run-left-rail')!;
   const boardTurn = document.querySelector<HTMLElement>('.board-turn-strip')!;
-  if (mode !== 'solo') { play.classList.remove('transition-open', 'solo-live-layout'); screen.hidden = true; leftRail.hidden = true; boardTurn.hidden = false; return; }
+  if (mode !== 'solo') { play.classList.remove('transition-open', 'solo-live-layout'); screen.hidden = true; leftRail.hidden = true; masterPanel.hidden = true; boardTurn.hidden = false; return; }
   const transitionVisible = run.phase === 'prep' || run.phase === 'cashout' || run.phase === 'shop' || run.phase === 'pack' || run.phase === 'won';
   play.classList.toggle('transition-open', transitionVisible);
   play.classList.toggle('solo-live-layout', !transitionVisible);
   screen.hidden = !transitionVisible;
+  masterPanel.hidden = transitionVisible;
   leftRail.hidden = transitionVisible;
   boardTurn.hidden = transitionVisible;
   if (transitionVisible) { renderRunTransition(screen); return; }
   const config = getEncounterEngineConfig(run.encounterIndex);
   const hud = document.querySelector<HTMLElement>('#run-hud')!;
   hud.hidden = false;
-  const masterPanel = document.querySelector<HTMLElement>('#master-card-panel')!;
-  masterPanel.hidden = false;
   document.querySelector<HTMLElement>('#engine-station-heading')!.textContent = config.tierName;
   document.querySelector<HTMLElement>('#engine-strength')!.textContent = opponentSettingLabel(config);
   document.querySelector<HTMLElement>('#engine-message')!.textContent = engineMessage;
@@ -469,14 +468,9 @@ function renderSolo() {
 }
 
 function renderMasterCards() {
-  const panel = document.querySelector<HTMLElement>('#master-card-panel')!;
-  const select = document.querySelector<HTMLSelectElement>('#master-card-sort')!;
   const list = document.querySelector<HTMLElement>('#master-card-list')!;
   document.querySelector<HTMLElement>('#master-cards-heading')!.textContent = `Master Cards · ${run.masterCards.length}/5`;
-  select.value = masterCardSort;
-  select.onchange = () => { masterCardSort = select.value as 'name' | 'effect'; renderMasterCards(); document.querySelector<HTMLSelectElement>('#master-card-sort')?.focus(); };
-  const cards = run.masterCards.map((owned, triggerIndex) => ({ owned, triggerIndex, name: MASTER_CARD_DEFINITIONS[owned.cardId].name, effect: MASTER_CARD_DEFINITIONS[owned.cardId].description }))
-    .sort((a, b) => masterCardSort === 'name' ? a.name.localeCompare(b.name) : a.effect.localeCompare(b.effect));
+  const cards = run.masterCards.map((owned, triggerIndex) => ({ owned, triggerIndex, name: MASTER_CARD_DEFINITIONS[owned.cardId].name, effect: MASTER_CARD_DEFINITIONS[owned.cardId].description }));
   list.replaceChildren();
   if (!cards.length) { const empty = document.createElement('p'); empty.className = 'master-card-empty'; empty.textContent = 'No Master Cards yet · find them in the market.'; list.append(empty); return; }
   for (const item of cards) {
@@ -589,17 +583,6 @@ function renderRunTransition(screen: HTMLElement) {
     if (import.meta.env.DEV && devRecruitFixture) { const recruit = run.army.pieces['piece:17']; const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = `Development recruit QA record · phase ${run.phase} · encounter ${run.encounterIndex} · cash $${run.cash} · piece:17 ${recruit?.status ?? 'missing'} · square ${Object.entries(run.army.lineup).find(([, id]) => id === 'piece:17')?.[0] ?? 'none'} · FEN ${run.encounterStartFen}`; screen.append(fixture); }
     else if (devLivePlayFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development live-play fixture: seeded prep inventory and Glass outcome seed only. All moves, scores, engine replies, purchases and outcomes must be earned through the visible game.'; screen.append(fixture); }
     if (saveNotice) { const notice = document.createElement('p'); notice.className='save-notice'; notice.textContent=saveNotice; screen.append(notice); }
-    const roster = document.createElement('section'); roster.className = 'army-prep'; roster.setAttribute('aria-label', 'Persistent White army');
-    const rosterHeading = document.createElement('h3'); rosterHeading.textContent = `White army · ${rosterCount(run.army)}/${run.army.rosterCapacity} roster · ${deployedCount(run.army)}/${run.army.deployCapacity} deployed`; roster.append(rosterHeading);
-    const rosterHelp = document.createElement('p'); rosterHelp.textContent = 'Piece IDs and chip values persist. Captured pieces return between encounters; sold or destroyed pieces do not.'; roster.append(rosterHelp);
-    const entries = Object.values(run.army.pieces).filter((piece) => piece.status !== 'sold' && piece.status !== 'destroyed').sort((a,b) => a.id.localeCompare(b.id));
-    for (const piece of entries) {
-      const square = Object.entries(run.army.lineup).find(([, id]) => id === piece.id)?.[0];
-      const row = document.createElement('article'); row.className = 'army-piece-row';
-      const info = document.createElement('p'); info.textContent = `${piece.id} · ${piece.type.toUpperCase()} · ${piece.baseChips} base chips${piece.modifierIds.length ? ` · ${piece.modifierIds.join(', ')}` : ''} · ${square ? `deployed at ${square}` : 'captured'}`; row.append(info);
-      roster.append(row);
-    }
-    screen.append(roster);
     if (run.match !== 'Boss Blind') {
       const skip = transitionButton(`Skip ${run.match}`, 'skip-ordinary-blind', () => {
         run = skipBlind(run, `${run.seed}:skip:${run.encounterIndex}`);
@@ -897,6 +880,18 @@ try {
     const base = createAnteRun('dev-preview-live-hand');
     run = { ...base, phase: 'playing', turn: 'player', consumables: ['Chessvolution: Chaturanji Study'], message: 'Development integration fixture: try the non-board-changing study on a stable White turn. No human match result is represented.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
+  } else if (import.meta.env.DEV && search.has('dev-preview-live-inventory')) {
+    devPreviewSeeded = true;
+    const seed = 'dev-preview-live-inventory';
+    const base = createAnteRun(seed);
+    run = { ...base, phase: 'playing', turn: 'player', masterCards: [
+      { id: `${seed}:rook`, cardId: 'rook-tempering' },
+      { id: `${seed}:capture`, cardId: 'capture-focus' },
+      { id: `${seed}:file`, cardId: 'file-scholar' },
+    ], consumables: ['Chessvolution: Chaturanji Study'], heldConsumableIds: [`${seed}:held:study`], nextHeldConsumableSerial: 1,
+      message: 'Development-only layout fixture: owned Master Cards and one held study are present to verify their in-game arrangement. No score or match outcome is preloaded.' };
+    soloGame = createGame(run.encounterStartFen); game = soloGame;
+    history.replaceState(null, '', location.pathname);
   } else if (import.meta.env.DEV && search.has('dev-preview-sparse-board')) {
     mode = 'practice';
     const mirrored = search.get('dev-preview-sparse-board') === 'mirror';

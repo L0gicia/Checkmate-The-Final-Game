@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, eligiblePackConsumables, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, selectHierarchicalOffer,
-  beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, pieceChipBonus, purchaseShopOffer, sellMasterCard,
+  beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, pieceChipBonus, purchaseShopOffer, reorderMasterCard, sellMasterCard,
   recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable, consumableUseReason, repositionRunPiece,
   type Consumable,
 } from '../src/roguelike/anteRun';
@@ -18,6 +18,19 @@ const clearedSmall = (startingCash = 0, movesLeft = 40) => engineReply({ ...crea
 const shopAfterSmall = (startingCash = 0, movesLeft = 40) => continueCashOut(clearedSmall(startingCash, movesLeft));
 
 describe('Small → Big → Boss run and shop transactions', () => {
+  it('reorders owned Master Cards by instance ID and leaves scoring order unchanged on rejected moves', () => {
+    const run = { ...createAnteRun('master-order', 'playing'), masterCards: [
+      { id: 'master:rook', cardId: 'rook-tempering' as const },
+      { id: 'master:capture', cardId: 'capture-focus' as const },
+      { id: 'master:file', cardId: 'file-scholar' as const },
+    ] };
+    const moved = reorderMasterCard(run, 'master:capture', -1);
+    expect(moved.masterCards.map((card) => card.id)).toEqual(['master:capture', 'master:rook', 'master:file']);
+    expect(run.masterCards.map((card) => card.id)).toEqual(['master:rook', 'master:capture', 'master:file']);
+    expect(reorderMasterCard(moved, 'missing', 1)).toBe(moved);
+    expect(reorderMasterCard(moved, 'master:capture', -1)).toBe(moved);
+  });
+
   it('uses two ordinary offers, source default reroll price, and the declared type weights', () => {
     const shop = shopAfterSmall(20);
     expect(shop.offers).toHaveLength(2);

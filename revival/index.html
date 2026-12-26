@@ -32,6 +32,11 @@
     <div id="field-guide-entries" class="field-guide-entries"></div>
   </dialog>
   <section class="play">
+    <section id="master-card-panel" class="master-card-panel" aria-labelledby="master-cards-heading" hidden>
+      <div class="master-card-title"><h2 id="master-cards-heading">Master Cards</h2></div>
+      <p class="master-card-order-help">Scoring follows the order shown. Use Earlier or Later to change trigger order; changes take effect on the next score.</p>
+      <div id="master-card-list" class="master-card-list"></div>
+    </section>
     <aside id="run-left-rail" class="run-left-rail" hidden aria-label="Run score and inventory">
       <section class="engine-station" aria-labelledby="engine-station-heading">
         <div class="eyebrow">LOCAL OPPONENT</div><h2 id="engine-station-heading">Opening Lessons</h2>
@@ -44,15 +49,6 @@
           <p>Extract this ZIP first. Fairy-Stockfish needs the app-scoped isolation worker. Double-click <code>Start-Checkmate.bat</code> on Windows or <code>Start-Checkmate.command</code> on macOS/Linux. Or follow the local-only steps in <a href="./PORTABLE-README.txt">PORTABLE-README.txt</a>.</p>
         </div>
         <p class="engine-settings"><a href="./unregister-isolation.html">Remove this app’s isolation worker</a></p>
-      </section>
-      <section id="master-card-panel" class="master-card-panel" aria-labelledby="master-cards-heading" hidden>
-        <div class="master-card-title"><h2 id="master-cards-heading">Master Cards</h2>
-          <label for="master-card-sort">Display sort
-            <select id="master-card-sort"><option value="name">Name</option><option value="effect">Effect</option></select>
-          </label>
-        </div>
-        <p class="master-card-order-help">Scoring follows trigger order. Use Earlier or Later on a card to change it; display sort does not change effects.</p>
-        <div id="master-card-list" class="master-card-list"></div>
       </section>
       <section id="run-hud" class="run-hud" aria-labelledby="run-hud-heading" hidden>
         <div class="eyebrow">ANTE 1 · CURRENT BLIND</div>

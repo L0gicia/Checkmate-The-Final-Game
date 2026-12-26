@@ -36,3 +36,16 @@
 .prep-square{position:relative}
 .prep-square .piece-marker{width:17%;height:17%;min-width:10px;min-height:10px}
 .market-card-art{font-size:5rem;text-shadow:0 3px 0 #1b211c,0 6px 12px #000b;-webkit-text-stroke:1px #f6edcb}
+
+/* Run inventory and trigger order stay in view while playing. */
+header{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,360px);grid-template-areas:"brand hand" "title hand" "intro hand" "nav hand";column-gap:24px;row-gap:0;align-items:start}
+header>.eyebrow{grid-area:brand}header>h1{grid-area:title}header>p{grid-area:intro}header>.mode-switch{grid-area:nav}header>#consumable-hand{grid-area:hand;width:100%;margin:0;align-self:start}
+#master-card-panel[hidden]{display:none}
+.play.solo-live-layout>#master-card-panel{grid-column:1/-1;min-height:0}
+.master-card-title{justify-content:flex-start}
+.master-card-list{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));align-items:stretch}
+.owned-master-card{display:flex;flex-direction:column;min-width:0;min-height:120px}
+.owned-master-card h3{font-size:.9rem}
+.owned-master-card p{flex:1}
+.master-card-order{margin-top:10px}
+@media(max-width:760px){header{grid-template-columns:minmax(0,1fr);grid-template-areas:"brand" "title" "intro" "nav" "hand";row-gap:0}header>#consumable-hand{margin-top:12px}.play.solo-live-layout>#master-card-panel{grid-column:1}}
