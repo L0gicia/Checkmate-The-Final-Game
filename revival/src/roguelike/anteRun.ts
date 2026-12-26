@@ -352,8 +352,11 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
     ];
     return [{ name: `${piece.type.toUpperCase()} on ${square}${pieceId ? ` · ${pieceId}` : ' (provisional)'}`, type: piece.type, chips, ...(extraChipBonuses.length ? { extraChipBonuses } : {}), ...(pieceId ? { pieceId, square } : {}), ...(instance?.editionId ?? instance?.modifierIds.includes('tempered') ? { editionId: (instance?.editionId ?? 'tempered') as 'tempered' } : {}), ...(instance?.auraId ? { auraId: instance.auraId } : {}), ...(instance?.headId ? { headId: instance.headId } : {}) }];
   });
+  const blackKingSquare = after.findPiece({ type: 'k', color: 'b' })[0];
   return calculateCheckScore({ category, tags: classified.tags, level: levels[category.name] ?? 1, pieces, masterCards, captureLevel: levels['Capture Bonus'] ?? levels['Capture Check'] ?? 1,
-    checkmate: after.isCheckmate(), ...(whiteMoveNumber !== undefined ? { whiteMoveNumber } : {}), ...(checkingMoveNumber !== undefined ? { checkingMoveNumber } : {}), ...(glassActivations !== undefined ? { glassActivations } : {}) });
+    checkmate: after.isCheckmate(), boardPosition: { movedPieceSquare: classified.move.to, blackKingSquare,
+      actualCheckers: classified.checkers.flatMap((square) => { const piece = after.get(square); return piece ? [{ square, type: piece.type }] : []; }) },
+    ...(whiteMoveNumber !== undefined ? { whiteMoveNumber } : {}), ...(checkingMoveNumber !== undefined ? { checkingMoveNumber } : {}), ...(glassActivations !== undefined ? { glassActivations } : {}) });
 }
 
 /** Score a legal check with only the currently revealed Boss's approved policy. */
@@ -372,8 +375,9 @@ export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { 
   const whiteMoveNumber = run.moveAllowance - run.movesLeft + 1;
   const currentWhiteMoveNumber = Number.isSafeInteger(whiteMoveNumber) && whiteMoveNumber >= 1 && whiteMoveNumber <= run.moveAllowance ? whiteMoveNumber : undefined;
   // Four opportunities are initialized per blind and every legal check spends one, even if suppressed.
-  const checkingMoveNumber = 5 - run.checksLeft;
-  const currentCheckingMoveNumber = Number.isSafeInteger(checkingMoveNumber) && checkingMoveNumber >= 1 && checkingMoveNumber <= 4 ? checkingMoveNumber : undefined;
+  const startingCheckAllowance = bossCheckAllowance(run.encounterIndex, run.boss?.id);
+  const checkingMoveNumber = startingCheckAllowance - run.checksLeft + 1;
+  const currentCheckingMoveNumber = Number.isSafeInteger(checkingMoveNumber) && checkingMoveNumber >= 1 && checkingMoveNumber <= startingCheckAllowance ? checkingMoveNumber : undefined;
   return scorePlayerCheck(beforeFen, move, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight,
     run.army, scoreBoardIds, cards, selectCategory, glassActivations, currentWhiteMoveNumber, currentCheckingMoveNumber);
 }

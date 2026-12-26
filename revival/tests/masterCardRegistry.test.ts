@@ -45,6 +45,12 @@ describe('typed Master Card registry integration', () => {
       ['closing-blow', 'Closing Blow', 'Adds 5 multiplier on White’s third or fourth checking move.'],
       ['opening-salvo', 'Opening Salvo', 'Adds 15 chips and 3 multiplier on White moves 1 through 10.'],
       ['patience', 'Patience', 'Adds 20 chips and 4 multiplier on White move 20 onward.'],
+      ['center-control', 'Center Control', 'Adds 15 chips and 3 multiplier when the moved piece lands in the extended center c3–f6.'],
+      ['edge-raider', 'Edge Raider', 'Adds 15 chips and 3 multiplier when an actual checking piece is on the outer rim.'],
+      ['enemy-territory', 'Enemy Territory', 'Adds 20 chips when an actual checking piece is on Black’s half, ranks 5–8.'],
+      ['long-shot', 'Long Shot', 'Adds 25 chips and 3 multiplier when an actual checking slider is at least 4 squares from Black’s King by Chebyshev distance.'],
+      ['point-blank-check', 'Point-Blank Check', 'Adds 20 chips and 4 multiplier when an actual checking piece is adjacent to Black’s King.'],
+      ['knight-on-the-rim', 'Knight on the Rim', 'Each participating Knight activation on the outer rim adds 30 chips and 5 multiplier.'],
     ] as const;
     const guide = buildFieldGuideEntries();
     for (const [id, name, description] of cards) {
@@ -59,7 +65,7 @@ describe('typed Master Card registry integration', () => {
       if (restored.kind === 'valid') expect(restored.value.run.masterCards[0].cardId).toBe(id);
       const entry = guide.find((item) => item.id === `master-${id}`);
       expect(entry).toMatchObject({ name, effect: description, risk: expect.stringContaining('Rarity: common. Buy $4; sell exact instance for $2.'), status: 'live' });
-      expect(entry?.timing).toContain(id.includes('square-maestro') ? 'matching participating checker' : id === 'checkmate-flourish' ? 'actual legal checkmate' : 'once per scored check');
+      expect(entry?.timing).toContain(id.includes('square-maestro') || id === 'knight-on-the-rim' ? 'participating' : id === 'checkmate-flourish' ? 'actual legal checkmate' : 'once per scored check');
     }
   });
 });

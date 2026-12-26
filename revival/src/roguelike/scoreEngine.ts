@@ -1,6 +1,6 @@
 import type { CheckCategory, PieceChipInput } from './checkScore';
 import type { CheckTag } from './classifyCheck';
-import type { PieceSymbol } from 'chess.js';
+import type { PieceSymbol, Square } from 'chess.js';
 
 export type PieceEditionId = 'tempered' | 'glass' | 'plastic';
 export type PieceAuraId = 'natural' | 'laminated';
@@ -21,6 +21,8 @@ export type MasterCardEffect =
   | { readonly kind: 'white-move-parity-bonus'; readonly parity: 'even' | 'odd'; readonly chips: number; readonly multiplier: number }
   | { readonly kind: 'checking-move-index-bonus'; readonly indices: readonly number[]; readonly chips: number; readonly multiplier: number }
   | { readonly kind: 'white-move-range-bonus'; readonly from: number; readonly through?: number; readonly chips: number; readonly multiplier: number }
+  | { readonly kind: 'board-position-bonus'; readonly trigger: 'moved-piece-center' | 'actual-checker-rim' | 'actual-checker-black-half' | 'actual-slider-long-shot' | 'actual-checker-point-blank'; readonly chips: number; readonly multiplier: number }
+  | { readonly kind: 'knight-rim-bonus'; readonly chips: number; readonly multiplier: number }
   | { readonly kind: 'copy-right' | 'copy-leftmost' }
   | { readonly kind: 'legacy-discovered-multiplier'; readonly amount: number }
   | { readonly kind: 'legacy-capture-chip-factor'; readonly factor: number };
@@ -103,6 +105,10 @@ function squareColor(square?: string): 'light' | 'dark' | undefined {
   const rank = Number(square[1]);
   return (file + rank) % 2 === 0 ? 'light' : 'dark'; // a1 is dark.
 }
+function isOuterRim(square?: string): boolean { return !!square && (/^[ah][1-8]$/.test(square) || /^[a-h][18]$/.test(square)); }
+function chebyshevDistance(a: Square, b: Square): number {
+  return Math.max(Math.abs(a.charCodeAt(0) - b.charCodeAt(0)), Math.abs(Number(a[1]) - Number(b[1])));
+}
 
 export const PIECE_EDITIONS = {
   tempered: { label: 'Tempered', chips: 2 },
@@ -147,6 +153,12 @@ export const MASTER_CARD_REGISTRY = Object.freeze({
   'closing-blow': { name: 'Closing Blow', description: 'Adds 5 multiplier on White’s third or fourth checking move.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved timing Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'checking-move-index-bonus', indices: [3, 4], chips: 0, multiplier: 5 } },
   'opening-salvo': { name: 'Opening Salvo', previousNames: ['Opening Gambit'], description: 'Adds 15 chips and 3 multiplier on White moves 1 through 10.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved timing Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'white-move-range-bonus', from: 1, through: 10, chips: 15, multiplier: 3 } },
   patience: { name: 'Patience', previousNames: ['Endgame Patience'], description: 'Adds 20 chips and 4 multiplier on White move 20 onward.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved timing Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'white-move-range-bonus', from: 20, chips: 20, multiplier: 4 } },
+  'center-control': { name: 'Center Control', description: 'Adds 15 chips and 3 multiplier when the moved piece lands in the extended center c3–f6.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-position Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-position-bonus', trigger: 'moved-piece-center', chips: 15, multiplier: 3 } },
+  'edge-raider': { name: 'Edge Raider', description: 'Adds 15 chips and 3 multiplier when an actual checking piece is on the outer rim.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-position Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-position-bonus', trigger: 'actual-checker-rim', chips: 15, multiplier: 3 } },
+  'enemy-territory': { name: 'Enemy Territory', description: 'Adds 20 chips when an actual checking piece is on Black’s half, ranks 5–8.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-position Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-position-bonus', trigger: 'actual-checker-black-half', chips: 20, multiplier: 0 } },
+  'long-shot': { name: 'Long Shot', previousNames: ['Long-Range Sniper'], description: 'Adds 25 chips and 3 multiplier when an actual checking slider is at least 4 squares from Black’s King by Chebyshev distance.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-position Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-position-bonus', trigger: 'actual-slider-long-shot', chips: 25, multiplier: 3 } },
+  'point-blank-check': { name: 'Point-Blank Check', description: 'Adds 20 chips and 4 multiplier when an actual checking piece is adjacent to Black’s King.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-position Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-position-bonus', trigger: 'actual-checker-point-blank', chips: 20, multiplier: 4 } },
+  'knight-on-the-rim': { name: 'Knight on the Rim', previousNames: ["Knight's Rim Joke"], description: 'Each participating Knight activation on the outer rim adds 30 chips and 5 multiplier.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-position Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'knight-rim-bonus', chips: 30, multiplier: 5 } },
   'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-discovered-multiplier', amount: 2 } },
   'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-capture-chip-factor', factor: 1.5 } },
 } as const satisfies Readonly<Record<string, MasterCardDefinition>>);
@@ -159,7 +171,7 @@ type MasterCardPhase = 'piece' | 'whole-check' | 'copy';
 function masterCardPhase(effect: MasterCardEffect): MasterCardPhase {
   if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') return 'copy';
   if (effect.kind === 'square-color-bonus') return 'piece';
-  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' ? 'whole-check' : 'piece';
+  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'board-position-bonus' ? 'whole-check' : 'piece';
 }
 
 export interface ScoreEngineInput {
@@ -173,6 +185,7 @@ export interface ScoreEngineInput {
   readonly checkmate?: boolean;
   readonly whiteMoveNumber?: number;
   readonly checkingMoveNumber?: number;
+  readonly boardPosition?: { readonly movedPieceSquare: Square; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[] };
 }
 
 /** Pure ordered calculation. Card inventory/order is input data; no event, cash or RNG is consumed. */
@@ -277,6 +290,9 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
         } else if (effect.kind === 'square-color-bonus' && squareColor(p.square) === effect.color) {
           add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, effect.chips, 0, withCopyNote(`${p.square} is a ${effect.color} square; checker activation bonus`));
           add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, effect.multiplier * MULT_SCALE, withCopyNote(`${p.square} is a ${effect.color} square; checker activation bonus`));
+        } else if (effect.kind === 'knight-rim-bonus' && p.type === 'n' && isOuterRim(p.square)) {
+          add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, effect.chips, 0, withCopyNote(`${p.square} Knight is on the outer rim; checker activation bonus`));
+          add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, effect.multiplier * MULT_SCALE, withCopyNote(`${p.square} Knight is on the outer rim; checker activation bonus`));
         }
       };
       for (const card of cards) applyMasterCard(card, 'piece');
@@ -317,6 +333,21 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     } else if (effect.kind === 'white-move-range-bonus' && Number.isSafeInteger(input.whiteMoveNumber) && input.whiteMoveNumber! >= effect.from && (effect.through === undefined || input.whiteMoveNumber! <= effect.through)) {
       if (effect.chips) add('whole-check', 'add-chips', sourceId, definition.name, target, effect.chips, 0, `${note}White move ${input.whiteMoveNumber} is in range`);
       if (effect.multiplier) add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * MULT_SCALE, `${note}White move ${input.whiteMoveNumber} is in range`);
+    } else if (effect.kind === 'board-position-bonus' && input.boardPosition) {
+      const { movedPieceSquare, blackKingSquare, actualCheckers } = input.boardPosition;
+      const matches = effect.trigger === 'moved-piece-center'
+        ? 'cdef'.includes(movedPieceSquare[0]) && Number(movedPieceSquare[1]) >= 3 && Number(movedPieceSquare[1]) <= 6
+        : effect.trigger === 'actual-checker-rim'
+          ? actualCheckers.some(({ square }) => isOuterRim(square))
+          : effect.trigger === 'actual-checker-black-half'
+            ? actualCheckers.some(({ square }) => Number(square[1]) >= 5)
+            : effect.trigger === 'actual-slider-long-shot'
+              ? actualCheckers.some(({ square, type }) => ['b', 'r', 'q'].includes(type) && chebyshevDistance(square, blackKingSquare) >= 4)
+              : actualCheckers.some(({ square }) => chebyshevDistance(square, blackKingSquare) === 1);
+      if (matches) {
+        if (effect.chips) add('whole-check', 'add-chips', sourceId, definition.name, target, effect.chips, 0, `${note}Actual check position qualifies: ${effect.trigger}`);
+        if (effect.multiplier) add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * MULT_SCALE, `${note}Actual check position qualifies: ${effect.trigger}`);
+      }
     }
   };
   for (const card of cards) applyWholeCheckCard(card);

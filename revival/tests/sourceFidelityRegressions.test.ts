@@ -25,7 +25,7 @@ describe('source and owner fidelity regressions', () => {
   });
   it('anchors the first True/False cohort and Rare copiers in the typed Master Card registry', () => {
     expect(Object.keys(MASTER_CARD_REGISTRY).filter((id) => MASTER_CARD_REGISTRY[id as keyof typeof MASTER_CARD_REGISTRY].status === 'eligible')).toEqual([
-      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar','tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check','pawns-ambition','drawbridge','checkmate-flourish','light-square-maestro','dark-square-maestro','even-tempo','odd-tempo','first-strike','closing-blow','opening-salvo','patience',
+      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar','tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check','pawns-ambition','drawbridge','checkmate-flourish','light-square-maestro','dark-square-maestro','even-tempo','odd-tempo','first-strike','closing-blow','opening-salvo','patience','center-control','edge-raider','enemy-territory','long-shot','point-blank-check','knight-on-the-rim',
     ]);
     expect(MASTER_CARD_REGISTRY['rook-tempering']).toMatchObject({ rarity: 'common', price: 4, sellPrice: 2, source: 'MasterCard.cs:31–50,78; effect 225–228' });
     expect(MASTER_CARD_REGISTRY['true-pawn'].effect).toEqual({ kind: 'matching-chips', piece: 'p', amount: 50 });
@@ -45,8 +45,14 @@ describe('source and owner fidelity regressions', () => {
     expect(MASTER_CARD_REGISTRY['closing-blow'].effect).toEqual({ kind: 'checking-move-index-bonus', indices: [3, 4], chips: 0, multiplier: 5 });
     expect(MASTER_CARD_REGISTRY['opening-salvo']).toMatchObject({ previousNames: ['Opening Gambit'], effect: { kind: 'white-move-range-bonus', from: 1, through: 10, chips: 15, multiplier: 3 } });
     expect(MASTER_CARD_REGISTRY.patience).toMatchObject({ previousNames: ['Endgame Patience'], effect: { kind: 'white-move-range-bonus', from: 20, chips: 20, multiplier: 4 } });
+    expect(MASTER_CARD_REGISTRY['center-control'].effect).toMatchObject({ kind: 'board-position-bonus', trigger: 'moved-piece-center', chips: 15, multiplier: 3 });
+    expect(MASTER_CARD_REGISTRY['edge-raider'].effect).toMatchObject({ kind: 'board-position-bonus', trigger: 'actual-checker-rim', chips: 15, multiplier: 3 });
+    expect(MASTER_CARD_REGISTRY['enemy-territory'].effect).toMatchObject({ kind: 'board-position-bonus', trigger: 'actual-checker-black-half', chips: 20, multiplier: 0 });
+    expect(MASTER_CARD_REGISTRY['long-shot']).toMatchObject({ previousNames: ['Long-Range Sniper'], effect: { kind: 'board-position-bonus', trigger: 'actual-slider-long-shot', chips: 25, multiplier: 3 } });
+    expect(MASTER_CARD_REGISTRY['point-blank-check'].effect).toMatchObject({ kind: 'board-position-bonus', trigger: 'actual-checker-point-blank', chips: 20, multiplier: 4 });
+    expect(MASTER_CARD_REGISTRY['knight-on-the-rim']).toMatchObject({ previousNames: ["Knight's Rim Joke"], effect: { kind: 'knight-rim-bonus', chips: 30, multiplier: 5 } });
     expect(Object.entries(MASTER_CARD_REGISTRY).filter(([, definition]) => definition.copyEligible).map(([id]) => id)).toEqual([
-      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar','tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check','pawns-ambition','drawbridge','checkmate-flourish','light-square-maestro','dark-square-maestro','even-tempo','odd-tempo','first-strike','closing-blow','opening-salvo','patience',
+      'rook-tempering','knight-drill','true-pawn','true-bishop','true-queen','false-pawn','false-knight','false-bishop','false-rook','false-queen','praggnanandhaa-r','judit-polgar','tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check','pawns-ambition','drawbridge','checkmate-flourish','light-square-maestro','dark-square-maestro','even-tempo','odd-tempo','first-strike','closing-blow','opening-salvo','patience','center-control','edge-raider','enemy-territory','long-shot','point-blank-check','knight-on-the-rim',
     ]);
     expect(offerRarity(SHOP_OFFERS.find((offer) => offer.id === 'praggnanandhaa-r')!)).toBe('rare');
     expect(CATALOG_PROVENANCE['false-queen']).toMatchObject({ provenance: 'source-supported', status: 'eligible', priceConfidence: 'source', rarity: 'common', rarityConfidence: 'source' });
@@ -131,6 +137,7 @@ describe('source and owner fidelity regressions', () => {
       'tempo','sharp-eye','direct-pressure','hidden-blade','twin-strike','captured-spoils','quiet-check',
       'pawns-ambition','drawbridge','checkmate-flourish','light-square-maestro','dark-square-maestro','even-tempo','odd-tempo',
       'first-strike','closing-blow','opening-salvo','patience',
+      'center-control','edge-raider','enemy-territory','long-shot','point-blank-check','knight-on-the-rim',
       'chessvolution-chaturanji', 'chessvolution-chaturanga', 'chessvolution-courier-chess',
       'chessvolution-shatranj', 'chessvolution-xiangqi', 'chessvolution-shogi', 'chessvolution-makruk', 'chessvolution-sittuyin', 'chaturanga-princess',
     ].sort();

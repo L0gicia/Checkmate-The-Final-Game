@@ -317,9 +317,26 @@ These four owner-reviewed Gemini proposals are Common trial content, not histori
 | Opening Salvo (previously Opening Gambit) | +15 chips and +3 additive multiplier on White moves 1–10 inclusive |
 | Patience (previously Endgame Patience) | +20 chips and +4 additive multiplier on White move 20 onward |
 
-Timing reads the existing saved counters before the legal move commits. White move number is `moveAllowance - movesLeft + 1`; checking-move ordinal is `5 - checksLeft`, because each blind starts with four opportunities and every legal checking move consumes one, including a suppressed check. These effects run only in the whole-check phase after a check has a valid score, exactly once regardless of checker count or Red Head. Thus a suppressed check consumes its checking ordinal but cannot score or trigger a card. The thresholds are encounter-local and require no new state; if the approved four-check contract changes, this mapping must be revisited before changing behavior.
+Timing reads the existing saved counters before the legal move commits. White move number is `moveAllowance - movesLeft + 1`; checking-move ordinal is `bossCheckAllowance(encounterIndex, bossId) - checksLeft + 1`, because each legal checking move consumes one opportunity, including a suppressed check. This matters for One-Check, whose first and only scored check is checking move 1. These effects run only in the whole-check phase after a check has a valid score, exactly once regardless of checker count or Red Head. Thus a suppressed check consumes its checking ordinal but cannot score or trigger a card. The thresholds are encounter-local and use the existing approved Boss allowance; if a future Ticket changes the check allowance, persist its true starting allowance and use that value rather than reconstructing it from the currently remaining count.
 
 Test-first evidence: legal score-transaction boundary cases were run against `2aa535fa9ef1349158d40059b2337ecfd9ae546b` before implementation and failed because the four card definitions were absent. Acceptance covers checking ordinals 1, 3, and 4; White move boundaries 1, 10, 11, 19, and 20 while FEN fullmove is unrelated; and a suppressed first check followed by a scored check. Registry/shop purchase at $4, save/reload identity, Field Guide timing, source-fidelity, and dev-console grants are also covered.
+
+## Owner-approved board-position Common trial cohort
+
+These six owner-reviewed Gemini proposals are Common trial interpretations, not historical source mechanics or balance. Each costs $4 and sells for $2; Master Pack output remains disabled. C29 has no name or trigger decision and is not added.
+
+| Card | Approved trial interpretation |
+|---|---|
+| Center Control | +15 chips and +3 additive multiplier once per scored check when the moved piece lands on c3–f6 inclusive |
+| Edge Raider | +15 chips and +3 additive multiplier once if any actual checking piece is on the outer rim (file a/h or rank 1/8), including a stationary discovered checker |
+| Enemy Territory | +20 chips once if any actual checking piece is on ranks 5–8 |
+| Long Shot (previously Long-Range Sniper) | +25 chips and +3 additive multiplier once if an actual checking Bishop, Rook, or Queen is at Chebyshev distance 4 or more from Black’s King |
+| Point-Blank Check | +20 chips and +4 additive multiplier once if an actual checking piece is adjacent to Black’s King; a moved discovered-check initiator does not qualify unless it also appears in the actual attacker list |
+| Knight on the Rim (previously Knight’s Rim Joke) | +30 chips and +5 additive multiplier per participating Knight activation on file a/h or rank 1/8; Red Head repeats the eligible activation |
+
+The classifier supplies the actual post-move attackers separately from the moved piece included for discovered-check scoring. Whole-check position cards inspect the attackers once and never multiply for multiple attackers or Red Head. Center Control inspects only the moved piece’s destination. Knight on the Rim uses the ordinary participant sequence and Red Head behavior. All conditions use the legal post-move chess position; no inferred or off-board piece participates.
+
+Test-first evidence: One-Check ordinal and legal board-position regressions were run against `5dcf3915b8f077b6026bfd8fb95349e5322fad66` before the fix and cohort implementation. Acceptance covers the One-Check only check (First Strike applies, Closing Blow does not), moved-piece center, rim checker from a discovered double check, Black-half rank, Chebyshev distance threshold, actual adjacent checker, and a moved discovered initiator adjacent to the King that does not qualify for Point-Blank Check. Knight-on-rim includes a legal checking Knight and Red Head. Registry, $4 purchase, save/reload, Field Guide, source-fidelity, and dev-console integration remain in the same checks.
 
 ## Cash-out and encounter progression corrective checkpoint
 

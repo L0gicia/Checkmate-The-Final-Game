@@ -336,6 +336,57 @@ describe('typed attributed scoring engine', () => {
     expect(sources(second)).not.toContain('first:owned');
   });
 
+  it('uses One-Check’s true starting allowance for timing ordinals', () => {
+    const run = { ...createAnteRun('one-check-timing', 'playing'), encounterIndex: 2, checksLeft: 1, boardIds: { a1: 'white:r:a1', h1: 'white:k:h1' },
+      boss: initialBossState('the-one-check'), masterCards: [
+        { id: 'first:one-check', cardId: 'first-strike' as const },
+        { id: 'closing:one-check', cardId: 'closing-blow' as const },
+      ] };
+    const committed = commitSoloPlayerMove(run, createGame('4k3/8/8/8/8/8/8/R6K w - - 0 1'), 'a1', 'e1', undefined, 'one-check:first-score')!;
+    expect([...new Set(committed.score?.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId))]).toEqual(['first:one-check']);
+    expect(committed.run.checksLeft).toBe(0);
+  });
+
+  it('scores board-position cards from the moved piece and actual checking attackers', () => {
+    const positionCases = [
+      { id: 'center-control', fen: '4k3/8/8/8/8/8/8/4R2K w - - 0 1', from: 'e1', to: 'e4', delta: [15, 3] },
+      { id: 'enemy-territory', fen: '4k3/8/8/8/8/8/8/4R2K w - - 0 1', from: 'e1', to: 'e5', delta: [20, 0] },
+      { id: 'long-shot', fen: '4k3/8/8/8/8/8/8/4R2K w - - 0 1', from: 'e1', to: 'e4', delta: [25, 3] },
+      { id: 'point-blank-check', fen: '8/8/8/8/8/8/4k3/R6K w - - 0 1', from: 'a1', to: 'e1', delta: [20, 4] },
+    ] as const;
+    for (const item of positionCases) {
+      const cardId = item.id;
+      const score = scorePlayerCheck(item.fen, { from: item.from as 'a1', to: item.to as 'e1' }, {}, 0, 0, undefined, undefined,
+        [{ id: `${cardId}:owned`, cardId }])!;
+      const ops = score.operations.filter((op) => op.sourceId === `${cardId}:owned`);
+      expect(ops.map((op) => [op.afterChips - op.beforeChips, op.afterMultiplier - op.beforeMultiplier])).toEqual(
+        item.delta[1] ? [[item.delta[0], 0], [0, item.delta[1]]] : [[item.delta[0], 0]],
+      );
+    }
+
+    const discoveredDouble = scorePlayerCheck('k7/8/N7/8/8/8/8/R6K w - - 0 1', { from: 'a6', to: 'c7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'edge:double', cardId: 'edge-raider' as const }])!;
+    expect(discoveredDouble.tags).toContain('double');
+    expect(discoveredDouble.operations.filter((op) => op.sourceId === 'edge:double').map((op) => [op.kind, op.afterChips - op.beforeChips, op.afterMultiplier - op.beforeMultiplier])).toEqual([
+      ['add-chips', 15, 0], ['add-multiplier', 0, 3],
+    ]);
+
+    const discoveredInitiator = scorePlayerCheck('4k3/8/4N3/8/8/8/8/4R2K w - - 0 1', { from: 'e6', to: 'f8' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'point-blank:discovered', cardId: 'point-blank-check' }])!;
+    expect(discoveredInitiator.tags).toContain('discovered');
+    expect(discoveredInitiator.operations.some((op) => op.sourceId === 'point-blank:discovered')).toBe(false);
+  });
+
+  it('applies Knight on the Rim per participating Knight activation, including Red Head', () => {
+    const initial = createInitialArmy();
+    const army = { ...initial, pieces: { ...initial.pieces, 'white:n:b1': { ...initial.pieces['white:n:b1'], headId: 'red' as const } } };
+    const score = scorePlayerCheck('8/2k5/1N6/8/8/8/8/7K w - - 0 1', { from: 'b6', to: 'a8' }, {}, 0, 0, army,
+      { b6: 'white:n:b1', h1: 'white:k:h1' }, [{ id: 'knight-rim:owned', cardId: 'knight-on-the-rim' }])!;
+    expect(score.operations.filter((op) => op.sourceId.startsWith('knight-rim:owned')).map((op) => [op.kind, op.afterChips - op.beforeChips, op.afterMultiplier - op.beforeMultiplier])).toEqual([
+      ['add-chips', 30, 0], ['add-multiplier', 0, 5], ['add-chips', 30, 0], ['add-multiplier', 0, 5],
+    ]);
+  });
+
   it('records whole-check effects in an actual scored capture transaction before mate doubling', () => {
     const army = createInitialArmy();
     const run: AnteRun = { ...createAnteRun('whole-check-transaction', 'playing'), turn: 'player', masterCards: [
