@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, eligiblePackConsumables, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, selectHierarchicalOffer,
   beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, purchaseShopOffer, shopOfferBlockReason, packOfferBlockReason, reorderMasterCard, sellMasterCard, skipBlind,
-  recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable, consumableUseReason, repositionRunPiece,
+  recordEngineOutcome, recordPlayerMove, rerollShop, shopRerollCost, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable, consumableUseReason, repositionRunPiece,
   type AnteRun, type Consumable,
 } from '../src/roguelike/anteRun';
 import { getAnteEngineConfig } from '../src/engine/anteStrength';
@@ -38,7 +38,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(recordPlayerMove(captured, null, 'draw', 'capture-cash:one', null, 3)).toBe(captured);
   });
 
-  it('pays Pawn Broker only in a real cleared-match cash-out line', () => {
+  it('pays Purse only in a real cleared-match cash-out line', () => {
     const card = { id: 'pawn-broker:owned', cardId: 'pawn-broker' as never };
     const holding = { ...createAnteRun('pawn-broker-win'), masterCards: [card], cash: 4 };
     const won = engineReply({ ...holding, score: holding.goal });
@@ -78,8 +78,8 @@ describe('Small → Big → Boss run and shop transactions', () => {
     state = first;
     for (let index = 1; index <= 6; index++) state = recordPlayerMove({ ...state, turn: 'player' }, null, 'live', `capture-rebate:${index}`, null, 0, false, true);
     expect(state).toMatchObject({ cash: 5, captureRebateEarned: 5 });
-    const nextEncounter = leaveShop({ ...shopAfterSmall(5), masterCards: [card], captureRebateEarned: 5 });
-    expect(nextEncounter.captureRebateEarned).toBe(0);
+    const nextEncounter = leaveShop({ ...shopAfterSmall(5), masterCards: [card], captureRebateEarned: 5, lastCheckingWhiteMoveNumber: 2, whiteCheckHistoryComplete: true });
+    expect(nextEncounter).toMatchObject({ captureRebateEarned: 0, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true });
   });
 
   it('discounts only a successful first paid shop reroll with Bargain Hunter', () => {
@@ -90,7 +90,19 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(rerollShop(holding)).toBe(holding); // Rejection does not consume the first-reroll reduction.
     const paid = rerollShop({ ...holding, cash: 10 });
     expect(paid).toMatchObject({ cash: 6, rerolls: 1 });
+    expect(paid.message).toContain('next reroll costs $6');
+    expect(shopRerollCost(paid)).toBe(6);
     expect(rerollShop(paid).cash).toBe(0); // Second reroll uses the ordinary $6 price.
+  });
+
+  it('never makes a Bargain Hunter reroll free and computes the next price from the updated shop state', () => {
+    const card = { id: 'bargain-hunter:owned', cardId: 'bargain-hunter' as never };
+    const lowBase = { ...shopAfterSmall(1), cash: 2, rerolls: -5, masterCards: [card] };
+    expect(shopRerollCost(lowBase)).toBe(1);
+    const paid = rerollShop(lowBase);
+    expect(paid.cash).toBe(1);
+    expect(paid.message).toContain('next reroll costs $1');
+    expect(shopRerollCost(paid)).toBe(1);
   });
 
   it('keeps a legacy Ticket pending flag across draw without applying its unsupported effect', () => {

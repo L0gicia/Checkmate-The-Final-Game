@@ -394,14 +394,20 @@ These four owner-reviewed Gemini proposals are Common trial implementations, not
 
 | Card | Approved effect and transaction |
 |---|---|
-| Pawn Broker (C36, previously Purse) | Adds $2 as a separate cash-out line only when the encounter is actually cleared. Draw, skip, and loss pay $0. Cash is credited once by the existing collect-cash-out transaction. |
+| Purse (C36, previously displayed as Pawn Broker) | Adds $2 as a separate cash-out line only when the encounter is actually cleared. Draw, skip, and loss pay $0. Cash is credited once by the existing collect-cash-out transaction. |
 | Check Tax (C37) | Adds $1 immediately for each committed scored check, tracked in a separate cumulative `checkTaxEarned` ledger and included in held cash. Suppressed and nonchecking moves earn nothing; event IDs guard duplicate commits. Draw retains earned cash. No second terminal payout is added. |
 | Capture Rebate (C40) | Adds $1 immediately on an actual White capture of a Black Pawn, capped at five per encounter. The legal move transaction supplies the captured piece type; the existing event guard makes each event idempotent. Normal capture income remains independent. The cap resets when the next encounter starts. |
-| Bargain Hunter (C41) | Reduces the first successful paid regular-offer reroll in a shop by $1. Existing reroll count is the per-shop boundary; rejected rerolls do not increment it or use the reduction. Price is floored at $0 and no future Ticket stacking policy is introduced. |
+| Bargain Hunter (C41) | Reduces the first successful paid regular-offer reroll in a shop by $1. Existing reroll count is the per-shop boundary; rejected rerolls do not increment it or use the reduction. Price is floored at $1 and no future Ticket stacking policy is introduced. |
 
-These cards have `copyEligible: false`; payment, discount, and cash growth do not copy. Schema 13 persists and validates the separate check-tax amount/event ledger and the per-encounter capture-rebate amount/event ledger. Those event lists preserve card idempotency independently from the bounded general event cache. Schema-12 and earlier saves migrate with zero values and empty event lists; prior cash-out receipts receive a zero Pawn Broker line, preserving their total. The cash-out receipt displays Pawn Broker separately, and the run HUD labels Check Tax as already earned. Pack output remains disabled for all Master Card trials.
+These cards have `copyEligible: false`; payment, discount, and cash growth do not copy. Schema 13 persists and validates the separate check-tax amount/event ledger and the per-encounter capture-rebate amount/event ledger. Schema 14 also persists the last committed checking White move and whether prior encounter check history is complete. A schema-13-or-earlier playing save derives that history by replaying actual PGN moves only when the White-move count agrees with the saved committed-move count; otherwise neither gap card assumes a fabricated past. New encounters reset the history. These event lists preserve card idempotency independently from the bounded general event cache. Earlier saves migrate with zero economic ledgers and empty event lists; prior cash-out receipts receive a zero Purse line, preserving their total. The cash-out receipt displays Purse separately, and the run HUD labels Check Tax as already earned. Pack output remains disabled for all Master Card trials.
 
 Test-first evidence: reducer and legal-move tests ran before these definitions/state changes and failed at the absent transaction effects. Acceptance covers win/draw/loss/skip outcomes; repeated Check Tax and capture events, suppressed checks, draw retention, Pawn versus non-Pawn legal captures, the five-rebate cap and next-encounter reset, failed and paid rerolls, second-reroll price, schema-12 migration, shop purchase/save-reload, Field Guide, dev-console grants, and provenance.
+
+## Owner-approved committed White-move gap Common trial cohort
+
+Tempo Gainer (C58) adds 3 multiplier once per scored check when the previous actual committed White checking move is 1–4 White moves earlier. Patient Setup (C59) adds 15 chips and 3 multiplier once per scored check after six intervening committed nonchecking White moves since the previous actual check, or six quiet White moves from encounter start before any check. A committed suppressed check updates history because it was an actual checking move; it cannot receive a scoring effect itself. Rejected/duplicate move events do not change history. Both are Common $4/$2 owner-reviewed proposals, remain copy-eligible as pure score modifiers, and are excluded from packs. Each existing copy resolver applies these whole-check effects once at the copier’s held position; copies do not change history.
+
+Test-first legal move coverage checks gaps 1 and 4 versus 5 for Tempo Gainer, and five versus six intervening quiet moves both after a prior check and from encounter start for Patient Setup. Schema 13 migration derives the last check from PGN replay only when the replayed White-move count matches `moveAllowance - movesLeft`; otherwise it marks history incomplete and leaves both conditions inactive until the next encounter. Saves validate the counter against committed moves.
 
 ## Common proposal roster coverage checkpoint C01–C60
 
@@ -414,14 +420,14 @@ This checkpoint uses the exact reviewed candidate mapping. “Live” means pres
 | C17–C28 | Live trial: Checkmate Flourish, Opening Salvo, Patience, Even Tempo, Odd Tempo, Light-Square Maestro, Dark-Square Maestro, Center Control, Edge Raider, Enemy Territory, Long Shot, Point-Blank Check. |
 | C29 | Deferred: no name or trigger decision. |
 | C30–C35 | Live trial: Knight on the Rim, Fianchetto Watch, Connected Rooks, Passed Pawn Pride, Minor Piece Harmony, Heavy Artillery. |
-| C36–C43 | C36 Purse (implemented as Pawn Broker), C37 Check Tax, C40 Capture Rebate, and C41 Bargain Hunter are live. C38 Quick Win Bonus, C39 Thrifty Tactician, C42 Frugal Guard, and C43 Salvage Rights are reviewed stateful/economy proposals but remain unimplemented; their exact mechanics are not in this bounded approval. |
+| C36–C43 | C36 Purse (previously displayed as Pawn Broker), C37 Check Tax, C40 Capture Rebate, and C41 Bargain Hunter are live. C38 Quick Win Bonus, C39 Thrifty Tactician, C42 Frugal Guard, and C43 Salvage Rights are reviewed stateful/economy proposals but remain unimplemented; their exact mechanics are not in this bounded approval. |
 | C44–C49 | C44 Interest Keeper, C46 Aura Polish, C47 Fragile Flair, and C49 Plastic Fantastic are live. C45 Pack Rat is deferred pending typed pack support. C48 Red Head Stamp is deferred until Glass shatter/retrigger semantics are settled. |
 | C50–C56 | Live trial: Full Ranks, Pawn Shield, Royal Escort, Scholar’s Lesson, Rush to Judgment, Pawn Gambit, Material Edge. |
 | C57 | Underdog Grit deferred because initial-material normalization is unresolved. |
-| C58–C59 | Tempo Gainer and Patient Setup deferred pending committed White-move gap tracking. |
+| C58–C59 | Live trial: Tempo Gainer and Patient Setup use persisted committed White-move gap history; legacy history is derived only from deterministic matching PGN replay, otherwise the effects remain inactive until the next encounter. |
 | C60 | Packed Satchel is live and reads existing pre-move consumable inventory without consuming it. |
 
-U01–U05 False cards are historical live Common cards and are not C-numbered. The live C-number set is C01–C28, C30–C37, C40–C41, C44, C46–C47, C49–C56, and C60. Deferred decisions are C29, C45, C48, C57, C58, and C59. Reviewed but not implemented are C38, C39, C42, and C43. Pack generation remains unresolved globally and disabled for every trial card.
+U01–U05 False cards are historical live Common cards and are not C-numbered. The live C-number set is C01–C28, C30–C37, C40–C41, C44, C46–C47, C49–C56, and C58–C60. Deferred decisions are C29, C45, C48, and C57. Reviewed but not implemented are C38, C39, C42, and C43. Pack generation remains unresolved globally and disabled for every trial card.
 
 ## Cash-out and encounter progression corrective checkpoint
 

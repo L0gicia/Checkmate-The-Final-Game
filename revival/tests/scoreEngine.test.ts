@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { classifyCheckMove } from '../src/roguelike/classifyCheck';
 import { calculateCheckScore, MASTER_CARD_REGISTRY } from '../src/roguelike/scoreEngine';
-import { createAnteRun, purchaseShopOffer, recordPlayerMove, reorderMasterCard, scorePlayerCheck, scorePlayerCheckForRun, type AnteRun } from '../src/roguelike/anteRun';
+import { applyRunMoveIdentity, createAnteRun, purchaseShopOffer, recordEngineOutcome, recordPlayerMove, reorderMasterCard, scorePlayerCheck, scorePlayerCheckForRun, type AnteRun } from '../src/roguelike/anteRun';
 import { createInitialArmy, PIECE_BASE_CHIPS } from '../src/roguelike/army';
 import { initialBossState } from '../src/roguelike/bosses';
 import { createGame } from '../src/game';
@@ -312,6 +312,7 @@ describe('typed attributed scoring engine', () => {
       { id: 'closing:owned', cardId: 'closing-blow' as const },
       { id: 'gambit:owned', cardId: 'opening-salvo' as const },
       { id: 'patience:owned', cardId: 'patience' as const },
+      { id: 'gainer:owned', cardId: 'tempo-gainer' as const },
     ];
     const fen = '4k3/8/8/8/8/8/8/R6K w - - 0 99';
     const sources = (result: ReturnType<typeof commitSoloPlayerMove>) => [...new Set(result?.score?.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId))];
@@ -328,12 +329,18 @@ describe('typed attributed scoring engine', () => {
 
     const suppressedRun = { ...createAnteRun('timing-suppressed-check', 'playing'), encounterIndex: 2, checksLeft: 4, masterCards: cards,
       boss: { ...initialBossState('the-stubborn'), stubbornCategory: 'Capture Check' } };
-    const suppressed = commitSoloPlayerMove(suppressedRun, createGame(fen), 'a1', 'e1', undefined, 'timing:suppressed')!;
+    const suppressedGame = createGame(fen);
+    const suppressed = commitSoloPlayerMove(suppressedRun, suppressedGame, 'a1', 'e1', undefined, 'timing:suppressed')!;
     expect(suppressed.score).toBeNull();
     expect(suppressed.run.checksLeft).toBe(3);
-    const next = { ...suppressed.run, encounterIndex: 0, turn: 'player' as const };
-    const second = commitSoloPlayerMove(next, createGame(fen), 'a1', 'e1', undefined, 'timing:after-suppressed')!;
+    expect(suppressed.run.lastCheckingWhiteMoveNumber).toBe(1);
+    const blackReply = suppressedGame.move('e8', 'f8')!;
+    const afterBlackMove = applyRunMoveIdentity({ ...suppressed.run, turn: 'engine' }, { from: blackReply.from, to: blackReply.to, color: 'b', flags: blackReply.flags })!;
+    const afterBlackReply = recordEngineOutcome({ ...afterBlackMove, turn: 'engine' }, 'live', 'timing:black-reply');
+    const next = { ...afterBlackReply, encounterIndex: 0 };
+    const second = commitSoloPlayerMove(next, suppressedGame, 'e1', 'f1', undefined, 'timing:after-suppressed')!;
     expect(sources(second)).not.toContain('first:owned');
+    expect(sources(second)).toContain('gainer:owned');
   });
 
   it('uses One-Check’s true starting allowance for timing ordinals', () => {
@@ -345,6 +352,43 @@ describe('typed attributed scoring engine', () => {
     const committed = commitSoloPlayerMove(run, createGame('4k3/8/8/8/8/8/8/R6K w - - 0 1'), 'a1', 'e1', undefined, 'one-check:first-score')!;
     expect([...new Set(committed.score?.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId))]).toEqual(['first:one-check']);
     expect(committed.run.checksLeft).toBe(0);
+  });
+
+  it('scores Tempo Gainer only 1–4 White moves after an actual check and Patient Setup after six quiet White moves', () => {
+    const fen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
+    const cards = [
+      { id: 'gainer:owned', cardId: 'tempo-gainer' as never },
+      { id: 'patient:owned', cardId: 'patient-setup' as never },
+    ];
+    const at = (whiteMove: number, previousCheck: number | null, cardId: string) => {
+      const run = { ...createAnteRun(`gap:${whiteMove}:${previousCheck}:${cardId}`, 'playing'), masterCards: cards,
+        moveAllowance: 100, movesLeft: 100 - whiteMove + 1, lastCheckingWhiteMoveNumber: previousCheck, whiteCheckHistoryComplete: true };
+      return commitSoloPlayerMove(run, createGame(fen), 'a1', 'e1', undefined, `gap:${whiteMove}:${previousCheck}:${cardId}`)!;
+    };
+    const sources = (result: ReturnType<typeof commitSoloPlayerMove>) => [...new Set(result?.score?.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId))];
+    expect(sources(at(2, 1, 'tempo-gainer'))).toContain('gainer:owned');
+    expect(sources(at(5, 1, 'tempo-gainer'))).toContain('gainer:owned');
+    expect(sources(at(6, 1, 'tempo-gainer'))).not.toContain('gainer:owned');
+    expect(sources(at(5, null, 'tempo-gainer'))).not.toContain('gainer:owned');
+    expect(sources(at(6, null, 'patient-setup'))).not.toContain('patient:owned');
+    expect(sources(at(7, null, 'patient-setup'))).toContain('patient:owned');
+    expect(sources(at(7, 1, 'patient-setup'))).not.toContain('patient:owned');
+    expect(sources(at(8, 1, 'patient-setup'))).toContain('patient:owned');
+
+    const quietRun = { ...createAnteRun('gap:quiet-commit', 'playing'), masterCards: cards, moveAllowance: 100, movesLeft: 99,
+      lastCheckingWhiteMoveNumber: 1, whiteCheckHistoryComplete: true };
+    const quiet = commitSoloPlayerMove(quietRun, createGame(fen), 'a1', 'a2', undefined, 'gap:quiet-commit')!;
+    expect(quiet.score).toBeNull();
+    expect(quiet.run.lastCheckingWhiteMoveNumber).toBe(1);
+  });
+
+  it('applies a copied gap modifier once at the copier slot without changing move history more than once', () => {
+    const run = { ...createAnteRun('copied-gap', 'playing'), moveAllowance: 100, movesLeft: 99, lastCheckingWhiteMoveNumber: 1,
+      masterCards: [{ id: 'copy:gap', cardId: 'praggnanandhaa-r' as const }, { id: 'source:gap', cardId: 'tempo-gainer' as const }] };
+    const result = commitSoloPlayerMove(run, createGame('4k3/8/8/8/8/8/8/R6K w - - 0 1'), 'a1', 'e1', undefined, 'copied-gap:check')!;
+    expect(result.score?.operations.find((operation) => operation.sourceId === 'copy:gap->source:gap')).toMatchObject({ kind: 'add-multiplier', afterMultiplier: 4 });
+    expect(result.run.lastCheckingWhiteMoveNumber).toBe(2);
+    expect(result.run.movesLeft).toBe(98);
   });
 
   it('scores board-position cards from the moved piece and actual checking attackers', () => {

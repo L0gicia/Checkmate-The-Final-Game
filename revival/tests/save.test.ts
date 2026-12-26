@@ -511,7 +511,7 @@ describe('versioned local run persistence', () => {
     if (migrated.kind === 'valid') expect(migrated.value.run.cashOutBreakdown?.total).toBe(cleared.cashOut);
   });
 
-  it('persists earned Check Tax and Capture Rebate ledgers and the separate Pawn Broker payout line', () => {
+  it('persists earned Check Tax and Capture Rebate ledgers and the separate Purse payout line', () => {
     const accrued = { ...createAnteRun('economy-ledger-save'), checkTaxEarned: 1, checkTaxEventIds: ['tax:scored'], captureRebateEarned: 3,
       captureRebateEventIds: ['rebate:one', 'rebate:two', 'rebate:three'], cash: 4 };
     const restoredLedgers = roundTrip(accrued).run;
@@ -524,6 +524,34 @@ describe('versioned local run persistence', () => {
     const cleared = recordEngineOutcome({ ...broker, turn: 'engine', score: broker.goal }, 'live', 'pawn-broker:win');
     const receipt = roundTrip(cleared, createGame(cleared.encounterStartFen)).run.cashOutBreakdown;
     expect(receipt).toMatchObject({ pawnBrokerBonus: 2, total: cleared.cashOut });
+  });
+
+  it('migrates schema 13 check-gap history only from matching actual PGN moves', () => {
+    const game = createGame();
+    let run = createAnteRun('schema-thirteen-gap-history');
+    run = commitSoloPlayerMove(run, game, 'e2', 'e4', undefined, 'gap-migrate:e4')!.run;
+    const black = game.move('f7', 'f6')!;
+    run = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: black.from, to: black.to, color: 'b', flags: black.flags })!;
+    run = recordEngineOutcome({ ...run, turn: 'engine' }, 'live', 'gap-migrate:f6');
+    const checking = commitSoloPlayerMove(run, game, 'd1', 'h5', undefined, 'gap-migrate:qh5')!;
+    expect(checking.score).not.toBeNull();
+    expect(checking.run.lastCheckingWhiteMoveNumber).toBe(2);
+    const prior = JSON.parse(serializeSave(createSave(checking.run, game))) as { schema: number; run: Record<string, unknown> };
+    prior.schema = 13;
+    delete prior.run.lastCheckingWhiteMoveNumber;
+    delete prior.run.whiteCheckHistoryComplete;
+    const migrated = readSave(JSON.stringify(prior));
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: SAVE_VERSION, run: {
+      lastCheckingWhiteMoveNumber: 2, whiteCheckHistoryComplete: true,
+    } } });
+    const mismatched = JSON.parse(serializeSave(createSave(checking.run, game))) as { schema: number; run: Record<string, unknown> };
+    mismatched.schema = 13;
+    delete mismatched.run.lastCheckingWhiteMoveNumber;
+    delete mismatched.run.whiteCheckHistoryComplete;
+    mismatched.run.movesLeft = Number(mismatched.run.moveAllowance) - 1;
+    expect(readSave(JSON.stringify(mismatched))).toMatchObject({ kind: 'valid', migrated: true, value: { run: {
+      lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: false,
+    } } });
   });
 
   it('migrates schema 7 protected packs without charging, rerolling, or inventing a voucher ID', () => {

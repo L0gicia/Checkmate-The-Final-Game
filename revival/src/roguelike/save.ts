@@ -6,8 +6,9 @@ import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createIni
 import { BOSS_REGISTRY, bossCheckAllowance, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
 import { isMasterCardId } from './scoreEngine';
 
-export const SAVE_VERSION = 13;
-export const SAVE_KEY = 'checkmate.ante-run.v13';
+export const SAVE_VERSION = 14;
+export const SAVE_KEY = 'checkmate.ante-run.v14';
+export const THIRTEENTH_SAVE_KEY = 'checkmate.ante-run.v13';
 export const TWELFTH_SAVE_KEY = 'checkmate.ante-run.v12';
 export const ELEVENTH_SAVE_KEY = 'checkmate.ante-run.v11';
 export const TENTH_SAVE_KEY = 'checkmate.ante-run.v10';
@@ -200,6 +201,12 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
     run.moveAllowance = Number.isInteger(run.moveAllowance) ? run.moveAllowance : MOVES_PER_ANTE;
     if (!Number.isInteger(run.movesLeft)) run.movesLeft = 0;
   }
+  const committedWhiteMoves = Math.max(0, run.moveAllowance - run.movesLeft);
+  if (typeof run.whiteCheckHistoryComplete !== 'boolean' || !(run.lastCheckingWhiteMoveNumber === null || (Number.isSafeInteger(run.lastCheckingWhiteMoveNumber) && run.lastCheckingWhiteMoveNumber >= 1 && run.lastCheckingWhiteMoveNumber <= committedWhiteMoves))) {
+    const history = deriveWhiteCheckHistory(pgn);
+    run.whiteCheckHistoryComplete = run.phase === 'playing' && history.complete && history.whiteMoves === committedWhiteMoves;
+    run.lastCheckingWhiteMoveNumber = run.whiteCheckHistoryComplete ? history.lastCheck : null;
+  }
   if (run.phase !== 'playing' && run.boss) { const position = buildEncounterPosition(armyAtEncounterStart(run.army), run.encounterIndex, bossOpponentPieces(run.boss.id, run.encounterIndex)); if (!('reason' in position)) { run.encounterStartFen = position.fen; run.boardIds = position.boardIds; } }
   return run;
 }
@@ -299,9 +306,31 @@ function migrateVersionTwelve(value: Record<string, unknown>): SavedRun {
   const run = migrateRunData(value.run as Record<string, unknown>, value.pgn);
   return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run, pgn: value.pgn, pgnStartFen: typeof value.pgnStartFen === 'string' ? value.pgnStartFen : inferPgnStartFen(value.pgn) };
 }
+function migrateVersionThirteen(value: Record<string, unknown>): SavedRun {
+  if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
+  const run = migrateRunData(value.run as Record<string, unknown>, value.pgn);
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run, pgn: value.pgn, pgnStartFen: typeof value.pgnStartFen === 'string' ? value.pgnStartFen : inferPgnStartFen(value.pgn) };
+}
 function inferPgnStartFen(pgn: string): string {
   const fenHeader = pgn.match(/^\[FEN "([^"]+)"\]$/m)?.[1];
   return fenHeader ?? new Chess().fen();
+}
+function deriveWhiteCheckHistory(pgn: string): { complete: boolean; whiteMoves: number; lastCheck: number | null } {
+  try {
+    const chess = new Chess(inferPgnStartFen(pgn));
+    let whiteMoves = 0;
+    let lastCheck: number | null = null;
+    for (const token of pgnSanTokens(pgn)) {
+      const move = chess.move(token);
+      if (move.color === 'w') {
+        whiteMoves++;
+        if (chess.isCheck()) lastCheck = whiteMoves;
+      }
+    }
+    return { complete: true, whiteMoves, lastCheck };
+  } catch {
+    return { complete: false, whiteMoves: 0, lastCheck: null };
+  }
 }
 
 export function readSave(raw: string | null): SaveRead {
@@ -321,6 +350,7 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 10) { value = migrateVersionTen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 11) { value = migrateVersionEleven(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 12) { value = migrateVersionTwelve(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 13) { value = migrateVersionThirteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     if (typeof value.pgnStartFen !== 'string' && typeof value.pgn === 'string') value.pgnStartFen = inferPgnStartFen(value.pgn);
     if (value.schema !== SAVE_VERSION) return { kind: 'invalid', reason: `Save version ${String(value.schema)} is unsupported; the saved copy was preserved.` };
     const run = value.run as AnteRun | undefined;
@@ -339,6 +369,7 @@ export function readSave(raw: string | null): SaveRead {
     if (!Number.isFinite(value.savedAt) || !run || typeof run !== 'object' || typeof run.cashOutCollected !== 'boolean' || !run.categoryPlayCounts || typeof run.categoryPlayCounts !== 'object' || Array.isArray(run.categoryPlayCounts) || Object.entries(run.categoryPlayCounts).some(([category, count]) => !category || !Number.isSafeInteger(count) || count < 0) || typeof run.categoryCountsComplete !== 'boolean' || !bossValid || !Array.isArray(run.glassShatterMutations) || new Set(run.glassShatterMutations.map((m) => m.pieceId)).size !== run.glassShatterMutations.length || run.glassShatterMutations.some((m) => !m || typeof m.eventId !== 'string' || !m.eventId || typeof m.pieceId !== 'string' || !m.pieceId || !/^[a-h][1-8]$/.test(m.square) || !/^[a-h][123]$/.test(m.startSquare) || !Number.isInteger(m.ply) || m.ply < 1 || !run.army?.destroyedIds.includes(m.pieceId) || run.army.pieces[m.pieceId]?.editionId !== 'glass') || !Array.isArray(run.heldConsumableIds) || run.heldConsumableIds.length !== run.consumables.length || new Set(run.heldConsumableIds).size !== run.heldConsumableIds.length || !Number.isInteger(run.nextHeldConsumableSerial) || run.nextHeldConsumableSerial < 0 || !Number.isInteger(run.bossOrdinal) || run.bossOrdinal < 0 || !Number.isInteger(run.encounterIndex) || run.encounterIndex < 0 || run.encounterIndex >= 24 || !Number.isInteger(run.ante) || run.ante !== Math.floor(run.encounterIndex / 3) + 1 || !phases.has(run.phase) || !turns.has(run.turn) || !Number.isInteger(run.checksLeft) || run.checksLeft < 0 || run.checksLeft > 4 || !Number.isInteger(run.movesLeft) || run.movesLeft < 0 || !Number.isInteger(run.moveAllowance) || run.moveAllowance < 50 || run.moveAllowance > 100 || run.movesLeft > run.moveAllowance || !Number.isFinite(run.cash) || run.cash < 0 || !Number.isFinite(run.score) || run.score < 0 || !Array.isArray(run.processedEventIds) || run.processedEventIds.length > 128 || run.processedEventIds.some((id) => typeof id !== 'string') || !Array.isArray(run.masterCards) || run.masterCards.some((card) => !card || typeof card.id !== 'string' || !card.id || !isMasterCardId(card.cardId)) || new Set(run.masterCards.map((card) => card.id)).size !== run.masterCards.length || !Array.isArray(run.consumables) || run.consumables.some((card) => !consumableIds.has(card)) || !Array.isArray(run.heldConsumableIds) || run.heldConsumableIds.length !== run.consumables.length || new Set(run.heldConsumableIds).size !== run.heldConsumableIds.length || !Number.isInteger(run.nextHeldConsumableSerial) || run.nextHeldConsumableSerial < 0 || !Array.isArray(run.glassShatterMutations) || new Set(run.glassShatterMutations.map((mutation) => mutation.pieceId)).size !== run.glassShatterMutations.length || run.glassShatterMutations.some((mutation) => !mutation || typeof mutation.eventId !== 'string' || !mutation.eventId || typeof mutation.pieceId !== 'string' || !mutation.pieceId || !/^[a-h][1-8]$/.test(mutation.square) || !/^[a-h][123]$/.test(mutation.startSquare) || !Number.isInteger(mutation.ply) || mutation.ply < 1 || !run.army?.destroyedIds.includes(mutation.pieceId) || run.army.pieces[mutation.pieceId]?.editionId !== 'glass') || !run.seed || !run.randomCounters || Object.values(run.randomCounters).some((counter) => !Number.isInteger(counter) || (counter as number) < 0) || !run.levels || Object.values(run.levels).some((level) => !Number.isInteger(level) || (level as number) < 1) || typeof run.voucherRedeemed !== 'boolean' || typeof run.anteVoucherOfferId !== 'string' || typeof run.anteVoucherSold !== 'boolean' || typeof run.cashoutVoucherRedeemed !== 'boolean' || typeof run.cashoutVoucherPending !== 'boolean' || (run.cashoutVoucherPending && !run.cashoutVoucherRedeemed) || !run.packSlots || !Array.isArray(run.packSlots) || (run.packSlots.length !== 0 && run.packSlots.length !== 2) || run.packSlots.some((slot) => !validPackSlot(slot)) || !(run.activePackId === null || typeof run.activePackId === 'string') || !run.permanentPieceChipBonus || !Number.isFinite(run.permanentPieceChipBonus.rook) || run.permanentPieceChipBonus.rook < 0 || !Number.isFinite(run.permanentPieceChipBonus.knight) || run.permanentPieceChipBonus.knight < 0 || typeof run.packOfferId !== 'string' || typeof run.packOfferSold !== 'boolean' || !Array.isArray(run.packOffers) || run.packOffers.some((card) => !consumableIds.has(card)) || !Array.isArray(run.purchasedThisShop) || run.purchasedThisShop.some((id) => typeof id !== 'string') || !Array.isArray(run.offers) || run.offers.some((offer) => !validOffer(offer)) || typeof value.pgn !== 'string' || !goalValidForEncounter(run.goal, run.encounterIndex, run.boss?.id) || run.match !== encounterAt(run.encounterIndex).name || !run.army || !run.boardIds || typeof run.boardIds !== 'object' || Array.isArray(run.boardIds) || Object.entries(run.boardIds).some(([square, id]) => !/^[a-h][1-8]$/.test(square) || typeof id !== 'string' || !id) || new Set(Object.values(run.boardIds)).size !== Object.values(run.boardIds).length || typeof run.encounterStartFen !== 'string') return { kind: 'invalid', reason: 'Save data failed validation; the saved copy was preserved.' };
     if (!(run.captureCashEarned === null || (Number.isFinite(run.captureCashEarned) && run.captureCashEarned >= 0))) return { kind: 'invalid', reason: 'Saved capture cash ledger is invalid; the saved copy was preserved.' };
     if (!Number.isSafeInteger(run.checkTaxEarned) || run.checkTaxEarned < 0 || run.checkTaxEarned > 2400 || !Array.isArray(run.checkTaxEventIds) || run.checkTaxEventIds.length !== run.checkTaxEarned || new Set(run.checkTaxEventIds).size !== run.checkTaxEventIds.length || run.checkTaxEventIds.some((id) => typeof id !== 'string' || !id) || !Number.isSafeInteger(run.captureRebateEarned) || run.captureRebateEarned < 0 || run.captureRebateEarned > 5 || !Array.isArray(run.captureRebateEventIds) || run.captureRebateEventIds.length !== run.captureRebateEarned || new Set(run.captureRebateEventIds).size !== run.captureRebateEventIds.length || run.captureRebateEventIds.some((id) => typeof id !== 'string' || !id)) return { kind: 'invalid', reason: 'Saved Master Card cash ledger is invalid; the saved copy was preserved.' };
+    if (typeof run.whiteCheckHistoryComplete !== 'boolean' || !(run.lastCheckingWhiteMoveNumber === null || (Number.isSafeInteger(run.lastCheckingWhiteMoveNumber) && run.lastCheckingWhiteMoveNumber >= 1 && run.lastCheckingWhiteMoveNumber <= run.moveAllowance - run.movesLeft))) return { kind: 'invalid', reason: 'Saved White check history is invalid; the saved copy was preserved.' };
     const armyResult = validateArmy(run.army);
     if ('reason' in armyResult) return { kind: 'invalid', reason: `Saved army is invalid (${armyResult.reason}); the saved copy was preserved.` };
     const setupArmy = armyAtEncounterStart(run.army);
