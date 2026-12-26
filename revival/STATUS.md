@@ -3,8 +3,9 @@
 ## Competency assessment checkpoint — documentation only
 
 - Dot independently evaluated the remediated competency assessment and marked it **PASSED for understanding/provenance only**. The first assessment was **not passed**; the remediated assessment passed after read-only correction. This is not game-quality acceptance and does not authorize implementation. Feature development remains suspended until David explicitly authorizes it.
-- The durable reviewed report is [catalog-provenance-assessment.md](docs/catalog-provenance-assessment.md), pinned to source snapshot `e073ebc6ea9246369814329a9fde129cefbeb606` and original source `4bfe289c38445ca845982475d43771054b87cb26`. It records source citations, individually classified live/legacy offer effects, Dot’s additional discrepancies, authority-anchored test proposals, unresolved decisions, and the queued owner UX requirements.
-- This checkpoint is documentation-only. It does not certify the game, resume gameplay work, modify tests/assets/builds, deploy, or change protected references. The gate is closed pending explicit owner authorization.
+- David’s subsequent independent review called that pass **conditional** and identified four missing findings. They are now documented in the report addendum and in the owner contract/evidence matrix. Dot has not yet independently reviewed this addendum; no implementation is authorized before that review and the next bounded authorization.
+- The durable report is [catalog-provenance-assessment.md](docs/catalog-provenance-assessment.md), pinned to source snapshot `e073ebc6ea9246369814329a9fde129cefbeb606` and original source `4bfe289c38445ca845982475d43771054b87cb26`. It records source citations, individual live/legacy offer effects, review findings, test proposals, unresolved decisions, and owner UX requirements.
+- This checkpoint is documentation-only. It does not certify the game, resume gameplay work, modify tests/assets/builds, deploy, or change protected references. Preserve the prior assessment verdict as historical context; this addendum is pending Dot’s review.
 
 ## Pregame setup and live inventory layout — checkpoint in progress
 
