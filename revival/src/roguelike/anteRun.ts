@@ -169,6 +169,52 @@ export function seededPackFamily(seed: string, counters: AnteRun['randomCounters
 }
 export type ShopItemType = 'chessvolution' | 'chaturanga' | 'master-card' | 'piece';
 export type ShopRarity = 'common' | 'uncommon' | 'rare';
+export type CatalogProvenance = 'source-supported' | 'owner-approved' | 'revival-prototype' | 'legacy-only' | 'unresolved';
+export type CatalogStatus = 'eligible' | 'held-only' | 'blocked' | 'unresolved';
+export type CatalogConfidence = 'source' | 'owner' | 'prototype' | 'unknown';
+export interface CatalogProvenanceStatus {
+  provenance: CatalogProvenance;
+  status: CatalogStatus;
+  source: string | null;
+  ownerDecision: string | null;
+  priceConfidence: CatalogConfidence;
+  rarity: ShopRarity | 'legendary' | null;
+  rarityConfidence: CatalogConfidence;
+  eligibilityConfidence: CatalogConfidence;
+}
+const catalogStatus = (provenance: CatalogProvenance, status: CatalogStatus, source: string | null, ownerDecision: string | null,
+  priceConfidence: CatalogConfidence, rarity: CatalogProvenanceStatus['rarity'], rarityConfidence: CatalogConfidence, eligibilityConfidence: CatalogConfidence): CatalogProvenanceStatus =>
+  ({ provenance, status, source, ownerDecision, priceConfidence, rarity, rarityConfidence, eligibilityConfidence });
+/** Single machine-readable authority for new catalog generation and acquisition gates. Unknown source decisions remain explicit. */
+export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus>> = Object.freeze({
+  ...Object.fromEntries(SHOP_OFFERS.map((offer) => {
+    const historicalCard = offer.kind === 'piece-bonus';
+    const recruit = offer.kind === 'recruit';
+    const supportedConsumable = offer.kind === 'consumable' && (offer.consumable === 'Chaturanga: The Princess' || offer.consumable === 'Chessvolution: Chaturanga Study');
+    const provenance: CatalogProvenance = historicalCard || supportedConsumable ? (offer.kind === 'consumable' && offer.consumable === 'Chessvolution: Chaturanga Study' ? 'owner-approved' : 'source-supported') : 'revival-prototype';
+    const rarity = offerRarity(offer);
+    return [offer.id, catalogStatus(provenance, 'eligible', historicalCard ? 'MasterCard.cs' : supportedConsumable ? 'Consumables.cs' : null,
+      offer.kind === 'consumable' && offer.consumable === 'Chessvolution: Chaturanga Study' ? 'Capture bonus interpretation' : null,
+      historicalCard ? 'source' : 'unknown', rarity, historicalCard ? 'source' : 'unknown', historicalCard ? 'source' : 'prototype')];
+  })),
+  ...Object.fromEntries(Object.entries(CONSUMABLE_DEFINITIONS).map(([id]) => {
+    const offered = SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === id);
+    const sourceBacked = id === 'Chaturanga: The Princess' || id === 'Cards of Chess: Deja Vu' || id === 'Cards of Chess: Greed' || id === 'Cards of Chess: Apocalypse' || id.startsWith('Chessvolution:');
+    const legacy = id === 'Cards of Chess: Sacrifice!' || id === 'Recruitment: Reserve Knight' || id === 'Cards of Chess: Sacrifice Pair' || id === 'Cards of Chess: Sacrifice Trio' || id.startsWith('Chessvolution: Singly') || id.startsWith('Chessvolution: Doubly') || id === 'Chessvolution: Chaturanga';
+    return [id, catalogStatus(legacy ? 'legacy-only' : sourceBacked ? 'source-supported' : 'revival-prototype', offered ? 'eligible' : legacy ? 'held-only' : sourceBacked ? 'unresolved' : 'blocked', sourceBacked ? 'Consumables.cs' : null, null, 'unknown', null, 'unknown', offered ? 'prototype' : 'unknown')];
+  })),
+  ...Object.fromEntries(Object.entries(PACK_FAMILY_DEFINITIONS).map(([id]) => [id, catalogStatus(
+    id === 'chaturanga' || id === 'cards-of-chess' || id === 'chessvolution' ? 'source-supported' : 'revival-prototype',
+    id === 'chaturanga' || id === 'cards-of-chess' || id === 'chessvolution' ? 'eligible' : 'blocked',
+    id === 'chaturanga' || id === 'cards-of-chess' || id === 'chessvolution' ? 'Consumables.cs' : null, null, 'unknown', null, 'unknown', 'unknown')])) ,
+  'voucher:savings-voucher': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'unknown'),
+  'voucher:match-purse-voucher': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'unknown'),
+  'rarity:legendary': catalogStatus('source-supported', 'unresolved', 'MasterCard.cs:14–50', null, 'source', 'legendary', 'source', 'unknown'),
+});
+export function catalogStatusFor(id: string): CatalogProvenanceStatus | undefined { return CATALOG_PROVENANCE[id]; }
+function catalogAllowsOffer(offer: ShopOffer): boolean {
+  return CATALOG_PROVENANCE[offer.id]?.status === 'eligible';
+}
 export const SHOP_TYPE_WEIGHTS: Readonly<Record<ShopItemType, number>> = { piece: 4, 'master-card': 20, chessvolution: 4, chaturanga: 4 };
 export const SHOP_RARITY_WEIGHTS: Readonly<Record<ShopItemType, Readonly<Record<ShopRarity, number>>>> = {
   chessvolution: { common: 70, uncommon: 20, rare: 10 }, 'master-card': { common: 35, uncommon: 45, rare: 20 },
@@ -307,7 +353,7 @@ export function selectHierarchicalOffer(pool: readonly ShopOffer[], draws: reado
 }
 function offersForShop(run: AnteRun, rerolls: number): { offers: readonly ShopOffer[]; randomCounters: AnteRun['randomCounters'] } {
   let counters = run.randomCounters;
-  const pool = [...SHOP_OFFERS];
+  const pool = SHOP_OFFERS.filter(catalogAllowsOffer);
   const offers: ShopOffer[] = [];
   while (offers.length < 2 && pool.length) {
     const draws: number[] = [];
@@ -480,6 +526,7 @@ export function buyVoucherOffer(run: AnteRun, offerId: string): AnteRun {
   const selected = getAnteVoucherOffer(run);
   if (!selected || run.anteVoucherSold || (offerId !== selected.id && offerId !== selected.id.split(':ante:')[0])) return run;
   const baseId = selected.id.split(':ante:')[0];
+  if (CATALOG_PROVENANCE[`voucher:${baseId}`]?.status !== 'eligible') return { ...run, message: `${selected.name} is blocked: its source effect and eligibility are unresolved.` };
   if (baseId === VOUCHER_OFFER.id) {
     if (run.voucherRedeemed || run.cash < VOUCHER_OFFER.price) return run;
     return { ...run, cash: run.cash - VOUCHER_OFFER.price, voucherRedeemed: true, anteVoucherSold: true, message: 'Savings Mark redeemed. Future match interest cap is $4.' };
@@ -496,7 +543,7 @@ export function buyPack(run: AnteRun, offerInstanceId: string): AnteRun {
   if (run.phase !== 'shop') return run;
   const slot = run.packSlots.find((offer) => offer.id === offerInstanceId);
   const size = slot && packSizeForSlot(slot);
-  if (!slot || !size || slot.status !== 'sealed' || run.cash < slot.price || run.consumables.length + size.chooseCount > 2) return run;
+  if (!slot || !size || slot.status !== 'sealed' || CATALOG_PROVENANCE[slot.family]?.status !== 'eligible' || run.cash < slot.price || run.consumables.length + size.chooseCount > 2) return run;
   let randomCounters = run.randomCounters;
   let reveal: Consumable[] = [];
   if (slot.sizeId === 'legacy') {
@@ -519,6 +566,7 @@ export function choosePackConsumables(run: AnteRun, offerInstanceId: string, sel
   const slot = run.packSlots.find((offer) => offer.id === offerInstanceId);
   const size = slot && packSizeForSlot(slot);
   if (run.phase !== 'pack' || !slot || !size || slot.status !== 'open' || offerInstanceId !== run.activePackId) return run;
+  if (selected.some((item) => CATALOG_PROVENANCE[item]?.status !== 'eligible')) return run;
   if (selected.length !== 0 && selected.length !== size.chooseCount) return run;
   if (run.consumables.length + selected.length > 2) return run;
   const remaining = [...slot.offers];
@@ -542,6 +590,7 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
   const transactionId = eventId || `consume-held:${heldId}`;
   if (run.processedEventIds.includes(transactionId) || consumableUseReason(run, run.consumables[index])) return run;
   const consumable = run.consumables[index];
+  if (CATALOG_PROVENANCE[consumable]?.status === 'blocked' || CATALOG_PROVENANCE[consumable]?.status === 'unresolved') return { ...run, message: `${consumable} is held for compatibility; its acquisition/effect status does not permit use.` };
   const finish = (next: AnteRun): AnteRun => withEvent({ ...next, consumables: run.consumables.filter((_, i) => i !== index), heldConsumableIds: run.consumables.map((_, i) => heldConsumableId(run, i)).filter((_, i) => i !== index) }, transactionId);
   if (consumable === 'Chaturanga: Knight Drill') return finish({ ...run, permanentPieceChipBonus: { ...run.permanentPieceChipBonus, knight: run.permanentPieceChipBonus.knight + 2 }, message: 'Knight Drill used. Checking knights gain +2 provisional chips.' });
   if (consumable === 'Chaturanga: Tempered Training') {
@@ -675,7 +724,7 @@ export function purchaseRecruitAt(run: AnteRun, offerId: string, targetSquare: S
 export function purchaseShopOffer(run: AnteRun, offerId: string, targetSquare?: Square): AnteRun {
   if (run.phase !== 'shop' || run.purchasedThisShop.includes(offerId)) return run;
   const offer = run.offers.find((candidate) => candidate.id === offerId);
-  if (!offer || run.cash < offer.price) return run;
+  if (!offer || !catalogAllowsOffer(offer) || run.cash < offer.price) return run;
   if (offer.kind === 'piece-bonus') {
     const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
     if (run.masterCards.some((card) => card.cardId === cardId)) return run;
