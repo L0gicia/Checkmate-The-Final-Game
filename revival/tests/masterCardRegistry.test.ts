@@ -51,6 +51,11 @@ describe('typed Master Card registry integration', () => {
       ['long-shot', 'Long Shot', 'Adds 25 chips and 3 multiplier when an actual checking slider is at least 4 squares from Black’s King by Chebyshev distance.'],
       ['point-blank-check', 'Point-Blank Check', 'Adds 20 chips and 4 multiplier when an actual checking piece is adjacent to Black’s King.'],
       ['knight-on-the-rim', 'Knight on the Rim', 'Each participating Knight activation on the outer rim adds 30 chips and 5 multiplier.'],
+      ['interest-keeper', 'Interest Keeper', 'Adds 3 multiplier once per scored check when pre-move cash is at least $15.'],
+      ['aura-polish', 'Aura Polish', 'Each participating checker activation with a Natural or Laminated aura adds 15 chips and 2 multiplier.'],
+      ['fragile-flair', 'Fragile Flair', 'Each Glass checker activation adds 4 multiplier after its Edition and Aura effects.'],
+      ['plastic-fantastic', 'Plastic Fantastic', 'Each Plastic checker activation adds 20 chips after its Edition and Aura effects.'],
+      ['packed-satchel', 'Packed Satchel', 'Adds 2 multiplier once per scored check when the pre-move inventory holds at least one consumable.'],
     ] as const;
     const guide = buildFieldGuideEntries();
     for (const [id, name, description] of cards) {
@@ -65,7 +70,7 @@ describe('typed Master Card registry integration', () => {
       if (restored.kind === 'valid') expect(restored.value.run.masterCards[0].cardId).toBe(id);
       const entry = guide.find((item) => item.id === `master-${id}`);
       expect(entry).toMatchObject({ name, effect: description, risk: expect.stringContaining('Rarity: common. Buy $4; sell exact instance for $2.'), status: 'live' });
-      expect(entry?.timing).toContain(id.includes('square-maestro') || id === 'knight-on-the-rim' ? 'participating' : id === 'checkmate-flourish' ? 'actual legal checkmate' : 'once per scored check');
+      expect(entry?.timing).toContain(id.includes('square-maestro') || id === 'knight-on-the-rim' || ['aura-polish', 'fragile-flair', 'plastic-fantastic'].includes(id) ? 'participating' : id === 'checkmate-flourish' ? 'actual legal checkmate' : 'once per scored check');
     }
   });
 });

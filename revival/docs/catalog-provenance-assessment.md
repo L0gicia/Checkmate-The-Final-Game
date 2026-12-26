@@ -338,6 +338,22 @@ The classifier supplies the actual post-move attackers separately from the moved
 
 Test-first evidence: One-Check ordinal and legal board-position regressions were run against `5dcf3915b8f077b6026bfd8fb95349e5322fad66` before the fix and cohort implementation. Acceptance covers the One-Check only check (First Strike applies, Closing Blow does not), moved-piece center, rim checker from a discovered double check, Black-half rank, Chebyshev distance threshold, actual adjacent checker, and a moved discovered initiator adjacent to the King that does not qualify for Point-Blank Check. Knight-on-rim includes a legal checking Knight and Red Head. Registry, $4 purchase, save/reload, Field Guide, source-fidelity, and dev-console integration remain in the same checks.
 
+## Owner-approved scoring/activation Common trial cohort
+
+These five owner-reviewed Gemini proposals are Common trial content, not historical source mechanics or balance. Each costs $4 and sells for $2; Master Pack output stays disabled. C48 remains deferred because its Glass shatter semantics have not been settled. No new aura, cash payout, inventory mutation, or other mechanic is introduced.
+
+| Card | Approved effect |
+|---|---|
+| Interest Keeper | +3 additive multiplier once per scored check when pre-move run cash is at least $15 |
+| Aura Polish | +15 chips and +2 additive multiplier per participating checker activation with a currently supported Natural or Laminated aura |
+| Fragile Flair | +4 additive multiplier per Glass checker activation, after Edition and Aura; the additive amount is not multiplied by that activation’s Glass |
+| Plastic Fantastic | +20 chips per Plastic checker activation after Edition and Aura |
+| Packed Satchel (previously Reserve Bench) | +2 additive multiplier once per scored check when the pre-move consumable inventory has at least one item |
+
+Interest Keeper reads `run.cash` from the scoring transaction’s pre-move run snapshot; capture proceeds are recorded after score resolution and do not qualify retroactively. Packed Satchel reads the same snapshot’s existing `consumables` array and does not consume or alter inventory. Piece bonuses use the existing per-checker phase after Edition and Aura, retain held-card ordering and phase-aware copy behavior, and follow existing Red Head activation rules. Fragile Flair is applied during each actual Glass activation: a shattering activation completes its current Edition/Aura/card sequence, then the existing Glass rule prevents later Red Head activation; king-safety cancellation retains the current activation behavior.
+
+Test-first evidence: legal scoring transaction tests were run against `2a651b5e7fccee7d51179f4b4ad0955fe1ac2907` before implementation and failed because the five card definitions were absent (the cash-snapshot transaction also required the actual captured piece identity). Acceptance covers cash $14 versus $15, a capture that raises $14 to $15 only after scoring, empty versus held consumable inventory with inventory preserved, Natural and Laminated activations, Plastic activation, and Glass with both completed Red Head retrigger and committed shatter stopping that retrigger. Registry/shop/save-reload, Field Guide, provenance, and dev-console grant integration are included.
+
 ## Cash-out and encounter progression corrective checkpoint
 
 Corrected source references in the exact machine-readable provenance entries without re-auditing content: True Knight constructor/effect `MasterCard.cs:75,213–216`; True Rook `78,225–228`; Princess `Consumables.cs:140,173–174`; Deja Vu `65,81–82`; Greed `70,91–101` with the owner-approved $25 total; “Apcoalypse” source spelling at `68,85–89`, represented as the approved Apocalypse name.

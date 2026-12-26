@@ -23,6 +23,11 @@ export type MasterCardEffect =
   | { readonly kind: 'white-move-range-bonus'; readonly from: number; readonly through?: number; readonly chips: number; readonly multiplier: number }
   | { readonly kind: 'board-position-bonus'; readonly trigger: 'moved-piece-center' | 'actual-checker-rim' | 'actual-checker-black-half' | 'actual-slider-long-shot' | 'actual-checker-point-blank'; readonly chips: number; readonly multiplier: number }
   | { readonly kind: 'knight-rim-bonus'; readonly chips: number; readonly multiplier: number }
+  | { readonly kind: 'cash-threshold-multiplier'; readonly minimum: number; readonly amount: number }
+  | { readonly kind: 'consumable-count-multiplier'; readonly minimum: number; readonly amount: number }
+  | { readonly kind: 'aura-activation-bonus'; readonly chips: number; readonly multiplier: number }
+  | { readonly kind: 'glass-activation-multiplier'; readonly amount: number }
+  | { readonly kind: 'plastic-activation-chips'; readonly amount: number }
   | { readonly kind: 'copy-right' | 'copy-leftmost' }
   | { readonly kind: 'legacy-discovered-multiplier'; readonly amount: number }
   | { readonly kind: 'legacy-capture-chip-factor'; readonly factor: number };
@@ -159,6 +164,11 @@ export const MASTER_CARD_REGISTRY = Object.freeze({
   'long-shot': { name: 'Long Shot', previousNames: ['Long-Range Sniper'], description: 'Adds 25 chips and 3 multiplier when an actual checking slider is at least 4 squares from Black’s King by Chebyshev distance.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-position Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-position-bonus', trigger: 'actual-slider-long-shot', chips: 25, multiplier: 3 } },
   'point-blank-check': { name: 'Point-Blank Check', description: 'Adds 20 chips and 4 multiplier when an actual checking piece is adjacent to Black’s King.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-position Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'board-position-bonus', trigger: 'actual-checker-point-blank', chips: 20, multiplier: 4 } },
   'knight-on-the-rim': { name: 'Knight on the Rim', previousNames: ["Knight's Rim Joke"], description: 'Each participating Knight activation on the outer rim adds 30 chips and 5 multiplier.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved board-position Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'knight-rim-bonus', chips: 30, multiplier: 5 } },
+  'interest-keeper': { name: 'Interest Keeper', description: 'Adds 3 multiplier once per scored check when pre-move cash is at least $15.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved scoring Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'cash-threshold-multiplier', minimum: 15, amount: 3 } },
+  'aura-polish': { name: 'Aura Polish', description: 'Each participating checker activation with a Natural or Laminated aura adds 15 chips and 2 multiplier.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved scoring Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'aura-activation-bonus', chips: 15, multiplier: 2 } },
+  'fragile-flair': { name: 'Fragile Flair', description: 'Each Glass checker activation adds 4 multiplier after its Edition and Aura effects.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved scoring Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'glass-activation-multiplier', amount: 4 } },
+  'plastic-fantastic': { name: 'Plastic Fantastic', description: 'Each Plastic checker activation adds 20 chips after its Edition and Aura effects.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved scoring Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'plastic-activation-chips', amount: 20 } },
+  'packed-satchel': { name: 'Packed Satchel', previousNames: ['Reserve Bench'], description: 'Adds 2 multiplier once per scored check when the pre-move inventory holds at least one consumable.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'owner', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal', ownerDecision: 'Approved scoring Common Master Card trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'consumable-count-multiplier', minimum: 1, amount: 2 } },
   'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-discovered-multiplier', amount: 2 } },
   'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-capture-chip-factor', factor: 1.5 } },
 } as const satisfies Readonly<Record<string, MasterCardDefinition>>);
@@ -171,7 +181,7 @@ type MasterCardPhase = 'piece' | 'whole-check' | 'copy';
 function masterCardPhase(effect: MasterCardEffect): MasterCardPhase {
   if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') return 'copy';
   if (effect.kind === 'square-color-bonus') return 'piece';
-  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'board-position-bonus' ? 'whole-check' : 'piece';
+  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'board-position-bonus' || effect.kind === 'cash-threshold-multiplier' || effect.kind === 'consumable-count-multiplier' ? 'whole-check' : 'piece';
 }
 
 export interface ScoreEngineInput {
@@ -186,6 +196,8 @@ export interface ScoreEngineInput {
   readonly whiteMoveNumber?: number;
   readonly checkingMoveNumber?: number;
   readonly boardPosition?: { readonly movedPieceSquare: Square; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[] };
+  readonly preMoveCash?: number;
+  readonly preMoveConsumableCount?: number;
 }
 
 /** Pure ordered calculation. Card inventory/order is input data; no event, cash or RNG is consumed. */
@@ -293,6 +305,13 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
         } else if (effect.kind === 'knight-rim-bonus' && p.type === 'n' && isOuterRim(p.square)) {
           add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, effect.chips, 0, withCopyNote(`${p.square} Knight is on the outer rim; checker activation bonus`));
           add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, effect.multiplier * MULT_SCALE, withCopyNote(`${p.square} Knight is on the outer rim; checker activation bonus`));
+        } else if (effect.kind === 'aura-activation-bonus' && (p.auraId === 'natural' || p.auraId === 'laminated')) {
+          add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, effect.chips, 0, withCopyNote(`${p.auraId} aura activation bonus`));
+          add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, effect.multiplier * MULT_SCALE, withCopyNote(`${p.auraId} aura activation bonus`));
+        } else if (effect.kind === 'glass-activation-multiplier' && p.editionId === 'glass') {
+          add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, effect.amount * MULT_SCALE, withCopyNote('Glass activation bonus after Edition and Aura; additive, not multiplied by Glass'));
+        } else if (effect.kind === 'plastic-activation-chips' && p.editionId === 'plastic') {
+          add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, effect.amount, 0, withCopyNote('Plastic activation bonus after Edition and Aura'));
         }
       };
       for (const card of cards) applyMasterCard(card, 'piece');
@@ -348,6 +367,10 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
         if (effect.chips) add('whole-check', 'add-chips', sourceId, definition.name, target, effect.chips, 0, `${note}Actual check position qualifies: ${effect.trigger}`);
         if (effect.multiplier) add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * MULT_SCALE, `${note}Actual check position qualifies: ${effect.trigger}`);
       }
+    } else if (effect.kind === 'cash-threshold-multiplier' && Number.isFinite(input.preMoveCash) && input.preMoveCash! >= effect.minimum) {
+      add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.amount * MULT_SCALE, `${note}Pre-move cash $${input.preMoveCash} meets $${effect.minimum}`);
+    } else if (effect.kind === 'consumable-count-multiplier' && Number.isSafeInteger(input.preMoveConsumableCount) && input.preMoveConsumableCount! >= effect.minimum) {
+      add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.amount * MULT_SCALE, `${note}Pre-move consumables ${input.preMoveConsumableCount} meets ${effect.minimum}`);
     }
   };
   for (const card of cards) applyWholeCheckCard(card);

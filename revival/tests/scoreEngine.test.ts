@@ -387,6 +387,97 @@ describe('typed attributed scoring engine', () => {
     ]);
   });
 
+  it('uses pre-move cash and consumable inventory for whole-check bonuses', () => {
+    const captureFen = '4k3/8/8/8/4p3/8/8/4R2K w - - 0 1';
+    const cards = [{ id: 'interest:owned', cardId: 'interest-keeper' as const }];
+    const atFourteen = { ...createAnteRun('interest-boundary-14', 'playing'), cash: 14, masterCards: cards, boardIds: { e1: 'white:r:a1', e4: 'black:0:pawn:e4', h1: 'white:k:h1' } };
+    const below = commitSoloPlayerMove(atFourteen, createGame(captureFen), 'e1', 'e4', undefined, 'interest:capture-from-14')!;
+    expect(below.score?.operations.some((op) => op.sourceId === 'interest:owned')).toBe(false);
+    expect(below.run.cash).toBe(15); // Capture proceeds arrive after scoring and do not satisfy the threshold.
+
+    const atFifteen = { ...atFourteen, seed: 'interest-boundary-15', cash: 15 };
+    const met = commitSoloPlayerMove(atFifteen, createGame(captureFen), 'e1', 'e4', undefined, 'interest:capture-from-15')!;
+    expect(met.score?.operations.filter((op) => op.sourceId === 'interest:owned').map((op) => [op.kind, op.afterMultiplier - op.beforeMultiplier])).toEqual([['add-multiplier', 3]]);
+
+    const inventoryFen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
+    const satchel = { ...createAnteRun('satchel-inventory', 'playing'), masterCards: [{ id: 'satchel:owned', cardId: 'packed-satchel' as const }],
+      consumables: ['Chaturanga: Direct Study' as const], heldConsumableIds: ['held:existing'] };
+    const held = commitSoloPlayerMove(satchel, createGame(inventoryFen), 'a1', 'e1', undefined, 'satchel:held')!;
+    expect(held.score?.operations.filter((op) => op.sourceId === 'satchel:owned')).toMatchObject([{ kind: 'add-multiplier', afterMultiplier: 3 }]);
+    expect(held.run.consumables).toEqual(satchel.consumables);
+    const empty = commitSoloPlayerMove({ ...satchel, seed: 'satchel-empty', consumables: [], heldConsumableIds: [] }, createGame(inventoryFen), 'a1', 'e1', undefined, 'satchel:empty')!;
+    expect(empty.score?.operations.some((op) => op.sourceId === 'satchel:owned')).toBe(false);
+  });
+
+  it('applies Aura Polish and Plastic Fantastic per eligible checker activation after Edition and Aura', () => {
+    const fen = 'k7/8/N7/8/8/8/8/R6K w - - 0 1';
+    const initial = createInitialArmy();
+    const ids = { a1: 'white:r:a1', a6: 'white:n:b1', h1: 'white:k:h1' };
+    const auraArmy = { ...initial, pieces: { ...initial.pieces,
+      'white:r:a1': { ...initial.pieces['white:r:a1'], auraId: 'natural' as const, headId: 'red' as const },
+      'white:n:b1': { ...initial.pieces['white:n:b1'], auraId: 'laminated' as const },
+    } };
+    const auraScore = scorePlayerCheck(fen, { from: 'a6', to: 'c7' }, {}, 0, 0, auraArmy, ids,
+      [{ id: 'aura:owned', cardId: 'aura-polish' }])!;
+    const auraOps = auraScore.operations.filter((op) => op.sourceId.startsWith('aura:owned'));
+    expect(auraOps.map((op) => [op.kind, op.afterChips - op.beforeChips, op.afterMultiplier - op.beforeMultiplier])).toEqual([
+      ['add-chips', 15, 0], ['add-multiplier', 0, 2], ['add-chips', 15, 0], ['add-multiplier', 0, 2], ['add-chips', 15, 0], ['add-multiplier', 0, 2],
+    ]);
+
+    const plasticArmy = { ...initial, pieces: { ...initial.pieces,
+      'white:r:a1': { ...initial.pieces['white:r:a1'], editionId: 'plastic' as const, headId: 'red' as const },
+    } };
+    const plasticScore = scorePlayerCheck(fen, { from: 'a6', to: 'c7' }, {}, 0, 0, plasticArmy, ids,
+      [{ id: 'plastic:owned', cardId: 'plastic-fantastic' }])!;
+    expect(plasticScore.operations.filter((op) => op.sourceId.startsWith('plastic:owned')).map((op) => [op.kind, op.afterChips - op.beforeChips, op.afterMultiplier - op.beforeMultiplier])).toEqual([
+      ['add-chips', 20, 0], ['add-chips', 20, 0],
+    ]);
+  });
+
+  it('applies Fragile Flair after each Glass Edition/Aura activation and stops on committed shatter', () => {
+    const initial = createInitialArmy();
+    const army = { ...initial, pieces: { ...initial.pieces,
+      'white:r:a1': { ...initial.pieces['white:r:a1'], editionId: 'glass' as const, auraId: 'laminated' as const, headId: 'red' as const },
+    } };
+    const move = { from: 'a1', to: 'e1' } as const;
+    const boardIds = { a1: 'white:r:a1', h1: 'white:k:h1' };
+    const card = [{ id: 'fragile:owned', cardId: 'fragile-flair' as const }];
+    const repeated = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', move, {}, 0, 0, army, boardIds, card, undefined,
+      [{ pieceId: 'white:r:a1', activationIndex: 1, shattered: false }, { pieceId: 'white:r:a1', activationIndex: 2, shattered: false }])!;
+    const fragileOps = repeated.operations.filter((op) => op.sourceId.startsWith('fragile:owned'));
+    expect(fragileOps.map((op) => op.afterMultiplier - op.beforeMultiplier)).toEqual([4, 4]);
+    const glassAt = repeated.operations.findIndex((op) => op.sourceId === 'edition:white:r:a1' && op.kind === 'multiply-multiplier');
+    const auraAt = repeated.operations.findIndex((op) => op.sourceId === 'aura:white:r:a1' && op.kind === 'add-multiplier');
+    const fragileAt = repeated.operations.findIndex((op) => op.sourceId === 'fragile:owned' && op.kind === 'add-multiplier');
+    expect(glassAt).toBeLessThan(auraAt);
+    expect(auraAt).toBeLessThan(fragileAt);
+
+    const shattered = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', move, {}, 0, 0, army, boardIds, card, undefined,
+      [{ pieceId: 'white:r:a1', activationIndex: 1, shattered: true }])!;
+    expect(shattered.operations.filter((op) => op.sourceId.startsWith('fragile:owned'))).toHaveLength(1);
+    expect(shattered.operations.some((op) => op.sourceId.includes('red-retrigger'))).toBe(false);
+    expect(shattered.operations.find((op) => op.sourceId === 'glass:white:r:a1:activation:1')?.kind).toBe('glass-activation');
+  });
+
+  it('keeps copied whole-check and per-piece trial effects in their terminal phases with attribution paths', () => {
+    const wholeRun = { ...createAnteRun('copy-new-whole-effect', 'playing'), cash: 15, boardIds: { a1: 'white:r:a1', h1: 'white:k:h1' },
+      masterCards: [{ id: 'copy:interest', cardId: 'praggnanandhaa-r' as const }, { id: 'target:interest', cardId: 'interest-keeper' as const }] };
+    const whole = commitSoloPlayerMove(wholeRun, createGame('4k3/8/8/8/8/8/8/R6K w - - 0 1'), 'a1', 'e1', undefined, 'copy:interest:transaction')!;
+    expect(whole.score?.operations.filter((op) => op.phase === 'whole-check' && op.kind === 'add-multiplier').map((op) => op.sourceId)).toEqual([
+      'copy:interest->target:interest', 'target:interest',
+    ]);
+
+    const initial = createInitialArmy();
+    const auraArmy = { ...initial, pieces: { ...initial.pieces, 'white:r:a1': { ...initial.pieces['white:r:a1'], auraId: 'natural' as const } } };
+    const piece = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, auraArmy,
+      { a1: 'white:r:a1', h1: 'white:k:h1' }, [
+        { id: 'copy:aura', cardId: 'praggnanandhaa-r' }, { id: 'target:aura', cardId: 'aura-polish' },
+      ])!;
+    expect(piece.operations.filter((op) => op.phase === 'master-card').map((op) => op.sourceId)).toEqual([
+      'copy:aura->target:aura', 'copy:aura->target:aura', 'target:aura', 'target:aura',
+    ]);
+  });
+
   it('records whole-check effects in an actual scored capture transaction before mate doubling', () => {
     const army = createInitialArmy();
     const run: AnteRun = { ...createAnteRun('whole-check-transaction', 'playing'), turn: 'player', masterCards: [
