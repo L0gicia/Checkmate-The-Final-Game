@@ -140,6 +140,93 @@ describe('typed attributed scoring engine', () => {
     ]);
   });
 
+  it('scores the reviewed Uncommon category factors only on their exact legal primary check categories', () => {
+    const factor = (result: ReturnType<typeof scorePlayerCheck>, id: string) => result?.operations.find((operation) => operation.sourceId === id && operation.kind === 'multiply-multiplier');
+    const battery = { id: 'battery:owned', cardId: 'battery-alignment' as never };
+    const discovered = scorePlayerCheck('4k3/8/8/8/8/8/4N3/4R2K w - - 0 1', { from: 'e2', to: 'd4' }, {}, 0, 0, undefined, undefined, [battery])!;
+    expect(discovered.category).toBe('Discovered Check');
+    expect(factor(discovered, 'battery:owned')).toMatchObject({ beforeMultiplier: 3, afterMultiplier: 4.5 });
+    const double = scorePlayerCheck('4k3/8/8/8/8/8/4B3/4R2K w - - 0 1', { from: 'e2', to: 'h5' }, {}, 0, 0, undefined, undefined, [battery])!;
+    expect(double.category).toBe('Double Check');
+    expect(factor(double, 'battery:owned')).toMatchObject({ beforeMultiplier: 4, afterMultiplier: 6 });
+    const discoveredTagButDirect = scorePlayerCheck('4k3/8/8/8/8/8/4r3/4R2K w - - 0 1', { from: 'e1', to: 'e2' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'crossfire:owned', cardId: 'crossfire' as never }])!;
+    expect(discoveredTagButDirect.category).toBe('Direct Check');
+    expect(factor(discoveredTagButDirect, 'crossfire:owned')).toBeUndefined();
+
+    const cross = scorePlayerCheck('4r3/8/8/8/Q6k/8/8/4K3 w - - 0 1', { from: 'a4', to: 'e4' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'crossfire:legal', cardId: 'crossfire' as never }])!;
+    expect(cross.category).toBe('Cross Check');
+    expect(factor(cross, 'crossfire:legal')).toMatchObject({ beforeMultiplier: 8, afterMultiplier: 14 });
+
+    const enPassant = scorePlayerCheck('4k3/8/8/4Pp2/6K1/8/8/4R3 w - f6 0 1', { from: 'e5', to: 'f6' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'ep:legal', cardId: 'en-passant-specialist' as never }])!;
+    expect(enPassant.category).toBe('En Passant Check');
+    expect(factor(enPassant, 'ep:legal')).toMatchObject({ beforeMultiplier: 13, afterMultiplier: 26 });
+  });
+
+  it('scores Twin Notation for singly/doubly disambiguated checks but excludes the secret bishop-capture mate category', () => {
+    const notation = { id: 'notation:owned', cardId: 'twin-notation' as never };
+    const single = scorePlayerCheck('4k3/8/8/3N3N/8/8/8/K7 w - - 0 1', { from: 'd5', to: 'f6' }, {}, 0, 0, undefined, undefined, [notation])!;
+    expect(single.category).toBe('Singly Disambiguated Check');
+    expect(single.operations.find((operation) => operation.sourceId === 'notation:owned' && operation.kind === 'multiply-multiplier')).toMatchObject({ beforeMultiplier: 14, afterMultiplier: 21 });
+    const double = scorePlayerCheck('4k3/3N4/8/3N3N/8/8/8/K7 w - - 0 1', { from: 'd5', to: 'f6' }, {}, 0, 0, undefined, undefined, [notation])!;
+    expect(double.category).toBe('Doubly Disambiguated Check');
+    expect(double.operations.find((operation) => operation.sourceId === 'notation:owned' && operation.kind === 'multiply-multiplier')).toMatchObject({ beforeMultiplier: 16, afterMultiplier: 24 });
+    const secret = scorePlayerCheck('7k/B3N3/6K1/8/3p4/8/8/B5B1 w - - 0 1', { from: 'a1', to: 'd4' }, {}, 0, 0, undefined, undefined, [notation])!;
+    expect(secret.category).toBe('Doubly Disambiguated Bishop Capture Mate');
+    expect(secret.operations.some((operation) => operation.sourceId === 'notation:owned' && operation.kind === 'multiply-multiplier')).toBe(false);
+  });
+
+  it('uses pre-commit One-Check allowance, pre-move cash and all occupied slots for Uncommon scoring', () => {
+    const overtime = { id: 'overtime:owned', cardId: 'overtime' as never };
+    const oneCheck = { ...createAnteRun('overtime-one-check'), phase: 'playing' as const, encounterIndex: 2, checksLeft: 1,
+      boss: initialBossState('the-one-check'), masterCards: [overtime], boardIds: { a1: 'white:r:a1', h1: 'white:k:h1' } };
+    const committed = commitSoloPlayerMove(oneCheck, createGame('4k3/8/8/8/8/8/8/R6K w - - 0 1'), 'a1', 'e1', undefined, 'overtime:legal-last-check')!;
+    expect(committed.score?.operations.find((operation) => operation.sourceId === 'overtime:owned' && operation.kind === 'multiply-multiplier')).toMatchObject({ beforeMultiplier: 1, afterMultiplier: 2 });
+    expect(committed.run.checksLeft).toBe(0);
+    const moreChecks = scorePlayerCheckForRun({ ...createAnteRun('overtime-not-last'), checksLeft: 2, masterCards: [overtime] }, '4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' })!;
+    expect(moreChecks.operations.some((operation) => operation.sourceId === 'overtime:owned')).toBe(false);
+
+    const ledgerCard = { id: 'ledger:owned', cardId: 'golden-ledger' as never };
+    const ledgerScore = (cash: number) => scorePlayerCheckForRun({ ...createAnteRun(`ledger:${cash}`), cash, masterCards: [ledgerCard] },
+      '4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' })!;
+    expect(ledgerScore(24.99).operations.find((operation) => operation.sourceId === 'ledger:owned')).toMatchObject({ kind: 'add-chips', afterChips: 58 });
+    expect(ledgerScore(25).operations.find((operation) => operation.sourceId === 'ledger:owned')).toMatchObject({ kind: 'add-chips', afterChips: 60 });
+    expect(ledgerScore(40).operations.find((operation) => operation.sourceId === 'ledger:owned')).toMatchObject({ kind: 'add-chips', afterChips: 60 });
+    expect(ledgerScore(40).operations.some((operation) => operation.sourceId === 'ledger:owned' && operation.kind === 'add-multiplier')).toBe(false);
+
+    const throne = { id: 'throne:owned', cardId: 'empty-throne' as never };
+    const throneScore = (cards: AnteRun['masterCards']) => scorePlayerCheckForRun({ ...createAnteRun(`throne:${cards.length}`), masterCards: cards },
+      '4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' })!;
+    const singleSlot = throneScore([throne]);
+    expect(singleSlot.operations.find((operation) => operation.sourceId === 'throne:owned' && operation.kind === 'multiply-multiplier')).toMatchObject({ beforeMultiplier: 1, afterMultiplier: 2.4 });
+    const disabledSlot = scorePlayerCheckForRun({ ...createAnteRun('throne:disabled'), encounterIndex: 2,
+      boss: { ...initialBossState('the-cheater'), disabledMasterCardId: 'disabled:slot' },
+      masterCards: [throne, { id: 'disabled:slot', cardId: 'true-queen' }] },
+      '4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' })!;
+    expect(disabledSlot.operations.some((operation) => operation.sourceId === 'throne:owned')).toBe(false);
+    const twoSlots = throneScore([throne, { id: 'second:slot', cardId: 'true-queen' }]);
+    expect(twoSlots.operations.some((operation) => operation.sourceId === 'throne:owned')).toBe(false);
+  });
+
+  it('applies copied Uncommon terminal factors in held-slot order without mutating their source', () => {
+    const cards = [
+      { id: 'copy:battery', cardId: 'praggnanandhaa-r' as const },
+      { id: 'battery:source', cardId: 'battery-alignment' as never },
+    ];
+    const result = calculateCheckScore({ category: category('Double Check'), tags: ['direct', 'discovered', 'double'], level: 1, pieces: [], masterCards: cards });
+    const factors = result.operations.filter((operation) => operation.kind === 'multiply-multiplier' && operation.phase === 'whole-check');
+    expect(factors.map((operation) => [operation.sourceId, operation.beforeMultiplier, operation.afterMultiplier])).toEqual([
+      ['copy:battery->battery:source', 4, 6],
+      ['battery:source', 6, 9],
+    ]);
+    expect(cards).toEqual([
+      { id: 'copy:battery', cardId: 'praggnanandhaa-r' },
+      { id: 'battery:source', cardId: 'battery-alignment' },
+    ]);
+  });
+
   it('copies whole-check effects once in their phase while preserving disabled slots and blocking cycles', () => {
     const card = (id: string, cardId: string, disabled = false) => ({ id, cardId: cardId as never, ...(disabled ? { disabled: true } : {}) });
     const copy = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
-import { createAnteRun, purchaseShopOffer, SHOP_OFFERS } from '../src/roguelike/anteRun';
+import { createAnteRun, offerRarity, purchaseShopOffer, SHOP_OFFERS } from '../src/roguelike/anteRun';
 import { createSave, readSave, serializeSave } from '../src/roguelike/save';
 import { MASTER_CARD_REGISTRY } from '../src/roguelike/scoreEngine';
 import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
@@ -74,21 +74,31 @@ describe('typed Master Card registry integration', () => {
       ['check-tax', 'Check Tax', 'Adds $1 immediately to a separate earned ledger for each committed scored check.'],
       ['capture-rebate', 'Capture Rebate', 'Adds $1 for each actual White capture of a Black Pawn, up to five per encounter.'],
       ['bargain-hunter', 'Bargain Hunter', 'Reduces the first successful paid reroll in each shop by $1; rerolls cannot become free or negative.'],
+      ['overtime', 'Overtime', 'Multiplies the scored check by 2 when exactly one check remains before the committed move, regardless of category.'],
+      ['battery-alignment', 'Battery Alignment', 'Multiplies the scored check by 1.5 when the primary category is Discovered Check or Double Check.'],
+      ['crossfire', 'Crossfire', 'Multiplies the scored check by 1.75 only when Cross Check is the primary category.'],
+      ['en-passant-specialist', 'En Passant Specialist', 'Multiplies the scored check by 2 only when En Passant Check is the primary category.'],
+      ['twin-notation', 'Twin Notation', 'Multiplies the scored check by 1.5 when the primary category is Singly or Doubly Disambiguated Check; excludes the secret Doubly Disambiguated Bishop Capture Mate category.'],
+      ['golden-ledger', 'Golden Ledger', 'Adds 2 chips per whole pre-move dollar held, counting at most $25; adds no multiplier.'],
+      ['empty-throne', 'Empty Throne', 'Multiplies the scored check by 2.4 when exactly one held Master Card slot is occupied, including this card; disabled cards still occupy slots.'],
     ] as const;
     const guide = buildFieldGuideEntries();
+    const uncommon = new Set(['overtime', 'battery-alignment', 'crossfire', 'en-passant-specialist', 'twin-notation', 'golden-ledger', 'empty-throne']);
     for (const [id, name, description] of cards) {
       const definition = MASTER_CARD_REGISTRY[id];
-      expect(definition).toMatchObject({ name, description, rarity: 'common', price: 4, sellPrice: 2, status: 'eligible', provenance: 'owner-approved', eligibilityConfidence: 'owner', packEligible: false, copyEligible: !['pawn-broker', 'check-tax', 'capture-rebate', 'bargain-hunter'].includes(id) });
+      const price = uncommon.has(id) ? 6 : 4;
+      expect(definition).toMatchObject({ name, description, rarity: uncommon.has(id) ? 'uncommon' : 'common', price, sellPrice: price / 2, status: 'eligible', provenance: 'owner-approved', eligibilityConfidence: 'owner', packEligible: false, copyEligible: !['pawn-broker', 'check-tax', 'capture-rebate', 'bargain-hunter'].includes(id) });
       const offer = SHOP_OFFERS.find((item) => item.kind === 'master-card' && item.cardId === id)!;
-      expect(offer).toMatchObject({ name: `Master Card · ${name}`, price: 4, description });
-      const purchased = purchaseShopOffer({ ...createAnteRun(`whole-check:${id}`, 'prep'), phase: 'shop', cash: 4, offers: [offer] }, offer.id);
+      expect(offer).toMatchObject({ name: `Master Card · ${name}`, price, description });
+      expect(offerRarity(offer)).toBe(uncommon.has(id) ? 'uncommon' : 'common');
+      const purchased = purchaseShopOffer({ ...createAnteRun(`whole-check:${id}`, 'prep'), phase: 'shop', cash: price, offers: [offer] }, offer.id);
       expect(purchased).toMatchObject({ cash: 0, masterCards: [{ cardId: id }] });
       const restored = readSave(serializeSave(createSave({ ...purchased, phase: 'prep', offers: [] }, createGame(purchased.encounterStartFen))));
       expect(restored.kind, restored.kind === 'invalid' ? restored.reason : '').toBe('valid');
       if (restored.kind === 'valid') expect(restored.value.run.masterCards[0].cardId).toBe(id);
       const entry = guide.find((item) => item.id === `master-${id}`);
-      expect(entry).toMatchObject({ name, effect: description, risk: expect.stringContaining('Rarity: common. Buy $4; sell exact instance for $2.'), status: 'live' });
-      const timing = id === 'pawn-broker' ? 'real encounter win' : id === 'check-tax' ? 'committed scored check' : id === 'capture-rebate' ? 'actual White capture' : id === 'bargain-hunter' ? 'successful paid regular-offer reroll' : id === 'tempo-gainer' ? '1–4 moves' : id === 'patient-setup' ? 'six quiet White moves' : id.includes('square-maestro') || id === 'knight-on-the-rim' || ['aura-polish', 'fragile-flair', 'plastic-fantastic'].includes(id) ? 'participating' : id === 'checkmate-flourish' ? 'actual legal checkmate' : 'once per scored check';
+      expect(entry).toMatchObject({ name, effect: description, risk: expect.stringContaining(`Rarity: ${uncommon.has(id) ? 'uncommon' : 'common'}. Buy $${price}; sell exact instance for $${price / 2}.`), status: 'live' });
+      const timing = id === 'pawn-broker' ? 'real encounter win' : id === 'check-tax' ? 'committed scored check' : id === 'capture-rebate' ? 'actual White capture' : id === 'bargain-hunter' ? 'successful paid regular-offer reroll' : id === 'tempo-gainer' ? '1–4 moves' : id === 'patient-setup' ? 'six quiet White moves' : id === 'overtime' ? 'checksLeft is exactly 1' : id === 'battery-alignment' ? 'primary Discovered Check' : id === 'crossfire' ? 'primary Cross Check' : id === 'en-passant-specialist' ? 'primary En Passant Check' : id === 'twin-notation' ? 'primary Singly' : id === 'golden-ledger' ? 'whole pre-move dollars' : id === 'empty-throne' ? 'exactly one held Master Card slot' : id.includes('square-maestro') || id === 'knight-on-the-rim' || ['aura-polish', 'fragile-flair', 'plastic-fantastic'].includes(id) ? 'participating' : id === 'checkmate-flourish' ? 'actual legal checkmate' : 'once per scored check';
       expect(entry?.timing).toContain(timing);
     }
   });

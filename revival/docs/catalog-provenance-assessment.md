@@ -409,6 +409,22 @@ Tempo Gainer (C58) adds 3 multiplier once per scored check when the previous act
 
 Test-first legal move coverage checks gaps 1 and 4 versus 5 for Tempo Gainer, and five versus six intervening quiet moves both after a prior check and from encounter start for Patient Setup. Schema 13 migration derives the last check from PGN replay only when the replayed White-move count matches `moveAllowance - movesLeft`; otherwise it marks history incomplete and leaves both conditions inactive until the next encounter. Saves validate the counter against committed moves.
 
+## Owner-approved Uncommon pure-scoring trial cohort
+
+These seven Uncommon Master Cards are owner-reviewed Gemini proposal trials, not historical cards or source-established effects. Their price is grounded in the original `MasterCard.cs:31–50`: Uncommon costs $6 and sells for half, $3. This uses the existing Uncommon rarity representation without changing rarity weights, source odds, or pack contents. Each offer is `packEligible: false`.
+
+| Stable ID / display name | Reviewed trial trigger | Acceptance boundary |
+|---|---|---|
+| `overtime` / Overtime | ×2 multiplier on a scored check if pre-commit `checksLeft === 1`. | Category-independent, including One-Check’s only legal scored check; does not alter allowance or move count. Suppressed checks consume normal allowance but have no scoring effect. |
+| `battery-alignment` / Battery Alignment | ×1.5 on primary Discovered Check or Double Check. | Exact primary category only. |
+| `crossfire` / Crossfire | ×1.75 on primary Cross Check. | Capture or discovered tags alone do not qualify. |
+| `en-passant-specialist` / En Passant Specialist | ×2 on primary En Passant Check. | No chip or cash fallback. |
+| `twin-notation` / Twin Notation | ×1.5 on primary Singly Disambiguated Check or Doubly Disambiguated Check. | Excludes Doubly Disambiguated Bishop Capture Mate. |
+| `golden-ledger` / Golden Ledger (previously Zugzwang Ledger) | +2 chips per full pre-move dollar, counting at most $25. | Reads cash before move/capture payout; $24.99 counts as $24, values above $25 cap at 50 chips. No multiplier. |
+| `empty-throne` / Empty Throne | ×2.4 if exactly one held Master Card slot is occupied, including itself. | Disabled cards still occupy a slot. No capacity change. |
+
+All effects execute once per scored check in held-slot order, after piece and Red Head activations and before the existing mate double. Multipliers use fixed-point arithmetic. Pure scoring copies resolve to terminal effects at the copier’s held position and preserve the full attribution path; they do not copy state or economy effects. Test-first coverage exercises actual legal category checks and overlapping tags, One-Check commitment, cash boundaries, occupied and disabled slots, copy factor order, and unchanged inventory. Registry, shop price/rarity, save purchase/reload, Field Guide, and dev-console integration are included in the acceptance surface.
+
 ## Common proposal roster coverage checkpoint C01–C60
 
 This checkpoint uses the exact reviewed candidate mapping. “Live” means present as the stated historical card or owner-approved Common trial; it does not claim final balance. Stateful cards outside this completed cohort remain unimplemented, and every reviewed trial stays excluded from packs.
