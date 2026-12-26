@@ -44,10 +44,20 @@ describe('Field Guide registry parity', () => {
   });
   it('keeps Chessvolution upgrade names and source pack families distinct from revival labels', () => {
     // Original Consumables.cs:204–227 names these as Chessvolution cards, not former check-category names.
-    for (const card of CHESSVOLUTION_CARDS) {
-      const upgrade = entries.find((entry) => entry.name === `Chessvolution: ${card.name} Study`);
-      expect(upgrade?.effect).toContain(`Raises ${card.category} one category level.`);
-      expect(upgrade?.target).toBe(`${card.category} level.`);
+    const sourceAndOwnerUpgradeTargets = [
+      ['Chaturanji', 'Direct Check'],
+      ['Chaturanga', 'Capture Bonus'],
+      ['Courier Chess', 'Double Check'],
+      ['Shatranj', 'Discovered Check'],
+      ['Xiangqi', 'Promotion Check'],
+      ['Shogi', 'Castling Check'],
+      ['Makruk', 'Cross Check'],
+      ['Sittuyin', 'En Passant Check'],
+    ] as const;
+    for (const [name, target] of sourceAndOwnerUpgradeTargets) {
+      const upgrade = entries.find((entry) => entry.name === `Chessvolution: ${name} Study`);
+      expect(upgrade?.effect).toContain(`Raises ${target} one category level.`);
+      expect(upgrade?.target).toBe(`${target} level.`);
     }
     // Owner-approved mappings are not source-derived and are not currently represented in this guide.
     // If a future guide entry does represent one, it must name the approved target below.
@@ -68,7 +78,7 @@ describe('Field Guide registry parity', () => {
     expect.soft(entries.find((entry) => entry.id === 'pack-strategy')?.effect).toContain('prototype substitution');
     expect.soft(entries.find((entry) => entry.id === 'planned-packs')?.effect).not.toContain('five original pack families');
     const sourcePackLabels = entries.find((entry) => entry.id === 'planned-packs')?.effect;
-    for (const label of ['MC (Master Card)', 'CC (Chessvolution Card)', 'Chaturanga', 'Piece', 'CV (Chessvolution)']) {
+    for (const label of ['MC (Master Card)', 'CC (The Cards of Chess)', 'Chaturanga', 'Piece', 'CV (Evolution Pack)']) {
       expect.soft(sourcePackLabels).toContain(label);
     }
     expect(entries.find((entry) => entry.id === 'legacy-master-pack')).toMatchObject({ status: 'legacy-only', previousNames: ['MC'] });

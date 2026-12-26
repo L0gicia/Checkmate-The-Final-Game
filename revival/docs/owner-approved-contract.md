@@ -121,3 +121,7 @@ These additions are owner decisions and UI acceptance criteria, not evidence tha
 ### Acceptance evidence state
 
 The existing [Gate 3 evidence matrix](gate3-evidence-matrix.md) records previous reducer, test, fixture, and natural UI evidence with its scope. That evidence does not establish the added King-discovered score, Legendary representation, corrected Field Guide provenance, or pending UI transactions below. New criteria must be labeled **proposed/not yet tested** until evidence is collected at the stated boundary; a registry-parity unit test alone is not source-fidelity acceptance. No new code or tests are authorized by this documentation section. Dot must review the resulting docs and any future bounded test-first diff independently before the next step.
+
+### Source pack-family spelling correction — Dec 25 Central
+
+The original `Consumables.cs:338–370` pack labels are **MC (Master Card)**, **CC (The Cards of Chess)**, **Chaturanga**, **Piece**, and **CV (Evolution Pack)**. The prior guide description incorrectly expanded CC as “Chessvolution Card” and CV as “Chessvolution”; the corrected guide/test names above are source-anchored. This label correction does not establish pack contents, current prices/odds, or typed outputs beyond the existing separately supported/approved rules.

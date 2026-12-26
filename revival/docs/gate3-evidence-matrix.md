@@ -81,3 +81,7 @@ At restoration checkpoint `77c2d034a72173134eea79cac4eca6f6ecc0a4be`, focused co
 ## Source-fidelity correction status — Dec 25 Central
 
 The red cases documented above were independently reviewed by Dot at `ab20588aee012d41f192a021634d8f7cb0a90c9f`. Dot authorized only the matching limited corrections. After the changes, the focused source-fidelity suite passed 35/35; the full suite passed 199/199 across 27 files; typecheck and production build passed. This verifies the reducer/guide assertions, not a browser playthrough. King-scoring, True Rook/Knight source rarity, and guide source/prototype distinctions are now green in automation. Legendary membership/odds remain unresolved and unimplemented. Gate 3’s separate full-cycle gameplay requirement is still open.
+
+## Content provenance work status — Dec 25 Central
+
+The corrected guide-family names and independent eight-item Chessvolution target table pass `tests/fieldGuide.test.ts` (4/4). Broader fail-closed acquisition remains unverified: no central availability registry yet; prototype offers/voucher effects, Recruitment/Strategy substitutions, stale serialized unpurchased content and old-save held-item use have not yet been blocked/tested in the implementation. This partial content stage does not claim Gate 3 acceptance or release readiness.
