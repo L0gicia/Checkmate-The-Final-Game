@@ -21,9 +21,9 @@ describe('compact live Field Guide projection', () => {
 
   it('projects only the current ante and makes no future encounter assignment', () => {
     expect(projectBlindGuideRows(1).map(({ name, status, goal, basePayout }) => ({ name, status, goal, basePayout }))).toEqual([
-      { name: 'Your Friend', status: 'completed', goal: 70, basePayout: 5 },
-      { name: 'Your Enemy', status: 'current', goal: 105, basePayout: 7 },
-      { name: 'Boss', status: 'upcoming', goal: 150, basePayout: 9 },
+      { name: 'Your Friend', status: 'completed', goal: 100, basePayout: 5 },
+      { name: 'Your Enemy', status: 'current', goal: 150, basePayout: 7 },
+      { name: 'Boss', status: 'upcoming', goal: 200, basePayout: 9 },
     ]);
     expect(projectBlindGuideRows(1)).toHaveLength(3);
   });

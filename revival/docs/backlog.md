@@ -6,7 +6,14 @@
 - Normative behavior is in `owner-approved-contract.md`; do not follow later sections below where they conflict. Add expected-red executable contracts before gameplay changes. Record a clean baseline and distinguish intentional missing behavior from broken regressions.
 - After a docs/tests-only review gate, implement the approved core rules. Then independently verify the specified actual full cycle before broad catalog or polish. No deployment in this checkpoint.
 
-## Current checkpoint 28 — rare jackpot quota balance
+## Current checkpoint 29 — historical point quota restoration
+
+- David directed restoration from `Tournament.cs:140–149`: Round0 index 0, Tournament number begins at 1, so the active eight ante base point targets are 100 / 250 / 750 / 3000 / 7500 / 15000 / 40000 / 125000.
+- Use the approved interpretation of `Game.cs:28–34`: Your Friend 1×, Your Enemy 1.5×, Boss 2×. This is an interpretation of intended scaling; the source's apparent game-number fallback is an indexing mismatch.
+- Keep `encounterAt(index).goal` as the single runtime target source; keep existing in-progress save goals; the next encounter uses the restored table. Preserve four checks, 50 White moves, eight antes, engine policy, legal scoring, and terminal order.
+- Targeted tests assert all 24 goals, both prior save curves, threshold/fourth-check/mate behavior, guide/preview projection, and existing legal scoring. Final suite **223/223 across 28 files**, typecheck, production build, and diff check pass. No rating calibration is implied by restoring historical point values.
+
+## Prior checkpoint 28 — superseded rare-jackpot quota balance
 
 - Accepted policy: ordinary baseline checks should generally take multiple scoring moves; a rare tactical combination or powered-up build may clear a blind in one. Do not add a hard minimum or cap strong synergy.
 - First-ante quotas are provisionally 70/105/150 (from 60/90/125); the existing 1.45 growth remains. Exact fixtures are 9 direct, 48 capture, 160 double/discovered, 848 Cross, 1,512 En Passant Cross. The 848 fixture now reaches 18/24 goals; 1,512 reaches 23/24. These are fixture comparisons, not measured tactic frequency or clear rates.

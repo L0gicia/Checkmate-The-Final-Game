@@ -7,9 +7,9 @@ describe('visible Ante Guide copy', () => {
     const { entries, bossCatalogue } = roadmapPosition(0);
     const renderedRows = entries.map(roadmapRowText);
     expect(renderedRows).toHaveLength(8);
-    expect(renderedRows[0]).toBe('Ante 1 · Base quota 70 points · Base target 500');
-    expect(renderedRows[1]).toBe('Ante 2 · Base quota 102 points · Base target 700 · provisional');
-    expect(renderedRows[7]).toBe('Ante 8 · Base quota 943 points · Base target 2500 · provisional');
+    expect(renderedRows[0]).toBe('Ante 1 · Friend quota 100 points · Base engine target 500');
+    expect(renderedRows[1]).toBe('Ante 2 · Friend quota 250 points · Base engine target 700 · engine provisional');
+    expect(renderedRows[7]).toBe('Ante 8 · Friend quota 125000 points · Base engine target 2500 · engine provisional');
     expect(renderedRows.join('\n')).not.toMatch(/Big Blind|Boss Blind|UCI_Elo|Crusader|Inquisition/);
     expect(ROADMAP_LEGEND).toContain('×1.1');
     expect(ROADMAP_LEGEND).toContain('×1.2');
@@ -28,3 +28,4 @@ describe('visible Ante Guide copy', () => {
     expect(roadmapPositionText(null, 'Boss', null)).toBe('Run complete · no next ante.');
   });
 });
+    expect(ROADMAP_LEGEND).toContain('Your Friend 1×, Your Enemy 1.5×, Boss 2×');

@@ -27,8 +27,13 @@ const packFamilyIds = new Set(Object.keys(PACK_FAMILY_DEFINITIONS));
 function previousQuotaForEncounter(index: number): number {
   return Math.round([60, 90, 125][index % 3] * Math.pow(1.45, Math.floor(index / 3)));
 }
+function priorCurrentQuotaForEncounter(index: number): number {
+  return Math.round([70, 105, 150][index % 3] * Math.pow(1.45, Math.floor(index / 3)));
+}
 function goalValidForEncounter(goal: number, index: number): boolean {
-  return Number.isSafeInteger(goal) && goal > 0 && [encounterAt(index).goal, previousQuotaForEncounter(index)].includes(goal);
+  // Preserve any active quota emitted by either prior point-curve revision;
+  // newly begun encounters always receive encounterAt(index).goal.
+  return Number.isSafeInteger(goal) && goal > 0 && [encounterAt(index).goal, previousQuotaForEncounter(index), priorCurrentQuotaForEncounter(index)].includes(goal);
 }
 function validOffer(value: unknown): value is ShopOffer {
   if (!value || typeof value !== 'object') return false;

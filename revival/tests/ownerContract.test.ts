@@ -6,6 +6,7 @@ import { createAnteRun, recordPlayerMove, recordEngineOutcome, continueCashOut, 
 import { PIECE_EDITIONS } from '../src/roguelike/scoreEngine';
 import * as anteRunModule from '../src/roguelike/anteRun';
 import { calculateCheckScore } from '../src/roguelike/scoreEngine';
+import { encounterAt } from '../src/roguelike/progression';
 import { classifyCheckMove } from '../src/roguelike/classifyCheck';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
 import { seededValue } from '../src/roguelike/seeded';
@@ -278,7 +279,7 @@ describe('approved market instance contracts', () => {
 
   it('uses independently selected pack size to set exact real offer count, price and atomic pick count', () => {
     const seed = Array.from({ length: 1000 }, (_, i) => `pack-size-contract-${i}`).find((value) => Math.floor(seededValue(value, 'pack-size', 0) * 3) === 2)!;
-    const cleared = recordEngineOutcome({ ...createAnteRun(seed, 'prep'), phase: 'playing', turn: 'engine', score: 70 }, 'live', 'pack-size-clear');
+    const cleared = recordEngineOutcome({ ...createAnteRun(seed, 'prep'), phase: 'playing', turn: 'engine', score: encounterAt(0).goal }, 'live', 'pack-size-clear');
     const base = { ...continueCashOut(cleared), cash: 30 };
     const slot = base.packSlots[0];
     expect(slot.sizeId).toBe('mega');

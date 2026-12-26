@@ -150,3 +150,15 @@ Validation for this checkpoint: focused market/Field Guide suites **43/43 across
 | Browser testing | Existing Cloud browser approval already timed out | Not repeated; no live UI claim. |
 
 The console is a developer-only harness, not evidence that a grant is a normal market acquisition or that Gate 3 is accepted. Final validation: **222/222 tests across 28 files**, typecheck, production build and exclusion scan, and `git diff --check` pass. No live browser or touch evidence is claimed; independent review remains pending.
+
+## Restored historical point scaling — current bounded stage
+
+| Requirement | Evidence | Status / boundary |
+|---|---|---|
+| Historical base quota mapping | Owner-approved contract records `Tournament.cs:140–149`, Round0 index 0, and `Tourneynum` starting at 1 | Standard Ante 1–8 bases are `[100,250,750,3000,7500,15000,40000,125000]`; no extra playable ante. |
+| Three encounter goals | `roguelike/progression.ts` `ENCOUNTER_BASE_POINT_TARGETS`, `ENCOUNTER_POINT_MULTIPLIERS`, and `encounterAt(index).goal`; original `Shop.unity` lines 2943, 3206, 6234 | Friend 1×, Enemy 1.5×, Boss 2×. Unity card copy independently confirms ratios and order; `Game.cs:28–34` interpretation is documented as intended progression rather than literal fallback behavior. |
+| Single current goal source | `createAnteRun`, `leaveShop`, save validation, Field Guide, Roadmap and encounter selection read `encounterAt(index).goal` | No independent runtime `MATCH_GOALS` table. Engine Elo target scaling remains a separate policy. |
+| Started save compatibility | `save.ts` accepts both previously shipped point curves while retaining the serialized `run.goal` | Clearing a legacy in-progress encounter does not rewrite its quota; the next encounter receives the new goal. |
+| Verification | `progression.test.ts`, `balanceReview.test.ts`, `fieldGuideProjection.test.ts`, `roadmapPresentation.test.ts`, `save.test.ts`, and existing `ownerContract.test.ts` | Exact 24-goal vector plus thresholds, fourth-check/mate precedence, legal scoring and both legacy-curve reload coverage. Final suite **223/223 across 28 files**, typecheck, production build, and diff check pass. |
+
+The 50-White-move and four-check allowances, eight-ante limit, engine Elo settings, scoring rules and outcome precedence are unchanged. Historical baseptreq values outside the eight mapped ante bases remain source facts only.

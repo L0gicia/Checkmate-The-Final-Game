@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, eligiblePackConsumables, MATCHES, MATCH_GOALS, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, selectHierarchicalOffer,
+  BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, eligiblePackConsumables, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, selectHierarchicalOffer,
   beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, purchaseShopOffer, shopOfferBlockReason, packOfferBlockReason, reorderMasterCard, sellMasterCard,
   recordEngineOutcome, recordPlayerMove, rerollShop, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable, consumableUseReason, repositionRunPiece,
   type Consumable,
@@ -13,7 +13,7 @@ import { getAnteVoucherOffer } from '../src/roguelike/anteRun';
 const directFen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
 const check = (levels: Readonly<Record<string, number>> = {}, rookBonus = 0, knightBonus = 0) => scorePlayerCheck(directFen, { from: 'a1', to: 'e1' }, levels, rookBonus, knightBonus)!;
 const engineReply = (state: ReturnType<typeof createAnteRun>, outcome: 'live'|'checkmate'|'draw' = 'live', id = `engine:${state.encounterIndex}:${state.processedEventIds.length}`) => recordEngineOutcome({ ...state, turn: 'engine' }, outcome, id);
-const clearedSmall = (startingCash = 0, movesLeft = 40) => engineReply({ ...createAnteRun(), cash: startingCash, movesLeft, score: MATCH_GOALS[0] });
+const clearedSmall = (startingCash = 0, movesLeft = 40) => engineReply({ ...createAnteRun(), cash: startingCash, movesLeft, score: encounterAt(0).goal });
 const shopAfterSmall = (startingCash = 0, movesLeft = 40) => continueCashOut(clearedSmall(startingCash, movesLeft));
 
 describe('Small → Big → Boss run and shop transactions', () => {
@@ -177,7 +177,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const bishopCapture = scorePlayerCheck('4k3/8/2n5/1B6/8/8/8/K7 w - - 0 1', { from: 'b5', to: 'c6' }, {}, 0)!;
     const overlap = scorePlayerCheck('4k3/8/8/8/8/8/4B3/4R2K w - - 0 1', { from: 'e2', to: 'h5' }, {}, 0)!;
     expect([bishopDirect.total, bishopCapture.total, overlap.total]).toEqual([8, 46, 152]);
-    expect(MATCH_GOALS).toEqual([70, 105, 150]);
+    expect([encounterAt(0).goal, encounterAt(1).goal, encounterAt(2).goal]).toEqual([100, 150, 200]);
   });
 
   it('itemizes cash-out from the pre-payout bankroll and awards it exactly once', () => {
@@ -195,7 +195,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(start.anteVoucherOfferId).toBe('');
     expect(start.randomCounters.voucher).toBeUndefined();
     expect(getAnteVoucherOffer(start)).toBeNull();
-    const shop = continueCashOut(engineReply({ ...start, cash: 20, score: MATCH_GOALS[0] }));
+    const shop = continueCashOut(engineReply({ ...start, cash: 20, score: encounterAt(0).goal }));
     const voucher = buyVoucherOffer(shop, VOUCHER_OFFER.id);
     expect(voucher).toBe(shop);
     expect(buyVoucher(voucher)).toBe(voucher);
@@ -208,13 +208,13 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(rerolled.message).toContain('Both pack offers stayed in place');
     expect(rerollShop(rerolled).cash).toBe(rerolled.cash - 6);
     const nextMatch = beginEncounter(leaveShop(voucher));
-    const cleared = engineReply({ ...nextMatch, cash: 20, score: MATCH_GOALS[1], movesLeft: 40 });
+    const cleared = engineReply({ ...nextMatch, cash: 20, score: encounterAt(1).goal, movesLeft: 40 });
     expect(cleared.cashOutBreakdown).toMatchObject({ base: 7, unusedMoves: 4, interest: 4, prePayoutBankroll: 20, total: 15 });
     expect(continueCashOut(cleared).packOfferId).not.toBe(packId);
   });
 
   it('generates repeatable but seed-varying offers from an isolated shop stream', () => {
-    const fromSeed = (seed: string) => continueCashOut(engineReply({ ...createAnteRun(seed), score: MATCH_GOALS[0] }));
+    const fromSeed = (seed: string) => continueCashOut(engineReply({ ...createAnteRun(seed), score: encounterAt(0).goal }));
     const alphaA = fromSeed('alpha');
     const alphaB = fromSeed('alpha');
     const beta = fromSeed('beta');
@@ -266,7 +266,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
   });
 
   it('generates only source-named typed pack families and records prototype substitutions as blocked', () => {
-    const fromSeed = (seed: string) => continueCashOut(engineReply({ ...createAnteRun(seed), score: MATCH_GOALS[0] }));
+    const fromSeed = (seed: string) => continueCashOut(engineReply({ ...createAnteRun(seed), score: encounterAt(0).goal }));
     const allFamilies = new Set(Array.from({ length: 100 }, (_, index) => fromSeed(`family-seed-${index}`).packSlots.map((slot) => slot.family)).flat());
     expect(allFamilies).toEqual(new Set(['chessvolution', 'chaturanga', 'cards-of-chess']));
     expect(fromSeed('same-family-seed').packSlots).toEqual(fromSeed('same-family-seed').packSlots);
@@ -278,7 +278,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
 
   it('does not grant or seed the unresolved Match Purse prototype', () => {
     const start = createAnteRun('no-purse-draw');
-    const shop = continueCashOut(engineReply({ ...start, cash: 20, score: MATCH_GOALS[0] }));
+    const shop = continueCashOut(engineReply({ ...start, cash: 20, score: encounterAt(0).goal }));
     const purchased = buyVoucherOffer(shop, CASHOUT_VOUCHER_OFFER.id);
     expect(CASHOUT_VOUCHER_OFFER).toMatchObject({ price: 1 });
     expect(purchased).toBe(shop);
@@ -288,7 +288,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
   });
 
   it('keeps unresolved voucher prototypes out of payout arithmetic', () => {
-    const shop = continueCashOut(engineReply({ ...createAnteRun('no-purse-payout'), cash: 50, score: MATCH_GOALS[0] }));
+    const shop = continueCashOut(engineReply({ ...createAnteRun('no-purse-payout'), cash: 50, score: encounterAt(0).goal }));
     expect(buyVoucherOffer(shop, CASHOUT_VOUCHER_OFFER.id)).toBe(shop);
     expect(shop.cashOutBreakdown?.cashoutVoucherBonus).toBe(0);
   });
@@ -470,7 +470,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
 
   it('progresses only after shop, with fresh match and persistent upgrades', () => {
     const afterSmall = leaveShop(shopAfterSmall());
-    expect(afterSmall).toMatchObject({ phase: 'prep', turn: 'done', ante: 1, encounterIndex: 1, match: MATCHES[1], goal: 105, score: 0, movesLeft: 50 });
+    expect(afterSmall).toMatchObject({ phase: 'prep', turn: 'done', ante: 1, encounterIndex: 1, match: MATCHES[1], goal: encounterAt(1).goal, score: 0, movesLeft: 50 });
     const big = beginEncounter(afterSmall);
     expect(big.phase).toBe('playing');
     expect(getAnteEngineConfig(2)).toMatchObject({ tierName: 'Ante 1 · Your Enemy', mode: 'native-elo', targetElo: 550 });

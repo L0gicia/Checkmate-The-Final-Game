@@ -35,7 +35,7 @@ describe('versioned local run persistence', () => {
       [bishopId]: { ...base.army.pieces[bishopId], editionId: 'glass' as const, modifierIds: ['glass'] },
     };
     const arranged = repositionRunPiece(base, bishopId, 'b3');
-    let run: AnteRun = { ...arranged, encounterIndex: 2, ante: 1, match: 'Boss', goal: 150, phase: 'prep',
+    let run: AnteRun = { ...arranged, encounterIndex: 2, ante: 1, match: 'Boss', goal: encounterAt(2).goal, phase: 'prep',
       boss: initialBossState('the-inquisition'), bossOrdinal: 0, cash: 0,
       army: { ...arranged.army, pieces },
     };
@@ -167,7 +167,7 @@ describe('versioned local run persistence', () => {
     const bishopId = 'white:b:f1';
     const arranged = repositionRunPiece(base, bishopId, 'b3');
     let run: AnteRun = { ...arranged, encounterIndex: 2, ante: 1, match: 'Boss', phase: 'prep', boss: initialBossState('the-inquisition'), bossOrdinal: 0, cash: 25 };
-    run = { ...beginEncounter(run), score: 149, cash: 25 };
+    run = { ...beginEncounter(run), score: encounterAt(2).goal - 1, cash: 25 };
     const game = createGame(run.encounterStartFen);
     const white = commitSoloPlayerMove(run, game, 'b3', 'f7', undefined, 'cycle:white-capture-check');
     expect(white?.move.flags).toContain('c');
@@ -208,6 +208,28 @@ describe('versioned local run persistence', () => {
     expect(roundTrip(next, createGame(next.encounterStartFen)).run.encounterIndex).toBe(3);
   });
 
+  it('preserves both prior in-progress quota curves across reload and gives the next encounter the restored target', () => {
+    const oldCurves = [[70, 105, 150], [60, 90, 125]] as const;
+    for (let index = 0; index < 24; index++) {
+      const encounter = encounterAt(index);
+      for (const curve of oldCurves) {
+        const legacyGoal = Math.round(curve[encounter.slot] * Math.pow(1.45, encounter.ante - 1));
+        const candidate = { ...createAnteRun(`legacy-quota-${index}-${curve[0]}`, 'prep'), encounterIndex: index, ante: encounter.ante, match: encounter.name as AnteRun['match'], goal: legacyGoal };
+        const loaded = roundTrip(candidate).run;
+        expect(loaded.goal, `encounter ${index}, historical base ${curve[0]}`).toBe(legacyGoal);
+      }
+    }
+
+    const oldActive = { ...createAnteRun('legacy-active-next-target', 'prep'), goal: 70 };
+    const preserved = roundTrip(oldActive).run;
+    expect(preserved.goal).toBe(70);
+    const active = { ...beginEncounter(preserved), score: preserved.goal, turn: 'engine' as const };
+    const cleared = recordEngineOutcome(active, 'live', 'legacy-active-clear');
+    const next = leaveShop(continueCashOut(cleared));
+    expect(next.goal).toBe(encounterAt(1).goal);
+    expect(next.goal).toBe(150);
+  });
+
   it('keeps schema-11 saves valid when display labels and capture ledgers predate this change', () => {
     const saved = createSave(createAnteRun('old-label-save', 'prep'), createGame());
     (saved.run as unknown as Record<string, unknown>).match = 'Small Blind';
@@ -219,7 +241,7 @@ describe('versioned local run persistence', () => {
 
   it('reloads an itemized capture receipt and collects its payout exactly once', () => {
     const active = { ...beginEncounter(createAnteRun('capture-receipt-reload', 'prep')), turn: 'engine' as const,
-      score: 70, cash: 25, captureCashEarned: 3 };
+      score: encounterAt(0).goal, cash: 25, captureCashEarned: 3 };
     const cleared = recordEngineOutcome(active, 'live', 'capture-receipt:clear');
     expect(cleared.cashOutBreakdown).toMatchObject({ captureCashEarned: 3, prePayoutBankroll: 25, interest: 5 });
     const reloaded = roundTrip(cleared).run;
@@ -231,7 +253,7 @@ describe('versioned local run persistence', () => {
 
   it('preserves but does not apply an unresolved legacy Ticket payout flag', () => {
     const active = { ...beginEncounter(createAnteRun('legacy-ticket-flag', 'prep')), turn: 'engine' as const,
-      score: 70, cash: 25, cashoutVoucherRedeemed: true, cashoutVoucherPending: true };
+      score: encounterAt(0).goal, cash: 25, cashoutVoucherRedeemed: true, cashoutVoucherPending: true };
     const cleared = recordEngineOutcome(active, 'live', 'legacy-ticket:clear');
     expect(cleared.cashoutVoucherPending).toBe(true);
     expect(cleared.cashOutBreakdown).toMatchObject({ cashoutVoucherBonus: 0, interest: 5 });
@@ -350,7 +372,7 @@ describe('versioned local run persistence', () => {
   it('blocks prototype recruitment while round-tripping supported Apocalypse use through prep', () => {
     const seed = 'shop-recruit-apocalypse-boundary';
     const game = createGame();
-    const cleared = recordEngineOutcome({ ...beginEncounter(createAnteRun(seed, 'prep')), turn: 'engine', score: 70 }, 'live', 'boundary:clear');
+    const cleared = recordEngineOutcome({ ...beginEncounter(createAnteRun(seed, 'prep')), turn: 'engine', score: encounterAt(0).goal }, 'live', 'boundary:clear');
     let shop = continueCashOut(cleared);
     const recruit = SHOP_OFFERS.find((offer) => offer.kind === 'recruit');
     if (!recruit || recruit.kind !== 'recruit') throw new Error('Expected the registered prototype recruit fixture.');
@@ -429,7 +451,7 @@ describe('versioned local run persistence', () => {
 
   it('round-trips new Chessvolution, Chaturanga and Cards of Chess inventory without changing the legacy pack transaction', () => {
     const packSeed = Array.from({ length: 100 }, (_, i) => `new-cards-${i}`).find((seed) => Math.floor(seededValue(seed, 'pack-size', 0) * 3) !== 2)!;
-    const shop = { ...continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun(packSeed, 'prep')), turn: 'engine', score: 70 }, 'live', 'cards-clear')), consumables: ['Chessvolution: Shogi Study'] as AnteRun['consumables'] };
+    const shop = { ...continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun(packSeed, 'prep')), turn: 'engine', score: encounterAt(0).goal }, 'live', 'cards-clear')), consumables: ['Chessvolution: Shogi Study'] as AnteRun['consumables'] };
     const restored = roundTrip(shop).run;
     expect(restored).toMatchObject({ cash: shop.cash, consumables: shop.consumables, packOfferId: shop.packOfferId, packOfferSold: false, offers: shop.offers });
     const fullInventory = { ...shop, consumables: ['Chessvolution: Shogi Study', 'Chaturanga: Tempered Training'] as AnteRun['consumables'] };
@@ -452,7 +474,7 @@ describe('versioned local run persistence', () => {
   });
 
   it('migrates schema 7 protected packs without charging, rerolling, or inventing a voucher ID', () => {
-    const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('schema-seven-market', 'prep')), turn: 'engine', score: 70 }, 'live', 'schema-seven:clear'));
+    const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('schema-seven-market', 'prep')), turn: 'engine', score: encounterAt(0).goal }, 'live', 'schema-seven:clear'));
     const oldRun = structuredClone(shop) as unknown as Record<string, unknown>;
     delete oldRun.anteVoucherOfferId; delete oldRun.anteVoucherSold;
     const packSlots = oldRun.packSlots as Array<Record<string, unknown>>;
@@ -644,7 +666,7 @@ describe('versioned local run persistence', () => {
   });
 
   it('round-trips Match Purse in shop and records its one-use payout in the cash-out snapshot', () => {
-    const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('voucher-save', 'prep')), turn: 'engine', score: 70 }, 'live', 'voucher-save-clear'));
+    const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('voucher-save', 'prep')), turn: 'engine', score: encounterAt(0).goal }, 'live', 'voucher-save-clear'));
     const purchased = buyVoucherOffer(shop, CASHOUT_VOUCHER_OFFER.id);
     expect(purchased).toMatchObject({ cash: shop.cash, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, anteVoucherSold: false });
     expect(roundTrip(purchased).run).toMatchObject({ cashoutVoucherRedeemed: false, cashoutVoucherPending: false, cash: shop.cash });
@@ -657,7 +679,7 @@ describe('versioned local run persistence', () => {
       if (oldRun.cashOutBreakdown && typeof oldRun.cashOutBreakdown === 'object') delete (oldRun.cashOutBreakdown as Record<string, unknown>).cashoutVoucherBonus;
       return JSON.stringify({ schema: 3, savedAt: Date.now(), run: oldRun, pgn: '' });
     };
-    const cleared = recordEngineOutcome({ ...beginEncounter(createAnteRun('schema-three-packs', 'prep')), turn: 'engine', score: 70 }, 'live', 'schema3-clear');
+    const cleared = recordEngineOutcome({ ...beginEncounter(createAnteRun('schema-three-packs', 'prep')), turn: 'engine', score: encounterAt(0).goal }, 'live', 'schema3-clear');
     const shop = continueCashOut(cleared);
     const opened = buyPack(shop, shop.packOfferId);
     const oldOpen = readSave(legacy(opened));

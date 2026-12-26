@@ -3,9 +3,12 @@ import { CONFIGURED_ANTE_COUNT, CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEnc
 import { getEncounterEngineConfig } from '../src/engine/anteStrength';
 
 describe('data-driven encounter ladder', () => {
-  it('has eight antes with three encounters each and uses provisional jackpot-policy quotas', () => {
+  it('has eight antes with three encounters each and restores the historical score-target curve', () => {
     expect([CONFIGURED_ANTE_COUNT, CONFIGURED_ENCOUNTER_COUNT]).toEqual([8, 24]);
-    expect([encounterAt(0).goal, encounterAt(1).goal, encounterAt(2).goal]).toEqual([70, 105, 150]);
+    expect(Array.from({ length: 24 }, (_, index) => encounterAt(index).goal)).toEqual([
+      100, 150, 200, 250, 375, 500, 750, 1125, 1500, 3000, 4500, 6000,
+      7500, 11250, 15000, 15000, 22500, 30000, 40000, 60000, 80000, 125000, 187500, 250000,
+    ]);
     expect(encounterAt(3)).toMatchObject({ ante: 2, slot: 0, name: 'Your Friend', tier: 'placeholder' });
     expect(encounterAt(23)).toMatchObject({ ante: 8, slot: 2, name: 'Boss', tier: 'placeholder' });
     expect(nextEncounter(23)).toBeNull();

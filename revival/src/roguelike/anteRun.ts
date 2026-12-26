@@ -107,7 +107,6 @@ export interface AnteRun {
   message: string;
 }
 
-export const MATCH_GOALS = [70, 105, 150] as const;
 export const MOVES_PER_ANTE = 50;
 /** Existing revival placeholders; their original values have not been owner-approved. */
 export const BASE_PAYOUTS = [5, 7, 9] as const;

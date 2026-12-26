@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { encounterAt } from '../src/roguelike/progression';
-import { MATCH_GOALS, scorePlayerCheck } from '../src/roguelike/anteRun';
+import { scorePlayerCheck } from '../src/roguelike/anteRun';
 import { createInitialArmy } from '../src/roguelike/army';
 
 describe('bounded Stage 6 progression and balance evidence', () => {
-  it('uses conservative provisional jackpot-policy quotas and structural later values', () => {
+  it('uses the owner-approved historical base targets and 1×/1.5×/2× blind scaling', () => {
     const goals = Array.from({ length: 8 }, (_, ante) => [0, 1, 2].map((slot) => encounterAt(ante * 3 + slot).goal));
-    expect(goals[0]).toEqual(MATCH_GOALS);
-    expect(goals[0]).toEqual([70, 105, 150]);
-    expect(goals[3]).toEqual([213, 320, 457]);
-    expect(goals[7]).toEqual([943, 1415, 2021]);
+    expect(goals.flat()).toEqual([
+      100, 150, 200, 250, 375, 500, 750, 1125, 1500, 3000, 4500, 6000,
+      7500, 11250, 15000, 15000, 22500, 30000, 40000, 60000, 80000, 125000, 187500, 250000,
+    ]);
   });
 
   it('keeps ordinary checks below every base quota while allowing tactical and powered-up jackpots', () => {
@@ -23,7 +23,7 @@ describe('bounded Stage 6 progression and balance evidence', () => {
 
     expect([bishopDirect.points, bishopCapture.points, overlap.points, cross.points, enPassantCross.points]).toEqual([8, 46, 152, 50, 1833]);
     const goals = Array.from({ length: 24 }, (_, index) => encounterAt(index).goal);
-    expect(Math.min(...goals)).toBe(70);
+    expect(Math.min(...goals)).toBe(100);
     expect(bishopDirect.points).toBeLessThan(Math.min(...goals));
     expect(bishopCapture.points).toBeLessThan(Math.min(...goals));
     expect(upgradedCapture.points).toBeGreaterThan(bishopCapture.points);
@@ -31,8 +31,8 @@ describe('bounded Stage 6 progression and balance evidence', () => {
     expect(upgradedCapture.points).toBeLessThan(encounterAt(2).goal);
     expect(overlap.points).toBeGreaterThan(encounterAt(0).goal);
     expect(overlap.points).toBeGreaterThan(encounterAt(1).goal);
-    expect(overlap.points).toBeGreaterThan(encounterAt(2).goal);
+    expect(overlap.points).toBeLessThan(encounterAt(2).goal);
     expect(goals.filter((goal) => goal <= cross.points)).toHaveLength(0);
-    expect(goals.filter((goal) => goal <= enPassantCross.points)).toHaveLength(23);
+    expect(goals.filter((goal) => goal <= enPassantCross.points)).toHaveLength(9);
   });
 });
