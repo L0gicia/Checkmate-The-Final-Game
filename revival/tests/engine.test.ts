@@ -24,49 +24,34 @@ class FakeWorker implements WorkerLike {
 }
 
 describe('local engine ante settings and UCI bridge', () => {
-  it('uses the owner-approved per-ante base Elo targets and per-blind multipliers', () => {
-    const expected = [
+  it('maps all 24 exact ladder settings and the one-based engine API', () => {
+    const expectedTargets = [
       [500, 550, 600], [700, 770, 840], [900, 990, 1080], [1100, 1210, 1320],
       [1400, 1540, 1680], [1700, 1870, 2040], [2100, 2310, 2520], [2500, 2750, 3000],
     ];
+    const expectedMoveTimes = [200, 400, 600, ...Array.from({ length: 21 }, (_, index) => 650 + index * 50)];
     for (let ante = 1; ante <= 8; ante++) {
       const configs = ANTE_ENGINE_CONFIGS.slice((ante - 1) * 3, ante * 3);
-      expect(configs.map((config) => config.mode)).toEqual(['native-elo', 'native-elo', 'native-elo']);
-      expect(configs.map((config) => config.baseRating)).toEqual(Array(3).fill(expected[ante - 1][0]));
-      expect(configs.map((config) => config.approximateTargetElo)).toEqual(expected[ante - 1]);
-      expect(configs.map((config) => config.mode === 'native-elo' ? config.targetElo : null)).toEqual(expected[ante - 1].map((rating) => Math.min(2850, rating)));
+      expect(configs.map((config) => config.mode), `Ante ${ante} mode`).toEqual(['native-elo', 'native-elo', 'native-elo']);
+      expect(configs.map((config) => config.baseRating), `Ante ${ante} base rating`).toEqual(Array(3).fill(expectedTargets[ante - 1][0]));
+      expect(configs.map((config) => config.approximateTargetElo), `Ante ${ante} target rating`).toEqual(expectedTargets[ante - 1]);
+      expect(configs.map((config) => config.mode === 'native-elo' ? config.targetElo : null), `Ante ${ante} bounded UCI rating`).toEqual(expectedTargets[ante - 1].map((rating) => Math.min(2850, rating)));
+      expect(configs.map((config) => config.status), `Ante ${ante} status`).toEqual(Array(3).fill(ante === 1 ? 'configured' : 'provisional'));
+      expect(configs.map((config) => config.moveTimeMs), `Ante ${ante} move times`).toEqual(expectedMoveTimes.slice((ante - 1) * 3, ante * 3));
     }
-    expect(ANTE_ENGINE_CONFIGS[23]).toMatchObject({ baseRating: 2500, approximateTargetElo: 3000, mode: 'native-elo', targetElo: 2850 });
-  });
-  it('preserves Ante 1 and uses native UCI_Elo for every later configured blind', () => {
-    expect(ANTE_ENGINE_CONFIGS.slice(0, 3).map((config) => config.mode)).toEqual(['native-elo', 'native-elo', 'native-elo']);
-    expect(ANTE_ENGINE_CONFIGS[0]).toMatchObject({ approximateTargetElo: 500, targetElo: 500, moveTimeMs: 200 });
-    expect(ANTE_ENGINE_CONFIGS.slice(1, 3).map((config) => config.mode === 'native-elo' ? config.targetElo : null)).toEqual([550, 600]);
-    expect(ANTE_ENGINE_CONFIGS.slice(0, 3).map((config) => config.moveTimeMs)).toEqual([200, 400, 600]);
     expect(ANTE_ENGINE_CONFIGS).toHaveLength(24);
-    expect(ANTE_ENGINE_CONFIGS.slice(3).every((config) => config.mode === 'native-elo' && config.status === 'provisional')).toBe(true);
+    expect(getAnteEngineConfig(1)).toEqual(ANTE_ENGINE_CONFIGS[0]);
     expect(getAnteEngineConfig(2).mode).toBe('native-elo');
     expect(getAnteEngineConfig(3).mode).toBe('native-elo');
     expect(() => getAnteEngineConfig(25)).toThrow(RangeError);
   });
 
   it('keeps the opener explicit and increases each later blind target within the bundled range', () => {
-    const configured = ANTE_ENGINE_CONFIGS.slice(0, 3);
-    expect(configured.map((config) => config.moveTimeMs)).toEqual([200, 400, 600]);
-    expect(configured.every((config) => config.mode === 'native-elo')).toBe(true);
-    const targets = configured.map((config) => config.mode === 'native-elo' ? config.targetElo : 0);
-    expect(targets).toEqual([500, 550, 600]);
-    const laterTargets = Array.from({ length: 7 }, (_, anteOffset) => Array.from({ length: 3 }, (_, slot) => {
-      const config = ANTE_ENGINE_CONFIGS[3 + anteOffset * 3 + slot];
-      return config.mode === 'native-elo' ? config.targetElo : -1;
-    }));
-    expect(laterTargets[0]).toEqual([700, 770, 840]);
-    expect(laterTargets[6]).toEqual([2500, 2750, 2850]);
     for (let slot = 0; slot < 3; slot++) {
-      const curve = [targets[slot], ...laterTargets.map((ante) => ante[slot])];
+      const curve = Array.from({ length: 8 }, (_, ante) => ANTE_ENGINE_CONFIGS[ante * 3 + slot].targetElo);
       for (let index = 1; index < curve.length; index++) expect(curve[index]).toBeGreaterThan(curve[index - 1]);
     }
-    expect(Math.max(...laterTargets.flat())).toBeLessThanOrEqual(2850);
+    expect(Math.max(...ANTE_ENGINE_CONFIGS.map((config) => config.targetElo))).toBeLessThanOrEqual(2850);
     expect(ANTE_ENGINE_CONFIGS[23]).toMatchObject({ status: 'provisional', mode: 'native-elo', targetElo: 2850 });
   });
 

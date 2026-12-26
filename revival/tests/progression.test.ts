@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIGURED_ANTE_COUNT, CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from '../src/roguelike/progression';
-import { getEncounterEngineConfig } from '../src/engine/anteStrength';
+import { ANTE_ENGINE_CONFIGS, getEncounterEngineConfig } from '../src/engine/anteStrength';
 
 describe('data-driven encounter ladder', () => {
   it('has eight antes with three encounters each and restores the historical score-target curve', () => {
@@ -13,6 +13,7 @@ describe('data-driven encounter ladder', () => {
     expect(encounterAt(23)).toMatchObject({ ante: 8, slot: 2, name: 'Boss', tier: 'placeholder' });
     expect(nextEncounter(23)).toBeNull();
     expect(() => encounterAt(24)).toThrow(RangeError);
+    expect(Array.from({ length: 24 }, (_, index) => getEncounterEngineConfig(index))).toEqual(ANTE_ENGINE_CONFIGS);
     expect(() => getEncounterEngineConfig(24)).toThrow(RangeError);
   });
 });
