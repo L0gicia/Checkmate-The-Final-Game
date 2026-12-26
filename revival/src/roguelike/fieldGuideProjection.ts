@@ -36,6 +36,7 @@ export interface BlindGuideRow {
   ante: number;
   name: string;
   goal: number;
+  savedGoalDiffers: boolean;
   basePayout: number;
   status: 'completed' | 'current' | 'upcoming';
 }
@@ -53,12 +54,13 @@ export function projectCaptureBonus(level: number): CaptureBonusGuideRow {
 }
 
 /** Restrict the guide to the current ante; it never draws or names a future Boss. */
-export function projectBlindGuideRows(currentIndex: number): BlindGuideRow[] {
-  return encounterSelectionCards(currentIndex).map(({ encounter, status }) => ({
+export function projectBlindGuideRows(currentIndex: number, savedCurrentGoal?: number): BlindGuideRow[] {
+  return encounterSelectionCards(currentIndex, savedCurrentGoal).map(({ encounter, status, savedGoalDiffers }) => ({
     index: encounter.index,
     ante: encounter.ante,
     name: encounter.name,
     goal: encounter.goal,
+    savedGoalDiffers,
     basePayout: BASE_PAYOUTS[encounter.slot],
     status,
   }));

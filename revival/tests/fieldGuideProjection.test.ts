@@ -27,4 +27,12 @@ describe('compact live Field Guide projection', () => {
     ]);
     expect(projectBlindGuideRows(1)).toHaveLength(3);
   });
+
+  it('shows a persisted legacy quota only on the active guide row', () => {
+    expect(projectBlindGuideRows(0, 70).map(({ goal, status, savedGoalDiffers }) => ({ goal, status, savedGoalDiffers }))).toEqual([
+      { goal: 70, status: 'current', savedGoalDiffers: true },
+      { goal: 150, status: 'upcoming', savedGoalDiffers: false },
+      { goal: 200, status: 'upcoming', savedGoalDiffers: false },
+    ]);
+  });
 });

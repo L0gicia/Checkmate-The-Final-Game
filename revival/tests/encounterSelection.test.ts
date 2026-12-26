@@ -19,4 +19,12 @@ describe('encounter selection cards', () => {
     expect(cards.map(({ encounter }) => encounter.ante)).toEqual([1, 1, 1]);
     expect(encounterSelectionCards(3).map(({ encounter }) => encounter.ante)).toEqual([2, 2, 2]);
   });
+
+  it('keeps a saved active quota while future cards use the restored curve', () => {
+    const cards = encounterSelectionCards(0, 70);
+    expect(cards.map(({ encounter, status, savedGoalDiffers }) => [encounter.goal, status, savedGoalDiffers])).toEqual([
+      [70, 'current', true], [150, 'upcoming', false], [200, 'upcoming', false],
+    ]);
+    expect(encounterSelectionCards(0, 100)[0].savedGoalDiffers).toBe(false);
+  });
 });

@@ -259,11 +259,11 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
   } else if (tab === 'blinds') {
     const ante = document.createElement('p'); ante.className = 'guide-current-ante'; ante.textContent = `${currentAnteLabel(run.encounterIndex)} · read-only encounter sequence`;
     const blinds = document.createElement('div'); blinds.className = 'guide-blind-list'; blinds.setAttribute('role', 'list');
-    for (const row of projectBlindGuideRows(run.encounterIndex)) {
+    for (const row of projectBlindGuideRows(run.encounterIndex, run.goal)) {
       const card = document.createElement('article'); card.className = `guide-blind-row ${row.status}`; card.setAttribute('role', 'listitem');
       const status = document.createElement('span'); status.className = 'guide-blind-status'; status.textContent = row.status;
       const name = document.createElement('strong'); name.textContent = row.name;
-      const info = document.createElement('span'); info.textContent = `${row.goal} points · $${row.basePayout} provisional clear amount (rule unresolved) · ${opponentSettingLabel(getEncounterEngineConfig(row.index))}`;
+      const info = document.createElement('span'); info.textContent = `${row.goal} points${row.savedGoalDiffers ? ' · saved quota' : ''} · $${row.basePayout} provisional clear amount (rule unresolved) · ${opponentSettingLabel(getEncounterEngineConfig(row.index))}`;
       card.append(status, name, info);
       if (row.ante === run.ante && row.index % 3 === 2 && run.boss) {
         const boss = bossById(run.boss.id);
@@ -655,13 +655,13 @@ function renderEncounterSelection(screen: HTMLElement) {
   intro.textContent = 'Only the current encounter is available. Clear it to advance; then set up your pieces before starting the game.';
   screen.append(intro);
   const grid = document.createElement('div'); grid.className = 'encounter-select-grid'; grid.setAttribute('aria-label', `Ante ${next.ante} encounters`);
-  for (const cardInfo of encounterSelectionCards(run.encounterIndex)) {
-    const { encounter, status } = cardInfo;
+  for (const cardInfo of encounterSelectionCards(run.encounterIndex, run.goal)) {
+    const { encounter, status, savedGoalDiffers } = cardInfo;
     const card = document.createElement('article'); card.className = `encounter-select-card ${status}`;
     const statusText = document.createElement('p'); statusText.className = 'encounter-card-status'; statusText.textContent = status === 'current' ? 'Current encounter' : status === 'completed' ? 'Completed' : 'Locked';
     const title = document.createElement('h3'); title.textContent = encounter.name;
     const config = getEncounterEngineConfig(encounter.index);
-    const quota = document.createElement('p'); quota.className = 'encounter-card-quota'; quota.textContent = `${encounter.goal} point quota`;
+    const quota = document.createElement('p'); quota.className = 'encounter-card-quota'; quota.textContent = `${encounter.goal} point quota${savedGoalDiffers ? ' · saved quota' : ''}`;
     const reward = document.createElement('p'); reward.className = 'encounter-card-reward'; reward.textContent = `$${BASE_PAYOUTS[encounter.slot]} current provisional clear amount · rule unresolved`;
     const target = document.createElement('p'); target.className = 'encounter-card-target'; target.textContent = `Approx. target ${config.approximateTargetElo}${config.approximateTargetElo > 2850 ? ' · engine cap 2850' : ''}${encounter.tier === 'placeholder' ? ' · provisional ladder' : ''}`;
     card.append(statusText, title, quota, reward, target);
@@ -689,9 +689,10 @@ function renderRunTransition(screen: HTMLElement) {
   if (run.phase === 'prep') {
     if (prepView === 'selection') { renderEncounterSelection(screen); return; }
     const next = encounterAt(run.encounterIndex);
+    const currentGoal = run.goal;
     const cfg = getEncounterEngineConfig(next.index);
     transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, 'Set up your pieces');
-    const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `${next.name} · quota ${next.goal} · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${next.tier === 'placeholder' ? 'The engine tier remains provisional; this score quota uses the restored historical point curve.' : ''}`; screen.append(detail);
+    const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `${next.name} · quota ${currentGoal}${currentGoal !== next.goal ? ' (saved quota)' : ''} · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${next.tier === 'placeholder' ? currentGoal !== next.goal ? 'This in-progress save keeps its previous score quota.' : 'The engine tier remains provisional; this score quota uses the restored historical point curve.' : ''}`; screen.append(detail);
     const readiness = document.createElement('p'); readiness.className = 'transition-note'; readiness.setAttribute('role', 'status');
     readiness.textContent = engineReady ? 'Local Fairy-Stockfish is ready.' : `${engineError ?? 'Local Fairy-Stockfish is still starting.'} The encounter cannot begin until the local engine is ready.`;
     screen.append(readiness);

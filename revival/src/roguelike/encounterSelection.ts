@@ -3,14 +3,23 @@ import { encounterAt, ENCOUNTERS_PER_ANTE } from './progression';
 export type EncounterSelectionCard = {
   encounter: ReturnType<typeof encounterAt>;
   status: 'completed' | 'current' | 'upcoming';
+  savedGoalDiffers: boolean;
 };
 
+/** Display the persisted quota only for the active encounter; future encounters use the restored curve. */
+export function encounterGoalForRun(encounter: ReturnType<typeof encounterAt>, currentIndex: number, savedGoal: number): { goal: number; savedGoalDiffers: boolean } {
+  const isCurrent = encounter.index === currentIndex;
+  return { goal: isCurrent ? savedGoal : encounter.goal, savedGoalDiffers: isCurrent && savedGoal !== encounter.goal };
+}
+
 /** Keep the visible chooser inside the current ante; future antes stay undisclosed. */
-export function encounterSelectionCards(currentIndex: number): EncounterSelectionCard[] {
+export function encounterSelectionCards(currentIndex: number, savedGoal?: number): EncounterSelectionCard[] {
   const current = encounterAt(currentIndex);
   const start = (current.ante - 1) * ENCOUNTERS_PER_ANTE;
   return Array.from({ length: ENCOUNTERS_PER_ANTE }, (_, slot) => {
     const encounter = encounterAt(start + slot);
-    return { encounter, status: encounter.index < currentIndex ? 'completed' : encounter.index === currentIndex ? 'current' : 'upcoming' };
+    const status = encounter.index < currentIndex ? 'completed' : encounter.index === currentIndex ? 'current' : 'upcoming';
+    const display = savedGoal === undefined ? { goal: encounter.goal, savedGoalDiffers: false } : encounterGoalForRun(encounter, currentIndex, savedGoal);
+    return { encounter: { ...encounter, goal: display.goal }, status, savedGoalDiffers: display.savedGoalDiffers };
   });
 }
