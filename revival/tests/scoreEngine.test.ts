@@ -533,6 +533,40 @@ describe('typed attributed scoring engine', () => {
     expect(source(oneEscort, 'royal-escort')).toEqual([]);
   });
 
+  it('scores Queen, move-range, pawn-population and material trials from legal post-move checks', () => {
+    const f7 = scorePlayerCheck('4k3/8/4Q3/8/8/8/8/4K3 w - - 0 1', { from: 'e6', to: 'f7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'scholar:owned', cardId: 'scholars-lesson' as never }])!;
+    expect(f7.operations.filter((op) => op.sourceId === 'scholar:owned').map((op) => [op.kind, op.afterChips - op.beforeChips, op.afterMultiplier - op.beforeMultiplier])).toEqual([
+      ['add-chips', 35, 0], ['add-multiplier', 0, 6],
+    ]);
+    const otherSeventh = scorePlayerCheck('4k3/8/4Q3/8/8/8/8/4K3 w - - 0 1', { from: 'e6', to: 'e7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'scholar:owned', cardId: 'scholars-lesson' as never }])!;
+    expect(otherSeventh.operations.filter((op) => op.sourceId === 'scholar:owned').map((op) => [op.kind, op.afterMultiplier - op.beforeMultiplier])).toEqual([['add-multiplier', 2]]);
+
+    const rush = [{ id: 'rush:owned', cardId: 'rush-to-judgment' as never }];
+    for (const moveNumber of [1, 5]) {
+      const score = scorePlayerCheck('4k3/8/4Q3/8/8/8/8/4K3 w - - 0 1', { from: 'e6', to: 'e7' }, {}, 0, 0, undefined, undefined, rush, undefined, undefined, moveNumber)!;
+      expect(score.operations.some((op) => op.sourceId === 'rush:owned')).toBe(true);
+    }
+    const outsideRange = scorePlayerCheck('4k3/8/4Q3/8/8/8/8/4K3 w - - 0 1', { from: 'e6', to: 'e7' }, {}, 0, 0, undefined, undefined, rush, undefined, undefined, 6)!;
+    expect(outsideRange.operations.some((op) => op.sourceId === 'rush:owned')).toBe(false);
+    expect(scorePlayerCheck('4k3/8/8/8/8/8/8/R3K3 w - - 0 1', { from: 'a1', to: 'a2' }, {}, 0, 0, undefined, undefined, rush, undefined, undefined, 1)).toBeNull();
+
+    const fewerWhitePawns = scorePlayerCheck('4k3/8/4Q3/ppp5/8/8/P7/4K3 w - - 0 1', { from: 'e6', to: 'e7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'gambit:owned', cardId: 'pawn-gambit' as never }])!;
+    expect(fewerWhitePawns.operations.filter((op) => op.sourceId === 'gambit:owned').map((op) => op.kind)).toEqual(['add-chips', 'add-multiplier']);
+    const equalPawns = scorePlayerCheck('4k3/8/4Q3/pp6/8/8/PP6/4K3 w - - 0 1', { from: 'e6', to: 'e7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'gambit:owned', cardId: 'pawn-gambit' as never }])!;
+    expect(equalPawns.operations.some((op) => op.sourceId === 'gambit:owned')).toBe(false);
+
+    const materialAdvantage = scorePlayerCheck('4k3/8/4Q3/8/8/8/8/4K3 w - - 0 1', { from: 'e6', to: 'e7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'material:owned', cardId: 'material-edge' as never }])!;
+    expect(materialAdvantage.operations.filter((op) => op.sourceId === 'material:owned').map((op) => op.kind)).toEqual(['add-chips', 'add-multiplier']);
+    const onePointAdvantage = scorePlayerCheck('rb2k3/8/4Q3/8/8/8/8/4K3 w - - 0 1', { from: 'e6', to: 'e7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'material:owned', cardId: 'material-edge' as never }])!;
+    expect(onePointAdvantage.operations.some((op) => op.sourceId === 'material:owned')).toBe(false);
+  });
+
   it('records whole-check effects in an actual scored capture transaction before mate doubling', () => {
     const army = createInitialArmy();
     const run: AnteRun = { ...createAnteRun('whole-check-transaction', 'playing'), turn: 'player', masterCards: [

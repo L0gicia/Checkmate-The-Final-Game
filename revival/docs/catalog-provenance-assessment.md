@@ -373,6 +373,43 @@ The scorer builds composition from chess.js’ post-move board, so each conditio
 
 Test-first evidence: legal scoring fixtures were run against `c0b1eab2a7364a0c417c65019e50fd344c1cf5cf` before implementation and failed because these eight definitions were absent. Acceptance covers both fianchetto colors and mismatched/no shelter; connected and blocked rooks; four passed pawns capped at three and Black Pawns on adjacent files; minor and heavy count thresholds; 13 versus 14 live White pieces; nine pawns capped at eight; and one versus two adjacent escorts. Registry/shop/save-reload, Field Guide, source-fidelity, and dev-console grant integration are included.
 
+## Owner-approved pure-scoring Common trial cohort
+
+These four owner-reviewed Gemini proposals are Common trial interpretations, not historical source mechanics or balance. Each costs $4 and sells for $2; Master Pack output remains disabled. Effects resolve once in the whole-check phase from the actual legal post-move position. No White move is committed, counter advanced, cash paid, or material model changed by the card itself.
+
+| Card | Approved effect |
+|---|---|
+| Scholar’s Lesson (previously Scholar’s Mate Nod) | +35 chips and +6 additive multiplier when an actual White Queen checker is on f7; otherwise +2 additive multiplier if an actual White Queen checker is on another seventh-rank square. The branches are exclusive. |
+| Rush to Judgment (previously Fool’s Rush) | +25 chips and +4 additive multiplier on White moves 1–5 inclusive, using the existing White-move counter. |
+| Pawn Gambit (previously Queen’s Gambit) | +20 chips and +3 additive multiplier when the actual post-move on-board White Pawn count is below Black’s. |
+| Material Edge (previously Exchange Up) | +15 chips and +3 additive multiplier when actual post-move on-board White standard material exceeds Black’s by at least 2 points, using P1/N3/B3/R5/Q9 and excluding Kings. |
+
+Scholar’s Lesson examines actual checking attackers, not merely a Queen that moved or a discovered-check participant. The f7 branch wins if it qualifies; the other branch applies only when no actual checking Queen is on f7. Pawn Gambit and Material Edge use the same post-move board supplied by legal check classification, include promoted pieces by their live type, and exclude reserves. Suppressed or nonchecking moves have no scored transaction and trigger none of these effects. Copy cards retain the existing phase-aware terminal-effect behavior.
+
+Test-first evidence: legal score-entry regressions ran against `e58ade74d076210fbf3fe8d53a52b3536c56205d` before definitions were added and failed because the new typed registry IDs were absent. Acceptance covers f7 and alternate seventh-rank Queen checkers, White move 1/5 versus 6, a legal noncheck returning no score, fewer versus equal Pawn counts, and material advantage above threshold versus a one-point advantage. Registry/shop/save-reload, Field Guide, source-fidelity, and dev-console grant integration are included.
+
+## Common proposal roster coverage checkpoint C01–C60
+
+This checkpoint records only candidate numbers and decisions established in this bounded work. “Live” means present as an owner-approved Common trial definition, not historical provenance or a final balance claim. Candidate numbers without an established name/trigger are left unimplemented. All live trial cards keep `packEligible: false`; no Master Pack output family or odds are approved here.
+
+| C numbers | Coverage |
+|---|---|
+| C01–C09 | Live: Tempo, Sharp Eye, Direct Pressure, Hidden Blade, Twin Strike, Captured Spoils, Quiet Check, First Strike, Closing Blow. |
+| C10–C12 | Not assigned in the reviewed scope captured here; no trigger or effect inferred. |
+| C13–C14 | Live: Pawn’s Ambition and Drawbridge. |
+| C15–C16 | Not assigned in the reviewed scope captured here; no trigger or effect inferred. |
+| C17–C28 | Live: Checkmate Flourish, Opening Salvo, Patience, Even Tempo, Odd Tempo, Light-Square Maestro, Dark-Square Maestro, Center Control, Edge Raider, Enemy Territory, Long Shot, and Point-Blank Check. C29 remains unresolved because no name or trigger was approved. |
+| C30–C35 | Live: Knight on the Rim (C30), Fianchetto Watch, Connected Rooks, Passed Pawn Pride, Minor Piece Harmony, and Heavy Artillery. |
+| C36–C43 | Not assigned in the reviewed scope captured here; no trigger or effect inferred. |
+| C44–C47 | Live: Interest Keeper (C44), Aura Polish (C46), and Fragile Flair (C47). C44 reads pre-move cash; it has an economy snapshot dependency but adds no cash. C45 has no established proposal in this checkpoint. |
+| C48–C49 | C48 remains deferred until Glass shatter and retrigger semantics are settled. Plastic Fantastic (C49) is live. |
+| C50–C56 | Live: Full Ranks, Pawn Shield, Royal Escort, Scholar’s Lesson, Rush to Judgment, Pawn Gambit, and Material Edge. |
+| C57 | Deferred because initial-material normalization has not been resolved. |
+| C58–C59 | Not assigned in the reviewed scope captured here; no trigger or effect inferred. |
+| C60 | Packed Satchel is live and reads the pre-move consumable inventory; it has an inventory-state dependency but performs no inventory mutation. |
+
+The implemented pure-scoring set is C01–C09, C13–C14, C17–C28, C30–C35, C44, C46–C47, C49–C56, and C60. Remaining explicitly unresolved decisions are C29 (name/trigger), C48 (Glass lifecycle semantics), and C57 (initial-material normalization). C10–C12, C15–C16, C36–C43, C45, and C58–C59 lack a reviewed identity/trigger in the bounded evidence above and are unimplemented; they are not asserted as historical or stateful. Pack dependency remains unresolved globally, so every trial definition stays excluded from packs.
+
 ## Cash-out and encounter progression corrective checkpoint
 
 Corrected source references in the exact machine-readable provenance entries without re-auditing content: True Knight constructor/effect `MasterCard.cs:75,213–216`; True Rook `78,225–228`; Princess `Consumables.cs:140,173–174`; Deja Vu `65,81–82`; Greed `70,91–101` with the owner-approved $25 total; “Apcoalypse” source spelling at `68,85–89`, represented as the approved Apocalypse name.

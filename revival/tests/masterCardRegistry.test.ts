@@ -64,6 +64,10 @@ describe('typed Master Card registry integration', () => {
       ['full-ranks', 'Full Ranks', 'Adds 2 multiplier with at least 14 live White pieces on the board, including the King.'],
       ['pawn-shield', 'Pawn Shield', 'Each live White Pawn adds 4 chips, capped at eight Pawns.'],
       ['royal-escort', 'Royal Escort', 'Adds 2 multiplier when the White King has at least two adjacent friendly pieces.'],
+      ['scholars-lesson', 'Scholar’s Lesson', 'A White Queen checking from f7 adds 35 chips and 6 multiplier; otherwise a White Queen checking from another seventh-rank square adds 2 multiplier.'],
+      ['rush-to-judgment', 'Rush to Judgment', 'Adds 25 chips and 4 multiplier on White moves 1 through 5.'],
+      ['pawn-gambit', 'Pawn Gambit', 'Adds 20 chips and 3 multiplier when White has fewer live on-board Pawns than Black after the move.'],
+      ['material-edge', 'Material Edge', 'Adds 15 chips and 3 multiplier when White’s live on-board standard material exceeds Black’s by at least 2 points (P1, N3, B3, R5, Q9). Kings do not count.'],
     ] as const;
     const guide = buildFieldGuideEntries();
     for (const [id, name, description] of cards) {
