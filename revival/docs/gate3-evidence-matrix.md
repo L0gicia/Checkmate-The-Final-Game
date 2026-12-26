@@ -124,3 +124,16 @@ The corrected guide-family names and independent eight-item Chessvolution target
 
 This UX milestone is pending independent Dot review. It does not close Gate 3 natural-cycle or browser acceptance.
 Validation for this checkpoint: focused `anteRun.test.ts` **34/34**, consolidated suite **212/212 across 27 files**, typecheck, production build, and diff check pass. Evidence is reducer/save/build only; the local browser origin check timed out.
+
+## Follow-up market, Guide, and identity decision evidence
+
+| Requirement | Evidence | Status / boundary |
+|---|---|---|
+| Select pack before explicit open; preserve one cost and stable identity | `main.ts` selection state and per-card Open action; existing reducer/save pack tests | Implemented in code. Sold/open tile is omitted; no refill. Browser visual acceptance not performed. |
+| Remove regular Buy from detached action area | `main.ts` renders Buy within the selected raised offer tile and restores focus to its selection control | Implemented in code; no live browser claim. |
+| Block True Rook/True Knight when Master Card inventory is full | `shopOfferBlockReason` and new legacy full-inventory transaction regression | Implemented; cash, inventory, offer, RNG, and purchased IDs remain unchanged. |
+| Compact Checks / Blinds / Tickets Guide | `index.html`, `main.ts`, `fieldGuideProjection.ts`, projection tests | Tickets tab reports unresolved facts only; current-ante projection, live capture bonus, and persistent category counts are tested. Existing setup, Master Card order, hand placement, and deliberate use were checked against source/contract. |
+| Five intended Legendary identities | Dec 26 owner decision recorded in `owner-approved-contract.md` and this assessment | Documentation only. Historical source declarations retained; no effects, odds, eligibility, Rare additions, art, or proposed concepts implemented. |
+| Live layout and touch/browser evidence | Cloud browser local-origin approval previously timed out | Not verified; the delegated instruction says no repeated approval attempts. |
+
+Validation for this checkpoint: focused market/Field Guide suites **43/43 across 3 files**; consolidated suite **214/214 across 27 files**; typecheck, production build, and diff check pass. Independent review is still required; no natural-cycle or browser gate is claimed.

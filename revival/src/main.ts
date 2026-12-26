@@ -20,7 +20,7 @@ import { roadmapPosition } from './roguelike/roadmap';
 import { ROADMAP_LEGEND, roadmapBossCatalogueText, roadmapPositionText, roadmapRowText } from './roguelike/roadmapPresentation';
 import { repositionRunPiece, consumableUseReason } from './roguelike/anteRun';
 import { buildFieldGuideEntries, type FieldGuideEntry } from './roguelike/fieldGuide';
-import { currentAnteLabel, projectBlindGuideRows, projectCheckGuideRows } from './roguelike/fieldGuideProjection';
+import { currentAnteLabel, projectBlindGuideRows, projectCaptureBonus, projectCheckGuideRows } from './roguelike/fieldGuideProjection';
 import { seededValue } from './roguelike/seeded';
 import './style.css';
 
@@ -31,6 +31,7 @@ let challenge: ReturnType<typeof createScoringChallenge> | null = null;
 let game = soloGame;
 let run: AnteRun = createAnteRun(undefined, 'prep');
 let selectedShopOfferId: string | null = null;
+let selectedPackId: string | null = null;
 let selectedRecruitSquare: Square | undefined;
 let saveAllowed = true;
 let saveInvalid = false;
@@ -108,6 +109,7 @@ function update() {
     selectedShopOfferId = null;
     selectedRecruitSquare = undefined;
   }
+  if (run.phase !== 'shop' || !selectedPackId || !run.packSlots.some((slot) => slot.id === selectedPackId && slot.status === 'sealed')) selectedPackId = null;
   boardEl.replaceChildren();
   game.board().forEach((row, r) => row.forEach((piece, c) => {
     const square = `${files[c]}${8-r}` as Square;
@@ -224,7 +226,7 @@ function renderSharedConsumables() {
 }
 
 const guideEntries = buildFieldGuideEntries();
-type FieldGuideTab = 'checks' | 'blinds' | 'vouchers';
+type FieldGuideTab = 'checks' | 'blinds' | 'tickets';
 const guideTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-guide-tab]'));
 function renderFieldGuide(tab: FieldGuideTab = 'checks') {
   const host = document.querySelector<HTMLElement>('#field-guide-entries')!;
@@ -246,9 +248,9 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
       played.textContent = row.previousHistoryUnknown ? `Times played: unknown before this save${row.timesPlayed ? ` · ${row.timesPlayed} since` : ''}` : `Times played: ${row.timesPlayed}`;
       item.append(level, name, value, played); table.append(item);
     }
-    const captureLevel = run.levels['Capture Bonus'] ?? 1;
+    const captureBonus = projectCaptureBonus(run.levels['Capture Bonus'] ?? 1);
     const capture = document.createElement('p'); capture.className = 'guide-capture-bonus';
-    capture.textContent = `Independent Capture bonus · Level ${captureLevel} · +${15 + (captureLevel - 1) * 15} chips / +${captureLevel} multiplier when a legal capture is scored.`;
+    capture.textContent = `Independent Capture bonus · Level ${captureBonus.level} · +${captureBonus.chips} chips / +${captureBonus.multiplier} multiplier when a legal capture is scored.`;
     host.append(table, capture);
   } else if (tab === 'blinds') {
     const ante = document.createElement('p'); ante.className = 'guide-current-ante'; ante.textContent = `${currentAnteLabel(run.encounterIndex)} · read-only encounter sequence`;
@@ -267,18 +269,15 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
     }
     host.append(ante, blinds);
   } else {
-    const selected = getAnteVoucherOffer(run);
-    const current = document.createElement('p'); current.className = 'guide-current-ante'; current.textContent = `${currentAnteLabel(run.encounterIndex)} · voucher prototypes are unavailable in new runs`;
-    const vouchers = document.createElement('div'); vouchers.className = 'guide-voucher-list';
-    for (const offer of [VOUCHER_OFFER, CASHOUT_VOUCHER_OFFER]) {
-      const row = document.createElement('article'); row.className = 'guide-voucher-row';
-      const title = document.createElement('strong'); title.textContent = offer.name;
-      const description = document.createElement('span'); description.textContent = 'Prototype effect and cost are unresolved; unavailable for new grants.';
-      const state = document.createElement('span'); state.className = 'guide-voucher-state';
-      state.textContent = selected?.id.startsWith(offer.id) ? `Legacy saved identity · unavailable${run.anteVoucherSold ? ' · previously sold' : ''}` : 'Prototype unavailable';
-      row.append(title, description, state); vouchers.append(row);
-    }
-    host.append(current, vouchers);
+    const current = document.createElement('p'); current.className = 'guide-current-ante'; current.textContent = `${currentAnteLabel(run.encounterIndex)} · Ticket availability`;
+    const status = document.createElement('article'); status.className = 'guide-voucher-row';
+    const title = document.createElement('strong'); title.textContent = 'Ticket costs, effects, eligibility, and timing are unresolved.';
+    const hasLegacyTicketData = !!run.anteVoucherOfferId || run.voucherRedeemed || run.cashoutVoucherRedeemed || run.cashoutVoucherPending;
+    const detail = document.createElement('span'); detail.textContent = hasLegacyTicketData
+      ? 'Legacy voucher/Ticket identity and flags are preserved, but no prototype effect is applied or offered as an approved Ticket.'
+      : 'No source/owner-approved Ticket is currently offered. No reward or probability is inferred.';
+    status.append(title, detail);
+    host.append(current, status);
   }
 }
 const guideDialog = document.querySelector<HTMLDialogElement>('#field-guide-dialog')!;
@@ -868,7 +867,8 @@ function renderRunTransition(screen: HTMLElement) {
     const description = document.createElement('p'); description.textContent = offer.description;
     detail.append(detailSummary, description);
     const odds = document.createElement('p'); odds.className = 'market-odds'; odds.textContent = `${offerType(offer)} · ${offerRarity(offer)} · provisional hierarchy`;
-    const select = transitionButton(isSelected ? 'Selected' : 'Select item', `select-${offer.id}`, () => { selectedShopOfferId = offer.id; selectedRecruitSquare = undefined; update(); }, false);
+    const selectId = `select-${offer.id}`;
+    const select = transitionButton(isSelected ? 'Selected' : 'Select item', selectId, () => { selectedShopOfferId = offer.id; selectedPackId = null; selectedRecruitSquare = undefined; update(); document.getElementById(selectId)?.focus(); }, false);
     select.setAttribute('aria-pressed', String(isSelected));
     card.append(price, art, heading, detail, odds);
     if (isSelected && offer.kind === 'recruit') {
@@ -881,22 +881,18 @@ function renderRunTransition(screen: HTMLElement) {
       card.append(recruitSquare);
     }
     card.append(select);
-    offers.append(card);
-  }
-  const selectedOffer = run.offers.find((offer) => offer.id === selectedShopOfferId && !run.purchasedThisShop.includes(offer.id));
-  const offerAction = document.createElement('div'); offerAction.className = 'market-selected-actions'; offerAction.setAttribute('aria-live', 'polite');
-  if (selectedOffer) {
-    const reason = shopOfferBlockReason(run, selectedOffer.id, selectedRecruitSquare);
-    if (reason?.includes('provenance is unresolved') || reason?.includes('no longer available')) selectedShopOfferId = null;
-    else {
-      const buy = transitionButton(`Buy ${selectedOffer.name}`, `buy-${selectedOffer.id}`, () => {
-        run = purchaseShopOffer(run, selectedOffer.id, selectedRecruitSquare);
+    if (isSelected) {
+      const reason = shopOfferBlockReason(run, offer.id, selectedRecruitSquare);
+      const buy = transitionButton(`Buy ${offer.name}`, `buy-${offer.id}`, () => {
+        run = purchaseShopOffer(run, offer.id, selectedRecruitSquare);
         update(); focusTransition('#shop-heading');
       }, !!reason);
-      offerAction.append(buy);
-      if (reason) { const status = document.createElement('p'); status.className = 'market-transaction-status'; status.textContent = reason; offerAction.append(status); }
+      card.append(buy);
+      if (reason) { const status = document.createElement('p'); status.className = 'market-transaction-status'; status.textContent = reason; card.append(status); }
     }
+    offers.append(card);
   }
+  const offerAction = document.createElement('div'); offerAction.className = 'market-selected-actions'; offerAction.setAttribute('aria-live', 'polite');
   if (hiddenUnavailableOffers) { const status = document.createElement('p'); status.className = 'market-transaction-status'; status.textContent = 'An unavailable saved offer is hidden because source/owner provenance is unresolved.'; offerAction.append(status); }
   const regularShelf = document.createElement('section'); regularShelf.className = 'market-regular-shelf'; regularShelf.setAttribute('aria-label', 'Regular market offers');
   regularShelf.append(offersHeading, offers, offerAction);
@@ -927,6 +923,7 @@ function renderRunTransition(screen: HTMLElement) {
     protectedSlots.append(voucher);
   }
   for (const slot of run.packSlots) {
+    if (slot.status !== 'sealed') continue;
     const definition = PACK_FAMILY_DEFINITIONS[slot.family];
     const pack = document.createElement('article'); pack.className = 'market-card pack-market-card';
     const packSize = PACK_SIZE_DEFINITIONS.find((item) => item.id === slot.sizeId);
@@ -935,18 +932,20 @@ function renderRunTransition(screen: HTMLElement) {
       const unavailable = document.createElement('p'); unavailable.className = 'market-transaction-status'; unavailable.textContent = 'A saved pack is unavailable because its family/output provenance is unresolved.'; pack.append(unavailable);
       protectedSlots.append(pack); continue;
     }
-    if (slot.status === 'sealed') {
-      const price = document.createElement('div'); price.className = 'market-price'; price.textContent = `$${slot.price}`;
-      const packHeading = document.createElement('h3'); packHeading.textContent = `${packSize?.name ?? 'Legacy'} ${definition.name}`;
-      const packDescription = document.createElement('p'); packDescription.textContent = `Choose ${packSize?.chooseCount ?? 1} of ${packSize?.offerCount ?? 2} revealed cards. ${definition.description} Pack identity stays stable through rerolls.`;
-      const packButton = transitionButton('Open pack', `buy-pack-${slot.id}`, () => { run = buyPack(run, slot.id); update(); focusTransition('#pack-heading'); }, !!reason);
-      pack.append(price, packHeading, packDescription, packButton);
-      if (reason) { const status = document.createElement('p'); status.className = 'market-transaction-status'; status.textContent = reason; pack.append(status); }
-    } else {
-      const packHeading = document.createElement('h3'); packHeading.textContent = `${packSize?.name ?? 'Legacy'} ${definition.name}`;
-      const packDescription = document.createElement('p'); packDescription.textContent = `${slot.status === 'sold' ? 'Sold' : 'Already open'}${slot.choices.length ? ` · chose ${slot.choices.join(' + ')}` : slot.status === 'sold' ? ' · skipped' : ''}. This identity stays unchanged.`;
-      pack.append(packHeading, packDescription);
+    const isSelected = selectedPackId === slot.id;
+    pack.className += ` market-tile${isSelected ? ' selected' : ''}`;
+    const price = document.createElement('div'); price.className = 'market-price'; price.textContent = `$${slot.price}`;
+    const packHeading = document.createElement('h3'); packHeading.textContent = `${packSize?.name ?? 'Legacy'} ${definition.name}`;
+    const packDescription = document.createElement('p'); packDescription.textContent = `Choose ${packSize?.chooseCount ?? 1} of ${packSize?.offerCount ?? 2} revealed cards. ${definition.description} Pack identity stays stable through rerolls.`;
+    const selectId = `select-pack-${slot.id}`;
+    const select = transitionButton(isSelected ? 'Selected' : 'Select pack', selectId, () => { selectedPackId = slot.id; selectedShopOfferId = null; selectedRecruitSquare = undefined; update(); document.getElementById(selectId)?.focus(); }, false);
+    select.setAttribute('aria-pressed', String(isSelected));
+    pack.append(price, packHeading, packDescription, select);
+    if (isSelected) {
+      const open = transitionButton('Open pack', `buy-pack-${slot.id}`, () => { run = buyPack(run, slot.id); update(); focusTransition('#pack-heading'); }, !!reason);
+      pack.append(open);
     }
+    if (reason) { const status = document.createElement('p'); status.className = 'market-transaction-status'; status.textContent = reason; pack.append(status); }
     protectedSlots.append(pack);
   }
   screen.append(protectedSlots);

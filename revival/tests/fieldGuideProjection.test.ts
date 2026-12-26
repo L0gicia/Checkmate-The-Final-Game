@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectBlindGuideRows, projectCheckGuideRows } from '../src/roguelike/fieldGuideProjection';
+import { projectBlindGuideRows, projectCaptureBonus, projectCheckGuideRows } from '../src/roguelike/fieldGuideProjection';
 
 describe('compact live Field Guide projection', () => {
   it('derives current category level values and exact run counts', () => {
@@ -11,6 +11,12 @@ describe('compact live Field Guide projection', () => {
   it('does not guess category counts from saves whose prior play history is unavailable', () => {
     const rows = projectCheckGuideRows({ 'Direct Check': 2 }, { 'Direct Check': 1 }, false);
     expect(rows[0]).toMatchObject({ level: 2, chips: 15, multiplier: 2, timesPlayed: null, previousHistoryUnknown: true });
+  });
+
+  it('projects the current independent capture bonus from its saved level', () => {
+    expect(projectCaptureBonus(1)).toEqual({ level: 1, chips: 15, multiplier: 1 });
+    expect(projectCaptureBonus(3)).toEqual({ level: 3, chips: 45, multiplier: 3 });
+    expect(projectCaptureBonus(0)).toEqual({ level: 1, chips: 15, multiplier: 1 });
   });
 
   it('projects only the current ante and makes no future encounter assignment', () => {

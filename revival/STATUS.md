@@ -1,11 +1,19 @@
 # Restoration gate — owner-approved behavior contracts
 
-## Shop and pack transaction UX — pending independent review
+## Shop and pack transaction UX — previous checkpoint
 
 - Regular shop offers now show the price once above the item. Selection is a separate action; it raises the selected tile and exposes a distinct Buy action below. A successful purchase clears that visible slot until reroll. The UI reports actual funds, phase, ownership, capacity, and provenance blockers, while reducers leave cash, inventory, slots, and RNG unchanged on failed purchases.
 - Pack offers likewise show one price and a separate Open action. Unresolved family/output offers have no purchase control. Reveal cards show their names and source/owner effect details on inspect; one-choice clicks replace the prior selection, multi-choice count is explicit, and confirm/skip remain separate. Pack identity and the supported output set are unchanged.
 - Removed the player-facing protected-slot wording and duplicate price labels. Draw still preserves a legacy Ticket pending flag without applying its unsupported effect.
 - Validation: targeted `tests/anteRun.test.ts` **34/34**; consolidated `npm test` **212/212 across 27 files**; `npm run typecheck`, `npm run build`, and `git diff --check` pass. The local browser fixture was not inspected: browser access to `127.0.0.1:5173` was denied by an origin-approval timeout, so no live UI behavior is claimed. No release; independent Dot review is required before another phase.
+
+## Selected market actions, compact guide, and Legendary identities — pending independent review
+
+- Regular-offer Buy actions now remain inside the selected/lifted card, and keyboard focus returns to that card after selection. Packs have the same select-then-open interaction, a single cost above the card, and no charge on selection. Sold/open pack tiles are omitted from the market while saved pack identity remains stable; no replacement is generated. True Rook/True Knight are now blocked at five owned Master Cards too; purchase rejection preserves cash, inventory, offer and RNG.
+- Field Guide’s third tab is now Tickets. It states that Ticket cost/effect/eligibility/timing remain unresolved and that legacy prototype voucher data is neither active nor newly offered. Existing Check projections show current level/chips/multiplier, dynamic capture bonus, and exact committed category counts; old incomplete history stays marked unknown. Blinds remain restricted to the current ante. Setup/game layout, manual Master Card order, and deliberate consumable use were inspected against the owner contract and already match in source.
+- Recorded David’s direct identity decision in the owner contract and provenance report: five intended Legendary identities are Magnus Carlsen, Garry Kasparov, Hikaru Nakamura, Javokhir Sindarov (replacing historical Jose Capablanca), and Viswanathan Anand. No effects, eligibility, odds, new Rare cards, art, or proposed concepts were implemented.
+- Validation: focused market/Field Guide suites **43/43 across 3 files**; consolidated suite **214/214 across 27 files**; typecheck, production build, and `git diff --check` pass. The earlier local browser attempt was blocked by Cloud browser origin approval timeout; do not retry in this task. No live UI claim is made from that attempt.
+- This bounded checkpoint is ready for Dot review. No release or following phase started.
 
 ## Competency assessment checkpoint — documentation only
 

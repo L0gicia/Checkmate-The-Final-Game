@@ -40,6 +40,18 @@ export interface BlindGuideRow {
   status: 'completed' | 'current' | 'upcoming';
 }
 
+export interface CaptureBonusGuideRow {
+  level: number;
+  chips: number;
+  multiplier: number;
+}
+
+/** Current independent capture bonus, with the owner-approved per-level increment. */
+export function projectCaptureBonus(level: number): CaptureBonusGuideRow {
+  const currentLevel = Number.isInteger(level) && level >= 1 ? level : 1;
+  return { level: currentLevel, chips: 15 + (currentLevel - 1) * 15, multiplier: currentLevel };
+}
+
 /** Restrict the guide to the current ante; it never draws or names a future Boss. */
 export function projectBlindGuideRows(currentIndex: number): BlindGuideRow[] {
   return encounterSelectionCards(currentIndex).map(({ encounter, status }) => ({

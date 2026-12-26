@@ -777,6 +777,7 @@ export function shopOfferBlockReason(run: AnteRun, offerId: string, targetSquare
   if (run.cash < offer.price) reasons.push(`Need $${offer.price}; you have $${run.cash}.`);
   if (offer.kind === 'piece-bonus') {
     const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
+    if (run.masterCards.length >= 5) reasons.push('Master Card inventory is full (5/5).');
     if (run.masterCards.some((card) => card.cardId === cardId)) reasons.push('Already owned; cash and inventory are unchanged.');
   }
   if (offer.kind === 'master-card') {

@@ -59,6 +59,23 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(shopOfferBlockReason(shop, 'stale-offer')).toContain('no longer available');
   });
 
+  it('blocks a legacy True-card offer when the Master Card hand is full without charging or consuming the slot', () => {
+    const offer = SHOP_OFFERS.find((item) => item.kind === 'piece-bonus' && item.piece === 'rook')!;
+    const base = shopAfterSmall(20);
+    const full = { ...base, offers: [offer], masterCards: [
+      { id: 'legacy:knight:1', cardId: 'knight-drill' as const },
+      { id: 'legacy:file:2', cardId: 'file-scholar' as const },
+      { id: 'legacy:capture:3', cardId: 'capture-focus' as const },
+      { id: 'legacy:knight:4', cardId: 'knight-drill' as const },
+      { id: 'legacy:file:5', cardId: 'file-scholar' as const },
+    ] };
+    expect(shopOfferBlockReason(full, offer.id)).toContain('Master Card inventory is full (5/5)');
+    const rejected = purchaseShopOffer(full, offer.id);
+    expect(rejected).toMatchObject({ cash: full.cash, masterCards: full.masterCards, offers: full.offers,
+      randomCounters: full.randomCounters, purchasedThisShop: full.purchasedThisShop });
+    expect(rejected.message).toContain('Master Card inventory is full (5/5)');
+  });
+
   it('distinguishes eligible pack capacity/funds from a blocked legacy family', () => {
     const base = shopAfterSmall(30);
     const slot = { id: 'test:mega-pack', family: 'chessvolution' as const, sizeId: 'mega' as const, price: 8,
