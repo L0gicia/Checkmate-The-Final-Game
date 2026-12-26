@@ -13,14 +13,6 @@ describe('data-driven encounter ladder', () => {
     expect(encounterAt(23)).toMatchObject({ ante: 8, slot: 2, name: 'Boss', tier: 'placeholder' });
     expect(nextEncounter(23)).toBeNull();
     expect(() => encounterAt(24)).toThrow(RangeError);
-  });
-
-  it('uses the historical base rating with the approved blind multipliers across eight antes', () => {
-    expect([0, 1, 2].map((i) => getEncounterEngineConfig(i).targetElo)).toEqual([500, 550, 600]);
-    expect([3, 4, 5].map((i) => getEncounterEngineConfig(i).targetElo)).toEqual([700, 770, 840]);
-    const last = getEncounterEngineConfig(23);
-    expect(last).toMatchObject({ mode: 'native-elo', targetElo: 2850, status: 'provisional' });
-    expect(encounterAt(23).tier).toBe('placeholder');
     expect(() => getEncounterEngineConfig(24)).toThrow(RangeError);
   });
 });

@@ -5,6 +5,7 @@
 - David directed restoration of original point scaling. `Tournament.cs:140–149` `baseptreq` maps source Round1–8 to base point targets `[100,250,750,3000,7500,15000,40000,125000]` because Round0 is index 0 and `Tourneynum` starts at 1. `Game.cs:28–34` is interpreted as intended `1×/1.5×/2×` for Your Friend/Your Enemy/Boss despite its apparent game-number fallback; May 2 `Shop.unity:2943,3206,6234` independently confirms the same card ratios and order. The interpretation and source distinctions are in the owner contract and evidence matrix.
 - `progression.ts` now owns the base target vector and encounter multipliers. Active saves retain either prior shipped quota curve; newly started/next encounters use `encounterAt(index).goal`. Existing eight-ante, four-check, 50-White-move, engine Elo, and outcome behavior stays in place.
 - Validation: exact all-24 goal vector, both prior-save quota curves retained across reload, next encounter receives the restored target, guide/roadmap projection, and existing final-check/mate and legal scoring coverage. Consolidated suite **223/223 across 28 files**; typecheck, production build, and `git diff --check` pass.
+- Test-suite cleanup mapping and validation: [docs/test-suite-cleanup.md](docs/test-suite-cleanup.md). Removed two redundant assertions without dropping unique scoring, encounter-wrapper, engine-transport, migration, transaction, or lifecycle coverage; corrected two stale test descriptions.
 
 ## Full-game dev test console and representative deterministic path — implementation checkpoint
 

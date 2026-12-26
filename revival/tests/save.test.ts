@@ -401,7 +401,7 @@ describe('versioned local run persistence', () => {
     expect(new Chess(active.game.fen()).fen()).toBe(new Chess(next.encounterStartFen).fen());
   });
 
-  it('keeps a UI-path paid recruit through shop reload and next-prep reload', () => {
+  it('preserves a blocked prototype recruit offer through shop reload', () => {
     const seed = 'qa-gate3-recruit';
     const base = createAnteRun(seed, 'prep');
     const cleared = recordEngineOutcome({ ...base, phase: 'playing', turn: 'engine', score: base.goal, cash: 20 }, 'live', `${seed}:fixture-clear`);
@@ -665,7 +665,7 @@ describe('versioned local run persistence', () => {
     expect(migrated.value.run.activePackId).toBe(opened.packOfferId);
   });
 
-  it('round-trips Match Purse in shop and records its one-use payout in the cash-out snapshot', () => {
+  it('does not round-trip a blocked Match Purse purchase or record a payout', () => {
     const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('voucher-save', 'prep')), turn: 'engine', score: encounterAt(0).goal }, 'live', 'voucher-save-clear'));
     const purchased = buyVoucherOffer(shop, CASHOUT_VOUCHER_OFFER.id);
     expect(purchased).toMatchObject({ cash: shop.cash, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, anteVoucherSold: false });

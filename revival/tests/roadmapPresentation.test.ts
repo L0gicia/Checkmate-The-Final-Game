@@ -15,6 +15,7 @@ describe('visible Ante Guide copy', () => {
     expect(ROADMAP_LEGEND).toContain('×1.2');
     expect(ROADMAP_LEGEND).toContain('not measured human ratings');
     expect(ROADMAP_LEGEND).toContain('2850');
+    expect(ROADMAP_LEGEND).toContain('Your Friend 1×, Your Enemy 1.5×, Boss 2×');
     expect(bossCatalogue.map((boss) => roadmapBossCatalogueText(boss.name, boss.description))).toEqual([
       'The Crusader: Source-grounded Boss setup: four Black knights are added on a6, b6, g6 and h6.',
       'The Inquisition: Source-grounded Boss setup: four Black bishops are added on a6, b6, g6 and h6.',
@@ -28,4 +29,3 @@ describe('visible Ante Guide copy', () => {
     expect(roadmapPositionText(null, 'Boss', null)).toBe('Run complete · no next ante.');
   });
 });
-    expect(ROADMAP_LEGEND).toContain('Your Friend 1×, Your Enemy 1.5×, Boss 2×');
