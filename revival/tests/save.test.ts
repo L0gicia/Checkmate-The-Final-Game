@@ -268,27 +268,27 @@ describe('versioned local run persistence', () => {
     expect(restored.game.fen()).toBe(game.fen());
   });
 
-  it('round-trips paid recruitment and Apocalypse from shop through fresh next prep and encounter', () => {
+  it('blocks prototype recruitment while round-tripping supported Apocalypse use through prep', () => {
     const seed = 'shop-recruit-apocalypse-boundary';
     const game = createGame();
     const cleared = recordEngineOutcome({ ...beginEncounter(createAnteRun(seed, 'prep')), turn: 'engine', score: 70 }, 'live', 'boundary:clear');
     let shop = continueCashOut(cleared);
     const recruit = SHOP_OFFERS.find((offer) => offer.kind === 'recruit');
-    if (!recruit || recruit.kind !== 'recruit') throw new Error('Expected a source-backed recruit offer.');
-    const otherOffer = SHOP_OFFERS.find((offer) => offer.id !== recruit.id)!;
-    shop = purchaseRecruitAt({ ...shop, cash: Math.max(20, shop.cash), offers: [recruit, otherOffer] }, recruit.id, 'a3', 'boundary:recruit');
-    expect(roundTrip(shop, game).run.army.lineup.a3).toMatch(/^piece:/);
+    if (!recruit || recruit.kind !== 'recruit') throw new Error('Expected the registered prototype recruit fixture.');
+    const staleRecruit = { ...recruit, id: `${shop.seed}:offer:${shop.encounterIndex}:${shop.rerolls}:0:0` };
+    const control = SHOP_OFFERS.find((offer) => offer.id === 'rook-tempering')!;
+    const beforeRecruit = { ...shop, cash: Math.max(20, shop.cash), offers: [staleRecruit, { ...control, id: `${shop.seed}:offer:${shop.encounterIndex}:${shop.rerolls}:1:0` }] };
+    expect(purchaseRecruitAt(beforeRecruit, staleRecruit.id, 'a3', 'boundary:recruit').army).toEqual(beforeRecruit.army);
+    shop = beforeRecruit;
     shop = { ...shop, consumables: ['Cards of Chess: Apocalypse'], heldConsumableIds: ['boundary:apocalypse'], nextHeldConsumableSerial: 1 };
     shop = useConsumable(shop, 0, ['white:n:b1', 'b3', 'c3'], true, 'boundary:apocalypse-use');
     const restoredShop = roundTrip(shop, game);
     expect(restoredShop.run.phase).toBe('shop');
-    expect(restoredShop.run.army.lineup.a3).toMatch(/^piece:/);
     expect(restoredShop.run.army.lineup.b3).toMatch(/^piece:/);
     expect(restoredShop.run.army.lineup.c3).toMatch(/^piece:/);
     expect(restoredShop.game.history()).toEqual([]);
     const nextPrep = leaveShop(restoredShop.run);
     expect(nextPrep.phase).toBe('prep');
-    expect(nextPrep.army.lineup.a3).toMatch(/^piece:/);
     expect(nextPrep.army.lineup.b3).toMatch(/^piece:/);
     expect(nextPrep.army.lineup.c3).toMatch(/^piece:/);
     expect(roundTrip(nextPrep, restoredShop.game).run.encounterStartFen).toBe(nextPrep.encounterStartFen);
@@ -309,12 +309,10 @@ describe('versioned local run persistence', () => {
     if (!recruit || recruit.kind !== 'recruit' || !control) throw new Error('Expected source-backed recruit and control offers.');
     const shop = { ...continueCashOut(cleared), cash: 20, offers: [{ ...recruit, id: `${seed}:offer:recruit` }, { ...control, id: `${seed}:offer:control` }] };
     const purchased = purchaseShopOffer(shop, `${seed}:offer:recruit`, 'a3');
-    expect(purchased.cash).toBe(12);
-    expect(purchased.army.lineup.a3).toBe('piece:17');
+    expect(purchased).toMatchObject({ cash: shop.cash, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, anteVoucherSold: false });
     const restoredShop = roundTrip(purchased).run;
-    const nextPrep = leaveShop(restoredShop);
-    expect(nextPrep.army.lineup.a3).toBe('piece:17');
-    expect(roundTrip(nextPrep).run.army.lineup.a3).toBe('piece:17');
+    expect(restoredShop.offers).toEqual(shop.offers);
+    expect(restoredShop.army).toEqual(shop.army);
   });
 
   it('replays an immediate Glass shatter mutation at its exact legal move boundary', () => {
@@ -536,12 +534,8 @@ describe('versioned local run persistence', () => {
   it('round-trips Match Purse in shop and records its one-use payout in the cash-out snapshot', () => {
     const shop = continueCashOut(recordEngineOutcome({ ...beginEncounter(createAnteRun('voucher-save', 'prep')), turn: 'engine', score: 70 }, 'live', 'voucher-save-clear'));
     const purchased = buyVoucherOffer(shop, CASHOUT_VOUCHER_OFFER.id);
-    expect(roundTrip(purchased).run).toMatchObject({ cashoutVoucherRedeemed: true, cashoutVoucherPending: true, cash: purchased.cash });
-    const next = beginEncounter(leaveShop(purchased));
-    const cleared = recordEngineOutcome({ ...next, turn: 'engine', score: next.goal }, 'live', 'voucher-next-clear');
-    const restored = roundTrip(cleared).run;
-    expect(restored.cashOutBreakdown).toMatchObject({ cashoutVoucherBonus: 3 });
-    expect(restored.cashoutVoucherPending).toBe(false);
+    expect(purchased).toMatchObject({ cash: shop.cash, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, anteVoucherSold: false });
+    expect(roundTrip(purchased).run).toMatchObject({ cashoutVoucherRedeemed: false, cashoutVoucherPending: false, cash: shop.cash });
   });
 
   it('migrates legacy schema-3 sealed, sold and open first pack slots without recharging or changing the first reveal', () => {

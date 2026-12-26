@@ -85,3 +85,11 @@ The red cases documented above were independently reviewed by Dot at `ab20588aee
 ## Content provenance work status — Dec 25 Central
 
 The corrected guide-family names and independent eight-item Chessvolution target table pass `tests/fieldGuide.test.ts` (4/4). Broader fail-closed acquisition remains unverified: no central availability registry yet; prototype offers/voucher effects, Recruitment/Strategy substitutions, stale serialized unpurchased content and old-save held-item use have not yet been blocked/tested in the implementation. This partial content stage does not claim Gate 3 acceptance or release readiness.
+
+## Catalog provenance gate — bounded implementation checkpoint
+
+- New market/pack acquisition checks use a machine-readable provenance registry. Current generation excludes prototype vouchers and Recruitment/Strategy pack substitutions; fresh packs are limited to source-named Chessvolution, Chaturanga, and Cards of Chess families with already supported consumable destinations. Canonical registered offer data is required at purchase. Source/owner-supported True cards and mapped Chessvolution cards retain their approved behavior.
+- Unsupported held wrappers, legacy-only IDs, and stale serialized offer/pack content remain identifiable in saved state but are not newly granted or usable. Open legacy pack selections remain readable; unsupported choices are rejected without granting. Past wrapper effects are not reconstructed or compensated.
+- Legendary is represented only as source rarity/cost metadata ($20); no card mapping, offer eligibility, odds, or distribution is asserted. Current card/family prices and odds remain separately unknown where no source/owner fact establishes them. Owned/full-capacity generation policy remains unresolved; transaction checks still preserve state on rejection.
+- Automated gate coverage is in `tests/sourceFidelityRegressions.test.ts`, `tests/anteRun.test.ts`, `tests/save.test.ts`, and `tests/fieldGuide.test.ts`. This is reducer/save evidence only, not a UI or full-cycle result. See latest `STATUS.md` entry for validation totals and blockers.
+- Latest verification: targeted **66/66** across four files; consolidated full suite **200/200 across 27 files**; typecheck, production build, and `git diff --check` pass. These automated checks do not close Gate 3’s natural-cycle/browser evidence.

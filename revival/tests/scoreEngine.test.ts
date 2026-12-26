@@ -118,16 +118,17 @@ describe('typed attributed scoring engine', () => {
     ]);
   });
 
-  it('purchases genuine Master Card instances once and reorders trigger state independently of display sorting', () => {
-    let run: AnteRun = { ...createAnteRun(), phase: 'shop', cash: 20, offers: [
+  it('keeps existing Master Card identity ordering without granting unsupported prototype offers', () => {
+    const base: AnteRun = { ...createAnteRun(), phase: 'shop', cash: 20, offers: [
       { id: 'scholar', name: 'File Scholar', price: 6, description: '', kind: 'master-card' as const, cardId: 'file-scholar' as const },
       { id: 'capture', name: 'Capture Focus', price: 6, description: '', kind: 'master-card' as const, cardId: 'capture-focus' as const },
     ] };
-    run = purchaseShopOffer(run, 'scholar');
-    run = purchaseShopOffer(run, 'capture');
+    expect(purchaseShopOffer(base, 'scholar')).toBe(base);
+    let run: AnteRun = { ...base, masterCards: [
+      { id: 'file-scholar:0:scholar', cardId: 'file-scholar' },
+      { id: 'capture-focus:0:capture', cardId: 'capture-focus' },
+    ] };
     expect(run.masterCards.map((card) => card.id)).toEqual(['file-scholar:0:scholar','capture-focus:0:capture']);
-    expect(run.cash).toBe(8);
-    expect(purchaseShopOffer(run, 'scholar')).toBe(run);
     run = reorderMasterCard(run, 'capture-focus:0:capture', -1);
     expect(run.masterCards.map((card) => card.cardId)).toEqual(['capture-focus','file-scholar']);
     expect(reorderMasterCard(run, 'missing', 1)).toBe(run);

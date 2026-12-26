@@ -311,12 +311,13 @@ describe('approved market instance contracts', () => {
     const nextAnte = select({ ...base, ante: 2, encounterIndex: 3 });
     expect(nextAnte === null || nextAnte.id !== firstAnte[0]?.id).toBe(true);
     const purchased = anteRunModule.buyVoucherOffer(base, firstAnte[0]!.id);
-    expect(purchased.anteVoucherSold).toBe(true);
+    expect(purchased.anteVoucherSold).toBe(false);
+    expect(purchased.cash).toBe(base.cash);
     expect(anteRunModule.rerollShop(purchased).anteVoucherOfferId).toBe(firstAnte[0]!.id);
     const nextBlind = anteRunModule.leaveShop(purchased);
     const nextShop = continueCashOut(recordEngineOutcome({ ...anteRunModule.beginEncounter(nextBlind), turn: 'engine', score: nextBlind.goal }, 'live', 'voucher-second-shop'));
     expect(getAnteVoucherOffer(nextShop)?.id).toBe(firstAnte[0]?.id);
-    expect(nextShop.anteVoucherSold).toBe(true);
+    expect(nextShop.anteVoucherSold).toBe(false);
   });
 });
 
@@ -332,7 +333,7 @@ describe('approved lineup and Glass contract', () => {
     }
   });
 
-  it('buys a recruit directly onto a vacant legal square without reserve and commits once', () => {
+  it('blocks the revival-only recruit wrapper at the reducer boundary', () => {
     const purchase = (anteRunModule as unknown as { purchaseRecruitAt?: (run: ReturnType<typeof createAnteRun>, offerId: string, square: Square, eventId: string) => ReturnType<typeof createAnteRun> }).purchaseRecruitAt;
     expect(purchase).toBeTypeOf('function');
     if (!purchase) return;
@@ -340,25 +341,19 @@ describe('approved lineup and Glass contract', () => {
     expect(offer).toBeDefined();
     if (!offer) return;
     const run = { ...createAnteRun('recruit-square', 'prep'), phase: 'shop' as const, cash: offer.price + 2, offers: [offer] };
-    const bought = purchase(run, offer.id, 'h3', 'recruit-once');
-    expect(bought.cash).toBe(2);
-    expect(bought.army.lineup.h3).toBeDefined();
-    expect(bought.army.reserveIds).toEqual([]);
-    expect(Object.keys(bought.army.pieces)).toHaveLength(17);
-    const duplicate = purchase(bought, offer.id, 'g3', 'recruit-once');
-    expect(duplicate.cash).toBe(2);
-    expect(duplicate.army.lineup.g3).toBeUndefined();
-    expect(Object.keys(duplicate.army.pieces)).toHaveLength(17);
-    const newEventDuplicate = purchase(bought, offer.id, 'g3', 'different-event-same-offer');
-    expect(newEventDuplicate).toBe(bought);
+    const blocked = purchase(run, offer.id, 'h3', 'recruit-once');
+    expect(blocked.cash).toBe(run.cash);
+    expect(blocked.army).toBe(run.army);
+    expect(blocked.army.lineup.h3).toBeUndefined();
+    expect(Object.keys(blocked.army.pieces)).toHaveLength(16);
   });
 
   it('uses a stable held-item ID and event ID so replay cannot consume the next card', () => {
     const use = (anteRunModule as unknown as { useConsumable: (run: ReturnType<typeof createAnteRun>, heldId: string, target: undefined, confirmed: boolean, eventId: string) => ReturnType<typeof createAnteRun> }).useConsumable;
     const base = createAnteRun('held-item-identity', 'prep');
-    const run = { ...base, phase: 'shop' as const, consumables: ['Chaturanga: Knight Drill', 'Chessvolution: Chaturanga'] as never[], heldConsumableIds: ['held:one', 'held:two'] };
+    const run = { ...base, phase: 'shop' as const, consumables: ['Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study'] as never[], heldConsumableIds: ['held:one', 'held:two'] };
     const used = use(run, 'held:one', undefined, false, 'use:one');
-    expect(used.consumables).toEqual(['Chessvolution: Chaturanga']);
+    expect(used.consumables).toEqual(['Chessvolution: Chaturanga Study']);
     expect(used.heldConsumableIds).toEqual(['held:two']);
     const replayed = use(used, 'held:one', undefined, false, 'use:one');
     expect(replayed).toBe(used);

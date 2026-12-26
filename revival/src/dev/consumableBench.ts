@@ -4,15 +4,22 @@ import { CONSUMABLE_DEFINITIONS, createAnteRun, useConsumable, type AnteRun, typ
 export const BENCH_IMPLEMENTED: readonly Consumable[] = [
   'Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study', 'Chessvolution: Courier Chess Study',
   'Chessvolution: Shatranj Study', 'Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study',
-  'Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study', 'Chessvolution: Chaturanga',
-  'Chaturanga: Direct Study', 'Chaturanga: Knight Drill', 'Chaturanga: Tempered Training',
-  'Chaturanga: Laminated Polish', 'Chaturanga: The Princess', 'Cards of Chess: Deja Vu',
-  'Cards of Chess: Greed', 'Cards of Chess: Apocalypse', 'Recruitment: Tempered Rook',
-  'Strategy: Rook Tempering', 'Strategy: Knight Drill', 'Strategy: File Scholar', 'Strategy: Capture Focus',
+  'Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study',
+  'Chaturanga: The Princess', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse',
 ];
 
 export const BENCH_UNAVAILABLE: readonly { item: Consumable; status: string }[] = [
   { item: 'Chaturanga: Capture Study', status: 'No-op in the current reducer: Capture Check is a legacy alias, not an eligible category.' },
+  { item: 'Chessvolution: Chaturanga', status: 'Legacy alias; the supported card is Chessvolution: Chaturanga Study.' },
+  { item: 'Chaturanga: Direct Study', status: 'Revival prototype; not an authorized new offer or grant.' },
+  { item: 'Chaturanga: Knight Drill', status: 'Revival prototype; not an authorized new offer or grant.' },
+  { item: 'Chaturanga: Tempered Training', status: 'Revival prototype; not an authorized new offer or grant.' },
+  { item: 'Chaturanga: Laminated Polish', status: 'Revival prototype; not an authorized new offer or grant.' },
+  { item: 'Recruitment: Tempered Rook', status: 'Revival pack substitution; not a source-named pack output.' },
+  { item: 'Strategy: Rook Tempering', status: 'Revival pack substitution; not a source-named pack output.' },
+  { item: 'Strategy: Knight Drill', status: 'Revival pack substitution; not a source-named pack output.' },
+  { item: 'Strategy: File Scholar', status: 'Revival pack substitution; not a source-named pack output.' },
+  { item: 'Strategy: Capture Focus', status: 'Revival pack substitution; not a source-named pack output.' },
   { item: 'Cards of Chess: Sacrifice!', status: 'Retained legacy item; Purple Head capture effect is not implemented.' },
   { item: 'Cards of Chess: Sacrifice Pair', status: 'Unavailable: old reserve-piece target conflicts with the approved no-reserve army.' },
   { item: 'Cards of Chess: Sacrifice Trio', status: 'Unavailable: old reserve-piece target conflicts with the approved no-reserve army.' },

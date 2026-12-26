@@ -70,7 +70,7 @@ function expectExactOutcome(item: Consumable, before: AnteRun, after: AnteRun): 
 
 describe('development consumable bench', () => {
   it('covers each currently reducer-backed consumable with a real committed use', () => {
-    expect(BENCH_IMPLEMENTED.length).toBe(22);
+    expect(BENCH_IMPLEMENTED.length).toBe(12);
     for (const [index, item] of BENCH_IMPLEMENTED.entries()) {
       const before = held(item);
       const target = targetFor(item);
@@ -93,19 +93,19 @@ describe('development consumable bench', () => {
 
   it('rejects blocked phase, wrong held instance, invalid target and unconfirmed Apocalypse without consuming the card', () => {
     const targeted = held('Chaturanga: Tempered Training');
-    expect(useConsumable(targeted, 'bench-held:test', 'missing-piece', true, 'invalid-target', 'bench-held:test')).toBe(targeted);
+    expect(useConsumable(targeted, 'bench-held:test', 'missing-piece', true, 'invalid-target', 'bench-held:test')).toMatchObject({ army: targeted.army, cash: targeted.cash, consumables: targeted.consumables, heldConsumableIds: targeted.heldConsumableIds });
     expect(useConsumable(targeted, 'wrong-id', 'white:r:a1', true, 'wrong-instance')).toBe(targeted);
     const blocked = { ...targeted, phase: 'lost' as const };
-    expect(useConsumable(blocked, 'bench-held:test', 'white:r:a1', true, 'blocked-phase', 'bench-held:test')).toBe(blocked);
+    expect(useConsumable(blocked, 'bench-held:test', 'white:r:a1', true, 'blocked-phase', 'bench-held:test')).toMatchObject({ army: blocked.army, cash: blocked.cash, consumables: blocked.consumables, heldConsumableIds: blocked.heldConsumableIds });
     const apocalypse = held('Cards of Chess: Apocalypse');
     const invalidApocalypse = useConsumable(apocalypse, 'bench-held:test', ['white:r:a1', 'a3', 'a3'], true, 'same-square', 'bench-held:test');
     expect(invalidApocalypse).toMatchObject({ army: apocalypse.army, cash: apocalypse.cash, consumables: apocalypse.consumables, heldConsumableIds: apocalypse.heldConsumableIds, processedEventIds: apocalypse.processedEventIds });
-    expect(useConsumable(apocalypse, 'bench-held:test', ['white:r:a1', 'a3', 'b3'], false, 'not-confirmed', 'bench-held:test')).toBe(apocalypse);
+    expect(useConsumable(apocalypse, 'bench-held:test', ['white:r:a1', 'a3', 'b3'], false, 'not-confirmed', 'bench-held:test')).toMatchObject({ army: apocalypse.army, cash: apocalypse.cash, consumables: apocalypse.consumables, heldConsumableIds: apocalypse.heldConsumableIds });
   });
 
   it('marks Capture Study as a reducer no-op and preserves the held legacy card', () => {
     const legacy = held('Chaturanga: Capture Study');
-    expect(useConsumable(legacy, 'bench-held:test', undefined, true, 'capture-study-noop', 'bench-held:test')).toBe(legacy);
+    expect(useConsumable(legacy, 'bench-held:test', undefined, true, 'capture-study-noop', 'bench-held:test')).toMatchObject({ army: legacy.army, cash: legacy.cash, consumables: legacy.consumables, heldConsumableIds: legacy.heldConsumableIds });
   });
 
   it('keeps unresolved legacy items held without changing roster or cash', () => {

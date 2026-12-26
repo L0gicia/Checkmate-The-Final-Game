@@ -8,7 +8,7 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, CONSUMABLE_DEFINITIONS, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, CATALOG_PROVENANCE, CONSUMABLE_DEFINITIONS, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { encounterSelectionCards } from './roguelike/encounterSelection';
@@ -872,7 +872,8 @@ function renderRunTransition(screen: HTMLElement) {
   const protectedSlots = document.createElement('div'); protectedSlots.className = 'market-protected';
   protectedSlots.setAttribute('aria-label', 'Voucher and pack offers');
   const anteVoucher = getAnteVoucherOffer(run);
-  for (const offer of anteVoucher ? [anteVoucher] : []) {
+  const visibleAnteVoucher = anteVoucher && CATALOG_PROVENANCE[`voucher:${anteVoucher.id.split(':ante:')[0]}`]?.status === 'eligible' ? anteVoucher : null;
+  for (const offer of visibleAnteVoucher ? [visibleAnteVoucher] : []) {
     const baseId = offer.id.split(':ante:')[0];
     const redeemed = run.anteVoucherSold || (baseId === VOUCHER_OFFER.id ? run.voucherRedeemed : run.cashoutVoucherRedeemed);
     const voucher = document.createElement('article'); voucher.className = 'market-card protected-card';

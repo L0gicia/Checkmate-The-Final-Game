@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { createGame, pgnSanTokens, replayPgnWithMutations } from '../game';
-import { CONSUMABLE_DEFINITIONS, eligiblePackConsumables, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, seededPackFamily, type AnteRun, type Consumable, type ProtectedPackSlot, type ShopOffer } from './anteRun';
+import { CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, seededPackFamily, type AnteRun, type Consumable, type ProtectedPackSlot, type ShopOffer } from './anteRun';
 import { encounterAt } from './progression';
 import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, migrateReservePiecesToSetup, validateArmy, applyMoveIdentity, PIECE_BASE_CHIPS } from './army';
 import { BOSS_REGISTRY, bossForOrdinal, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
@@ -47,7 +47,8 @@ function validPackSlot(value: unknown): value is ProtectedPackSlot {
   if (!['sealed', 'open', 'sold'].includes(String(slot.status)) || !Array.isArray(slot.offers) || slot.offers.some((card) => !consumableIds.has(card)) || !(slot.choice === null || consumableIds.has(slot.choice as Consumable)) || !Array.isArray(slot.choices) || slot.choices.some((card) => !consumableIds.has(card))) return false;
   const size = PACK_SIZE_DEFINITIONS.find((item) => item.id === slot.sizeId);
   const expectedCount = size?.offerCount ?? 2;
-  if (slot.sizeId !== 'legacy' && slot.offers.some((card) => !eligiblePackConsumables(slot.family).includes(card))) return false;
+  // Preserve old pack IDs/offers exactly; reducer acquisition gates reject unsupported
+  // selections. Save validation must not erase or relabel effects already present in a save.
   if (slot.status === 'sealed') return slot.offers.length === 0 && slot.choice === null && slot.choices.length === 0;
   if (slot.status === 'open') return (slot.offers.length === expectedCount || slot.sizeId === 'legacy' && [2, 3, 5].includes(slot.offers.length)) && slot.choice === null && slot.choices.length === 0;
   const requiredPicks = size?.chooseCount ?? 1;

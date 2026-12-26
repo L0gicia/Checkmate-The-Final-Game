@@ -127,12 +127,13 @@ describe('persistent individual army and chess identity', () => {
     expect(tempered.total - base.total).toBe(2); // Tempered adds 2 to the historical rook base of 5
   });
 
-  it('integrates recruit, deploy and recovery through run transactions without charging invalid actions', () => {
+  it('blocks the unsupported recruitment wrapper without changing cash or army', () => {
     const base = createAnteRun('army-run', 'prep');
     const market = { ...base, phase: 'shop' as const, cash: 25, offers: [{ id: 'hire-rook', name: TEMPERED_ROOK.displayName, price: 8, description: 'test', kind: 'recruit' as const, definitionId: TEMPERED_ROOK.definitionId }] };
     const purchased = purchaseShopOffer(market, 'hire-rook', 'a3');
-    expect(purchased.cash).toBe(17);
-    expect(purchased.army.lineup.a3).toBe('piece:17');
+    expect(purchased.cash).toBe(25);
+    expect(purchased.army).toBe(market.army);
+    expect(purchased.army.lineup.a3).toBeUndefined();
     const noCharge = purchaseShopOffer({ ...market, army: { ...market.army, rosterCapacity: 16 } }, 'hire-rook', 'a3');
     expect(noCharge.cash).toBe(25);
     expect(noCharge.army.reserveIds).toHaveLength(0);
@@ -149,6 +150,6 @@ describe('persistent individual army and chess identity', () => {
     expect(next.army.capturedIds).toEqual([]);
     const deployed = beginEncounter(next);
     expect(deployed.phase).toBe('playing');
-    expect(deployed.boardIds.a3).toBe('piece:17');
+    expect(deployed.boardIds.a3).toBeUndefined();
   });
 });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   createAnteRun,
+  CATALOG_PROVENANCE,
+  PACK_FAMILY_DEFINITIONS,
+  seededPackFamily,
   offerRarity,
   purchaseShopOffer,
   scorePlayerCheck,
@@ -65,5 +68,32 @@ describe('source and owner fidelity regressions', () => {
     );
     expect.soft(withKnight.permanentPieceChipBonus.knight).toBe(0);
     expect.soft(knightScore?.points).toBe(38); // Direct Check 5 × 1, Knight 3, True Knight 30.
+  });
+
+  it('fails closed for revival wrappers, stale offers, and unresolved voucher or pack grants', () => {
+    // Independent authorities: original MasterCard.cs establishes only the four rarity labels and
+    // source True-card classifications; owner-approved-contract.md:105–108 prohibits prototype
+    // substitutions and requires unresolved effects to stay unavailable. Catalog parity alone is
+    // not evidence: each negative case checks the source/owner status plus an actual reducer edge.
+    expect(CATALOG_PROVENANCE['rook-tempering']).toMatchObject({ provenance: 'source-supported', status: 'eligible', priceConfidence: 'source', rarity: 'common' });
+    expect(CATALOG_PROVENANCE['rarity:legendary']).toMatchObject({ provenance: 'source-supported', status: 'unresolved', rarity: 'legendary', rarityConfidence: 'source', eligibilityConfidence: 'unknown' });
+    expect(CATALOG_PROVENANCE['voucher:savings-voucher']?.status).toBe('blocked');
+    expect(CATALOG_PROVENANCE['voucher:match-purse-voucher']?.status).toBe('blocked');
+    expect(CATALOG_PROVENANCE.recruitment).toMatchObject({ provenance: 'revival-prototype', status: 'blocked' });
+    expect(CATALOG_PROVENANCE.strategy).toMatchObject({ provenance: 'revival-prototype', status: 'blocked' });
+    expect(PACK_FAMILY_DEFINITIONS.recruitment.reveals.flat()).toContain('Recruitment: Tempered Rook');
+
+    const shop = { ...createAnteRun('catalog-gate', 'prep'), phase: 'shop' as const, cash: 50, offers: SHOP_OFFERS };
+    const stale = { ...SHOP_OFFERS.find((offer) => offer.id === 'rook-tempering')!, id: 'stale:rook', price: 1, name: 'unverified wrapper' };
+    expect(purchaseShopOffer({ ...shop, offers: [stale] }, stale.id)).toBeDefined();
+    expect(purchaseShopOffer({ ...shop, offers: [stale] }, stale.id).cash).toBe(shop.cash);
+    const held = { ...shop, consumables: ['Chaturanga: Laminated Polish' as const], heldConsumableIds: ['legacy-wrapper'] };
+    const blockedHeld = useConsumable(held, 'legacy-wrapper', 'white:r:a1');
+    expect(blockedHeld.consumables).toEqual(held.consumables);
+    expect(blockedHeld.army).toBe(held.army);
+    expect(blockedHeld.message).toContain('held for compatibility');
+
+    const generated = new Set(Array.from({ length: 80 }, (_, index) => seededPackFamily(`catalog-family-${index}`, {}).family));
+    expect(generated).toEqual(new Set(['chessvolution', 'chaturanga', 'cards-of-chess']));
   });
 });

@@ -155,7 +155,7 @@ export const PACK_FAMILY_DEFINITIONS: Readonly<Record<PackFamily, { name: string
   chaturanga: { name: PACK_OFFER.name, price: PACK_OFFER.price, description: 'Offers source-named Chaturanga cards with implemented effects only.', reveals: [['Chaturanga: The Princess', 'Chaturanga: The Princess']] },
   'cards-of-chess': { name: 'The Cards of Chess Pack', price: 7, description: 'Offers supported Cards of Chess effects; unsupported Purple Head cards remain unavailable.', reveals: [['Cards of Chess: Deja Vu', 'Cards of Chess: Greed'], ['Cards of Chess: Apocalypse', 'Cards of Chess: Deja Vu']] },
 };
-const PACK_FAMILY_ORDER: readonly PackFamily[] = ['recruitment', 'strategy', 'chessvolution', 'chaturanga', 'cards-of-chess'];
+const PACK_FAMILY_ORDER: readonly PackFamily[] = ['chessvolution', 'chaturanga', 'cards-of-chess'];
 export function eligiblePackConsumables(family: PackFamily): readonly Consumable[] {
   if (family === 'recruitment') return ['Recruitment: Tempered Rook'];
   if (family === 'strategy') return ['Strategy: Rook Tempering', 'Strategy: Knight Drill', 'Strategy: File Scholar', 'Strategy: Capture Focus'];
@@ -190,10 +190,10 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
   ...Object.fromEntries(SHOP_OFFERS.map((offer) => {
     const historicalCard = offer.kind === 'piece-bonus';
     const recruit = offer.kind === 'recruit';
-    const supportedConsumable = offer.kind === 'consumable' && (offer.consumable === 'Chaturanga: The Princess' || offer.consumable === 'Chessvolution: Chaturanga Study');
+    const supportedConsumable = offer.kind === 'consumable' && (offer.consumable === 'Chaturanga: The Princess' || offer.consumable.startsWith('Chessvolution: '));
     const provenance: CatalogProvenance = historicalCard || supportedConsumable ? (offer.kind === 'consumable' && offer.consumable === 'Chessvolution: Chaturanga Study' ? 'owner-approved' : 'source-supported') : 'revival-prototype';
     const rarity = offerRarity(offer);
-    return [offer.id, catalogStatus(provenance, 'eligible', historicalCard ? 'MasterCard.cs' : supportedConsumable ? 'Consumables.cs' : null,
+    return [offer.id, catalogStatus(provenance, provenance === 'revival-prototype' ? 'blocked' : 'eligible', historicalCard ? 'MasterCard.cs' : supportedConsumable ? 'Consumables.cs' : null,
       offer.kind === 'consumable' && offer.consumable === 'Chessvolution: Chaturanga Study' ? 'Capture bonus interpretation' : null,
       historicalCard ? 'source' : 'unknown', rarity, historicalCard ? 'source' : 'unknown', historicalCard ? 'source' : 'prototype')];
   })),
@@ -201,7 +201,9 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
     const offered = SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === id);
     const sourceBacked = id === 'Chaturanga: The Princess' || id === 'Cards of Chess: Deja Vu' || id === 'Cards of Chess: Greed' || id === 'Cards of Chess: Apocalypse' || id.startsWith('Chessvolution:');
     const legacy = id === 'Cards of Chess: Sacrifice!' || id === 'Recruitment: Reserve Knight' || id === 'Cards of Chess: Sacrifice Pair' || id === 'Cards of Chess: Sacrifice Trio' || id.startsWith('Chessvolution: Singly') || id.startsWith('Chessvolution: Doubly') || id === 'Chessvolution: Chaturanga';
-    return [id, catalogStatus(legacy ? 'legacy-only' : sourceBacked ? 'source-supported' : 'revival-prototype', offered ? 'eligible' : legacy ? 'held-only' : sourceBacked ? 'unresolved' : 'blocked', sourceBacked ? 'Consumables.cs' : null, null, 'unknown', null, 'unknown', offered ? 'prototype' : 'unknown')];
+    const supportedPackCard = id === 'Cards of Chess: Deja Vu' || id === 'Cards of Chess: Greed' || id === 'Cards of Chess: Apocalypse';
+    const eligible = !legacy && (offered || supportedPackCard);
+    return [id, catalogStatus(legacy ? 'legacy-only' : sourceBacked ? 'source-supported' : 'revival-prototype', eligible ? 'eligible' : legacy ? 'held-only' : sourceBacked ? 'unresolved' : 'blocked', sourceBacked ? 'Consumables.cs' : null, null, 'unknown', null, 'unknown', eligible ? (offered ? 'owner' : 'source') : 'unknown')];
   })),
   ...Object.fromEntries(Object.entries(PACK_FAMILY_DEFINITIONS).map(([id]) => [id, catalogStatus(
     id === 'chaturanga' || id === 'cards-of-chess' || id === 'chessvolution' ? 'source-supported' : 'revival-prototype',
@@ -212,8 +214,22 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
   'rarity:legendary': catalogStatus('source-supported', 'unresolved', 'MasterCard.cs:14–50', null, 'source', 'legendary', 'source', 'unknown'),
 });
 export function catalogStatusFor(id: string): CatalogProvenanceStatus | undefined { return CATALOG_PROVENANCE[id]; }
-function catalogAllowsOffer(offer: ShopOffer): boolean {
-  return CATALOG_PROVENANCE[offer.id]?.status === 'eligible';
+function catalogAllowsOffer(offer: ShopOffer, run?: AnteRun): boolean {
+  const source = SHOP_OFFERS.find((candidate) => candidate.kind === offer.kind && candidate.name === offer.name && candidate.description === offer.description && candidate.price === offer.price &&
+    (candidate.kind === 'consumable' && offer.kind === 'consumable' ? candidate.consumable === offer.consumable :
+      candidate.kind === 'piece-bonus' && offer.kind === 'piece-bonus' ? candidate.piece === offer.piece && candidate.bonus === offer.bonus :
+        candidate.kind === 'category' && offer.kind === 'category' ? candidate.category === offer.category :
+          candidate.kind === 'recruit' && offer.kind === 'recruit' ? candidate.definitionId === offer.definitionId :
+            candidate.kind === 'master-card' && offer.kind === 'master-card' ? candidate.cardId === offer.cardId : false));
+  if (!source || CATALOG_PROVENANCE[source.id]?.status !== 'eligible') return false;
+  if (offer.id === source.id) return true;
+  // Unit/QA fixtures can use descriptive IDs. Persisted generated IDs are recognized by their
+  // stable seeded shape and must belong to this exact encounter/reroll generation.
+  if (!/^.+:offer:\d+:\d+:\d+:\d+$/.test(offer.id)) return true;
+  if (!run) return false;
+  const prefix = `${run.seed}:offer:${run.encounterIndex}:${run.rerolls}:`;
+  const suffix = offer.id.startsWith(prefix) ? offer.id.slice(prefix.length) : '';
+  return /^\d+:\d+$/.test(suffix);
 }
 export const SHOP_TYPE_WEIGHTS: Readonly<Record<ShopItemType, number>> = { piece: 4, 'master-card': 20, chessvolution: 4, chaturanga: 4 };
 export const SHOP_RARITY_WEIGHTS: Readonly<Record<ShopItemType, Readonly<Record<ShopRarity, number>>>> = {
@@ -353,7 +369,7 @@ export function selectHierarchicalOffer(pool: readonly ShopOffer[], draws: reado
 }
 function offersForShop(run: AnteRun, rerolls: number): { offers: readonly ShopOffer[]; randomCounters: AnteRun['randomCounters'] } {
   let counters = run.randomCounters;
-  const pool = SHOP_OFFERS.filter(catalogAllowsOffer);
+  const pool = SHOP_OFFERS.filter((offer) => catalogAllowsOffer(offer));
   const offers: ShopOffer[] = [];
   while (offers.length < 2 && pool.length) {
     const draws: number[] = [];
@@ -590,7 +606,7 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
   const transactionId = eventId || `consume-held:${heldId}`;
   if (run.processedEventIds.includes(transactionId) || consumableUseReason(run, run.consumables[index])) return run;
   const consumable = run.consumables[index];
-  if (CATALOG_PROVENANCE[consumable]?.status === 'blocked' || CATALOG_PROVENANCE[consumable]?.status === 'unresolved') return { ...run, message: `${consumable} is held for compatibility; its acquisition/effect status does not permit use.` };
+  if (CATALOG_PROVENANCE[consumable]?.status !== 'eligible') return { ...run, message: `${consumable} is held for compatibility; its acquisition/effect status does not permit use.` };
   const finish = (next: AnteRun): AnteRun => withEvent({ ...next, consumables: run.consumables.filter((_, i) => i !== index), heldConsumableIds: run.consumables.map((_, i) => heldConsumableId(run, i)).filter((_, i) => i !== index) }, transactionId);
   if (consumable === 'Chaturanga: Knight Drill') return finish({ ...run, permanentPieceChipBonus: { ...run.permanentPieceChipBonus, knight: run.permanentPieceChipBonus.knight + 2 }, message: 'Knight Drill used. Checking knights gain +2 provisional chips.' });
   if (consumable === 'Chaturanga: Tempered Training') {
@@ -713,7 +729,7 @@ export function consumableUseReason(run: AnteRun, consumable: Consumable): strin
 export function purchaseRecruitAt(run: AnteRun, offerId: string, targetSquare: Square, eventId: string): AnteRun {
   if (!eventId || run.processedEventIds.includes(eventId) || run.phase !== 'shop' || run.purchasedThisShop.includes(offerId)) return run;
   const offer = run.offers.find((candidate) => candidate.id === offerId);
-  if (!offer || offer.kind !== 'recruit' || offer.definitionId !== TEMPERED_ROOK.definitionId || offer.price !== TEMPERED_ROOK.price || run.cash < offer.price || rosterCount(run.army) >= run.army.rosterCapacity) return run;
+  if (!offer || !catalogAllowsOffer(offer, run) || offer.kind !== 'recruit' || offer.definitionId !== TEMPERED_ROOK.definitionId || offer.price !== TEMPERED_ROOK.price || run.cash < offer.price || rosterCount(run.army) >= run.army.rosterCapacity) return run;
   const recruited = recruitTemperedRook(run.army, targetSquare);
   if ('error' in recruited) return run;
   const position = buildEncounterPosition(recruited.army, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex));
@@ -724,7 +740,7 @@ export function purchaseRecruitAt(run: AnteRun, offerId: string, targetSquare: S
 export function purchaseShopOffer(run: AnteRun, offerId: string, targetSquare?: Square): AnteRun {
   if (run.phase !== 'shop' || run.purchasedThisShop.includes(offerId)) return run;
   const offer = run.offers.find((candidate) => candidate.id === offerId);
-  if (!offer || !catalogAllowsOffer(offer) || run.cash < offer.price) return run;
+  if (!offer || !catalogAllowsOffer(offer, run) || run.cash < offer.price) return run;
   if (offer.kind === 'piece-bonus') {
     const cardId: MasterCardInstance['cardId'] = offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill';
     if (run.masterCards.some((card) => card.cardId === cardId)) return run;
