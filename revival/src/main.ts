@@ -8,11 +8,11 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, CONSUMABLE_DEFINITIONS, INTEREST_CAP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, REROLL_START_COST, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_INTEREST_CAP_BONUS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, purchaseShopOffer, reorderMasterCard, rerollShop, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, resumeFailedEngineTurn, setEngineTurnFailed, skipBlind, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { encounterSelectionCards } from './roguelike/encounterSelection';
-import { readSave, createSave, serializeSave, restoreGame, SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY } from './roguelike/save';
+import { readSave, createSave, serializeSave, restoreGame, SAVE_KEY, TENTH_SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY } from './roguelike/save';
 import { buildEncounterPosition, currentPurchaseValue, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
 import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
@@ -20,6 +20,7 @@ import { roadmapPosition } from './roguelike/roadmap';
 import { ROADMAP_LEGEND, roadmapBossCatalogueText, roadmapPositionText, roadmapRowText } from './roguelike/roadmapPresentation';
 import { repositionRunPiece, consumableUseReason } from './roguelike/anteRun';
 import { buildFieldGuideEntries, type FieldGuideEntry } from './roguelike/fieldGuide';
+import { currentAnteLabel, projectBlindGuideRows, projectCheckGuideRows } from './roguelike/fieldGuideProjection';
 import { seededValue } from './roguelike/seeded';
 import './style.css';
 
@@ -57,7 +58,7 @@ const devConsumableBench = import.meta.env.DEV && new URLSearchParams(location.s
 
 if (!devConsumableBench) try {
   const currentRaw = localStorage.getItem(SAVE_KEY);
-  const stored = readSave(currentRaw ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(SEVENTH_SAVE_KEY) ?? localStorage.getItem(EIGHTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
+  const stored = readSave(currentRaw ?? localStorage.getItem(TENTH_SAVE_KEY) ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(SEVENTH_SAVE_KEY) ?? localStorage.getItem(EIGHTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
   if (stored.kind === 'valid') { run = stored.value.run; soloGame = restoreGame(stored.value); game = soloGame; if (import.meta.env.DEV && run.seed === 'qa-inquisition-terminal-8') { devLivePlayFixture = true; devInquisitionTerminalFixture = true; } if (import.meta.env.DEV && run.seed === 'qa-gate3-recruit') devRecruitFixture = true; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
@@ -145,8 +146,14 @@ function renderSharedConsumables() {
   run.consumables.forEach((item, index) => {
     const card = document.createElement('article'); card.className = 'hand-card';
     const name = document.createElement('h3'); name.textContent = item; card.append(name);
-    const metadata = { 'Chaturanga: Tempered Training': 'Choose one eligible non-king piece; add its durable Tempered edition.', 'Chaturanga: Laminated Polish': 'Choose one eligible non-king piece without an aura.', 'Chaturanga: The Princess': 'Choose one eligible non-king piece; apply the source-defined Glass edition.', 'Cards of Chess: Sacrifice!': 'Unavailable: the historical Purple Head capture effect is not yet implemented. This legacy held card is retained.', 'Cards of Chess: Deja Vu': 'Choose one eligible non-king piece; apply the source-defined Red Head.', 'Cards of Chess: Greed': 'Permanently destroy three randomly selected active non-kings and receive $25 total.', 'Recruitment: Reserve Knight': 'Unavailable under approved no-reserve rules; the card is retained.', 'Cards of Chess: Sacrifice Pair': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Sacrifice Trio': 'Unavailable because the historical target was reserve pieces; the card is retained.', 'Cards of Chess: Apocalypse': 'Choose one owned non-king and two vacant setup squares. Both distinct copies are created together.' } as Record<string, string>;
-    const description = document.createElement('p'); description.textContent = metadata[item] ?? (item.includes('Study') ? 'Raise the named check category one level; does not alter the board.' : 'One-use effect. See the Field Guide for exact rules.'); card.append(description);
+    const definition = CONSUMABLE_DEFINITIONS[item];
+    const inspect = document.createElement('details'); inspect.className = 'hand-inspect';
+    const inspectSummary = document.createElement('summary'); inspectSummary.textContent = 'Inspect effect'; inspectSummary.title = definition.effect;
+    const inspectContent = document.createElement('div'); inspectContent.className = 'hand-inspect-content';
+    for (const [label, value] of [['Effect', definition.effect], ['When', definition.timing], ['Target', definition.target], ['Limits', definition.risk]]) {
+      const line = document.createElement('p'); line.textContent = `${label}: ${value}`; inspectContent.append(line);
+    }
+    inspect.append(inspectSummary, inspectContent); card.append(inspect);
     const reason = mode !== 'solo' ? 'Solo run only.' : run.phase === 'playing' && (engineBusy || !engineReady || pendingPromotion || run.turn !== 'player')
       ? pendingPromotion ? 'Choose a promotion first.' : engineBusy || !engineReady ? 'Wait for the local engine to be ready.' : 'Available on a stable White turn only.'
       : consumableUseReason(run, item);
@@ -211,31 +218,94 @@ function renderSharedConsumables() {
 }
 
 const guideEntries = buildFieldGuideEntries();
-function renderFieldGuide(filter = 'All') {
+type FieldGuideTab = 'checks' | 'blinds' | 'vouchers';
+const guideTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-guide-tab]'));
+function renderFieldGuide(tab: FieldGuideTab = 'checks') {
   const host = document.querySelector<HTMLElement>('#field-guide-entries')!;
   host.replaceChildren();
-  for (const entry of guideEntries.filter((item) => filter === 'All' || item.section === filter)) {
-    const article = document.createElement('article'); article.className = 'field-guide-entry';
-    const title = document.createElement('h3'); title.textContent = entry.name;
-    const badge = document.createElement('span'); badge.className = 'guide-status'; badge.textContent = entry.status;
-    const section = document.createElement('p'); section.className = 'guide-meta'; section.textContent = entry.section;
-    const effect = document.createElement('p'); effect.textContent = entry.effect;
-    const timing = document.createElement('p'); timing.textContent = `When: ${entry.timing}`;
-    const target = document.createElement('p'); target.textContent = `Target: ${entry.target}`;
-    const risk = document.createElement('p'); risk.textContent = `Limits / risk: ${entry.risk}`;
-    article.append(title, badge, section, effect, timing, target, risk);
-    if (entry.previousNames?.length) { const aliases = document.createElement('p'); aliases.textContent = `Previous name: ${entry.previousNames.join(', ')}`; article.append(aliases); }
-    if (entry.evidence) { const evidence = document.createElement('p'); evidence.className = 'guide-evidence'; evidence.textContent = `Evidence: ${entry.evidence}`; article.append(evidence); }
-    host.append(article);
+  for (const button of guideTabs) {
+    const active = button.dataset.guideTab === tab;
+    button.classList.toggle('active', active); button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1;
+  }
+  host.setAttribute('aria-labelledby', `guide-tab-${tab}`);
+  if (tab === 'checks') {
+    const rows = projectCheckGuideRows(run.levels, run.categoryPlayCounts, run.categoryCountsComplete);
+    const table = document.createElement('div'); table.className = 'guide-check-list'; table.setAttribute('role', 'list');
+    for (const row of rows) {
+      const item = document.createElement('article'); item.className = 'guide-check-row'; item.setAttribute('role', 'listitem');
+      const level = document.createElement('span'); level.className = 'guide-level'; level.textContent = `Lv ${row.level}`;
+      const name = document.createElement('strong'); name.textContent = row.name;
+      const value = document.createElement('span'); value.className = 'guide-score-value'; value.textContent = `${row.chips} chips × ${row.multiplier}`;
+      const played = document.createElement('span'); played.className = 'guide-play-count';
+      played.textContent = row.previousHistoryUnknown ? `Times played: unknown before this save${row.timesPlayed ? ` · ${row.timesPlayed} since` : ''}` : `Times played: ${row.timesPlayed}`;
+      item.append(level, name, value, played); table.append(item);
+    }
+    const captureLevel = run.levels['Capture Bonus'] ?? 1;
+    const capture = document.createElement('p'); capture.className = 'guide-capture-bonus';
+    capture.textContent = `Independent Capture bonus · Level ${captureLevel} · +${15 + (captureLevel - 1) * 15} chips / +${captureLevel} multiplier when a legal capture is scored.`;
+    host.append(table, capture);
+  } else if (tab === 'blinds') {
+    const ante = document.createElement('p'); ante.className = 'guide-current-ante'; ante.textContent = `${currentAnteLabel(run.encounterIndex)} · read-only blind sequence`;
+    const blinds = document.createElement('div'); blinds.className = 'guide-blind-list'; blinds.setAttribute('role', 'list');
+    for (const row of projectBlindGuideRows(run.encounterIndex)) {
+      const card = document.createElement('article'); card.className = `guide-blind-row ${row.status}`; card.setAttribute('role', 'listitem');
+      const status = document.createElement('span'); status.className = 'guide-blind-status'; status.textContent = row.status;
+      const name = document.createElement('strong'); name.textContent = row.name;
+      const info = document.createElement('span'); info.textContent = `${row.goal} points · $${row.basePayout} base reward · ${opponentSettingLabel(getEncounterEngineConfig(row.index))}`;
+      card.append(status, name, info);
+      if (row.ante === run.ante && row.index % 3 === 2 && run.boss) {
+        const boss = bossById(run.boss.id);
+        if (boss) { const detail = document.createElement('p'); detail.className = 'guide-current-boss'; detail.textContent = `This ante’s revealed Boss · ${boss.name}: ${boss.description}`; card.append(detail); }
+      }
+      blinds.append(card);
+    }
+    host.append(ante, blinds);
+  } else {
+    const selected = getAnteVoucherOffer(run);
+    const current = document.createElement('p'); current.className = 'guide-current-ante'; current.textContent = `${currentAnteLabel(run.encounterIndex)} · one seeded voucher offer`;
+    const vouchers = document.createElement('div'); vouchers.className = 'guide-voucher-list';
+    for (const offer of [VOUCHER_OFFER, CASHOUT_VOUCHER_OFFER]) {
+      const row = document.createElement('article'); row.className = 'guide-voucher-row';
+      const title = document.createElement('strong'); title.textContent = offer.name;
+      const description = document.createElement('span'); description.textContent = `${offer.description} · $${offer.price}`;
+      const state = document.createElement('span'); state.className = 'guide-voucher-state';
+      state.textContent = selected?.id.startsWith(offer.id) ? (run.anteVoucherSold ? 'Current offer · sold' : 'Current ante offer') : 'Not this ante’s offer';
+      row.append(title, description, state); vouchers.append(row);
+    }
+    host.append(current, vouchers);
   }
 }
 const guideDialog = document.querySelector<HTMLDialogElement>('#field-guide-dialog')!;
-const guideFilter = document.querySelector<HTMLSelectElement>('#field-guide-filter')!;
-for (const section of ['All', ...new Set(guideEntries.map((entry) => entry.section))]) { const option = document.createElement('option'); option.value = section; option.textContent = section; guideFilter.append(option); }
-renderFieldGuide();
-document.querySelector<HTMLButtonElement>('#field-guide-open')!.addEventListener('click', () => { renderFieldGuide(guideFilter.value); guideDialog.showModal(); document.querySelector<HTMLElement>('#field-guide-title')!.focus(); });
+function renderOtherGuideEntries() {
+  const host = document.querySelector<HTMLElement>('#field-guide-other')!; host.replaceChildren();
+  const groups = new Map<string, FieldGuideEntry[]>();
+  for (const entry of guideEntries.filter((item) => !['Check scoring', 'Vouchers', 'Consumables'].includes(item.section))) groups.set(entry.section, [...(groups.get(entry.section) ?? []), entry]);
+  const heading = document.createElement('h3'); heading.textContent = 'Other reference'; host.append(heading);
+  for (const [section, entries] of groups) {
+    const group = document.createElement('section'); group.className = 'guide-other-group';
+    const groupHeading = document.createElement('h4'); groupHeading.textContent = section; group.append(groupHeading);
+    for (const entry of entries) {
+      const row = document.createElement('article'); row.className = 'guide-other-row';
+      const title = document.createElement('strong'); title.textContent = entry.name;
+      const status = document.createElement('span'); status.className = 'guide-status-inline'; status.textContent = entry.status;
+      const effect = document.createElement('p'); effect.textContent = entry.effect;
+      const detail = document.createElement('p'); detail.textContent = `${entry.timing} · ${entry.target} · ${entry.risk}`;
+      row.append(title, status, effect, detail); group.append(row);
+    }
+    host.append(group);
+  }
+}
+renderOtherGuideEntries(); renderFieldGuide();
+for (const button of guideTabs) button.addEventListener('click', () => renderFieldGuide(button.dataset.guideTab as FieldGuideTab));
+document.querySelector<HTMLElement>('#field-guide-tabs')!.addEventListener('keydown', (event) => {
+  if (!(event instanceof KeyboardEvent) || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const current = Math.max(0, guideTabs.findIndex((button) => button.getAttribute('aria-selected') === 'true'));
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? guideTabs.length - 1 : (current + (event.key === 'ArrowRight' ? 1 : guideTabs.length - 1)) % guideTabs.length;
+  guideTabs[next].focus(); guideTabs[next].click();
+});
+document.querySelector<HTMLButtonElement>('#field-guide-open')!.addEventListener('click', () => { renderFieldGuide('checks'); guideDialog.showModal(); document.querySelector<HTMLElement>('#field-guide-title')!.focus(); });
 document.querySelector<HTMLButtonElement>('#field-guide-close')!.addEventListener('click', () => guideDialog.close());
-guideFilter.addEventListener('change', () => renderFieldGuide(guideFilter.value));
 guideDialog.addEventListener('close', () => document.querySelector<HTMLButtonElement>('#field-guide-open')!.focus());
 
 const roadmapDialog = document.querySelector<HTMLDialogElement>('#roadmap-dialog')!;
@@ -434,9 +504,8 @@ function renderSolo() {
   play.classList.toggle('solo-live-layout', !transitionVisible);
   screen.hidden = !transitionVisible;
   masterPanel.hidden = transitionVisible;
-  leftRail.hidden = transitionVisible;
+  leftRail.hidden = false;
   boardTurn.hidden = transitionVisible;
-  if (transitionVisible) { renderRunTransition(screen); return; }
   const config = getEncounterEngineConfig(run.encounterIndex);
   const hud = document.querySelector<HTMLElement>('#run-hud')!;
   hud.hidden = false;
@@ -455,7 +524,9 @@ function renderSolo() {
   const meter = document.querySelector<HTMLProgressElement>('#run-progress-meter')!;
   meter.max = run.goal;
   meter.value = Math.min(run.score, run.goal);
+  document.querySelector<HTMLElement>('#run-check-text')!.textContent = `Checks remaining: ${run.checksLeft} of 4`;
   document.querySelector<HTMLElement>('#run-move-text')!.textContent = `White moves remaining: ${run.movesLeft} of ${MOVES_PER_ANTE}`;
+  document.querySelector<HTMLElement>('#run-cash-text')!.textContent = `Cash: $${run.cash}${run.phase === 'cashout' && run.cashOutBreakdown ? ` · +$${run.cashOutBreakdown.total} pending` : ''}`;
   const liveStatus = document.querySelector<HTMLElement>('#run-live-status')!;
   const phaseMessage = run.phase === 'lost' ? 'Run lost. Restart is available.'
     : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal} points); waiting for Stockfish’s reply.`
@@ -467,6 +538,7 @@ function renderSolo() {
     : 'Make a legal checking move to score. Checkmate clears the match immediately.';
   document.querySelector<HTMLElement>('#run-breakdown')!.hidden = run.phase === 'lost';
   document.querySelector<HTMLButtonElement>('#restart-run')!.textContent = run.phase === 'lost' ? 'Play again' : 'Restart run';
+  if (transitionVisible) { renderRunTransition(screen); return; }
   renderMasterCards();
 }
 
@@ -650,6 +722,15 @@ function renderRunTransition(screen: HTMLElement) {
     if (import.meta.env.DEV && devBossCashoutFixture) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development Boss cash-out fixture: Capture Contract qualified; no match was played.'; screen.append(preview); }
     transitionHeading(screen, `ANTE ${run.ante} · ${run.match.toUpperCase()} CLEARED`, 'Cash-out');
     const intro = document.createElement('p'); intro.className = 'transition-lead'; intro.textContent = 'Match result confirmed. Cash is awarded when you continue to the shop.';
+    const receipt = document.createElement('section'); receipt.className = 'cashout-receipt'; receipt.setAttribute('aria-label', 'Match cash-out receipt');
+    const receiptHead = document.createElement('div'); receiptHead.className = 'cashout-receipt-head';
+    const requirement = document.createElement('span'); requirement.textContent = `${run.score} / ${run.goal} points · ${run.match}`;
+    const baseReward = document.createElement('strong'); baseReward.textContent = `Base +$${total.base}`;
+    receiptHead.append(requirement, baseReward);
+    const cashoutTotal = document.createElement('div'); cashoutTotal.className = 'cashout-total';
+    const totalLabel = document.createElement('span'); totalLabel.textContent = 'Cash-out total';
+    const totalValue = document.createElement('strong'); totalValue.textContent = `+$${total.total}`;
+    cashoutTotal.append(totalLabel, totalValue);
     const breakdown = document.createElement('dl'); breakdown.className = 'cashout-breakdown';
     const rows: Array<[string, string]> = [
       ['Base payout', `$${total.base}`],
@@ -660,7 +741,8 @@ function renderRunTransition(screen: HTMLElement) {
       ['Total to collect', `$${total.total}`],
     ];
     for (const [term, value] of rows) { const dt = document.createElement('dt'); dt.textContent = term; const dd = document.createElement('dd'); dd.textContent = value; breakdown.append(dt, dd); }
-    screen.append(intro, breakdown);
+    receipt.append(receiptHead, cashoutTotal, breakdown);
+    screen.append(intro, receipt);
     screen.append(transitionButton(`Continue to Chess Market · collect $${run.cashOutCollected ? 0 : total.total}`, 'cashout-continue', () => { run = continueCashOut(run); update(); focusTransition('#shop-heading'); }));
     return;
   }
@@ -674,15 +756,41 @@ function renderRunTransition(screen: HTMLElement) {
     const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = `${activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].description : ''} Choose ${size?.chooseCount ?? 1} item(s) to hold or skip. The pack was already purchased; skipping does not refund it.`; screen.append(note);
     const offerInstanceId = run.activePackId ?? '';
     const selected: number[] = [];
-    const cards = run.packOffers.map((card, index) => { const button = transitionButton(`Select ${card}`, `pack-choice-${index}`, () => {
-      const at = selected.indexOf(index); if (at >= 0) selected.splice(at, 1); else if (selected.length < (size?.chooseCount ?? 1)) selected.push(index);
-      button.textContent = `${selected.includes(index) ? 'Selected' : 'Select'} ${card}`;
-      confirm.disabled = selected.length !== (size?.chooseCount ?? 1);
-    }); return button; });
-    cards.forEach((button) => screen.append(button));
+    const packCards = document.createElement('div'); packCards.className = 'pack-choice-grid'; packCards.setAttribute('aria-label', 'Pack offers');
+    const cards = run.packOffers.map((card, index) => {
+      const definition = CONSUMABLE_DEFINITIONS[card];
+      const article = document.createElement('article'); article.className = 'pack-choice-card';
+      const art = document.createElement('div'); art.className = 'pack-choice-art'; art.setAttribute('aria-hidden', 'true'); art.textContent = card.startsWith('Chessvolution:') ? '♛' : card.startsWith('Chaturanga:') ? '✦' : card.startsWith('Cards of Chess:') ? '♞' : '♜';
+      const name = document.createElement('h3'); name.textContent = card.replace(/^(Chessvolution|Chaturanga|Cards of Chess|Recruitment): /, '');
+      const category = document.createElement('p'); category.className = 'pack-choice-family'; category.textContent = card.split(':')[0];
+      const inspect = document.createElement('details'); inspect.className = 'pack-inspect';
+      const summary = document.createElement('summary'); summary.textContent = 'Inspect effect';
+      const info = document.createElement('div'); info.className = 'pack-inspect-content';
+      const effect = document.createElement('p'); effect.textContent = definition.effect;
+      const timing = document.createElement('p'); timing.textContent = `When: ${definition.timing}`;
+      const target = document.createElement('p'); target.textContent = `Target: ${definition.target}`;
+      const limits = document.createElement('p'); limits.textContent = `Limits: ${definition.risk}`;
+      const rarity = document.createElement('p'); rarity.className = 'pack-rarity'; rarity.textContent = 'Pack rarity: not assigned in the current offer registry.';
+      info.append(effect, timing, target, limits, rarity); inspect.append(summary, info);
+      const choose = transitionButton(`Select ${card}`, `pack-choice-${index}`, () => {
+        const at = selected.indexOf(index); if (at >= 0) selected.splice(at, 1); else if (selected.length < (size?.chooseCount ?? 1)) selected.push(index);
+        choose.textContent = `${selected.includes(index) ? 'Selected' : 'Select'} ${card}`;
+        choose.setAttribute('aria-pressed', String(selected.includes(index)));
+        confirm.disabled = selected.length !== (size?.chooseCount ?? 1);
+        packCards.setAttribute('aria-label', `Pack offers. ${selected.length} of ${size?.chooseCount ?? 1} selections made.`);
+      });
+      choose.setAttribute('aria-pressed', 'false');
+      article.append(art, category, name, inspect, choose); packCards.append(article);
+      return choose;
+    });
+    screen.append(packCards);
     const confirm = transitionButton(`Take ${size?.chooseCount ?? 1} selection(s)`, 'pack-confirm', () => { run = choosePackConsumables(run, offerInstanceId, selected.map((index) => run.packOffers[index])); update(); focusTransition('#shop-heading'); }, true);
-    screen.append(confirm);
-    screen.append(transitionButton('Skip pack', 'pack-skip', () => { run = choosePackConsumables(run, offerInstanceId, []); update(); focusTransition('#shop-heading'); }));
+    const packFooter = document.createElement('div'); packFooter.className = 'pack-choice-footer';
+    const remaining = document.createElement('p'); remaining.setAttribute('aria-live', 'polite'); remaining.textContent = `Choose ${size?.chooseCount ?? 1} · 0 selected`;
+    const updateRemaining = () => { remaining.textContent = `Choose ${size?.chooseCount ?? 1} · ${selected.length} selected`; };
+    for (const button of cards) button.addEventListener('click', updateRemaining);
+    packFooter.append(remaining, confirm, transitionButton('Skip pack', 'pack-skip', () => { run = choosePackConsumables(run, offerInstanceId, []); update(); focusTransition('#shop-heading'); }));
+    screen.append(packFooter);
     return;
   }
   if (run.phase === 'won') {
@@ -696,7 +804,7 @@ function renderRunTransition(screen: HTMLElement) {
   shopHeading.id = 'shop-heading';
   if (import.meta.env.DEV && devRecruitFixture) { const recruit = run.army.pieces['piece:17']; const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = `Development recruit QA record · phase ${run.phase} · encounter ${run.encounterIndex} · cash $${run.cash} · piece:17 ${recruit?.status ?? 'missing'} · square ${Object.entries(run.army.lineup).find(([, id]) => id === 'piece:17')?.[0] ?? 'none'} · FEN ${run.encounterStartFen}`; screen.append(fixture); }
   const cash = document.createElement('p'); cash.className = 'market-cash'; cash.textContent = `Cash: $${run.cash}`; screen.append(cash);
-  const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; the seeded voucher and two protected pack slots stay fixed.`; screen.append(subtitle);
+  const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll replaces regular offers only; the voucher and pack offers remain available.`; screen.append(subtitle);
 
   const collection = document.createElement('section'); collection.className = 'market-collection'; collection.setAttribute('aria-label', 'Owned cards and held consumables');
   const cardsHeading = document.createElement('h3'); cardsHeading.textContent = `Owned Master Cards (${run.masterCards.length}/5)`; collection.append(cardsHeading);
@@ -722,7 +830,7 @@ function renderRunTransition(screen: HTMLElement) {
   collection.append(handLink);
   screen.append(collection);
 
-  const offersHeading = document.createElement('h3'); offersHeading.textContent = 'Regular offers · rerollable'; screen.append(offersHeading);
+  const offersHeading = document.createElement('h3'); offersHeading.textContent = 'Regular offers · rerollable';
   const offers = document.createElement('div'); offers.className = 'market-offers';
   run.offers.forEach((offer) => {
     const card = document.createElement('article'); card.className = 'market-card market-tile';
@@ -749,22 +857,26 @@ function renderRunTransition(screen: HTMLElement) {
     const price = document.createElement('div'); price.className = 'market-price'; price.textContent = `$${offer.price}`;
     card.append(art, heading, detail, odds, price, buy); offers.append(card);
   });
-  screen.append(offers);
+  const regularShelf = document.createElement('section'); regularShelf.className = 'market-regular-shelf'; regularShelf.setAttribute('aria-label', 'Regular market offers');
+  regularShelf.append(offersHeading, offers);
   const oddsNote = document.createElement('details'); oddsNote.className = 'market-odds-panel';
   const oddsSummary = document.createElement('summary'); oddsSummary.textContent = 'Regular offer odds (provisional)';
   const typeWeightTotal = Object.values(SHOP_TYPE_WEIGHTS).reduce((sum, weight) => sum + weight, 0);
   const oddsText = document.createElement('p'); oddsText.textContent = `Type odds from source weights (${Object.entries(SHOP_TYPE_WEIGHTS).map(([type, weight]) => `${type} ${weight}/${typeWeightTotal} (${(weight * 100 / typeWeightTotal).toFixed(1)}%)`).join(' · ')}). Rarity weights are conditional by type: ${Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join(' · ')}. Empty buckets are removed and weights renormalized; later slots are conditional on earlier removals. Protected packs and vouchers use separate availability.`;
-  oddsNote.append(oddsSummary, oddsText); screen.append(oddsNote);
+  oddsNote.append(oddsSummary, oddsText);
   const rerollCost = REROLL_START_COST + run.rerolls;
-  screen.append(transitionButton(`Reroll regular offers · $${rerollCost}`, 'shop-reroll', () => { run = rerollShop(run); update(); focusTransition('#shop-heading'); }, run.cash < rerollCost));
+  const actionStack = document.createElement('aside'); actionStack.className = 'market-action-stack'; actionStack.setAttribute('aria-label', 'Market actions');
+  actionStack.append(transitionButton(`Reroll regular offers · $${rerollCost}`, 'shop-reroll', () => { run = rerollShop(run); update(); focusTransition('#shop-heading'); }, run.cash < rerollCost), oddsNote);
+  const marketShelf = document.createElement('div'); marketShelf.className = 'market-shelf'; marketShelf.append(actionStack, regularShelf); screen.append(marketShelf);
 
   const protectedSlots = document.createElement('div'); protectedSlots.className = 'market-protected';
+  protectedSlots.setAttribute('aria-label', 'Voucher and pack offers');
   const anteVoucher = getAnteVoucherOffer(run);
   for (const offer of anteVoucher ? [anteVoucher] : []) {
     const baseId = offer.id.split(':ante:')[0];
     const redeemed = run.anteVoucherSold || (baseId === VOUCHER_OFFER.id ? run.voucherRedeemed : run.cashoutVoucherRedeemed);
     const voucher = document.createElement('article'); voucher.className = 'market-card protected-card';
-    const voucherHeading = document.createElement('h3'); voucherHeading.textContent = `Voucher bay · ${offer.name}`;
+    const voucherHeading = document.createElement('h3'); voucherHeading.textContent = offer.name;
     const voucherDescription = document.createElement('p'); voucherDescription.textContent = redeemed
       ? baseId === CASHOUT_VOUCHER_OFFER.id ? `Redeemed${run.cashoutVoucherPending ? ' · $3 queued for the next successful match cash-out' : ' · one-use payout already applied'}.` : 'Redeemed · future capped interest +$1 per match.'
       : `$${offer.price}. ${offer.description}`;
@@ -776,10 +888,10 @@ function renderRunTransition(screen: HTMLElement) {
     const definition = PACK_FAMILY_DEFINITIONS[slot.family];
     const pack = document.createElement('article'); pack.className = 'market-card protected-card';
     const packSize = PACK_SIZE_DEFINITIONS.find((item) => item.id === slot.sizeId);
-    const packHeading = document.createElement('h3'); packHeading.textContent = `${packSize?.name ?? 'Legacy'} ${definition.name} · protected slot`;
+    const packHeading = document.createElement('h3'); packHeading.textContent = `${packSize?.name ?? 'Legacy'} ${definition.name}`;
     const packDescription = document.createElement('p'); packDescription.textContent = slot.status === 'sold'
       ? `${definition.name} · sold${slot.choices.length ? ` · chose ${slot.choices.join(' + ')}` : ' · skipped'}. This identity cannot be rerolled or reopened.`
-      : `${definition.name} · $${slot.price}. Choose ${(packSize?.chooseCount ?? 1)} of ${(packSize?.offerCount ?? 2)} offers. ${definition.description}`;
+      : `${definition.name} · $${slot.price}. Choose ${(packSize?.chooseCount ?? 1)} of ${(packSize?.offerCount ?? 2)} offers. ${definition.description} This offer remains available through rerolls.`;
     const packButton = transitionButton(slot.status === 'sold' ? 'Sold out' : `Open pack · $${slot.price}`, `buy-pack-${slot.id}`, () => { run = buyPack(run, slot.id); update(); focusTransition('#pack-heading'); }, slot.status !== 'sealed' || run.cash < slot.price || run.consumables.length + (packSize?.chooseCount ?? 1) > 2);
     pack.append(packHeading, packDescription, packButton); protectedSlots.append(pack);
   }
@@ -900,7 +1012,7 @@ try {
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-boss')) {
-    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossFixture = true;
       const base = createAnteRun('dev-preview-boss', 'prep');
@@ -921,6 +1033,14 @@ try {
     const base = createAnteRun('dev-preview-live-hand');
     run = { ...base, phase: 'playing', turn: 'player', consumables: ['Chessvolution: Chaturanji Study'], message: 'Development integration fixture: try the non-board-changing study on a stable White turn. No human match result is represented.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
+  } else if (import.meta.env.DEV && search.has('dev-preview-field-guide-study')) {
+    devPreviewSeeded = true;
+    const seed = 'dev-preview-field-guide-study';
+    const base = createAnteRun(seed, 'prep');
+    run = { ...base, phase: 'shop', turn: 'done', cash: 20, consumables: ['Chessvolution: Chaturanji Study'], heldConsumableIds: [`${seed}:held:direct-check-study`], nextHeldConsumableSerial: 1,
+      message: 'Development-only Field Guide check-upgrade UI fixture. No match, scored category or prior play count is preloaded.' };
+    soloGame = createGame(run.encounterStartFen); game = soloGame;
+    history.replaceState(null, '', location.pathname);
   } else if (import.meta.env.DEV && search.has('dev-preview-live-inventory')) {
     devPreviewSeeded = true;
     const seed = 'dev-preview-live-inventory';
@@ -939,7 +1059,7 @@ try {
     practiceGame = createGame(mirrored ? 'k7/8/8/8/8/8/8/6RK w - - 0 1' : '7k/8/8/8/8/8/8/KR6 w - - 0 1');
     game = practiceGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-pack-reload')) {
-    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devPreviewSeeded = true;
       devPersistentPackFixture = true;
@@ -951,7 +1071,7 @@ try {
     run = createAnteRun('dev-preview-cashout');
     run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:engine-reply');
   } else if (import.meta.env.DEV && search.has('dev-preview-boss-cashout')) {
-    const hasStoredRun = [SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossCashoutFixture = true;
       const base = createAnteRun('dev-preview-boss-cashout', 'prep');

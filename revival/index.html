@@ -27,9 +27,14 @@
   </dialog>
   <dialog id="field-guide-dialog" aria-labelledby="field-guide-title">
     <div class="field-guide-head"><div><div class="eyebrow">REFERENCE · NO GAME STATE CHANGES</div><h2 id="field-guide-title" tabindex="-1">Field Guide</h2></div><button id="field-guide-close" class="transition-button">Close</button></div>
-    <p class="field-guide-intro">Live rules and prototype values are labeled separately from legacy-only names and planned families. Opening this guide never advances a turn or changes your run.</p>
-    <label class="field-guide-filter">Show section <select id="field-guide-filter"></select></label>
-    <div id="field-guide-entries" class="field-guide-entries"></div>
+    <p class="field-guide-intro">Current check values, this ante’s blind sequence and voucher effects. Counts are based on committed scored checks; earlier save history is marked unknown when it cannot be reconstructed.</p>
+    <div id="field-guide-tabs" class="guide-tabs" role="tablist" aria-label="Field Guide topic">
+      <button id="guide-tab-checks" class="guide-tab active" type="button" role="tab" aria-selected="true" aria-controls="field-guide-entries" data-guide-tab="checks">Checks</button>
+      <button id="guide-tab-blinds" class="guide-tab" type="button" role="tab" aria-selected="false" aria-controls="field-guide-entries" data-guide-tab="blinds" tabindex="-1">Blinds</button>
+      <button id="guide-tab-vouchers" class="guide-tab" type="button" role="tab" aria-selected="false" aria-controls="field-guide-entries" data-guide-tab="vouchers" tabindex="-1">Vouchers</button>
+    </div>
+    <div id="field-guide-entries" class="field-guide-entries" role="tabpanel" aria-labelledby="guide-tab-checks"></div>
+    <section id="field-guide-other" class="field-guide-other" aria-label="Other game reference"></section>
   </dialog>
   <section class="play">
     <section id="master-card-panel" class="master-card-panel" aria-labelledby="master-cards-heading" hidden>
@@ -56,7 +61,9 @@
         <p id="dev-preview-note" class="dev-preview-label" hidden></p>
         <p id="run-progress-text" class="run-progress-text"></p>
         <progress id="run-progress-meter" max="125" value="0" aria-label="Current blind points quota progress"></progress>
+        <p id="run-check-text" class="run-check-text"></p>
         <p id="run-move-text" class="run-move-text"></p>
+        <p id="run-cash-text" class="run-cash-text"></p>
         <p id="run-live-status" role="status" aria-live="polite" aria-atomic="true"></p>
         <p id="run-breakdown" class="run-breakdown" aria-live="polite" aria-atomic="true"></p>
         <p id="save-status" class="save-notice" role="status" aria-live="polite" hidden></p>

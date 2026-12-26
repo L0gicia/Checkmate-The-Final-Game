@@ -381,6 +381,21 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(recordEngineOutcome(replied, 'live', 'engine:2')).toBe(replied);
   });
 
+  it('counts only committed scored categories and ignores duplicate move events', () => {
+    const start = createAnteRun('category-play-counts');
+    expect(start.categoryPlayCounts).toEqual({});
+    expect(start.categoryCountsComplete).toBe(true);
+    const quiet = recordPlayerMove(start, null, 'live', 'count:quiet');
+    expect(quiet.categoryPlayCounts).toEqual({});
+    const firstCheck = recordPlayerMove(start, check(), 'live', 'count:check-1');
+    expect(firstCheck.categoryPlayCounts).toEqual({ 'Direct Check': 1 });
+    expect(recordPlayerMove(firstCheck, check(), 'live', 'count:check-1')).toBe(firstCheck);
+    const secondStart = recordEngineOutcome({ ...firstCheck, turn: 'engine' }, 'live', 'count:black-reply');
+    const secondCheck = recordPlayerMove(secondStart, check(), 'live', 'count:check-2');
+    expect(secondCheck.categoryPlayCounts).toEqual({ 'Direct Check': 2 });
+    expect(quiet.categoryPlayCounts).toEqual({});
+  });
+
   it('holds and uses cards, including seeded pack choose or skip, without reopening the pack', () => {
     const baseShop = shopAfterSmall();
     const shop = { ...baseShop, offers: [

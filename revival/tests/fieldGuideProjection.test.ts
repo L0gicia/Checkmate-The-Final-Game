@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { projectBlindGuideRows, projectCheckGuideRows } from '../src/roguelike/fieldGuideProjection';
+
+describe('compact live Field Guide projection', () => {
+  it('derives current category level values and exact run counts', () => {
+    const rows = projectCheckGuideRows({ 'Direct Check': 2 }, { 'Direct Check': 3 }, true);
+    expect(rows[0]).toMatchObject({ name: 'Direct Check', level: 2, chips: 15, multiplier: 2, timesPlayed: 3, previousHistoryUnknown: false });
+    expect(rows[1]).toMatchObject({ name: 'Discovered Check', level: 1, chips: 30, multiplier: 3, timesPlayed: 0 });
+  });
+
+  it('does not guess category counts from saves whose prior play history is unavailable', () => {
+    const rows = projectCheckGuideRows({ 'Direct Check': 2 }, { 'Direct Check': 1 }, false);
+    expect(rows[0]).toMatchObject({ level: 2, chips: 15, multiplier: 2, timesPlayed: null, previousHistoryUnknown: true });
+  });
+
+  it('projects only the current ante and makes no future encounter assignment', () => {
+    expect(projectBlindGuideRows(1).map(({ name, status, goal, basePayout }) => ({ name, status, goal, basePayout }))).toEqual([
+      { name: 'Small Blind', status: 'completed', goal: 70, basePayout: 5 },
+      { name: 'Big Blind', status: 'current', goal: 105, basePayout: 7 },
+      { name: 'Boss Blind', status: 'upcoming', goal: 150, basePayout: 9 },
+    ]);
+    expect(projectBlindGuideRows(1)).toHaveLength(3);
+  });
+});

@@ -1,0 +1,57 @@
+import { CHECK_CATEGORIES } from './checkScore';
+import { encounterSelectionCards } from './encounterSelection';
+import { encounterAt } from './progression';
+import { BASE_PAYOUTS } from './anteRun';
+
+export interface CheckGuideRow {
+  name: string;
+  level: number;
+  chips: number;
+  multiplier: number;
+  timesPlayed: number | null;
+  previousHistoryUnknown: boolean;
+}
+
+/** Current owner-approved category values with exact persisted primary-score counts. */
+export function projectCheckGuideRows(
+  levels: Readonly<Record<string, number>>,
+  categoryPlayCounts: Readonly<Record<string, number>>,
+  categoryCountsComplete: boolean,
+): CheckGuideRow[] {
+  return CHECK_CATEGORIES.map((category) => {
+    const level = levels[category.name] ?? 1;
+    return {
+      name: category.name,
+      level,
+      chips: category.baseChips + (level - 1) * category.chipsPerLevel,
+      multiplier: category.baseMultiplier + (level - 1) * category.multiplierPerLevel,
+      timesPlayed: categoryCountsComplete ? categoryPlayCounts[category.name] ?? 0 : null,
+      previousHistoryUnknown: !categoryCountsComplete,
+    };
+  });
+}
+
+export interface BlindGuideRow {
+  index: number;
+  ante: number;
+  name: string;
+  goal: number;
+  basePayout: number;
+  status: 'completed' | 'current' | 'upcoming';
+}
+
+/** Restrict the guide to the current ante; it never draws or names a future Boss. */
+export function projectBlindGuideRows(currentIndex: number): BlindGuideRow[] {
+  return encounterSelectionCards(currentIndex).map(({ encounter, status }) => ({
+    index: encounter.index,
+    ante: encounter.ante,
+    name: encounter.name,
+    goal: encounter.goal,
+    basePayout: BASE_PAYOUTS[encounter.slot],
+    status,
+  }));
+}
+
+export function currentAnteLabel(currentIndex: number): string {
+  return `Ante ${encounterAt(currentIndex).ante}`;
+}

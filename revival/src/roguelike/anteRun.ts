@@ -77,6 +77,9 @@ export interface AnteRun {
   cashOutBreakdown: CashOutBreakdown | null;
   cashOutCollected: boolean;
   levels: Record<string, number>;
+  /** Counts of committed scored checks by primary category. Legacy saves can mark their earlier history incomplete. */
+  categoryPlayCounts: Record<string, number>;
+  categoryCountsComplete: boolean;
   permanentPieceChipBonus: { rook: number; knight: number };
   masterCards: readonly MasterCardInstance[];
   voucherRedeemed: boolean;
@@ -322,7 +325,7 @@ export function createAnteRun(seed = 'checkmate-default-seed', initialPhase: 'pl
   if ('reason' in start) throw new Error(start.reason);
   const voucher = drawAnteVoucher(seed, 1, {});
   return { ante: 1, seed, randomCounters: voucher.randomCounters, encounterIndex: 0, encounterStartFen: start.fen, army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE,
-    cash: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: voucher.id, anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
+    cash: 0, cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: voucher.id, anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     boss: initialBossState(bossForOrdinal(seed, 0).id), bossOrdinal: 1,
     message: 'Opening Match · Small Blind. Review the quota and opponent tier, then begin.' };
@@ -407,7 +410,9 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
   const resolvedScore = outcome === 'checkmate' && score ? { ...score, total: score.total * 2, points: score.total * 2,
     operations: [...score.operations, { sequence: score.operations.length + 1, phase: 'final' as const, kind: 'double-points' as const, sourceId: 'final:checkmate-double', sourceLabel: 'Checkmate', targetId: 'run-points', beforeChips: score.chips, afterChips: score.chips, beforeMultiplier: score.multiplier, afterMultiplier: score.multiplier, note: `Checkmate doubles the fully resolved score from ${score.total} to ${score.total * 2} points.` }] } : score;
   const boss = scoringRun.encounterIndex % 3 === 2 ? advanceBoss(scoringRun.boss, tactic) : scoringRun.boss;
-  const next = withEvent({ ...scoringRun, cash: scoringRun.cash + captureValue, turn: outcome === 'live' ? 'engine' : 'done', score: scoringRun.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, scoringRun.checksLeft - (score ? 1 : 0)), movesLeft: scoringRun.movesLeft - 1, lastScore: resolvedScore ?? scoringRun.lastScore, boss }, eventId);
+  const categoryPlayCounts = { ...(scoringRun.categoryPlayCounts ?? {}) };
+  if (score) categoryPlayCounts[score.category] = (categoryPlayCounts[score.category] ?? 0) + 1;
+  const next = withEvent({ ...scoringRun, categoryPlayCounts, cash: scoringRun.cash + captureValue, turn: outcome === 'live' ? 'engine' : 'done', score: scoringRun.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, scoringRun.checksLeft - (score ? 1 : 0)), movesLeft: scoringRun.movesLeft - 1, lastScore: resolvedScore ?? scoringRun.lastScore, boss }, eventId);
   if (outcome === 'checkmate') return next.score >= next.goal ? clearMatch(next, 'You delivered checkmate. Match cleared!') : { ...next, phase: 'lost', message: `Checkmate score ${next.score} did not reach quota ${next.goal}. Run lost.` };
   if (outcome === 'draw') return resolveDraw(next, eventId);
   if (next.score >= next.goal) return { ...next, message: `Quota reached: ${next.score} / ${next.goal}. Waiting for Stockfish’s reply before the match is cleared.` };
