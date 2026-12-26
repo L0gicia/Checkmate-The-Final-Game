@@ -612,3 +612,10 @@ Latest incremental evidence after partial checkpoint `a23b9ea`: full suite **139
 - Existing active-save Boss, goal, and move allowance remain intact. Fresh encounters use the applicable cap/goal. Only the current ante Boss is revealed in prep and current-ante guide output; future identities/effects are absent from generic Roadmap and Field Guide views. Incomplete Boss concepts and later Master Card proposals remain unresolved and non-playable.
 - Consolidated validation: `npm test` **234/234 across 29 files**; `npm run typecheck` passed; `npm run build` passed, including the production dev-console exclusion scan; `git diff --check` passed. No browser, touch, or natural-play acceptance is claimed.
 - This bounded checkpoint is pending Dot's independent review. No release or follow-on stage is included.
+
+## Dot review corrections — final pool and Stubborn
+
+- Corrected tier membership from the existing original `Defunct/Bosses.cs` declarations and the owner-approved completeness boundary: regular playable pool is Crusader/Inquisition/Fifty-Move Rule/Stubborn/Various; final playable pool is Press/Cheater/Force of the Jedi. Seeded final selection can choose all three; regular cycles remain no-repeat. Active saves retain their recorded Boss identity.
+- Corrected The Stubborn to suppress a check when the standard classifier's selected primary category differs from its locked category, including an overlapping direct/discovered/double check. Regression coverage checks check consumption, capture cash, and terminal resolution without score.
+- Preserved the detailed Boss-emony layout and the proposed post-Ante-8 endless reinforcements idea in the owner contract as deferred, non-playable concepts.
+- Validation: targeted `bosses.test.ts` and `bossPolicies.test.ts` passed **22/22**; consolidated `npm test` passed **236/236 across 29 files**; typecheck and production build passed; the build scan confirmed the production bundle excludes the full-game dev console and command grammar; `git diff --check` passed. No browser or touch acceptance was run.

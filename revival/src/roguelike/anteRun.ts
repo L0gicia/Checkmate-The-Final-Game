@@ -354,7 +354,7 @@ export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { 
   const definition = boss && bossById(boss.id);
   const selectCategory: PrimaryCategorySelector = (categories) => {
     const selected = highestUnupgradedBaseProduct(categories);
-    if (definition?.id === 'the-stubborn' && boss.stubbornCategory) return categories.find((category) => category.name === boss.stubbornCategory);
+    if (definition?.id === 'the-stubborn' && boss.stubbornCategory) return selected?.name === boss.stubbornCategory ? selected : undefined;
     if (definition?.id === 'the-various' && selected && boss.scoredCategories.includes(selected.name)) return undefined;
     return selected;
   };

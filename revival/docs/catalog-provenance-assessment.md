@@ -256,6 +256,12 @@ This bounded implementation follows David's direct Dec 26 owner decisions record
 
 Consolidated validation passed: `npm test` **234/234 across 29 files**, `npm run typecheck`, `npm run build` (including the production dev-console exclusion scan), and `git diff --check`. No browser, touch, or natural-play acceptance is claimed. This checkpoint awaits independent review; no release is claimed.
 
+### Dot review correction — final-tier roster and Stubborn primary selection
+
+The existing original source file `Checkmate The Final Game/Chess Mechanics/Defunct/Bosses.cs` declares regular entries in `createRegBosses` (lines 36–56) and final entries in `createFinBosses` (lines 59–65). Its final declarations include AI, The Cheater, The Press, The Force of the Jedi, and The Invincible. The playable final pool is the complete owner-approved subset The Press/The Cheater/The Force of the Jedi; incomplete AI and Invincible remain excluded. The regular playable pool is Crusader/Inquisition/Fifty-Move Rule/Stubborn/Various. This source citation confirms tier classification only, not completion of the historical commented or defective effects.
+
+The Stubborn implementation now compares its locked category against the normal classifier's selected highest-priority primary category. An overlapping legal direct/discovered/double check whose primary is Double Check is suppressed when Direct Check was locked; it no longer falls back to Direct Check. The deferred Boss-emony and endless-mode ideas are recorded in the owner contract without activation. Targeted Boss regressions passed **22/22 across 2 files**; consolidated `npm test` passed **236/236 across 29 files**; typecheck, production build with the dev-console exclusion scan, and `git diff --check` passed.
+
 ## Cash-out and encounter progression corrective checkpoint
 
 Corrected source references in the exact machine-readable provenance entries without re-auditing content: True Knight constructor/effect `MasterCard.cs:75,213–216`; True Rook `78,225–228`; Princess `Consumables.cs:140,173–174`; Deja Vu `65,81–82`; Greed `70,91–101` with the owner-approved $25 total; “Apcoalypse” source spelling at `68,85–89`, represented as the approved Apocalypse name.

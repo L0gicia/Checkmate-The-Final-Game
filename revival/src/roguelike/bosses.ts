@@ -28,8 +28,8 @@ export const BOSS_REGISTRY: readonly BossDefinition[] = Object.freeze([
   { id: 'the-stubborn', name: 'The Stubborn', description: 'The first scored primary check category is the only category that can score in this Boss encounter.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular' },
   { id: 'the-various', name: 'The Various', description: 'Each selected primary check category can score once in this Boss encounter.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular' },
   { id: 'the-press', name: 'The Press', description: 'The Ante 8 Boss quota is 6× its ante base: 750,000 points.', required: 0, cashBonus: 0, expiration: 'Ante 8 final-tier Boss only.', ownerApproved: true, pool: 'final', goalMultiplier: 6 },
-  { id: 'the-cheater', name: 'The Cheater', description: 'After each scored check, one seeded-random owned Master Card is disabled through the next check, then recovers.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular' },
-  { id: 'the-force-of-the-jedi', name: 'The Force of the Jedi', description: 'After each scored check, seeded-shuffle the ordered Master Card instances. Manual ordering remains available.', required: 0, cashBonus: 0, expiration: 'Current Boss encounter only.', ownerApproved: true, pool: 'regular' },
+  { id: 'the-cheater', name: 'The Cheater', description: 'After each scored check, one seeded-random owned Master Card is disabled through the next check, then recovers.', required: 0, cashBonus: 0, expiration: 'Final-tier Boss only.', ownerApproved: true, pool: 'final' },
+  { id: 'the-force-of-the-jedi', name: 'The Force of the Jedi', description: 'After each scored check, seeded-shuffle the ordered Master Card instances. Manual ordering remains available.', required: 0, cashBonus: 0, expiration: 'Final-tier Boss only.', ownerApproved: true, pool: 'final' },
 ]);
 export interface BossState {
   readonly id: BossId;

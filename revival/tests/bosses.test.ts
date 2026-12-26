@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_REGISTRY, REGULAR_BOSS_REGISTRY, advanceBoss, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossReward, initialBossState } from '../src/roguelike/bosses';
+import { BOSS_REGISTRY, FINAL_BOSS_REGISTRY, REGULAR_BOSS_REGISTRY, advanceBoss, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossReward, initialBossState } from '../src/roguelike/bosses';
 import { beginEncounter, createAnteRun, leaveShop, recordEngineOutcome, recordPlayerMove } from '../src/roguelike/anteRun';
 import { bossOpponentPieces } from '../src/roguelike/bosses';
 import { buildEncounterPosition, createInitialArmy, recruitTemperedRook } from '../src/roguelike/army';
@@ -9,12 +9,19 @@ import { encounterAt } from '../src/roguelike/progression';
 
 describe('seeded boss registry and tactic counters', () => {
   it('uses a no-repeat regular Boss pool and the distinct Ante 8 Press pool', () => {
+    expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various']);
+    expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-press', 'the-cheater', 'the-force-of-the-jedi']);
     const regular = Array.from({ length: REGULAR_BOSS_REGISTRY.length }, (_, ordinal) => bossForOrdinal('confirmed-boss-pools', ordinal));
     expect(regular.map((boss) => boss.id)).toContain('the-crusader');
     expect(regular.map((boss) => boss.id)).toContain('the-inquisition');
     expect(new Set(regular.map((boss) => boss.id)).size).toBe(REGULAR_BOSS_REGISTRY.length);
-    expect(bossForOrdinal('confirmed-boss-pools', 7).id).toBe('the-press');
+    expect(['the-press', 'the-cheater', 'the-force-of-the-jedi']).toContain(bossForOrdinal('confirmed-boss-pools', 7).id);
     expect(bossForOrdinal('confirmed-boss-pools', 7)).toEqual(bossForOrdinal('confirmed-boss-pools', 7));
+    for (let seed = 0; seed < 50; seed++) {
+      for (let ordinal = 0; ordinal < 7; ordinal++) expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toContain(bossForOrdinal(`pool-seed-${seed}`, ordinal).id);
+      expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toContain(bossForOrdinal(`pool-seed-${seed}`, 7).id);
+    }
+    expect(new Set(Array.from({ length: 100 }, (_, seed) => bossForOrdinal(`final-seed-${seed}`, 7).id))).toEqual(new Set(FINAL_BOSS_REGISTRY.map((boss) => boss.id)));
   });
 
   it('uses 100 White moves normally and 50 only for The Fifty-Move Rule Boss', () => {
@@ -76,10 +83,11 @@ describe('seeded boss registry and tactic counters', () => {
   it('selects deterministically without repeats across each eligible pool cycle', () => {
     const length = REGULAR_BOSS_REGISTRY.length;
     const first = Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', i).id);
-    const second = Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', length + 1 + i).id);
+    const secondOrdinals = [5, 6, 8, 9, 10];
+    const second = secondOrdinals.map((ordinal) => bossForOrdinal('boss-seed', ordinal).id);
     expect(new Set(first).size).toBe(length);
     expect(new Set(second).size).toBe(length);
-    expect(bossForOrdinal('boss-seed', 7).id).toBe('the-press');
+    expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toContain(bossForOrdinal('boss-seed', 7).id);
     expect(Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', i).id)).toEqual(first);
     expect(BOSS_REGISTRY.some((boss) => bossForOrdinal('other-seed', 0).id !== boss.id)).toBe(true);
   });
@@ -141,6 +149,15 @@ describe('seeded boss registry and tactic counters', () => {
     if (restored.kind !== 'valid') return;
     expect(restored.value.run.encounterStartFen).toBe(playing.encounterStartFen);
     expect(Object.values(restored.value.run.boardIds).filter((id) => id.includes(':boss:'))).toHaveLength(4);
+  });
+
+  it('preserves a saved Boss identity when its pool classification changes', () => {
+    const base = { ...createAnteRun('saved-final-boss', 'prep'), encounterIndex: 2, ante: 1, match: 'Boss' as const,
+      goal: encounterAt(2).goal, movesLeft: 100, moveAllowance: 100, boss: initialBossState('the-cheater'), bossOrdinal: 1 };
+    const playing = beginEncounter(base);
+    const restored = readSave(serializeSave(createSave(playing, createGame(playing.encounterStartFen))));
+    expect(restored.kind, restored.kind === 'invalid' ? restored.reason : '').toBe('valid');
+    if (restored.kind === 'valid') expect(restored.value.run.boss?.id).toBe('the-cheater');
   });
 
   it('counts only the selected tactic and produces a one-time-on-clear reward amount', () => {

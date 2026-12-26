@@ -142,7 +142,7 @@ This addendum records the decisions David confirmed in review. These are product
 
 ### Active Boss pool and encounter allowance
 
-- Preserve the existing source-grounded **The Crusader** and **The Inquisition** board setups unchanged. Keep the seeded randomized, no-repeat-within-cycle selection behavior for the ordinary Boss pool, and persist the current ante's single revealed identity before Your Friend. Use a distinct final-tier pool on Ante 8; **The Press** is the confirmed final-tier Boss. Do not preselect or reveal future identities.
+- Preserve the existing source-grounded **The Crusader** and **The Inquisition** board setups unchanged. Keep the seeded randomized, no-repeat-within-cycle selection behavior for the ordinary Boss pool, and persist the current ante's single revealed identity before Your Friend. Use a distinct final-tier pool on Ante 8 containing the complete owner-approved rules **The Press**, **The Cheater**, and **The Force of the Jedi**. The Press is not guaranteed; seeded selection chooses among that pool. Do not preselect or reveal future identities. The historical source's incomplete AI and Invincible declarations remain unapproved for play.
 - Ordinary encounters allow 100 White moves. **The Fifty-Move Rule** sets the active Boss encounter's hard cap to 50 White moves. It is not an orthodox halfmove-clock draw. Each legal White move spends one; each legal checking move spends one of the usual four check opportunities, including a check whose score is suppressed. Only the specified Boss changes the cap; other Bosses use 100.
 - **The Press** replaces the normal Ante 8 Boss quota multiplier with 6× the Ante 8 base: 125,000 × 6 = **750,000** points. Other Boss encounters remain 2× their ante base. The engine Elo policy is unchanged.
 - An active saved encounter keeps its serialized quota and live move allowance. Do not reroll its Boss or rewrite its live quota/remaining moves during reload. Derive elapsed White moves from the saved PGN only when migration must reconstruct a missing allowance. A newly entered encounter receives its applicable current allowance and goal.
@@ -168,7 +168,8 @@ This addendum records the decisions David confirmed in review. These are product
 - **Punisher, Creator, Atomizer, High Ground, Medusa, Taunter, Double Agent, and AI:** concepts only; no complete playable effect is approved. AI's possible Elo and/or quota increase has no exact amount or rule.
 - **Stalingrad:** holding a marked square for 16–25 is the proposed concept; square selection and timing are unresolved.
 - **Volcano:** center-square lava is the proposed concept; cadence and cap are unresolved.
-- **Boss-emony:** seven enhanced back-rank replacements are proposed; exact pieces, moves, legality, and interaction are unresolved.
+- **Boss-emony:** the proposed back-rank layout is a8 Amazon (Queen + Knight movement), b8 War, c8 Chimera (Gryphon/Manticore), d8 Aegis (Queen alternating invincibility), e8 ordinary King, f8 Necromancer (summoning Bishop), g8 Wither (Knight score-reducing aura), and h8 Mimic (copies opposing-piece movement). Piece move definitions, legality, interactions, and activation timing remain unresolved, so it is not playable.
+- A possible post-Ante-8 endless mode was also floated: reinforcements only after the Elo ceiling, then fairy pieces only after the player gains access to them. This remains a deferred idea with no approved implementation rules.
 - Preserve the original historical **Crusader** and **Inquisition** identities and setups. Do not activate an incomplete concept, invent details, or bulk-import the proposed 145-item catalog.
 
 ### Confirmed later Master Card direction — not implemented in this Boss stage
@@ -187,3 +188,9 @@ New ordinary runs receive distinct fresh seeds while explicitly seeded runs rema
 ### Implementation evidence — Dec 26 confirmed Boss policies
 
 The owner-confirmed pools, move allowances, The Press goal, The Stubborn/The Various scoring suppression, The Cheater and The Force of the Jedi state, and active-save migration are implemented in the revival. The current selected Boss is shown in ante prep; unselected future Boss identities are absent from generic Field Guide and Roadmap output. Other Boss concepts and later card proposals remain unresolved and non-playable as recorded above. Consolidated validation passed: `npm test` **234/234 across 29 files**, `npm run typecheck`, `npm run build` (including the production dev-console exclusion scan), and `git diff --check`. No browser, touch, or natural-play acceptance is claimed. This checkpoint is pending independent review; it is not a release.
+
+### Dot review correction — final pool and Stubborn category
+
+The historical final family declaration in `Checkmate The Final Game/Chess Mechanics/Defunct/Bosses.cs:59–65` classifies AI, Cheater, Press, Force of the Jedi, and Invincible as final. The complete owner-approved playable subset is Press/Cheater/Force; AI and Invincible are not made playable by their source tier. The five regular playable Bosses remain Crusader/Inquisition/Fifty-Move Rule/Stubborn/Various. Active saved Boss identities remain unchanged through this pool correction.
+
+The Stubborn compares the normal highest-priority selected primary category to its locked category. An overlapping legal check with another selected primary category is suppressed with no fallback. Verification for this correction: targeted Boss regressions **22/22 across 2 files**; consolidated `npm test` **236/236 across 29 files**; typecheck, production build with dev-console exclusion scan, and `git diff --check` passed. No browser/touch acceptance is claimed.

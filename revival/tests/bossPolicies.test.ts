@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createAnteRun, recordPlayerMove, scorePlayerCheckForRun, type AnteRun } from '../src/roguelike/anteRun';
 import { initialBossState } from '../src/roguelike/bosses';
+import { classifyCheckMove } from '../src/roguelike/classifyCheck';
 
 const directFen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
 const offCategoryFen = '4k3/8/8/8/8/8/4N3/4R2K w - - 0 1';
@@ -8,6 +9,8 @@ const distinctCategoryFen = '4r3/8/8/1B5k/8/8/8/4K3 w - - 0 1';
 const directMove = { from: 'a1' as const, to: 'e1' as const };
 const offCategoryMove = { from: 'e2' as const, to: 'd4' as const };
 const distinctCategoryMove = { from: 'b5' as const, to: 'e2' as const };
+const overlappingCheckFen = '4k3/3N4/8/1B6/8/8/8/K7 w - - 0 1';
+const overlappingCheckMove = { from: 'd7' as const, to: 'f6' as const };
 
 function bossRun(id: Parameters<typeof initialBossState>[0], masterCards: AnteRun['masterCards'] = []): AnteRun {
   const base = createAnteRun('boss-policy-seed');
@@ -27,6 +30,20 @@ describe('owner-confirmed scoring Boss policies', () => {
     const suppressed = recordPlayerMove({ ...afterFirst, turn: 'player' }, offCategory, 'live', 'stubborn:off-category', null, 3, true);
     expect(suppressed).toMatchObject({ score: first.total, checksLeft: 2, movesLeft: 98, cash: 3, captureCashEarned: 3 });
     expect(suppressed.categoryPlayCounts['Discovered Check']).toBeUndefined();
+  });
+
+  it('suppresses an overlapping check when the selected primary category differs from The Stubborn lock', () => {
+    const classification = classifyCheckMove(overlappingCheckFen, overlappingCheckMove);
+    expect(classification.status).toBe('check');
+    if (classification.status !== 'check') return;
+    expect(classification.tags).toEqual(expect.arrayContaining(['direct', 'discovered', 'double']));
+    const start = { ...bossRun('the-stubborn'), score: 17, goal: 999, checksLeft: 3,
+      boss: { ...initialBossState('the-stubborn'), stubbornCategory: 'Direct Check' } };
+    const selectedDoubleCategory = scorePlayerCheckForRun(start, overlappingCheckFen, overlappingCheckMove);
+    expect(selectedDoubleCategory).toBeNull();
+    const terminal = recordPlayerMove(start, selectedDoubleCategory, 'checkmate', 'stubborn:overlap-mate', null, 4, true);
+    expect(terminal).toMatchObject({ phase: 'lost', score: 17, checksLeft: 2, movesLeft: 99, cash: 4, captureCashEarned: 4 });
+    expect(terminal.lastScore).toBeNull();
   });
 
   it('lets The Various score each selected category once and suppresses repeats without fallback', () => {
