@@ -23,6 +23,7 @@ describe('source and owner fidelity regressions', () => {
       expect.objectContaining({ pieceId: 'white:r:e1', chips: 5 }),
     ]));
     expect.soft(result?.pieceChips.filter((piece) => piece.pieceId === 'white:k:e1')).toHaveLength(1);
+    expect.soft(result?.pieceChips.filter((piece) => piece.pieceId === 'white:r:e1')).toHaveLength(1);
     expect.soft(result?.points).toBe(117);
 
     // The King remains selectable/movable by ordinary legal setup movement; only destructive
@@ -55,6 +56,9 @@ describe('source and owner fidelity regressions', () => {
     expect.soft(rookScore?.points).toBe(30); // Direct Check 5 × 1, Rook 5, True Rook 20.
 
     const withKnight = purchaseShopOffer(shop, knight.id);
+    expect(withKnight.cash).toBe(shop.cash - 4);
+    expect(withKnight.masterCards).toEqual([{ id: 'knight-drill:0', cardId: 'knight-drill' }]);
+    expect(purchaseShopOffer(withKnight, knight.id)).toBe(withKnight);
     const knightScore = scorePlayerCheck(
       '4k3/8/8/1N6/8/8/8/K7 w - - 0 1', { from: 'b5', to: 'd6' }, {}, 0, 0,
       createInitialArmy(), { b5: 'white:n:b1' }, withKnight.masterCards,

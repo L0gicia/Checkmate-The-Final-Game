@@ -44,12 +44,33 @@ describe('Field Guide registry parity', () => {
   });
   it('keeps Chessvolution upgrade names and source pack families distinct from revival labels', () => {
     // Original Consumables.cs:204–227 names these as Chessvolution cards, not former check-category names.
+    for (const card of CHESSVOLUTION_CARDS) {
+      const upgrade = entries.find((entry) => entry.name === `Chessvolution: ${card.name} Study`);
+      expect(upgrade?.effect).toContain(`Raises ${card.category} one category level.`);
+      expect(upgrade?.target).toBe(`${card.category} level.`);
+    }
+    // Owner-approved mappings are not source-derived and are not currently represented in this guide.
+    // If a future guide entry does represent one, it must name the approved target below.
+    for (const [name, target] of [
+      ['Grant Acedrex', 'Singly Disambiguated Check'],
+      ['Short Assize', 'Doubly Disambiguated Check'],
+      ['Tamerlane', 'Doubly Disambiguated Bishop Capture Mate'],
+    ] as const) {
+      for (const entry of entries.filter((item) => item.name.includes(name))) expect(entry.target).toContain(target);
+    }
     expect.soft(entries.find((entry) => entry.name === 'Direct Check')?.previousNames).toBeUndefined();
     expect.soft(entries.find((entry) => entry.name === 'En Passant Check')?.previousNames).toBeUndefined();
     // Original Consumables.cs:338–370 declares MC, CC, Chaturanga, Piece and CV families.
     // Revival `recruitment`/`strategy` families must not be presented as original pack families.
+    expect.soft(entries.find((entry) => entry.id === 'pack-recruitment')?.status).toBe('prototype');
+    expect.soft(entries.find((entry) => entry.id === 'pack-recruitment')?.effect).toContain('prototype substitution');
+    expect.soft(entries.find((entry) => entry.id === 'pack-strategy')?.status).toBe('prototype');
+    expect.soft(entries.find((entry) => entry.id === 'pack-strategy')?.effect).toContain('prototype substitution');
     expect.soft(entries.find((entry) => entry.id === 'planned-packs')?.effect).not.toContain('five original pack families');
-    expect.soft(entries.find((entry) => entry.id === 'planned-packs')?.effect).toContain('MC, CC, Chaturanga, Piece, and CV');
+    const sourcePackLabels = entries.find((entry) => entry.id === 'planned-packs')?.effect;
+    for (const label of ['MC (Master Card)', 'CC (Chessvolution Card)', 'Chaturanga', 'Piece', 'CV (Chessvolution)']) {
+      expect.soft(sourcePackLabels).toContain(label);
+    }
     expect(entries.find((entry) => entry.id === 'legacy-master-pack')).toMatchObject({ status: 'legacy-only', previousNames: ['MC'] });
     expect(entries.find((entry) => entry.id === 'planned-cardsofchess')?.status).toBe('planned');
     expect(entries.find((entry) => entry.id === 'planned-chaturanga')?.status).toBe('planned');

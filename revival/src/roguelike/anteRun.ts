@@ -236,7 +236,7 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
   const participantSquares = [...new Set([...classified.checkers, ...(classified.tags.includes('discovered') ? [move.to] : [])])];
   const pieces = participantSquares.flatMap((square) => {
     const piece = after.get(square);
-    if (!piece || piece.type === 'k') return [];
+    if (!piece) return [];
     const pieceId = square === move.to ? movingId : square === castlingRookSquare ? castlingRookId : boardIds?.[square];
     const instance = pieceId ? army?.pieces[pieceId] : undefined;
     const chips = instance?.baseChips ?? PIECE_BASE_CHIPS[piece.type];
@@ -282,8 +282,10 @@ export function offerType(offer: ShopOffer): ShopItemType {
   return 'chaturanga';
 }
 export function offerRarity(offer: ShopOffer): ShopRarity {
+  // Original MasterCard.cs:75,78 constructs True Rook and True Knight as Common.
+  if (offer.kind === 'piece-bonus') return 'common';
   if (offer.kind === 'consumable' && offer.consumable.startsWith('Cards of Chess:')) return 'rare';
-  if ((offer.kind === 'consumable' && offer.consumable.includes('Laminated')) || offer.kind === 'recruit' || offer.kind === 'master-card' || offer.kind === 'piece-bonus') return 'uncommon';
+  if ((offer.kind === 'consumable' && offer.consumable.includes('Laminated')) || offer.kind === 'recruit' || offer.kind === 'master-card') return 'uncommon';
   return 'common';
 }
 function weighted<T extends string>(items: readonly T[], weight: (item: T) => number, draw: number): T | undefined {
