@@ -277,6 +277,65 @@ describe('typed attributed scoring engine', () => {
     expect(quiet.run.score).toBe(0);
   });
 
+  it('applies timing cards from pre-commit White-move and checking-move counters on legal scored transactions', () => {
+    const fen = '4k3/8/8/8/8/8/8/R6K w - - 0 41';
+    const firstCards = [
+      { id: 'first:owned', cardId: 'first-strike' as const },
+      { id: 'gambit:owned', cardId: 'opening-salvo' as const },
+      { id: 'patience:owned', cardId: 'patience' as const },
+    ];
+    const firstRun = { ...createAnteRun('timing-first-check', 'playing'), masterCards: firstCards, boardIds: { a1: 'white:r:a1', h1: 'white:k:h1' } };
+    const first = commitSoloPlayerMove(firstRun, createGame(fen), 'a1', 'e1', undefined, 'timing:first')!;
+    expect([...new Set(first.score?.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId))]).toEqual(['first:owned', 'gambit:owned']);
+    expect(first.run.checksLeft).toBe(3);
+
+    const thirdRun = { ...firstRun, seed: 'timing-third-check', checksLeft: 2, movesLeft: 98,
+      masterCards: [
+        { id: 'first:owned', cardId: 'first-strike' as const },
+        { id: 'closing:owned', cardId: 'closing-blow' as const },
+        { id: 'gambit:owned', cardId: 'opening-salvo' as const },
+        { id: 'patience:owned', cardId: 'patience' as const },
+      ] };
+    const third = commitSoloPlayerMove(thirdRun, createGame(fen), 'a1', 'e1', undefined, 'timing:third')!;
+    expect([...new Set(third.score?.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId))]).toEqual(['closing:owned', 'gambit:owned']);
+    expect(third.run.checksLeft).toBe(1);
+
+    const fourthRun = { ...thirdRun, seed: 'timing-fourth-check', checksLeft: 1, movesLeft: 97 };
+    const fourth = commitSoloPlayerMove(fourthRun, createGame(fen), 'a1', 'e1', undefined, 'timing:fourth')!;
+    expect([...new Set(fourth.score?.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId))]).toEqual(['closing:owned', 'gambit:owned']);
+    expect(fourth.run.checksLeft).toBe(0);
+  });
+
+  it('uses actual White move bounds 1, 10, 11, 19, and 20 and consumes suppressed checks without scoring them', () => {
+    const cards = [
+      { id: 'first:owned', cardId: 'first-strike' as const },
+      { id: 'closing:owned', cardId: 'closing-blow' as const },
+      { id: 'gambit:owned', cardId: 'opening-salvo' as const },
+      { id: 'patience:owned', cardId: 'patience' as const },
+    ];
+    const fen = '4k3/8/8/8/8/8/8/R6K w - - 0 99';
+    const sources = (result: ReturnType<typeof commitSoloPlayerMove>) => [...new Set(result?.score?.operations.filter((op) => op.phase === 'whole-check').map((op) => op.sourceId))];
+    const at = (whiteMove: number, checkIndex: number, match = 'timing-boundaries') => {
+      const run = { ...createAnteRun(match, 'playing'), masterCards: cards, checksLeft: 4 - checkIndex + 1, movesLeft: 100 - whiteMove + 1,
+        boardIds: { a1: 'white:r:a1', h1: 'white:k:h1' } };
+      return commitSoloPlayerMove(run, createGame(fen), 'a1', 'e1', undefined, `timing:${match}:${whiteMove}:${checkIndex}`)!;
+    };
+    expect(sources(at(1, 1))).toEqual(['first:owned', 'gambit:owned']);
+    expect(sources(at(10, 2))).toEqual(['gambit:owned']);
+    expect(sources(at(11, 3))).toEqual(['closing:owned']);
+    expect(sources(at(19, 4))).toEqual(['closing:owned']);
+    expect(sources(at(20, 2))).toEqual(['patience:owned']);
+
+    const suppressedRun = { ...createAnteRun('timing-suppressed-check', 'playing'), encounterIndex: 2, checksLeft: 4, masterCards: cards,
+      boss: { ...initialBossState('the-stubborn'), stubbornCategory: 'Capture Check' } };
+    const suppressed = commitSoloPlayerMove(suppressedRun, createGame(fen), 'a1', 'e1', undefined, 'timing:suppressed')!;
+    expect(suppressed.score).toBeNull();
+    expect(suppressed.run.checksLeft).toBe(3);
+    const next = { ...suppressed.run, encounterIndex: 0, turn: 'player' as const };
+    const second = commitSoloPlayerMove(next, createGame(fen), 'a1', 'e1', undefined, 'timing:after-suppressed')!;
+    expect(sources(second)).not.toContain('first:owned');
+  });
+
   it('records whole-check effects in an actual scored capture transaction before mate doubling', () => {
     const army = createInitialArmy();
     const run: AnteRun = { ...createAnteRun('whole-check-transaction', 'playing'), turn: 'player', masterCards: [

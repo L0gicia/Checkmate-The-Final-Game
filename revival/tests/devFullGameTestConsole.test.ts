@@ -64,6 +64,10 @@ describe('development-only full-game test controls', () => {
     const wholeCheck = applyDevTestCommand(base, 'give mc tempo').run;
     const wholeScore = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, undefined, undefined, wholeCheck.masterCards);
     expect(wholeScore?.operations.filter((operation) => operation.phase === 'whole-check')).toMatchObject([{ sourceId: expect.stringContaining('tempo'), kind: 'add-multiplier', afterMultiplier: 4 }]);
+    for (const id of ['first-strike', 'closing-blow', 'opening-salvo', 'patience']) {
+      const granted = applyDevTestCommand(base, `give mc ${id}`);
+      expect(granted.run.masterCards.at(-1)?.cardId).toBe(id);
+    }
 
     const held = applyDevTestCommand(base, 'give consumable "Chessvolution: Chaturanji Study"').run;
     expect(held.consumables).toEqual(['Chessvolution: Chaturanji Study']);

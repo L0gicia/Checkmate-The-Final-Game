@@ -41,6 +41,10 @@ describe('typed Master Card registry integration', () => {
       ['dark-square-maestro', 'Dark-Square Maestro', 'Each participating checker on a dark square adds 20 chips and 2 multiplier per activation.'],
       ['even-tempo', 'Even Tempo', 'Adds 3 multiplier once per scored check on an even White move number.'],
       ['odd-tempo', 'Odd Tempo', 'Adds 35 chips once per scored check on an odd White move number.'],
+      ['first-strike', 'First Strike', 'Adds 15 chips and 3 multiplier on the first checking move of the encounter.'],
+      ['closing-blow', 'Closing Blow', 'Adds 5 multiplier on White’s third or fourth checking move.'],
+      ['opening-salvo', 'Opening Salvo', 'Adds 15 chips and 3 multiplier on White moves 1 through 10.'],
+      ['patience', 'Patience', 'Adds 20 chips and 4 multiplier on White move 20 onward.'],
     ] as const;
     const guide = buildFieldGuideEntries();
     for (const [id, name, description] of cards) {

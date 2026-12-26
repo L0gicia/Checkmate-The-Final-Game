@@ -306,6 +306,21 @@ Square color is derived from the participant’s actual post-move square (`a1` i
 
 Test-first evidence: legal-move/transaction and registry integration regressions were run against `dfcd81c9ebde960f1ca77511c6c1349e30dbee0b` before implementation. They failed because the seven typed definitions/effects and run move-number context were absent. Acceptance now covers legal Promotion and Castling primary categories, a legal secret-category checkmate and final doubling, mirrored post-move square colors with Red Head, White moves 1 and 2 under unrelated FEN fullmove numbers, plus $4 purchase, save/reload, Field Guide, provenance, and dev-console coverage.
 
+## Owner-approved timing Common trial cohort
+
+These four owner-reviewed Gemini proposals are Common trial content, not historical source mechanics or balance. Each is priced at $4 and sells for $2; Master Pack output remains disabled. Existing registry-driven shop offers, instance identity, save/reload, Field Guide, and dev-console grant paths are reused without adding odds, pack rules, or persistent state.
+
+| Card | Approved effect |
+|---|---|
+| First Strike | +15 chips and +3 additive multiplier on the first legal checking move of the encounter, if that check scores |
+| Closing Blow | +5 additive multiplier on White’s third or fourth checking move, if that check scores |
+| Opening Salvo (previously Opening Gambit) | +15 chips and +3 additive multiplier on White moves 1–10 inclusive |
+| Patience (previously Endgame Patience) | +20 chips and +4 additive multiplier on White move 20 onward |
+
+Timing reads the existing saved counters before the legal move commits. White move number is `moveAllowance - movesLeft + 1`; checking-move ordinal is `5 - checksLeft`, because each blind starts with four opportunities and every legal checking move consumes one, including a suppressed check. These effects run only in the whole-check phase after a check has a valid score, exactly once regardless of checker count or Red Head. Thus a suppressed check consumes its checking ordinal but cannot score or trigger a card. The thresholds are encounter-local and require no new state; if the approved four-check contract changes, this mapping must be revisited before changing behavior.
+
+Test-first evidence: legal score-transaction boundary cases were run against `2aa535fa9ef1349158d40059b2337ecfd9ae546b` before implementation and failed because the four card definitions were absent. Acceptance covers checking ordinals 1, 3, and 4; White move boundaries 1, 10, 11, 19, and 20 while FEN fullmove is unrelated; and a suppressed first check followed by a scored check. Registry/shop purchase at $4, save/reload identity, Field Guide timing, source-fidelity, and dev-console grants are also covered.
+
 ## Cash-out and encounter progression corrective checkpoint
 
 Corrected source references in the exact machine-readable provenance entries without re-auditing content: True Knight constructor/effect `MasterCard.cs:75,213–216`; True Rook `78,225–228`; Princess `Consumables.cs:140,173–174`; Deja Vu `65,81–82`; Greed `70,91–101` with the owner-approved $25 total; “Apcoalypse” source spelling at `68,85–89`, represented as the approved Apocalypse name.
