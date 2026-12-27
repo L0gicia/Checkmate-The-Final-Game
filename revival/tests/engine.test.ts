@@ -159,6 +159,13 @@ describe('local engine ante settings and UCI bridge', () => {
     expect(worker.commands.indexOf('setoption name Threads value 1')).toBeLessThan(worker.commands.indexOf('isready'));
   });
 
+  it('keeps ordinary UciEngine searches on the default orthodox variant', async () => {
+    const worker = new FakeWorker();
+    await new UciEngine(worker).search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 400);
+    expect(worker.commands.some((command) => command.startsWith('setoption name UCI_Variant'))).toBe(false);
+    expect(worker.commands).toContain('position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1');
+  });
+
   it('cancels a pending search so a stale ante cannot use its reply', async () => {
     const worker = new FakeWorker();
     worker.autoBestMove = false;

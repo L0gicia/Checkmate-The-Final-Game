@@ -1,5 +1,12 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Pinned WASM King of the Hill test-only transport checkpoint
+
+- Verified the exact shipped Fairy-Stockfish WASM advertises built-in `kingofthehill`, permits legal King entry to a center square, ends a position when either King occupies the hill, and retains ordinary checkmate/stalemate behavior. After switching to `chess` and awaiting `readyok`, the same central-King position again has orthodox legal moves. Reproduction: from `revival/`, `npm run test:kingofthehill-wasm`.
+- Added a test-only transport factory with an exact `chess | kingofthehill` command type. The normal app factory and default host reject all `UCI_Variant` changes; the test-only route allows only these two built-ins while no search is in flight. The regular `UciEngine` search test confirms it sends no variant selection. No game caller, gameplay, save, score, quota, or Boss behavior changed.
+- This is direct pinned-WASM UCI evidence plus transport allowlist/idle-state unit coverage, not interactive browser acceptance. High Ground remains unactivated because shared chess.js legality and owner-approved terminal quota rules are not established.
+- Focused validation: direct WASM KOTH probe passed; `tests/crossOriginIsolation.test.ts` and `tests/engine.test.ts` passed (21 tests). Consolidated validation passed **429/429 across 35 files**, `npm run typecheck`, `npm run build` including production dev-console exclusion, and `git diff --check`.
+
 ## Fairy piece movement capability checkpoint
 
 - Tested the 14 exact movement strings in the commented `Pieces.cs:315–427` fairy class declarations against the pinned package source archive (`b2e693ef1e111233ce3fb40685921708b3276ed`, SHA-256 `6fd0f6cbe78b3a245507c51b0fe99bb44a4ac354ea63ce2d9ae8855629cbee4d`). `npm run test:fairy-piece-capabilities` extracts and builds the source in a temporary directory and verifies positive/negative `go perft 1` legal moves, captures, and ray blockers. All 14 exact Betza movement strings are directly supported; no movement extension was needed.
