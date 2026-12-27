@@ -1,0 +1,1199 @@
+{
+  "schema": "checkmate.scoring-fixture-snapshot.v1",
+  "scope": "Deterministic score calculator diagnostics from legal move fixtures; not playability, acquisition, or full-run balance evidence.",
+  "calculator": "scorePlayerCheck -> classifyCheckMove -> calculateCheckScore",
+  "quotaCheckpoints": [
+    {
+      "ante": 1,
+      "encounter": "Your Friend",
+      "goal": 100,
+      "status": "configured"
+    },
+    {
+      "ante": 5,
+      "encounter": "Your Friend",
+      "goal": 7500,
+      "status": "placeholder"
+    },
+    {
+      "ante": 8,
+      "encounter": "Boss",
+      "goal": 250000,
+      "status": "placeholder"
+    }
+  ],
+  "quotaComparison": [
+    {
+      "fixtureId": "direct-baseline",
+      "points": 10,
+      "atEachQuota": [
+        {
+          "ante": 1,
+          "encounter": "Your Friend",
+          "goal": 100,
+          "status": "configured",
+          "clearsFixture": false
+        },
+        {
+          "ante": 5,
+          "encounter": "Your Friend",
+          "goal": 7500,
+          "status": "placeholder",
+          "clearsFixture": false
+        },
+        {
+          "ante": 8,
+          "encounter": "Boss",
+          "goal": 250000,
+          "status": "placeholder",
+          "clearsFixture": false
+        }
+      ]
+    },
+    {
+      "fixtureId": "direct-pressure-alone",
+      "points": 40,
+      "atEachQuota": [
+        {
+          "ante": 1,
+          "encounter": "Your Friend",
+          "goal": 100,
+          "status": "configured",
+          "clearsFixture": false
+        },
+        {
+          "ante": 5,
+          "encounter": "Your Friend",
+          "goal": 7500,
+          "status": "placeholder",
+          "clearsFixture": false
+        },
+        {
+          "ante": 8,
+          "encounter": "Boss",
+          "goal": 250000,
+          "status": "placeholder",
+          "clearsFixture": false
+        }
+      ]
+    },
+    {
+      "fixtureId": "common-tempo-direct-pressure",
+      "points": 70,
+      "atEachQuota": [
+        {
+          "ante": 1,
+          "encounter": "Your Friend",
+          "goal": 100,
+          "status": "configured",
+          "clearsFixture": false
+        },
+        {
+          "ante": 5,
+          "encounter": "Your Friend",
+          "goal": 7500,
+          "status": "placeholder",
+          "clearsFixture": false
+        },
+        {
+          "ante": 8,
+          "encounter": "Boss",
+          "goal": 250000,
+          "status": "placeholder",
+          "clearsFixture": false
+        }
+      ]
+    },
+    {
+      "fixtureId": "uncommon-battery-double",
+      "points": 228,
+      "atEachQuota": [
+        {
+          "ante": 1,
+          "encounter": "Your Friend",
+          "goal": 100,
+          "status": "configured",
+          "clearsFixture": true
+        },
+        {
+          "ante": 5,
+          "encounter": "Your Friend",
+          "goal": 7500,
+          "status": "placeholder",
+          "clearsFixture": false
+        },
+        {
+          "ante": 8,
+          "encounter": "Boss",
+          "goal": 250000,
+          "status": "placeholder",
+          "clearsFixture": false
+        }
+      ]
+    },
+    {
+      "fixtureId": "cross-check",
+      "points": 1526,
+      "atEachQuota": [
+        {
+          "ante": 1,
+          "encounter": "Your Friend",
+          "goal": 100,
+          "status": "configured",
+          "clearsFixture": true
+        },
+        {
+          "ante": 5,
+          "encounter": "Your Friend",
+          "goal": 7500,
+          "status": "placeholder",
+          "clearsFixture": false
+        },
+        {
+          "ante": 8,
+          "encounter": "Boss",
+          "goal": 250000,
+          "status": "placeholder",
+          "clearsFixture": false
+        }
+      ]
+    },
+    {
+      "fixtureId": "en-passant-check",
+      "points": 3666,
+      "atEachQuota": [
+        {
+          "ante": 1,
+          "encounter": "Your Friend",
+          "goal": 100,
+          "status": "configured",
+          "clearsFixture": true
+        },
+        {
+          "ante": 5,
+          "encounter": "Your Friend",
+          "goal": 7500,
+          "status": "placeholder",
+          "clearsFixture": false
+        },
+        {
+          "ante": 8,
+          "encounter": "Boss",
+          "goal": 250000,
+          "status": "placeholder",
+          "clearsFixture": false
+        }
+      ]
+    },
+    {
+      "fixtureId": "rare-major-piece-activation",
+      "points": 210,
+      "atEachQuota": [
+        {
+          "ante": 1,
+          "encounter": "Your Friend",
+          "goal": 100,
+          "status": "configured",
+          "clearsFixture": true
+        },
+        {
+          "ante": 5,
+          "encounter": "Your Friend",
+          "goal": 7500,
+          "status": "placeholder",
+          "clearsFixture": false
+        },
+        {
+          "ante": 8,
+          "encounter": "Boss",
+          "goal": 250000,
+          "status": "placeholder",
+          "clearsFixture": false
+        }
+      ]
+    },
+    {
+      "fixtureId": "rare-copy-of-common-effect",
+      "points": 70,
+      "atEachQuota": [
+        {
+          "ante": 1,
+          "encounter": "Your Friend",
+          "goal": 100,
+          "status": "configured",
+          "clearsFixture": false
+        },
+        {
+          "ante": 5,
+          "encounter": "Your Friend",
+          "goal": 7500,
+          "status": "placeholder",
+          "clearsFixture": false
+        },
+        {
+          "ante": 8,
+          "encounter": "Boss",
+          "goal": 250000,
+          "status": "placeholder",
+          "clearsFixture": false
+        }
+      ]
+    },
+    {
+      "fixtureId": "double-stamp-aura-synergy",
+      "points": 528,
+      "atEachQuota": [
+        {
+          "ante": 1,
+          "encounter": "Your Friend",
+          "goal": 100,
+          "status": "configured",
+          "clearsFixture": true
+        },
+        {
+          "ante": 5,
+          "encounter": "Your Friend",
+          "goal": 7500,
+          "status": "placeholder",
+          "clearsFixture": false
+        },
+        {
+          "ante": 8,
+          "encounter": "Boss",
+          "goal": 250000,
+          "status": "placeholder",
+          "clearsFixture": false
+        }
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "id": "direct-baseline",
+      "purpose": "ordinary legal rook check, no held cards",
+      "move": "a1-e1",
+      "primaryCategory": "Direct Check",
+      "tags": [
+        "direct"
+      ],
+      "base": {
+        "chips": 10,
+        "multiplier": 1,
+        "points": 10
+      },
+      "heldCards": [],
+      "operations": [
+        {
+          "phase": "category",
+          "source": "Direct Check",
+          "sourceId": "category:Direct Check",
+          "targetId": "category:Direct Check",
+          "kind": "add-chips",
+          "chipsBefore": 0,
+          "chipsAfter": 5,
+          "multiplierBefore": 0,
+          "multiplierAfter": 0,
+          "note": "Category base chips"
+        },
+        {
+          "phase": "category",
+          "source": "Direct Check",
+          "sourceId": "category:Direct Check",
+          "targetId": "category:Direct Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 5,
+          "chipsAfter": 5,
+          "multiplierBefore": 0,
+          "multiplierAfter": 1,
+          "note": "Category base multiplier"
+        },
+        {
+          "phase": "piece",
+          "source": "R on e1 (provisional)",
+          "sourceId": "unidentified:R on e1 (provisional)",
+          "targetId": "unidentified:R on e1 (provisional)",
+          "kind": "add-chips",
+          "chipsBefore": 5,
+          "chipsAfter": 10,
+          "multiplierBefore": 1,
+          "multiplierAfter": 1,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "final",
+          "source": "Final scoring",
+          "sourceId": "final:rounding",
+          "targetId": "run-points",
+          "kind": "round-points",
+          "chipsBefore": 10,
+          "chipsAfter": 10,
+          "multiplierBefore": 1,
+          "multiplierAfter": 1,
+          "note": "Round chips × multiplier to nearest integer: 10 points"
+        }
+      ],
+      "outcome": {
+        "chips": 10,
+        "multiplier": 1,
+        "points": 10
+      }
+    },
+    {
+      "id": "direct-pressure-alone",
+      "purpose": "single activation control for the copy fixture",
+      "move": "a1-e1",
+      "primaryCategory": "Direct Check",
+      "tags": [
+        "direct"
+      ],
+      "base": {
+        "chips": 10,
+        "multiplier": 4,
+        "points": 40
+      },
+      "heldCards": [
+        {
+          "instanceId": "snapshot:direct-pressure-alone",
+          "cardId": "direct-pressure",
+          "name": "Direct Pressure",
+          "rarity": "common"
+        }
+      ],
+      "operations": [
+        {
+          "phase": "category",
+          "source": "Direct Check",
+          "sourceId": "category:Direct Check",
+          "targetId": "category:Direct Check",
+          "kind": "add-chips",
+          "chipsBefore": 0,
+          "chipsAfter": 5,
+          "multiplierBefore": 0,
+          "multiplierAfter": 0,
+          "note": "Category base chips"
+        },
+        {
+          "phase": "category",
+          "source": "Direct Check",
+          "sourceId": "category:Direct Check",
+          "targetId": "category:Direct Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 5,
+          "chipsAfter": 5,
+          "multiplierBefore": 0,
+          "multiplierAfter": 1,
+          "note": "Category base multiplier"
+        },
+        {
+          "phase": "piece",
+          "source": "R on e1 (provisional)",
+          "sourceId": "unidentified:R on e1 (provisional)",
+          "targetId": "unidentified:R on e1 (provisional)",
+          "kind": "add-chips",
+          "chipsBefore": 5,
+          "chipsAfter": 10,
+          "multiplierBefore": 1,
+          "multiplierAfter": 1,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "whole-check",
+          "source": "Direct Pressure",
+          "sourceId": "snapshot:direct-pressure-alone",
+          "targetId": "check:Direct Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 10,
+          "chipsAfter": 10,
+          "multiplierBefore": 1,
+          "multiplierAfter": 4,
+          "note": "Primary Direct Check check"
+        },
+        {
+          "phase": "final",
+          "source": "Final scoring",
+          "sourceId": "final:rounding",
+          "targetId": "run-points",
+          "kind": "round-points",
+          "chipsBefore": 10,
+          "chipsAfter": 10,
+          "multiplierBefore": 4,
+          "multiplierAfter": 4,
+          "note": "Round chips × multiplier to nearest integer: 40 points"
+        }
+      ],
+      "outcome": {
+        "chips": 10,
+        "multiplier": 4,
+        "points": 40
+      }
+    },
+    {
+      "id": "common-tempo-direct-pressure",
+      "purpose": "Common whole-check additive effects in held order",
+      "move": "a1-e1",
+      "primaryCategory": "Direct Check",
+      "tags": [
+        "direct"
+      ],
+      "base": {
+        "chips": 10,
+        "multiplier": 7,
+        "points": 70
+      },
+      "heldCards": [
+        {
+          "instanceId": "snapshot:tempo",
+          "cardId": "tempo",
+          "name": "Tempo",
+          "rarity": "common"
+        },
+        {
+          "instanceId": "snapshot:direct-pressure",
+          "cardId": "direct-pressure",
+          "name": "Direct Pressure",
+          "rarity": "common"
+        }
+      ],
+      "operations": [
+        {
+          "phase": "category",
+          "source": "Direct Check",
+          "sourceId": "category:Direct Check",
+          "targetId": "category:Direct Check",
+          "kind": "add-chips",
+          "chipsBefore": 0,
+          "chipsAfter": 5,
+          "multiplierBefore": 0,
+          "multiplierAfter": 0,
+          "note": "Category base chips"
+        },
+        {
+          "phase": "category",
+          "source": "Direct Check",
+          "sourceId": "category:Direct Check",
+          "targetId": "category:Direct Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 5,
+          "chipsAfter": 5,
+          "multiplierBefore": 0,
+          "multiplierAfter": 1,
+          "note": "Category base multiplier"
+        },
+        {
+          "phase": "piece",
+          "source": "R on e1 (provisional)",
+          "sourceId": "unidentified:R on e1 (provisional)",
+          "targetId": "unidentified:R on e1 (provisional)",
+          "kind": "add-chips",
+          "chipsBefore": 5,
+          "chipsAfter": 10,
+          "multiplierBefore": 1,
+          "multiplierAfter": 1,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "whole-check",
+          "source": "Tempo",
+          "sourceId": "snapshot:tempo",
+          "targetId": "check:Direct Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 10,
+          "chipsAfter": 10,
+          "multiplierBefore": 1,
+          "multiplierAfter": 4,
+          "note": "Once for this scored check"
+        },
+        {
+          "phase": "whole-check",
+          "source": "Direct Pressure",
+          "sourceId": "snapshot:direct-pressure",
+          "targetId": "check:Direct Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 10,
+          "chipsAfter": 10,
+          "multiplierBefore": 4,
+          "multiplierAfter": 7,
+          "note": "Primary Direct Check check"
+        },
+        {
+          "phase": "final",
+          "source": "Final scoring",
+          "sourceId": "final:rounding",
+          "targetId": "run-points",
+          "kind": "round-points",
+          "chipsBefore": 10,
+          "chipsAfter": 10,
+          "multiplierBefore": 7,
+          "multiplierAfter": 7,
+          "note": "Round chips × multiplier to nearest integer: 70 points"
+        }
+      ],
+      "outcome": {
+        "chips": 10,
+        "multiplier": 7,
+        "points": 70
+      }
+    },
+    {
+      "id": "uncommon-battery-double",
+      "purpose": "Uncommon factor on a legal Double Check",
+      "move": "e2-h5",
+      "primaryCategory": "Double Check",
+      "tags": [
+        "direct",
+        "discovered",
+        "double"
+      ],
+      "base": {
+        "chips": 38,
+        "multiplier": 6,
+        "points": 228
+      },
+      "heldCards": [
+        {
+          "instanceId": "snapshot:battery",
+          "cardId": "battery-alignment",
+          "name": "Battery Alignment",
+          "rarity": "uncommon"
+        }
+      ],
+      "operations": [
+        {
+          "phase": "category",
+          "source": "Double Check",
+          "sourceId": "category:Double Check",
+          "targetId": "category:Double Check",
+          "kind": "add-chips",
+          "chipsBefore": 0,
+          "chipsAfter": 30,
+          "multiplierBefore": 0,
+          "multiplierAfter": 0,
+          "note": "Category base chips"
+        },
+        {
+          "phase": "category",
+          "source": "Double Check",
+          "sourceId": "category:Double Check",
+          "targetId": "category:Double Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 30,
+          "chipsAfter": 30,
+          "multiplierBefore": 0,
+          "multiplierAfter": 4,
+          "note": "Category base multiplier"
+        },
+        {
+          "phase": "piece",
+          "source": "B on h5 (provisional)",
+          "sourceId": "unidentified:B on h5 (provisional)",
+          "targetId": "unidentified:B on h5 (provisional)",
+          "kind": "add-chips",
+          "chipsBefore": 30,
+          "chipsAfter": 33,
+          "multiplierBefore": 4,
+          "multiplierAfter": 4,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "piece",
+          "source": "R on e1 (provisional)",
+          "sourceId": "unidentified:R on e1 (provisional)",
+          "targetId": "unidentified:R on e1 (provisional)",
+          "kind": "add-chips",
+          "chipsBefore": 33,
+          "chipsAfter": 38,
+          "multiplierBefore": 4,
+          "multiplierAfter": 4,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "whole-check",
+          "source": "Battery Alignment",
+          "sourceId": "snapshot:battery",
+          "targetId": "check:Double Check",
+          "kind": "multiply-multiplier",
+          "chipsBefore": 38,
+          "chipsAfter": 38,
+          "multiplierBefore": 4,
+          "multiplierAfter": 6,
+          "note": "Primary Double Check check"
+        },
+        {
+          "phase": "final",
+          "source": "Final scoring",
+          "sourceId": "final:rounding",
+          "targetId": "run-points",
+          "kind": "round-points",
+          "chipsBefore": 38,
+          "chipsAfter": 38,
+          "multiplierBefore": 6,
+          "multiplierAfter": 6,
+          "note": "Round chips × multiplier to nearest integer: 228 points"
+        }
+      ],
+      "outcome": {
+        "chips": 38,
+        "multiplier": 6,
+        "points": 228
+      }
+    },
+    {
+      "id": "cross-check",
+      "purpose": "supported Cross Check category fixture",
+      "move": "a4-e4",
+      "primaryCategory": "Cross Check",
+      "tags": [
+        "direct",
+        "cross"
+      ],
+      "base": {
+        "chips": 109,
+        "multiplier": 14,
+        "points": 1526
+      },
+      "heldCards": [
+        {
+          "instanceId": "snapshot:crossfire",
+          "cardId": "crossfire",
+          "name": "Crossfire",
+          "rarity": "uncommon"
+        }
+      ],
+      "operations": [
+        {
+          "phase": "category",
+          "source": "Cross Check",
+          "sourceId": "category:Cross Check",
+          "targetId": "category:Cross Check",
+          "kind": "add-chips",
+          "chipsBefore": 0,
+          "chipsAfter": 100,
+          "multiplierBefore": 0,
+          "multiplierAfter": 0,
+          "note": "Category base chips"
+        },
+        {
+          "phase": "category",
+          "source": "Cross Check",
+          "sourceId": "category:Cross Check",
+          "targetId": "category:Cross Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 100,
+          "chipsAfter": 100,
+          "multiplierBefore": 0,
+          "multiplierAfter": 8,
+          "note": "Category base multiplier"
+        },
+        {
+          "phase": "piece",
+          "source": "Q on e4 (provisional)",
+          "sourceId": "unidentified:Q on e4 (provisional)",
+          "targetId": "unidentified:Q on e4 (provisional)",
+          "kind": "add-chips",
+          "chipsBefore": 100,
+          "chipsAfter": 109,
+          "multiplierBefore": 8,
+          "multiplierAfter": 8,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "whole-check",
+          "source": "Crossfire",
+          "sourceId": "snapshot:crossfire",
+          "targetId": "check:Cross Check",
+          "kind": "multiply-multiplier",
+          "chipsBefore": 109,
+          "chipsAfter": 109,
+          "multiplierBefore": 8,
+          "multiplierAfter": 14,
+          "note": "Primary Cross Check check"
+        },
+        {
+          "phase": "final",
+          "source": "Final scoring",
+          "sourceId": "final:rounding",
+          "targetId": "run-points",
+          "kind": "round-points",
+          "chipsBefore": 109,
+          "chipsAfter": 109,
+          "multiplierBefore": 14,
+          "multiplierAfter": 14,
+          "note": "Round chips × multiplier to nearest integer: 1526 points"
+        }
+      ],
+      "outcome": {
+        "chips": 109,
+        "multiplier": 14,
+        "points": 1526
+      }
+    },
+    {
+      "id": "en-passant-check",
+      "purpose": "supported En Passant Check category fixture",
+      "move": "e5-f6",
+      "primaryCategory": "En Passant Check",
+      "tags": [
+        "capture",
+        "discovered",
+        "en-passant"
+      ],
+      "base": {
+        "chips": 141,
+        "multiplier": 26,
+        "points": 3666
+      },
+      "heldCards": [
+        {
+          "instanceId": "snapshot:ep-specialist",
+          "cardId": "en-passant-specialist",
+          "name": "En Passant Specialist",
+          "rarity": "uncommon"
+        }
+      ],
+      "operations": [
+        {
+          "phase": "category",
+          "source": "En Passant Check",
+          "sourceId": "category:En Passant Check",
+          "targetId": "category:En Passant Check",
+          "kind": "add-chips",
+          "chipsBefore": 0,
+          "chipsAfter": 120,
+          "multiplierBefore": 0,
+          "multiplierAfter": 0,
+          "note": "Category base chips"
+        },
+        {
+          "phase": "category",
+          "source": "En Passant Check",
+          "sourceId": "category:En Passant Check",
+          "targetId": "category:En Passant Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 120,
+          "chipsAfter": 120,
+          "multiplierBefore": 0,
+          "multiplierAfter": 12,
+          "note": "Category base multiplier"
+        },
+        {
+          "phase": "category",
+          "source": "Capture bonus",
+          "sourceId": "capture-bonus",
+          "targetId": "capture-bonus",
+          "kind": "add-chips",
+          "chipsBefore": 120,
+          "chipsAfter": 135,
+          "multiplierBefore": 12,
+          "multiplierAfter": 12,
+          "note": "Independent Capture bonus level 1"
+        },
+        {
+          "phase": "category",
+          "source": "Capture bonus",
+          "sourceId": "capture-bonus",
+          "targetId": "capture-bonus",
+          "kind": "add-multiplier",
+          "chipsBefore": 135,
+          "chipsAfter": 135,
+          "multiplierBefore": 12,
+          "multiplierAfter": 13,
+          "note": "Independent Capture bonus level 1"
+        },
+        {
+          "phase": "piece",
+          "source": "R on e1 (provisional)",
+          "sourceId": "unidentified:R on e1 (provisional)",
+          "targetId": "unidentified:R on e1 (provisional)",
+          "kind": "add-chips",
+          "chipsBefore": 135,
+          "chipsAfter": 140,
+          "multiplierBefore": 13,
+          "multiplierAfter": 13,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "piece",
+          "source": "P on f6 (provisional)",
+          "sourceId": "unidentified:P on f6 (provisional)",
+          "targetId": "unidentified:P on f6 (provisional)",
+          "kind": "add-chips",
+          "chipsBefore": 140,
+          "chipsAfter": 141,
+          "multiplierBefore": 13,
+          "multiplierAfter": 13,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "whole-check",
+          "source": "En Passant Specialist",
+          "sourceId": "snapshot:ep-specialist",
+          "targetId": "check:En Passant Check",
+          "kind": "multiply-multiplier",
+          "chipsBefore": 141,
+          "chipsAfter": 141,
+          "multiplierBefore": 13,
+          "multiplierAfter": 26,
+          "note": "Primary En Passant Check check"
+        },
+        {
+          "phase": "final",
+          "source": "Final scoring",
+          "sourceId": "final:rounding",
+          "targetId": "run-points",
+          "kind": "round-points",
+          "chipsBefore": 141,
+          "chipsAfter": 141,
+          "multiplierBefore": 26,
+          "multiplierAfter": 26,
+          "note": "Round chips × multiplier to nearest integer: 3666 points"
+        }
+      ],
+      "outcome": {
+        "chips": 141,
+        "multiplier": 26,
+        "points": 3666
+      }
+    },
+    {
+      "id": "rare-major-piece-activation",
+      "purpose": "Rare reviewed Rook participant effects",
+      "move": "a1-e1",
+      "primaryCategory": "Direct Check",
+      "tags": [
+        "direct"
+      ],
+      "base": {
+        "chips": 35,
+        "multiplier": 6,
+        "points": 210
+      },
+      "heldCards": [
+        {
+          "instanceId": "snapshot:petrosian",
+          "cardId": "tigran-petrosian",
+          "name": "Tigran Petrosian",
+          "rarity": "rare"
+        },
+        {
+          "instanceId": "snapshot:spassky",
+          "cardId": "boris-spassky",
+          "name": "Boris Spassky",
+          "rarity": "rare"
+        }
+      ],
+      "operations": [
+        {
+          "phase": "category",
+          "source": "Direct Check",
+          "sourceId": "category:Direct Check",
+          "targetId": "category:Direct Check",
+          "kind": "add-chips",
+          "chipsBefore": 0,
+          "chipsAfter": 5,
+          "multiplierBefore": 0,
+          "multiplierAfter": 0,
+          "note": "Category base chips"
+        },
+        {
+          "phase": "category",
+          "source": "Direct Check",
+          "sourceId": "category:Direct Check",
+          "targetId": "category:Direct Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 5,
+          "chipsAfter": 5,
+          "multiplierBefore": 0,
+          "multiplierAfter": 1,
+          "note": "Category base multiplier"
+        },
+        {
+          "phase": "piece",
+          "source": "R on e1 (provisional)",
+          "sourceId": "unidentified:R on e1 (provisional)",
+          "targetId": "unidentified:R on e1 (provisional)",
+          "kind": "add-chips",
+          "chipsBefore": 5,
+          "chipsAfter": 10,
+          "multiplierBefore": 1,
+          "multiplierAfter": 1,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "master-card",
+          "source": "Tigran Petrosian",
+          "sourceId": "snapshot:petrosian",
+          "targetId": "unidentified:R on e1 (provisional)",
+          "kind": "add-multiplier",
+          "chipsBefore": 10,
+          "chipsAfter": 10,
+          "multiplierBefore": 1,
+          "multiplierAfter": 6,
+          "note": "Participating White R on e1 (provisional) major-piece activation"
+        },
+        {
+          "phase": "master-card",
+          "source": "Boris Spassky",
+          "sourceId": "snapshot:spassky",
+          "targetId": "unidentified:R on e1 (provisional)",
+          "kind": "add-chips",
+          "chipsBefore": 10,
+          "chipsAfter": 35,
+          "multiplierBefore": 6,
+          "multiplierAfter": 6,
+          "note": "Participating White R on e1 (provisional) major-piece activation"
+        },
+        {
+          "phase": "final",
+          "source": "Final scoring",
+          "sourceId": "final:rounding",
+          "targetId": "run-points",
+          "kind": "round-points",
+          "chipsBefore": 35,
+          "chipsAfter": 35,
+          "multiplierBefore": 6,
+          "multiplierAfter": 6,
+          "note": "Round chips × multiplier to nearest integer: 210 points"
+        }
+      ],
+      "outcome": {
+        "chips": 35,
+        "multiplier": 6,
+        "points": 210
+      }
+    },
+    {
+      "id": "rare-copy-of-common-effect",
+      "purpose": "Rare right-copy card applying the next held card at copier position",
+      "move": "a1-e1",
+      "primaryCategory": "Direct Check",
+      "tags": [
+        "direct"
+      ],
+      "base": {
+        "chips": 10,
+        "multiplier": 7,
+        "points": 70
+      },
+      "heldCards": [
+        {
+          "instanceId": "snapshot:copy",
+          "cardId": "praggnanandhaa-r",
+          "name": "Praggnanandhaa R",
+          "rarity": "rare"
+        },
+        {
+          "instanceId": "snapshot:copied-direct-pressure",
+          "cardId": "direct-pressure",
+          "name": "Direct Pressure",
+          "rarity": "common"
+        }
+      ],
+      "operations": [
+        {
+          "phase": "category",
+          "source": "Direct Check",
+          "sourceId": "category:Direct Check",
+          "targetId": "category:Direct Check",
+          "kind": "add-chips",
+          "chipsBefore": 0,
+          "chipsAfter": 5,
+          "multiplierBefore": 0,
+          "multiplierAfter": 0,
+          "note": "Category base chips"
+        },
+        {
+          "phase": "category",
+          "source": "Direct Check",
+          "sourceId": "category:Direct Check",
+          "targetId": "category:Direct Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 5,
+          "chipsAfter": 5,
+          "multiplierBefore": 0,
+          "multiplierAfter": 1,
+          "note": "Category base multiplier"
+        },
+        {
+          "phase": "piece",
+          "source": "R on e1 (provisional)",
+          "sourceId": "unidentified:R on e1 (provisional)",
+          "targetId": "unidentified:R on e1 (provisional)",
+          "kind": "add-chips",
+          "chipsBefore": 5,
+          "chipsAfter": 10,
+          "multiplierBefore": 1,
+          "multiplierAfter": 1,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "whole-check",
+          "source": "Direct Pressure",
+          "sourceId": "snapshot:copy->snapshot:copied-direct-pressure",
+          "targetId": "check:Direct Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 10,
+          "chipsAfter": 10,
+          "multiplierBefore": 1,
+          "multiplierAfter": 4,
+          "note": "Copied by snapshot:copy: Primary Direct Check check"
+        },
+        {
+          "phase": "whole-check",
+          "source": "Direct Pressure",
+          "sourceId": "snapshot:copied-direct-pressure",
+          "targetId": "check:Direct Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 10,
+          "chipsAfter": 10,
+          "multiplierBefore": 4,
+          "multiplierAfter": 7,
+          "note": "Primary Direct Check check"
+        },
+        {
+          "phase": "final",
+          "source": "Final scoring",
+          "sourceId": "final:rounding",
+          "targetId": "run-points",
+          "kind": "round-points",
+          "chipsBefore": 10,
+          "chipsAfter": 10,
+          "multiplierBefore": 7,
+          "multiplierAfter": 7,
+          "note": "Round chips × multiplier to nearest integer: 70 points"
+        }
+      ],
+      "outcome": {
+        "chips": 10,
+        "multiplier": 7,
+        "points": 70
+      }
+    },
+    {
+      "id": "double-stamp-aura-synergy",
+      "purpose": "legal Double Check with Rainbow/Natural participant Auras and Double Stamp",
+      "move": "e3-c4",
+      "primaryCategory": "Double Check",
+      "tags": [
+        "direct",
+        "discovered",
+        "double"
+      ],
+      "base": {
+        "chips": 88,
+        "multiplier": 6,
+        "points": 528
+      },
+      "heldCards": [
+        {
+          "instanceId": "snapshot:double-stamp",
+          "cardId": "double-stamp",
+          "name": "Double Stamp",
+          "rarity": "uncommon"
+        }
+      ],
+      "operations": [
+        {
+          "phase": "category",
+          "source": "Double Check",
+          "sourceId": "category:Double Check",
+          "targetId": "category:Double Check",
+          "kind": "add-chips",
+          "chipsBefore": 0,
+          "chipsAfter": 30,
+          "multiplierBefore": 0,
+          "multiplierAfter": 0,
+          "note": "Category base chips"
+        },
+        {
+          "phase": "category",
+          "source": "Double Check",
+          "sourceId": "category:Double Check",
+          "targetId": "category:Double Check",
+          "kind": "add-multiplier",
+          "chipsBefore": 30,
+          "chipsAfter": 30,
+          "multiplierBefore": 0,
+          "multiplierAfter": 4,
+          "note": "Category base multiplier"
+        },
+        {
+          "phase": "piece",
+          "source": "N on c4 · white:n:b1",
+          "sourceId": "white:n:b1",
+          "targetId": "white:n:b1",
+          "kind": "add-chips",
+          "chipsBefore": 30,
+          "chipsAfter": 33,
+          "multiplierBefore": 4,
+          "multiplierAfter": 4,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "piece",
+          "source": "Natural aura",
+          "sourceId": "aura:white:n:b1",
+          "targetId": "white:n:b1",
+          "kind": "add-chips",
+          "chipsBefore": 33,
+          "chipsAfter": 58,
+          "multiplierBefore": 4,
+          "multiplierAfter": 4,
+          "note": "Aura chips"
+        },
+        {
+          "phase": "master-card",
+          "source": "Double Stamp",
+          "sourceId": "snapshot:double-stamp",
+          "targetId": "white:n:b1",
+          "kind": "add-chips",
+          "chipsBefore": 58,
+          "chipsAfter": 83,
+          "multiplierBefore": 4,
+          "multiplierAfter": 4,
+          "note": "Repeats the supported Natural aura bonus once this check after normal Aura"
+        },
+        {
+          "phase": "piece",
+          "source": "R on e1 · white:r:a1",
+          "sourceId": "white:r:a1",
+          "targetId": "white:r:a1",
+          "kind": "add-chips",
+          "chipsBefore": 83,
+          "chipsAfter": 88,
+          "multiplierBefore": 4,
+          "multiplierAfter": 4,
+          "note": "Checking piece base chips"
+        },
+        {
+          "phase": "piece",
+          "source": "Rainbow aura",
+          "sourceId": "aura:white:r:a1",
+          "targetId": "white:r:a1",
+          "kind": "multiply-multiplier",
+          "chipsBefore": 88,
+          "chipsAfter": 88,
+          "multiplierBefore": 4,
+          "multiplierAfter": 6,
+          "note": "Aura multiplies the current multiplier"
+        },
+        {
+          "phase": "final",
+          "source": "Final scoring",
+          "sourceId": "final:rounding",
+          "targetId": "run-points",
+          "kind": "round-points",
+          "chipsBefore": 88,
+          "chipsAfter": 88,
+          "multiplierBefore": 6,
+          "multiplierAfter": 6,
+          "note": "Round chips × multiplier to nearest integer: 528 points"
+        }
+      ],
+      "outcome": {
+        "chips": 88,
+        "multiplier": 6,
+        "points": 528
+      }
+    }
+  ]
+}

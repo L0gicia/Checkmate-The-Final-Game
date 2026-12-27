@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build --base=./ && node scripts-inline.mjs && node scripts/check-production-no-dev-test-console.mjs",
     "build:bench": "tsc --noEmit && vite build --config vite.bench.config.ts",
     "test": "vitest run",
+    "scoring:snapshot": "vite-node scripts/scoring-snapshot.ts",
     "test:browser": "node scripts/browser-smoke.mjs",
     "test:browser:production": "node scripts/browser-production-smoke.mjs",
     "test:asymmetric-package": "node scripts/test-asymmetric-check-package.mjs",
