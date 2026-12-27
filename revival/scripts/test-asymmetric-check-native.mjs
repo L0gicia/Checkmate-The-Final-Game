@@ -44,7 +44,7 @@ const setVariant = async (name) => {
   send('isready');
   await waitFor((line) => line === 'readyok');
 };
-const runPosition = async ({ id, fen, expectedCounter, terminal, checked }) => {
+const runPosition = async ({ id, fen, expectedCounter, terminal, checked, drawScoreCp, searchMoves }) => {
   send(`position fen ${fen}`);
   send('d');
   const fenLine = await waitFor((line) => line.startsWith('Fen:'));
@@ -55,7 +55,16 @@ const runPosition = async ({ id, fen, expectedCounter, terminal, checked }) => {
   }
   if (checked !== undefined && (checkersLine.trim() !== 'Checkers:') !== checked)
     throw new Error(`${id}: expected checked=${checked}, got ${checkersLine}.`);
-  send('go depth 1');
+  // Remove diagnostics retained from prior searches so a draw assertion only
+  // matches the search for this exact position.
+  for (let index = lines.length - 1; index >= 0; index -= 1)
+    if (lines[index].startsWith('info ')) lines.splice(index, 1);
+  send(`go depth 1${searchMoves ? ` searchmoves ${searchMoves}` : ''}`);
+  if (drawScoreCp !== undefined) {
+    const info = await waitFor((line) => line.startsWith('info depth ') && line.includes(' score cp '));
+    const score = Number(info.match(/ score cp (-?\d+)/)?.[1]);
+    if (score !== drawScoreCp) throw new Error(`${id}: expected draw score ${drawScoreCp}, got ${info}.`);
+  }
   const bestMove = await waitFor((line) => line.startsWith('bestmove '));
   const ended = bestMove === 'bestmove (none)' || bestMove === 'bestmove 0000';
   if (ended !== terminal) throw new Error(`${id}: expected terminal=${terminal}, got ${bestMove}.`);
@@ -72,11 +81,14 @@ try {
   await runPosition({ id: 'whitecheck n=2 first White check', fen: '4k3/8/8/8/8/8/8/K3R3 w - - 2+0 0 1 moves e1e7', expectedCounter: '1+0', terminal: false, checked: true });
   await runPosition({ id: 'whitecheck n=2 final White check', fen: '4k3/8/8/8/8/8/8/K3R3 w - - 2+0 0 1 moves e1e7 e8d8 e7d7', expectedCounter: '0+0', terminal: true, checked: true });
   await runPosition({ id: 'whitecheck n=4 first White check', fen: '4k3/8/8/8/8/8/8/K3R3 w - - 4+0 0 1 moves e1e7', expectedCounter: '3+0', terminal: false, checked: true });
+  await runPosition({ id: 'whitecheck n=4 final White check', fen: '4k3/8/8/8/8/8/8/K3R3 w - - 4+0 0 1 moves e1e7 e8d8 e7d7 d8c8 d7c7 c8d8 c7d7', expectedCounter: '0+0', terminal: true, checked: true });
   await runPosition({ id: 'whitecheck canonicalizes uncounted Black FEN counter', fen: '4k3/8/8/8/8/8/8/K3R3 w - - 2+7 0 1', expectedCounter: '2+0', terminal: false, checked: false });
   await runPosition({ id: 'successive Black checks remain orthodox', fen: 'k3r3/8/8/8/8/8/8/4K3 b - - 4+0 0 1 moves e8e2 e1d1 e2d2', expectedCounter: '4+0', terminal: false, checked: true });
   await runPosition({ id: 'ordinary Black checkmate still ends the game', fen: '7k/6Q1/5K2/8/8/8/8/8 b - - 4+0 0 1', expectedCounter: '4+0', terminal: true, checked: true });
   await runPosition({ id: 'Black still wins by ordinary checkmate', fen: '8/8/8/8/8/5k2/6q1/7K w - - 4+0 0 1', expectedCounter: '4+0', terminal: true, checked: true });
   await runPosition({ id: 'ordinary stalemate remains a draw', fen: '7k/8/5KQ1/8/8/8/8/8 b - - 4+0 0 1', expectedCounter: '4+0', terminal: true, checked: false });
+  await runPosition({ id: 'threefold repetition remains a draw', fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 4+0 0 1 moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8', expectedCounter: '4+0', terminal: false, drawScoreCp: 0, searchMoves: 'g1f3' });
+  await runPosition({ id: 'fifty-move rule remains a draw', fen: '4k3/8/8/8/8/8/8/K3R3 w - - 4+0 100 51', expectedCounter: '4+0', terminal: false, drawScoreCp: 0, searchMoves: 'a1a2' });
 
   await setVariant('3check');
   await runPosition({ id: 'built-in 3check still counts White and Black', fen: '4k3/8/8/8/8/8/8/K3R3 w - - 2+2 0 1 moves e1e7', expectedCounter: '1+2', terminal: false, checked: true });
