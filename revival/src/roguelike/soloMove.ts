@@ -39,7 +39,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
       if (promotedPieceId) committedRun = { ...identityRun, promotedWhitePieceIds: [...new Set([...(identityRun.promotedWhitePieceIds ?? []), promotedPieceId])] };
     }
     if (initialScore) {
-      const glassIds = [...new Set(initialScore.pieceChips.map((piece) => piece.pieceId).filter((id): id is string => !!id && (run.army.pieces[id]?.editionId === 'glass' || run.army.pieces[id]?.editionId === 'ancient')))];
+      const glassIds = [...new Set(initialScore.pieceChips.filter((piece) => !piece.scoringModifiersSuppressed).map((piece) => piece.pieceId).filter((id): id is string => !!id && (run.army.pieces[id]?.editionId === 'glass' || run.army.pieces[id]?.editionId === 'ancient')))];
       const activations: Array<{ pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean; editionId?: 'glass' | 'ancient' }> = [];
       const shatteredIds: string[] = [];
       const mutations = [...run.glassShatterMutations];

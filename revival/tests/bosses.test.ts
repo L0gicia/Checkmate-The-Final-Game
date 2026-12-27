@@ -9,7 +9,7 @@ import { encounterAt } from '../src/roguelike/progression';
 
 describe('seeded boss registry and tactic counters', () => {
   it('uses a no-repeat regular Boss pool and the distinct Ante 8 Press pool', () => {
-    expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various', 'the-wise', 'the-one-check']);
+    expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various', 'the-wise', 'the-one-check', 'viva-la-revolution', 'royal-coup']);
     expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-press', 'the-cheater', 'the-force-of-the-jedi', 'the-ai']);
     const regular = Array.from({ length: REGULAR_BOSS_REGISTRY.length }, (_, ordinal) => bossForOrdinal('confirmed-boss-pools', ordinal));
     expect(regular.map((boss) => boss.id)).toContain('the-crusader');
@@ -77,6 +77,38 @@ describe('seeded boss registry and tactic counters', () => {
     expect(Object.keys(first).filter((key) => /futureBoss/i.test(key))).toEqual([]);
     expect(createAnteRun(first.seed, 'prep').boss?.id).toBe(first.boss?.id);
   });
+  it('registers both modifier-suppression Bosses in the seeded pool and persists selected identity with and without Carlsen', () => {
+    for (const [id, label, description] of [
+      ['viva-la-revolution', 'Viva la Revolution', 'Rook and Queen'],
+      ['royal-coup', 'Royal Coup', 'Pawn, Knight, and Bishop'],
+    ] as const) {
+      const definition = BOSS_REGISTRY.find((boss) => boss.id === id)!;
+      expect(definition).toMatchObject({ name: label, ownerApproved: true, pool: 'regular', modifierSuppression: id === 'royal-coup' ? 'minor-piece' : 'major-piece' });
+      expect(definition.description).toContain(description);
+      expect(REGULAR_BOSS_REGISTRY).toContain(definition);
+      const initial = createAnteRun(`modifier-boss-save:${id}`, 'prep');
+      const pieceIds = ['white:r:a1', 'white:q:d1', 'white:p:e2', 'white:n:b1', 'white:b:c1'] as const;
+      const pieces = { ...initial.army.pieces,
+        [pieceIds[0]]: { ...initial.army.pieces[pieceIds[0]], editionId: 'glass' as const, auraId: 'laminated' as const, headId: 'red' as const },
+        [pieceIds[1]]: { ...initial.army.pieces[pieceIds[1]], editionId: 'glitched' as const, auraId: 'natural' as const },
+        [pieceIds[2]]: { ...initial.army.pieces[pieceIds[2]], editionId: 'metal' as const, headId: 'gold' as const },
+        [pieceIds[3]]: { ...initial.army.pieces[pieceIds[3]], editionId: 'ancient' as const, auraId: 'rainbow' as const, headId: 'red' as const },
+        [pieceIds[4]]: { ...initial.army.pieces[pieceIds[4]], editionId: 'magnetic' as const, auraId: 'laminated' as const },
+      };
+      const base = { ...initial, army: { ...initial.army, pieces }, encounterIndex: 2, ante: 1, match: 'Boss' as const, goal: bossGoalForEncounter(2, id), boss: initialBossState(id) };
+      const active = beginEncounter(base);
+      expect(active).toMatchObject({ phase: 'playing', bossModifiersSuppressed: false, boss: { id } });
+      const restored = readSave(serializeSave(createSave(active, createGame(active.encounterStartFen))));
+      expect(restored.kind, restored.kind === 'invalid' ? restored.reason : '').toBe('valid');
+      if (restored.kind === 'valid') expect(restored.value.run).toMatchObject({ boss: { id }, bossModifiersSuppressed: false,
+        army: { pieces: { [pieceIds[0]]: { editionId: 'glass', auraId: 'laminated', headId: 'red' }, [pieceIds[1]]: { editionId: 'glitched', auraId: 'natural' }, [pieceIds[2]]: { editionId: 'metal', headId: 'gold' }, [pieceIds[3]]: { editionId: 'ancient', auraId: 'rainbow', headId: 'red' }, [pieceIds[4]]: { editionId: 'magnetic', auraId: 'laminated' } } } });
+      const carlsenActive = beginEncounter({ ...base, masterCards: [{ id: 'carlsen:held', cardId: 'magnus-carlsen' }] });
+      expect(carlsenActive).toMatchObject({ boss: { id }, bossModifiersSuppressed: true });
+      const carlsenRestored = readSave(serializeSave(createSave(carlsenActive, createGame(carlsenActive.encounterStartFen))));
+      expect(carlsenRestored.kind, carlsenRestored.kind === 'invalid' ? carlsenRestored.reason : '').toBe('valid');
+      if (carlsenRestored.kind === 'valid') expect(carlsenRestored.value.run).toMatchObject({ boss: { id }, bossModifiersSuppressed: true });
+    }
+  });
   it('uses fresh seeds for ordinary starts while keeping explicitly seeded starts deterministic', () => {
     const first = createAnteRun(undefined, 'prep');
     const second = createAnteRun(undefined, 'prep');
@@ -102,7 +134,7 @@ describe('seeded boss registry and tactic counters', () => {
   it('selects deterministically without repeats across each eligible pool cycle', () => {
     const length = REGULAR_BOSS_REGISTRY.length;
     const first = Array.from({ length }, (_, i) => bossForOrdinal('boss-seed', i).id);
-    const secondOrdinals = Array.from({ length }, (_, index) => index + 8);
+    const secondOrdinals = Array.from({ length }, (_, index) => index + length + 1);
     const second = secondOrdinals.map((ordinal) => bossForOrdinal('boss-seed', ordinal).id);
     expect(new Set(first).size).toBe(length);
     expect(new Set(second).size).toBe(length);

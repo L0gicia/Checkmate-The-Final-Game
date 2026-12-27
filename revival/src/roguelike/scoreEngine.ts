@@ -346,7 +346,7 @@ export interface ScoreEngineInput {
   readonly bossEncounter?: boolean;
   readonly previousCheckingWhiteMoveNumber?: number | null;
   readonly whiteCheckHistoryComplete?: boolean;
-  readonly boardPosition?: { readonly movedPieceSquare: Square; readonly movedPieceType: PieceSymbol; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whitePieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly blackPieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whiteModifierPieces?: readonly { readonly pieceId: string; readonly editionId?: PieceEditionId; readonly auraId?: PieceAuraId; readonly headId?: PieceHeadId }[]; readonly legalMajorCapturesByChecker?: readonly { readonly checkerSquare: Square; readonly targetSquare: Square }[] };
+  readonly boardPosition?: { readonly movedPieceSquare: Square; readonly movedPieceType: PieceSymbol; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whitePieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly blackPieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whiteModifierPieces?: readonly { readonly pieceId: string; readonly editionId?: PieceEditionId; readonly auraId?: PieceAuraId; readonly headId?: PieceHeadId; readonly scoringModifiersSuppressed?: boolean }[]; readonly legalMajorCapturesByChecker?: readonly { readonly checkerSquare: Square; readonly targetSquare: Square }[] };
   readonly preMoveCash?: number;
   readonly preMoveConsumableCount?: number;
   readonly encounterStartWhitePieceCount?: number;
@@ -430,7 +430,7 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     const results = committedGlassResults?.filter((result) => result.pieceId === id) ?? [];
     let resultCursor = 0;
     const activation = (retrigger: boolean): boolean => {
-      const shatterEdition = p.editionId === 'glass' || p.editionId === 'ancient' ? p.editionId : undefined;
+      const shatterEdition = !p.scoringModifiersSuppressed && (p.editionId === 'glass' || p.editionId === 'ancient') ? p.editionId : undefined;
       const glassResult = shatterEdition && committedGlassResults !== undefined ? results[resultCursor++] : undefined;
       if (shatterEdition && committedGlassResults !== undefined && !glassResult) return true;
       const suffix = retrigger ? `:red-retrigger:${id}` : '';
@@ -439,11 +439,11 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
       let pendingGlassTrace: { activationIndex: number; outcome: string } | undefined;
       add('piece', 'add-chips', retrigger ? `piece:${id}${suffix}` : id, p.name, id, p.chips, 0, note('Checking piece base chips'));
       for (const bonus of p.extraChipBonuses ?? []) add('piece', 'add-chips', source(bonus.id), bonus.label, id, bonus.chips, 0, note('Persistent piece-chip bonus'));
-      if (p.editionId === 'tempered') add('piece', 'add-chips', source(`edition:${id}`), 'Tempered edition', id, PIECE_EDITIONS.tempered.chips, 0, note('Edition chips'));
-      if (p.editionId === 'plastic') add('piece', 'add-chips', source(`edition:${id}`), 'Plastic edition', id, PIECE_EDITIONS.plastic.chips, 0, note('Edition chips'));
-      if (p.editionId === 'magnetic') add('piece', 'add-multiplier', source(`edition:${id}`), 'Magnetic edition', id, 0, PIECE_EDITIONS.magnetic.multiplierBonus * MULT_SCALE, note('Edition multiplier bonus'));
-      if (p.editionId === 'ancient') add('piece', 'multiply-chips', source(`edition:${id}`), 'Ancient edition', id, factor(PIECE_EDITIONS.ancient.chipsMultiplier, 'Edition chip factor'), 0, note('Edition multiplies this activation’s chips'));
-      if (p.editionId === 'glitched' && input.editionActivationContext) {
+      if (!p.scoringModifiersSuppressed && p.editionId === 'tempered') add('piece', 'add-chips', source(`edition:${id}`), 'Tempered edition', id, PIECE_EDITIONS.tempered.chips, 0, note('Edition chips'));
+      if (!p.scoringModifiersSuppressed && p.editionId === 'plastic') add('piece', 'add-chips', source(`edition:${id}`), 'Plastic edition', id, PIECE_EDITIONS.plastic.chips, 0, note('Edition chips'));
+      if (!p.scoringModifiersSuppressed && p.editionId === 'magnetic') add('piece', 'add-multiplier', source(`edition:${id}`), 'Magnetic edition', id, 0, PIECE_EDITIONS.magnetic.multiplierBonus * MULT_SCALE, note('Edition multiplier bonus'));
+      if (!p.scoringModifiersSuppressed && p.editionId === 'ancient') add('piece', 'multiply-chips', source(`edition:${id}`), 'Ancient edition', id, factor(PIECE_EDITIONS.ancient.chipsMultiplier, 'Edition chip factor'), 0, note('Edition multiplies this activation’s chips'));
+      if (!p.scoringModifiersSuppressed && p.editionId === 'glitched' && input.editionActivationContext) {
         const activationIndex = retrigger ? 2 : 1;
         const transactionSeed = `${input.editionActivationContext.seed}:${input.editionActivationContext.transactionKey}:${id}:${activationIndex}`;
         const cashSucceeded = seededValue(transactionSeed, 'glitched-cash', 0) < PIECE_EDITIONS.glitched.cashChance;
@@ -453,7 +453,7 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
         traceRoll(source(`edition:${id}:glitched-multiplier`), 'Glitched multiplier roll', id, `Independent 1-in-25 multiplier roll ${multiplierSucceeded ? 'succeeded' : 'did not trigger'} on activation ${activationIndex}.`);
         if (multiplierSucceeded) add('piece', 'add-multiplier', source(`edition:${id}:glitched-multiplier`), 'Glitched Edition', id, 0, PIECE_EDITIONS.glitched.multiplierBonus * MULT_SCALE, note('Independent 1-in-25 roll added +30 multiplier'));
       }
-      if (p.editionId === 'glass' || p.editionId === 'ancient') {
+      if (!p.scoringModifiersSuppressed && (p.editionId === 'glass' || p.editionId === 'ancient')) {
         const activationIndex = glassResult?.activationIndex ?? (retrigger ? 2 : 1);
         if (p.editionId === 'glass') add('piece', 'multiply-multiplier', source(`edition:${id}`), 'Glass edition', id, 0, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), note('Edition multiplies the current multiplier'));
         if (glassResult) {
@@ -466,9 +466,9 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
           pendingGlassTrace = { activationIndex, outcome };
         }
       }
-      if (p.auraId === 'natural') add('piece', 'add-chips', source(`aura:${id}`), 'Natural aura', id, PIECE_AURAS.natural.chips, 0, note('Aura chips'));
-      if (p.auraId === 'laminated') add('piece', 'add-multiplier', source(`aura:${id}`), 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplierBonus * MULT_SCALE, note('Aura multiplier bonus'));
-      if (p.auraId === 'rainbow') add('piece', 'multiply-multiplier', source(`aura:${id}`), 'Rainbow aura', id, 0, factor(PIECE_AURAS.rainbow.multiplier, 'Aura multiplier'), note('Aura multiplies the current multiplier'));
+      if (!p.scoringModifiersSuppressed && p.auraId === 'natural') add('piece', 'add-chips', source(`aura:${id}`), 'Natural aura', id, PIECE_AURAS.natural.chips, 0, note('Aura chips'));
+      if (!p.scoringModifiersSuppressed && p.auraId === 'laminated') add('piece', 'add-multiplier', source(`aura:${id}`), 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplierBonus * MULT_SCALE, note('Aura multiplier bonus'));
+      if (!p.scoringModifiersSuppressed && p.auraId === 'rainbow') add('piece', 'multiply-multiplier', source(`aura:${id}`), 'Rainbow aura', id, 0, factor(PIECE_AURAS.rainbow.multiplier, 'Aura multiplier'), note('Aura multiplies the current multiplier'));
       const applyMasterCard = (card: ScoreCardSource, phase: MasterCardPhase): void => {
         const resolved = resolveTerminalEffect(card);
         if (!resolved || masterCardPhase(resolved.definition.effect) !== phase && !(resolved.definition.effect.kind === 'promotion-march' && phase === 'piece')) return;
@@ -542,14 +542,14 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
       return Boolean(glassResult?.shattered);
     };
     const primaryShattered = activation(false);
-    if (p.headId === 'red' && !primaryShattered) activation(true);
+    if (p.headId === 'red' && !p.scoringModifiersSuppressed && !primaryShattered) activation(true);
   }
 
   // Metal scores once per surviving live White Metal identity after all checker
   // and Red Head activations, before the whole-check Master Card phase.
   const inHandIds = new Set<string>();
   for (const piece of input.boardPosition?.whiteModifierPieces ?? []) {
-    if (piece.editionId !== 'metal' || !piece.pieceId || inHandIds.has(piece.pieceId)) continue;
+    if (piece.scoringModifiersSuppressed || piece.editionId !== 'metal' || !piece.pieceId || inHandIds.has(piece.pieceId)) continue;
     inHandIds.add(piece.pieceId);
     add('in-hand', 'multiply-multiplier', `in-hand:metal:${piece.pieceId}`, 'Metal edition', piece.pieceId, 0,
       factor(PIECE_EDITIONS.metal.multiplier, 'Metal in-hand multiplier'), 'One surviving live White Metal piece in the in-hand phase');
@@ -912,7 +912,7 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   const finalOps = [...ops, Object.freeze({ sequence: ops.length + 1, phase: 'final' as const, kind: 'round-points' as const, sourceId: 'final:rounding', sourceLabel: 'Final scoring', targetId: 'run-points', beforeChips: chips, afterChips: chips, beforeMultiplier: mult / MULT_SCALE, afterMultiplier: mult / MULT_SCALE, note: `Round chips × multiplier to nearest integer: ${points} points` })];
   const pieceChipTotal = orderedPieces.reduce((sum, p) => sum + p.chips, 0);
   const categoryLevelChips = (level - 1) * category.chipsPerLevel;
-  const frozenPieces = Object.freeze(orderedPieces.map((p) => Object.freeze({ name: p.name, chips: p.chips, ...(p.pieceId ? { pieceId: p.pieceId } : {}), ...(p.square ? { square: p.square } : {}) })));
+  const frozenPieces = Object.freeze(orderedPieces.map((p) => Object.freeze({ name: p.name, chips: p.chips, ...(p.pieceId ? { pieceId: p.pieceId } : {}), ...(p.square ? { square: p.square } : {}), ...(p.scoringModifiersSuppressed ? { scoringModifiersSuppressed: true } : {}) })));
   const categoryTag: Partial<Record<string, CheckTag>> = { 'Direct Check': 'direct', 'Capture Check': 'capture', 'Double Check': 'double', 'Discovered Check': 'discovered', 'Promotion Check': 'promotion', 'Castling Check': 'castling', 'Cross Check': 'cross', 'En Passant Check': 'en-passant' };
   return Object.freeze({ category: category.name, primaryCategory: category.name, tags: Object.freeze([...tags]), secondaryTags: Object.freeze(tags.filter((tag) => tag !== categoryTag[category.name])), level, chips, multiplier: mult / MULT_SCALE, points, total: points, operations: Object.freeze(finalOps), pieceChips: frozenPieces, pieceChipTotal, categoryBaseChips: category.baseChips, categoryLevelChips, captureBonus: Object.freeze({ chips: captureChips, multiplier: captureMultiplier, level: captureLevel }), glassActivations: Object.freeze([...(input.glassActivations ?? [])]), masterCardProgressUpdates: Object.freeze(cards.filter((card) => card.cardId === 'ian-nepomniatchi').flatMap((card) => { const value = nepomniatchiScaling.get(card.id); return value === undefined || value === (card.progress?.kind === 'nepomniatchi-scaling' ? card.progress.additiveMultiplier : 0) ? [] : [{ instanceId: card.id, progress: Object.freeze({ kind: 'nepomniatchi-scaling' as const, additiveMultiplier: value }) }]; })) });
 }

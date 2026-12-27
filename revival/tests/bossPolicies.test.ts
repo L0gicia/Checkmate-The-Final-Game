@@ -23,6 +23,43 @@ function bossRun(id: Parameters<typeof initialBossState>[0], masterCards: AnteRu
 }
 
 describe('owner-confirmed scoring Boss policies', () => {
+  it('applies the selected modifier-suppression Boss only during play and lets Carlsen suppress it', () => {
+    const base = bossRun('viva-la-revolution');
+    const rookId = 'white:r:a1';
+    const army = { ...base.army, pieces: { ...base.army.pieces, [rookId]: { ...base.army.pieces[rookId], editionId: 'glass' as const, auraId: 'laminated' as const, headId: 'red' as const } } };
+    const majorBoss = { ...base, army };
+    const during = scorePlayerCheckForRun(majorBoss, directFen, directMove)!;
+    expect(during.operations.some((operation) => operation.sourceId === `edition:${rookId}`)).toBe(false);
+    expect(during.operations.some((operation) => operation.sourceId.includes('red-retrigger'))).toBe(false);
+    const prep = scorePlayerCheckForRun({ ...majorBoss, phase: 'prep', turn: 'done' }, directFen, directMove)!;
+    expect(prep.operations.some((operation) => operation.sourceId === `edition:${rookId}`)).toBe(true);
+    const nonBoss = scorePlayerCheckForRun({ ...majorBoss, encounterIndex: 0 }, directFen, directMove)!;
+    expect(nonBoss.operations.some((operation) => operation.sourceId === `edition:${rookId}`)).toBe(true);
+    const carlsenBypass = scorePlayerCheckForRun({ ...majorBoss, bossModifiersSuppressed: true, masterCards: [{ id: 'carlsen:held', cardId: 'magnus-carlsen' }] }, directFen, directMove)!;
+    expect(carlsenBypass.operations.some((operation) => operation.sourceId === `edition:${rookId}`)).toBe(true);
+    expect(carlsenBypass.operations.some((operation) => operation.sourceId.includes('red-retrigger'))).toBe(true);
+  });
+
+  it('keeps Purple capture grants and Gold Edition/Head win rewards outside piece scoring suppression', () => {
+    const base = bossRun('viva-la-revolution');
+    const capturedId = 'white:r:a1';
+    const goldId = 'white:r:h1';
+    const boardIds = { ...base.boardIds };
+    delete boardIds.a1;
+    const army = { ...base.army, capturedIds: [capturedId], pieces: {
+      ...base.army.pieces,
+      [capturedId]: { ...base.army.pieces[capturedId], status: 'captured' as const, headId: 'purple' as const },
+      [goldId]: { ...base.army.pieces[goldId], editionId: 'gold' as const, headId: 'gold' as const },
+    } };
+    const run = { ...base, turn: 'engine' as const, score: base.goal, boardIds, army };
+    const cleared = recordEngineOutcome(run, 'live', 'boss:non-scoring-rewards', capturedId);
+    expect(cleared.phase).toBe('cashout');
+    expect(cleared.consumables).toHaveLength(1);
+    expect(cleared.cashOutBreakdown).toMatchObject({ goldEditionBonus: 3, goldHeadBonus: 3 });
+    expect(cleared.army.pieces[capturedId]).toMatchObject({ headId: 'purple', status: 'captured' });
+    expect(cleared.army.pieces[goldId]).toMatchObject({ editionId: 'gold', headId: 'gold', status: 'deployed' });
+  });
+
   it('commits Carlsen suppression at Boss start, bypasses all 11 active modifier paths, persists it, and leaves ordinary controls intact', () => {
     const prepBase = createAnteRun('carlsen-suppression', 'prep');
     const oneCheckBoss: AnteRun = { ...prepBase, encounterIndex: 2, ante: 1, match: 'Boss', goal: bossGoalForEncounter(2, 'the-one-check'),

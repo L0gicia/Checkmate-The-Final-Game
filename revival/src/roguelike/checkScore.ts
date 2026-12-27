@@ -32,6 +32,8 @@ export interface PieceChipInput {
   readonly chips: number;
   readonly pieceId?: string;
   readonly square?: string;
+  /** Internal Boss-policy marker; modifiers remain owned but do not score. */
+  readonly scoringModifiersSuppressed?: boolean;
 }
 
 export interface CheckScoreBreakdown {
@@ -39,7 +41,7 @@ export interface CheckScoreBreakdown {
   readonly level: number;
   readonly categoryBaseChips: number;
   readonly categoryLevelChips: number;
-  readonly pieceChips: readonly { name: string; chips: number; pieceId?: string; square?: string }[];
+  readonly pieceChips: readonly { name: string; chips: number; pieceId?: string; square?: string; scoringModifiersSuppressed?: boolean }[];
   readonly pieceChipTotal: number;
   readonly chips: number;
   readonly multiplier: number;

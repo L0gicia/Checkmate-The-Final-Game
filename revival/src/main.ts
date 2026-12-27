@@ -58,9 +58,11 @@ let prepSelectedId: string | null = null;
 let prepView: 'selection' | 'setup' = 'selection';
 let prepInspectText = '';
 let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
-const devConsumableBench = import.meta.env.DEV && new URLSearchParams(location.search).has('dev-consumable-bench');
-const devFullGameTest = import.meta.env.DEV && !devConsumableBench && new URLSearchParams(location.search).has('dev-full-game-test');
-const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest);
+const startupSearch = new URLSearchParams(location.search);
+const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consumable-bench');
+const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
+const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss'));
+const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview);
 
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
@@ -1211,6 +1213,15 @@ try {
   } else if (import.meta.env.DEV && search.has('dev-preview-prep-identity') && run.seed !== 'dev-prep-identity') {
     devIdentityPreview = true;
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
+    soloGame = createGame(run.encounterStartFen); game = soloGame;
+  } else if (import.meta.env.DEV && (search.has('dev-preview-viva-la-revolution-boss') || search.has('dev-preview-royal-coup-boss'))) {
+    devBossFixture = true;
+    const id = search.has('dev-preview-viva-la-revolution-boss') ? 'viva-la-revolution' as const : 'royal-coup' as const;
+    const base = createAnteRun(`dev-preview:${id}`, 'prep');
+    const position = buildEncounterPosition(base.army, 2, bossOpponentPieces(id, 2));
+    if (!('reason' in position)) run = { ...base, encounterIndex: 2, ante: 1, match: MATCHES[2], goal: encounterAt(2).goal,
+      encounterStartFen: position.fen, boardIds: position.boardIds, boss: initialBossState(id), bossOrdinal: 1,
+      message: `Development-only ${bossById(id)?.name} fixture. Start the actual match and score a legal check to verify selected-Boss piece-modifier suppression.` };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-boss')) {
     const hasStoredRun = [SAVE_KEY, ...SAVE_FALLBACK_KEYS].some((key) => localStorage.getItem(key) !== null);

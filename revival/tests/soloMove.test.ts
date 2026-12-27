@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
 import { applyRunMoveIdentity, beginEncounter, continueCashOut, createAnteRun, recordEngineOutcome, scorePlayerCheckForRun } from '../src/roguelike/anteRun';
-import { initialBossState } from '../src/roguelike/bosses';
+import { bossGoalForEncounter, initialBossState } from '../src/roguelike/bosses';
 import { seededValue } from '../src/roguelike/seeded';
 import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
 import { applyDevTestCommand } from '../src/dev/fullGameTestConsole';
@@ -34,6 +34,106 @@ describe('single solo player move transaction', () => {
     expect(metal).toHaveLength(1);
     expect(metal[0].afterMultiplier / metal[0].beforeMultiplier).toBe(2);
     expect(result?.score?.operations.some((operation) => operation.sourceId.includes('red-retrigger'))).toBe(true);
+  });
+
+  it('suppresses major-piece scoring modifiers during Viva la Revolution while preserving base and Master Card scoring', () => {
+    const fen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
+    const base = createAnteRun('viva-la-revolution-commit');
+    const rookId = 'white:r:a1';
+    const kingId = 'white:k:e1';
+    const boardIds = { a1: rookId, h1: kingId, e8: 'black:2:back:e8' };
+    const rook = { ...base.army.pieces[rookId], editionId: 'glass' as const, auraId: 'laminated' as const, headId: 'red' as const };
+    const run = { ...base, encounterIndex: 2, match: 'Boss' as const, goal: bossGoalForEncounter(2, 'viva-la-revolution'), boss: initialBossState('viva-la-revolution'), encounterStartFen: fen, encounterStartBoardIds: boardIds, boardIds,
+      army: { ...base.army, pieces: { ...base.army.pieces, [rookId]: rook } },
+      masterCards: [{ id: 'praggnanandhaa:owned', cardId: 'praggnanandhaa-r' as const }, { id: 'false-rook:owned', cardId: 'false-rook' as const }, { id: 'aura-polish:owned', cardId: 'aura-polish' as const }] };
+    const game = createGame(fen);
+    const result = commitSoloPlayerMove(run, game, 'a1', 'e1', undefined, 'viva:legal-check')!;
+    expect(result.score?.pieceChips).toContainEqual(expect.objectContaining({ pieceId: rookId, scoringModifiersSuppressed: true }));
+    expect(result.score?.operations.some((op) => op.sourceId.includes('edition:'))).toBe(false);
+    expect(result.score?.operations.some((op) => op.sourceId.includes('aura:'))).toBe(false);
+    expect(result.score?.operations.some((op) => op.sourceId.includes('red-retrigger'))).toBe(false);
+    expect(result.score?.operations.some((op) => op.phase === 'in-hand' && op.targetId === rookId)).toBe(false);
+    expect(result.score?.operations.some((op) => op.sourceId === 'false-rook:owned' && op.kind === 'add-multiplier')).toBe(true);
+    expect(result.score?.operations.some((op) => op.sourceId === 'praggnanandhaa:owned->false-rook:owned' && op.kind === 'add-multiplier')).toBe(true);
+    expect(result.score?.operations.some((op) => op.sourceId === 'aura-polish:owned' && op.kind === 'add-multiplier')).toBe(true);
+    expect(result.run.randomCounters.glass).toBeUndefined();
+    expect(result.run.army.pieces[rookId]).toMatchObject({ editionId: 'glass', auraId: 'laminated', headId: 'red', status: 'deployed' });
+  });
+
+  it('suppresses Queen Edition, Aura, Head, shatter, and Metal scoring during Viva la Revolution', () => {
+    const fen = '4k3/8/8/8/Q7/8/8/K7 w - - 0 1';
+    const base = createAnteRun('viva-queen-commit');
+    const queenId = 'white:q:d1';
+    const run = { ...base, encounterIndex: 2, match: 'Boss' as const, boss: initialBossState('viva-la-revolution'), boardIds: { a4: queenId, a1: 'white:k:e1', e8: 'black:2:back:e8' },
+      army: { ...base.army, pieces: { ...base.army.pieces, [queenId]: { ...base.army.pieces[queenId], editionId: 'glass' as const, auraId: 'rainbow' as const, headId: 'red' as const } } },
+      masterCards: [{ id: 'queen-card:owned', cardId: 'false-queen' as const }] };
+    const result = commitSoloPlayerMove(run, createGame(fen), 'a4', 'e4', undefined, 'viva:queen-check')!;
+    expect(result.score?.category).toBe('Direct Check');
+    expect(result.score?.pieceChips.some((piece) => piece.pieceId === queenId && piece.scoringModifiersSuppressed)).toBe(true);
+    expect(result.score?.operations.some((op) => op.sourceId.startsWith('edition:') || op.sourceId.startsWith('aura:') || op.sourceId.includes('red-retrigger'))).toBe(false);
+    expect(result.score?.operations.some((op) => op.sourceId === 'queen-card:owned' && op.kind === 'add-multiplier')).toBe(true);
+    expect(result.run.randomCounters.glass).toBeUndefined();
+    expect(result.run.army.pieces[queenId]).toMatchObject({ editionId: 'glass', auraId: 'rainbow', headId: 'red' });
+  });
+
+  it('leaves King modifier activations intact while Viva la Revolution suppresses its checking Rook', () => {
+    const fen = '5k2/8/8/8/8/8/8/4K2R w K - 0 1';
+    const base = createAnteRun('viva-king-unaffected');
+    const kingId = 'white:k:e1';
+    const rookId = 'white:r:h1';
+    const boardIds = { e1: kingId, h1: rookId, f8: 'black:2:back:f8' };
+    const run = { ...base, encounterIndex: 2, match: 'Boss' as const, boss: initialBossState('viva-la-revolution'), boardIds,
+      army: { ...base.army, pieces: { ...base.army.pieces, [kingId]: { ...base.army.pieces[kingId], editionId: 'metal' as const, headId: 'red' as const }, [rookId]: { ...base.army.pieces[rookId], editionId: 'glass' as const } } } };
+    const result = commitSoloPlayerMove(run, createGame(fen), 'e1', 'g1', undefined, 'viva:king-castle')!;
+    expect(result.score?.category).toBe('Castling Check');
+    expect(result.score?.pieceChips.some((piece) => piece.pieceId === kingId && piece.scoringModifiersSuppressed)).toBe(false);
+    expect(result.score?.pieceChips.some((piece) => piece.pieceId === rookId && piece.scoringModifiersSuppressed)).toBe(true);
+    expect(result.score?.operations.some((op) => op.phase === 'in-hand' && op.targetId === kingId)).toBe(true);
+    expect(result.score?.operations.some((op) => op.sourceId.includes(`red-retrigger:${kingId}`))).toBe(true);
+    expect(result.score?.operations.some((op) => op.sourceId === `edition:${rookId}`)).toBe(false);
+  });
+
+  it('suppresses Royal Coup modifiers for actual Pawn, Knight, and Bishop checks without suppressing Master Cards', () => {
+    const cases = [
+      { fen: '8/8/3k4/8/4P3/8/8/K7 w - - 0 1', from: 'e4' as const, to: 'e5' as const, id: 'white:p:e2', type: 'p' as const, card: 'false-pawn' as const },
+      { fen: '2k5/8/6N1/8/8/8/8/K7 w - - 0 1', from: 'g6' as const, to: 'e7' as const, id: 'white:n:g1', type: 'n' as const, card: 'false-knight' as const },
+      { fen: '7k/8/8/4B3/8/8/8/K7 w - - 0 1', from: 'e5' as const, to: 'f6' as const, id: 'white:b:f1', type: 'b' as const, card: 'false-bishop' as const },
+    ];
+    for (const [index, item] of cases.entries()) {
+      const base = createAnteRun(`royal-coup-commit:${index}`);
+      const kingId = 'white:k:e1';
+      const blackKingSquare = item.fen.startsWith('2k') ? 'c8' : item.fen.startsWith('7k') ? 'h8' : 'd6';
+      const boardIds = { [item.from]: item.id, a1: kingId, [blackKingSquare]: `black:2:back:${blackKingSquare}` };
+      const original = base.army.pieces[item.id];
+      const run = { ...base, encounterIndex: 2, match: 'Boss' as const, boss: initialBossState('royal-coup'), boardIds,
+        army: { ...base.army, pieces: { ...base.army.pieces, [item.id]: { ...original, type: item.type, editionId: 'glass' as const, auraId: 'laminated' as const, headId: 'red' as const } } },
+        masterCards: [{ id: `${item.card}:owned`, cardId: item.card }, { id: 'aura-polish:owned', cardId: 'aura-polish' as const }] };
+      const result = commitSoloPlayerMove(run, createGame(item.fen), item.from, item.to, undefined, `royal-coup:check:${index}`)!;
+      expect(result.score?.category).toBe('Direct Check');
+      expect(result.score?.pieceChips.some((piece) => piece.pieceId === item.id && piece.scoringModifiersSuppressed)).toBe(true);
+      expect(result.score?.operations.some((op) => op.sourceId.includes('edition:') || op.sourceId.includes('aura:') || op.sourceId.includes('red-retrigger'))).toBe(false);
+      expect(result.score?.operations.some((op) => op.sourceId === `${item.card}:owned` && op.kind === 'add-multiplier')).toBe(true);
+      expect(result.score?.operations.some((op) => op.sourceId === 'aura-polish:owned' && op.kind === 'add-multiplier')).toBe(true);
+      expect(result.run.randomCounters.glass).toBeUndefined();
+      expect(result.run.army.pieces[item.id]).toMatchObject({ editionId: 'glass', auraId: 'laminated', headId: 'red', status: 'deployed' });
+    }
+  });
+
+  it('suppresses Glitched rolls and the Metal in-hand effect for Viva la Revolution without cash or RNG mutation', () => {
+    const fen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
+    const base = createAnteRun('viva-edition-suppression');
+    const rookId = 'white:r:a1';
+    for (const editionId of ['glitched', 'metal', 'ancient'] as const) {
+      const run = { ...base, encounterIndex: 2, match: 'Boss' as const, boss: initialBossState('viva-la-revolution'), boardIds: { a1: rookId, h1: 'white:k:e1', e8: 'black:2:back:e8' }, cash: 9,
+        army: { ...base.army, pieces: { ...base.army.pieces, [rookId]: { ...base.army.pieces[rookId], editionId } } } };
+      const result = commitSoloPlayerMove(run, createGame(fen), 'a1', 'e1', undefined, `viva:${editionId}`)!;
+      expect(result.score?.operations.some((op) => op.sourceLabel.startsWith('Glitched'))).toBe(false);
+      expect(result.score?.operations.some((op) => op.sourceId.startsWith('edition:'))).toBe(false);
+      expect(result.score?.operations.some((op) => op.phase === 'in-hand' && op.targetId === rookId)).toBe(false);
+      expect(result.run.cash).toBe(9);
+      expect(result.run.randomCounters).toEqual({});
+      expect(result.run.army.pieces[rookId].editionId).toBe(editionId);
+    }
   });
 
   it('rolls Glitched cash and multiplier independently on each committed checker activation', () => {
