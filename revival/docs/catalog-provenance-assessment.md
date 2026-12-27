@@ -450,7 +450,7 @@ This owner-reviewed Gemini proposal group is not historical. All eight cards use
 | `lacquer-master` / Lacquer Master | +2 additive multiplier per live White Laminated piece, capped at six pieces. | Counts each exact live White identity once from the post-move board before Glass shatter. |
 | `verdant-grove` / Verdant Grove | +10 chips per live White Natural piece, capped at eight pieces. | Uses the same exact live ID snapshot; captured, recovered, reserve, and absent pieces are excluded. |
 | `mod-collector` / Mod Collector | ×1.75 when at least five distinct live White piece IDs have any supported Edition, Aura, or Head. | Each piece counts once regardless of how many zones it has. If the mapping is incomplete or non-unique, this card no-ops. |
-| `glass-resonance` / Glass Resonance | +25 chips per actual Glass checker activation after Edition and Aura. | It adds no shatter roll. A surviving Red Head may cause the normal second activation. |
+| `glass-resonance` / Crystal Resonance (previously Glass Resonance) | +25 chips per actual Glass checker activation after Edition and Aura. | It adds no shatter roll. A surviving Red Head may cause the normal second activation. |
 | `crimson-echo` / Crimson Echo | +15 chips and +3 additive multiplier only on an actual Red Head retrigger. | No effect on primary activation; if primary Glass shatter prevents the retrigger, there is no Echo. |
 | `polymer-press` / Polymer Press (previously Polycarbonate Shield) | +5 additive multiplier per Plastic checker activation after Edition and Aura. | No cash effect. |
 | `pure-ivory` / Pure Ivory | +20 chips and +3 additive multiplier per participating activation with no Edition, Aura, or Head. | Legacy Tempered modifier IDs count as an Edition and make the activation ineligible. |
@@ -487,3 +487,20 @@ Interest now follows the owner formula, receipts itemize capture cash as already
 ## Owner identity decision — Dec 26, 2026 Central
 
 David’s direct design decision sets the intended Legendary Master Card identities to exactly Magnus Carlsen, Garry Kasparov, Hikaru Nakamura, Javokhir Sindarov, and Viswanathan Anand; Sindarov replaces the historical Jose Capablanca identity. All Rare and Legendary identities are real chess players. Keep the historical source declarations intact as historical evidence. This identity decision does not authorize card effects, eligibility, odds, or new Rare cards. Sindarov’s eventual effect must be distinct and based on verified play style; the historical Capablanca effect is not inherited. Proposed card ideas and separately commissioned art stay outside implementation unless David approves the specific mechanics; the art staging is unchanged.
+
+
+## Owner-reviewed Uncommon positional trial cohort
+
+These seven owner-approved trial proposals use the source Uncommon $6/$3 purchase/sale prices. They do not establish new pack outputs or acquisition policy. U38 retains its stable `glass-resonance` ID and now displays Crystal Resonance, with Glass Resonance retained as a previous-name alias.
+
+| Uncommon ID / name | Exact trial rule | Safety boundary |
+|---|---|---|
+| U34 `two-pigs-on-the-seventh` / Two Pigs on the Seventh | Two or more distinct live White Rooks on rank 7: ×2 multiplier. Exactly one: +4 additive multiplier. | Reads the actual post-move board once per scored check. |
+| U46 `position-matters` / Position Matters (formerly Mirror Opening) | ×1.5 at the rightmost occupied held slot; otherwise +4 multiplier. | A copy executes at the copier's slot; disabled occupied slots retain their position. |
+| U47 `patron-of-the-arts` / Patron of the Arts | +2 additive multiplier per occupied held slot, including itself. | No rarity bonus; disabled occupied slots count. |
+| U51 `apocalypse-prophet` / Apocalypse Prophet | ×1.5 with at least three live White Knights, Bishops, Rooks, or Queens of one type. | Counts only the live post-move board; no two-Queen exception. |
+| U52 `minimalist-army` / Minimalist Army | ×1.5 when the committed encounter-start board had at most eight White pieces including King. | Reads the persisted encounter-start FEN; later captures cannot qualify it. Missing/invalid start context no-ops. |
+| U55 `center-anchor` / Center Anchor (formerly Central Outpost) | +20 chips and ×1.5 if an actual checker is on d4/e4/d5/e5 and a live White Pawn geometrically defends that square. | Uses actual checker squares, not moved-piece participation alone. |
+| U56 `color-complex` / Color Complex (formerly Opposite-Color Chaos) | +5 additive multiplier when both sides retain Bishops, each side's Bishops are internally same-color, and the two sides occupy opposite colors. | Bishopless or mixed-color positions do not qualify. |
+
+All are whole-check effects applied in held order. Copies retain the copier's held-slot position. Legal score transactions, boundary/failure cases, card registry and shop purchase, save/reload, Field Guide, developer console, and provenance are covered.

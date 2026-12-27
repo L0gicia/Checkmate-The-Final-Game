@@ -91,14 +91,21 @@ describe('typed Master Card registry integration', () => {
       ['lacquer-master', 'Lacquer Master', 'Adds 2 multiplier per live White Laminated piece, capped at six pieces.'],
       ['verdant-grove', 'Verdant Grove', 'Adds 10 chips per live White Natural piece, capped at eight pieces.'],
       ['mod-collector', 'Mod Collector', 'Multiplies the scored check by 1.75 when at least five distinct live White piece IDs have any supported Edition, Aura, or Head.'],
-      ['glass-resonance', 'Glass Resonance', 'Adds 25 chips for each actual Glass checker activation after Edition and Aura effects; it does not add or alter shatter rolls.'],
+      ['glass-resonance', 'Crystal Resonance', 'Adds 25 chips for each actual Glass checker activation after Edition and Aura effects; it does not add or alter shatter rolls.'],
       ['crimson-echo', 'Crimson Echo', 'On an actual Red Head retrigger only, adds 15 chips and 3 multiplier.'],
       ['polymer-press', 'Polymer Press', 'Adds 5 multiplier for each Plastic checker activation after Edition and Aura effects.'],
       ['pure-ivory', 'Pure Ivory', 'Adds 20 chips and 3 multiplier per participating activation with no Edition, Aura, or Head; legacy Tempered counts as modified.'],
       ['layered-craft', 'Layered Craft', 'Multiplies each participating activation by 1.25 when it has at least two distinct supported modifier zones: Edition, Aura, and Head.'],
+      ['two-pigs-on-the-seventh', 'Two Pigs on the Seventh', 'Once per scored check, two or more distinct live White Rooks on rank 7 multiply the multiplier by 2; exactly one adds 4 multiplier.'],
+      ['position-matters', 'Position Matters', 'Multiplies by 1.5 when this activation occupies the rightmost occupied held slot; otherwise adds 4 multiplier. A copier uses its own held slot.'],
+      ['patron-of-the-arts', 'Patron of the Arts', 'Adds 2 multiplier per occupied held Master Card slot, including this card; no rarity bonus.'],
+      ['apocalypse-prophet', 'Apocalypse Prophet', 'Multiplies by 1.5 once per scored check when at least three live White Knights, Bishops, Rooks, or Queens share a type.'],
+      ['minimalist-army', 'Minimalist Army', 'Multiplies by 1.5 when the committed encounter-start board had at most eight White pieces, including the King.'],
+      ['center-anchor', 'Center Anchor', 'Adds 20 chips and multiplies by 1.5 once when an actual checking piece occupies d4, e4, d5, or e5 and a live White Pawn geometrically defends that square.'],
+      ['color-complex', 'Color Complex', 'Adds 5 multiplier when both sides have Bishops, all live White Bishops share one square color, and all live Black Bishops occupy the opposite color.'],
     ] as const;
     const guide = buildFieldGuideEntries();
-    const uncommon = new Set(['overtime', 'battery-alignment', 'crossfire', 'en-passant-specialist', 'twin-notation', 'golden-ledger', 'empty-throne', 'consumable-hoarder', 'high-roller', 'boss-slayer', 'open-file-highway', 'long-diagonal', 'kings-march', 'pawn-storm', 'lacquer-master', 'verdant-grove', 'mod-collector', 'glass-resonance', 'crimson-echo', 'polymer-press', 'pure-ivory', 'layered-craft']);
+    const uncommon = new Set(['overtime', 'battery-alignment', 'crossfire', 'en-passant-specialist', 'twin-notation', 'golden-ledger', 'empty-throne', 'consumable-hoarder', 'high-roller', 'boss-slayer', 'open-file-highway', 'long-diagonal', 'kings-march', 'pawn-storm', 'lacquer-master', 'verdant-grove', 'mod-collector', 'glass-resonance', 'crimson-echo', 'polymer-press', 'pure-ivory', 'layered-craft', 'two-pigs-on-the-seventh', 'position-matters', 'patron-of-the-arts', 'apocalypse-prophet', 'minimalist-army', 'center-anchor', 'color-complex']);
     for (const [id, name, description] of cards) {
       const definition = MASTER_CARD_REGISTRY[id];
       const price = uncommon.has(id) ? 6 : 4;

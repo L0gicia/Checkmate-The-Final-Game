@@ -423,6 +423,89 @@ describe('typed attributed scoring engine', () => {
     expect(twoZones.score?.operations.find((op) => op.sourceId === 'layered:owned' && op.kind === 'multiply-multiplier')?.afterMultiplier).toBeCloseTo((twoZones.score?.operations.find((op) => op.sourceId === 'layered:owned' && op.kind === 'multiply-multiplier')?.beforeMultiplier ?? 0) * 1.25);
   });
 
+  it('scores seven reviewed positional Uncommons at their exact thresholds and fail-closed conditions', () => {
+    const score = (cardId: string, boardPosition: NonNullable<Parameters<typeof calculateCheckScore>[0]['boardPosition']>, masterCards = [{ id: `held:${cardId}`, cardId: cardId as never }], encounterStartWhitePieceCount?: number) => calculateCheckScore({
+      category: category('Direct Check'), tags: ['direct'], level: 1,
+      pieces: [{ name: 'Rook checker', type: 'r', pieceId: 'rook:checker', square: 'e7', chips: 4 }],
+      masterCards, boardPosition, encounterStartWhitePieceCount,
+    });
+    const board = (whitePieces: { square: Square; type: 'p'|'n'|'b'|'r'|'q'|'k' }[], blackPieces: { square: Square; type: 'p'|'n'|'b'|'r'|'q'|'k' }[] = [{ square: 'e8', type: 'k' }], actualCheckers: { square: Square; type: 'p'|'n'|'b'|'r'|'q'|'k' }[] = [{ square: 'e7', type: 'r' }]) => ({
+      movedPieceSquare: 'e7' as Square, movedPieceType: 'r' as const, blackKingSquare: 'e8' as Square,
+      actualCheckers, whitePieces, blackPieces,
+    });
+    const rookRanks = board([{ square: 'a7', type: 'r' }, { square: 'c7', type: 'r' }, { square: 'e7', type: 'r' }]);
+    expect(score('two-pigs-on-the-seventh', rookRanks).operations.find((op) => op.sourceId === 'held:two-pigs-on-the-seventh')).toMatchObject({ kind: 'multiply-multiplier', afterMultiplier: 2 });
+    expect(score('two-pigs-on-the-seventh', board([{ square: 'a7', type: 'r' }])).operations.find((op) => op.sourceId === 'held:two-pigs-on-the-seventh')).toMatchObject({ kind: 'add-multiplier', afterMultiplier: 5 });
+    expect(score('two-pigs-on-the-seventh', board([{ square: 'a6', type: 'r' }])).operations.some((op) => op.sourceId === 'held:two-pigs-on-the-seventh')).toBe(false);
+
+    const centerAndGuard = board([{ square: 'e4', type: 'r' }, { square: 'd3', type: 'p' }], [{ square: 'e8', type: 'k' }], [{ square: 'e4', type: 'r' }]);
+    expect(score('center-anchor', centerAndGuard).operations.filter((op) => op.sourceId === 'held:center-anchor').map((op) => op.kind)).toEqual(['add-chips', 'multiply-multiplier']);
+    expect(score('center-anchor', board([{ square: 'e4', type: 'r' }], [{ square: 'e8', type: 'k' }], [{ square: 'e4', type: 'r' }])).operations.some((op) => op.sourceId === 'held:center-anchor')).toBe(false);
+    const opposite = board([{ square: 'c1', type: 'b' }], [{ square: 'e8', type: 'k' }, { square: 'a8', type: 'b' }]);
+    expect(score('color-complex', opposite).operations.find((op) => op.sourceId === 'held:color-complex')).toMatchObject({ kind: 'add-multiplier', afterMultiplier: 6 });
+    expect(score('color-complex', board([{ square: 'c1', type: 'b' }])).operations.some((op) => op.sourceId === 'held:color-complex')).toBe(false);
+    expect(score('color-complex', board([{ square: 'c1', type: 'b' }], [{ square: 'e8', type: 'k' }, { square: 'e6', type: 'b' }, { square: 'f8', type: 'b' }])).operations.some((op) => op.sourceId === 'held:color-complex')).toBe(false);
+
+    const threeKinds = board([{ square: 'a2', type: 'n' }, { square: 'b2', type: 'n' }, { square: 'c2', type: 'n' }]);
+    expect(score('apocalypse-prophet', threeKinds).operations.find((op) => op.sourceId === 'held:apocalypse-prophet')).toMatchObject({ kind: 'multiply-multiplier', afterMultiplier: 1.5 });
+    expect(score('apocalypse-prophet', board([{ square: 'a2', type: 'n' }, { square: 'b2', type: 'b' }, { square: 'c2', type: 'r' }])).operations.some((op) => op.sourceId === 'held:apocalypse-prophet')).toBe(false);
+    expect(score('minimalist-army', board([{ square: 'a2', type: 'r' }]), undefined, 8).operations.find((op) => op.sourceId === 'held:minimalist-army')).toMatchObject({ kind: 'multiply-multiplier', afterMultiplier: 1.5 });
+    expect(score('minimalist-army', board([{ square: 'a2', type: 'r' }]), undefined, 9).operations.some((op) => op.sourceId === 'held:minimalist-army')).toBe(false);
+  });
+
+  it('uses each occupied card slot for Position Matters, including copier and disabled positions', () => {
+    const input = { category: category('Direct Check'), tags: ['direct'] as const, level: 1, pieces: [{ name: 'Rook', type: 'r' as const, pieceId: 'r', square: 'e7' as Square, chips: 0 }] };
+    const rightmost = calculateCheckScore({ ...input, masterCards: [{ id: 'middle', cardId: 'tempo' as never }, { id: 'position', cardId: 'position-matters' as never }] });
+    expect(rightmost.operations.find((op) => op.sourceId === 'position')).toMatchObject({ kind: 'multiply-multiplier', afterMultiplier: 6 });
+    const withDisabledRightmost = calculateCheckScore({ ...input, masterCards: [{ id: 'position', cardId: 'position-matters' as never }, { id: 'disabled', cardId: 'tempo' as never, disabled: true }] });
+    expect(withDisabledRightmost.operations.find((op) => op.sourceId === 'position')).toMatchObject({ kind: 'add-multiplier', afterMultiplier: 5 });
+    const copied = calculateCheckScore({ ...input, masterCards: [{ id: 'position', cardId: 'position-matters' as never }, { id: 'middle', cardId: 'tempo' as never }, { id: 'copy', cardId: 'judit-polgar' as never }] });
+    expect(copied.operations.find((op) => op.sourceId === 'position')).toMatchObject({ kind: 'add-multiplier', afterMultiplier: 5 });
+    expect(copied.operations.find((op) => op.sourceId === 'copy->position')).toMatchObject({ kind: 'multiply-multiplier', afterMultiplier: 12 });
+  });
+
+  it('applies Patron of the Arts per occupied slot and preserves the encounter-start board snapshot', () => {
+    const input = { category: category('Direct Check'), tags: ['direct'] as const, level: 1, pieces: [] as const };
+    const patron = calculateCheckScore({ ...input, masterCards: [{ id: 'patron', cardId: 'patron-of-the-arts' as never }, { id: 'disabled', cardId: 'tempo' as never, disabled: true }] });
+    expect(patron.operations.find((op) => op.sourceId === 'patron')).toMatchObject({ kind: 'add-multiplier', afterMultiplier: 5 });
+    const one = calculateCheckScore({ ...input, masterCards: [{ id: 'patron', cardId: 'patron-of-the-arts' as never }] });
+    expect(one.operations.find((op) => op.sourceId === 'patron')).toMatchObject({ afterMultiplier: 3 });
+  });
+
+  it('routes the positional cohort through legal checks and reads Minimalist Army from the encounter-start FEN', () => {
+    const oneRook = scorePlayerCheck('4k3/8/8/8/8/8/4R3/R3K3 w - - 0 1', { from: 'e2', to: 'e7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'pigs', cardId: 'two-pigs-on-the-seventh' as never }]);
+    expect(oneRook?.category).toBe('Direct Check');
+    expect(oneRook?.operations.find((op) => op.sourceId === 'pigs')).toMatchObject({ kind: 'add-multiplier', afterMultiplier: 5 });
+    const twoRooks = scorePlayerCheck('4k3/R7/8/8/8/8/4R3/4K3 w - - 0 1', { from: 'e2', to: 'e7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'pigs', cardId: 'two-pigs-on-the-seventh' as never }]);
+    expect(twoRooks?.category).toBe('Singly Disambiguated Check');
+    expect(twoRooks?.operations.find((op) => op.sourceId === 'pigs')).toMatchObject({ kind: 'multiply-multiplier', afterMultiplier: 28 });
+
+    const center = scorePlayerCheck('4k3/8/8/8/8/3P4/8/K3R3 w - - 0 1', { from: 'e1', to: 'e4' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'anchor', cardId: 'center-anchor' as never }]);
+    expect(center?.category).toBe('Direct Check');
+    expect(center?.operations.find((op) => op.sourceId === 'anchor')).toMatchObject({ kind: 'add-chips', afterChips: expect.any(Number) });
+    expect(center?.operations.filter((op) => op.sourceId === 'anchor').map((op) => op.kind)).toEqual(['add-chips', 'multiply-multiplier']);
+    const apocalypse = scorePlayerCheck('4k3/8/N7/8/8/8/NN6/7K w - - 0 1', { from: 'a6', to: 'c7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'apocalypse', cardId: 'apocalypse-prophet' as never }]);
+    expect(apocalypse?.category).toBe('Direct Check');
+    expect(apocalypse?.operations.find((op) => op.sourceId === 'apocalypse')).toMatchObject({ kind: 'multiply-multiplier', afterMultiplier: 1.5 });
+    const oppositeColorBishops = scorePlayerCheck('b3k3/8/8/8/8/8/4R3/2B1K3 w - - 0 1', { from: 'e2', to: 'e7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'complex', cardId: 'color-complex' as never }]);
+    expect(oppositeColorBishops?.category).toBe('Direct Check');
+    expect(oppositeColorBishops?.operations.find((op) => op.sourceId === 'complex')).toMatchObject({ kind: 'add-multiplier', afterMultiplier: 6 });
+
+    const smallRun = { ...createAnteRun('minimalist-small'), masterCards: [{ id: 'minimalist', cardId: 'minimalist-army' as never }], encounterStartFen: '4k3/8/8/8/8/8/PPPPPP2/R3K3 w - - 0 1' };
+    const small = scorePlayerCheckForRun(smallRun, '4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' });
+    expect(small?.operations.find((op) => op.sourceId === 'minimalist')).toMatchObject({ kind: 'multiply-multiplier', afterMultiplier: 1.5 });
+    const largeRun = { ...smallRun, encounterStartFen: '4k3/8/8/8/8/8/PPPPPPP1/R3K3 w - - 0 1' };
+    const large = scorePlayerCheckForRun(largeRun, '4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' });
+    expect(large?.operations.some((op) => op.sourceId === 'minimalist')).toBe(false);
+    const unknownStart = scorePlayerCheckForRun({ ...smallRun, encounterStartFen: 'unavailable' }, '4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' });
+    expect(unknownStart?.operations.some((op) => op.sourceId === 'minimalist')).toBe(false);
+  });
+
   it('copies whole-check effects once in their phase while preserving disabled slots and blocking cycles', () => {
     const card = (id: string, cardId: string, disabled = false) => ({ id, cardId: cardId as never, ...(disabled ? { disabled: true } : {}) });
     const copy = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [
