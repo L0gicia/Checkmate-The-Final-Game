@@ -337,7 +337,7 @@ export type PrimaryCategorySelector = (categories: readonly CheckCategory[]) => 
 export const highestUnupgradedBaseProduct: PrimaryCategorySelector = (categories) => [...categories].sort((a, b) => CHECK_CATEGORIES.indexOf(b) - CHECK_CATEGORIES.indexOf(a))[0];
 export const overlapPolicyDescription = 'Default, configurable policy: overlapping tags select the category with the highest level-1 (unupgraded) base chips × multiplier; only after selection does its purchased level apply. Cross Check is a tag; an en-passant Cross Check keeps both tags and En Passant wins the default product comparison.';
 
-export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean }[], whiteMoveNumber?: number, checkingMoveNumber?: number, preMoveCash?: number, preMoveConsumableCount?: number, previousCheckingWhiteMoveNumber?: number | null, whiteCheckHistoryComplete = false, checksLeft?: number, bossEncounter = false, encounterStartWhitePieceCount?: number, eventState?: { castledEarlier: boolean | null; promotedWhitePieceIds: readonly string[] | null }): CheckScoreBreakdown | null {
+export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean }[], whiteMoveNumber?: number, checkingMoveNumber?: number, preMoveCash?: number, preMoveConsumableCount?: number, previousCheckingWhiteMoveNumber?: number | null, whiteCheckHistoryComplete = false, checksLeft?: number, bossEncounter = false, encounterStartWhitePieceCount?: number, eventState?: { castledEarlier: boolean | null; promotedWhitePieceIds: readonly string[] | null }, laskerActivationContext?: { readonly seed: string; readonly transactionKey: string }): CheckScoreBreakdown | null {
   const classified = classifyCheckMove(beforeFen, move);
   if (classified.status !== 'check') return null;
   const categories = classified.tags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoryForTag[tag])).filter((category): category is CheckCategory => !!category);
@@ -410,7 +410,7 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
     promotionMove: classified.move.flags.includes('p'), promotedPieceIds: eventState?.promotedWhitePieceIds ?? null,
     currentPromotionPieceId: classified.move.flags.includes('p') ? movingId : undefined,
     ...(preMoveCash !== undefined ? { preMoveCash } : {}), ...(preMoveConsumableCount !== undefined ? { preMoveConsumableCount } : {}),
-    ...(glassActivations !== undefined ? { glassActivations } : {}), ...(encounterStartWhitePieceCount !== undefined ? { encounterStartWhitePieceCount } : {}) });
+    ...(glassActivations !== undefined ? { glassActivations } : {}), ...(encounterStartWhitePieceCount !== undefined ? { encounterStartWhitePieceCount } : {}), ...(laskerActivationContext ? { laskerActivationContext } : {}) });
 }
 
 /** Score a legal check with only the currently revealed Boss's approved policy. */
@@ -442,7 +442,8 @@ export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { 
   return scorePlayerCheck(beforeFen, move, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight,
     run.army, scoreBoardIds, cards, selectCategory, glassActivations, currentWhiteMoveNumber, currentCheckingMoveNumber, run.cash, run.consumables.length,
     run.lastCheckingWhiteMoveNumber, run.whiteCheckHistoryComplete, run.checksLeft, run.encounterIndex % 3 === 2, encounterStartWhitePieceCount,
-    { castledEarlier: run.castledThisEncounter, promotedWhitePieceIds: run.promotedWhitePieceIds });
+    { castledEarlier: run.castledThisEncounter, promotedWhitePieceIds: run.promotedWhitePieceIds },
+    { seed: run.seed, transactionKey: `${run.encounterIndex}:${run.movesLeft}:${beforeFen}:${move.from}${move.to}${move.promotion ?? '-'}` });
 }
 
 function shuffleBossMasterCards(seed: string, counters: AnteRun['randomCounters'], cards: readonly MasterCardInstance[]) {

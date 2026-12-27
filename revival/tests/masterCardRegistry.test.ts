@@ -42,6 +42,29 @@ describe('typed Master Card registry integration', () => {
     expect(guide.find((entry) => entry.id === 'master-bobby-fischer')?.timing).toContain('both square colors');
   });
 
+  it('registers the source-plus-reviewed Rare follow-up with exact pricing and stable save identities', () => {
+    const ids = ['tigran-petrosian', 'boris-spassky', 'emanuel-lasker', 'fabiano-caruana', 'alireza-firouzja'] as const;
+    const guide = buildFieldGuideEntries();
+    for (const cardId of ids) {
+      const definition = MASTER_CARD_REGISTRY[cardId];
+      expect(definition).toMatchObject({ rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, packEligible: false, copyEligible: true, status: 'eligible' });
+      const offer = SHOP_OFFERS.find((candidate) => candidate.id === cardId)!;
+      const shop = { ...createAnteRun(`rare-followup:${cardId}`, 'prep'), phase: 'shop' as const, cash: 10, offers: [offer] };
+      const purchased = purchaseShopOffer(shop, offer.id);
+      expect(purchased).toMatchObject({ cash: 0, masterCards: [{ cardId, id: expect.stringContaining(cardId) }] });
+      const save = createSave({ ...purchased, phase: 'prep' as const, offers: [] }, createGame(purchased.encounterStartFen));
+      const restored = readSave(serializeSave(save));
+      expect(restored.kind).toBe('valid');
+      if (restored.kind === 'valid') expect(restored.value.run.masterCards).toEqual(purchased.masterCards);
+      expect(guide.find((entry) => entry.id === `master-${cardId}`)).toMatchObject({ name: definition.name, status: 'live', risk: expect.stringContaining('Buy $10; sell exact instance for $5.') });
+    }
+    expect(guide.find((entry) => entry.id === 'master-tigran-petrosian')?.timing).toContain('White Rook or Queen activation');
+    expect(guide.find((entry) => entry.id === 'master-boris-spassky')?.timing).toContain('White Rook or Queen activation');
+    expect(guide.find((entry) => entry.id === 'master-emanuel-lasker')?.timing).toContain('transaction-keyed seeded integer 0–24');
+    expect(guide.find((entry) => entry.id === 'master-fabiano-caruana')?.timing).toContain('selected primary level');
+    expect(guide.find((entry) => entry.id === 'master-alireza-firouzja')?.timing).toContain('actual checker');
+  });
+
   it('integrates owner-reviewed Common and Uncommon trial cards through registry, shop, save and guide', () => {
     const cards = [
       ['tempo', 'Tempo', 'Adds 3 multiplier once per scored check.'],

@@ -185,6 +185,76 @@ describe('typed attributed scoring engine', () => {
     ]);
   });
 
+  it('applies Petrosian and Spassky to participating major-piece activations, including Red Head and moved-piece participation', () => {
+    const baseArmy = createInitialArmy();
+    const rook = Object.values(baseArmy.pieces).find((piece) => piece.type === 'r')!;
+    const bishop = Object.values(baseArmy.pieces).find((piece) => piece.type === 'b')!;
+    const redArmy = { ...baseArmy, pieces: { ...baseArmy.pieces, [rook.id]: { ...rook, headId: 'red' as const } } };
+    const boardIds = { c6: rook.id, a4: bishop.id };
+    const score = scorePlayerCheck('4k3/8/2R5/8/B7/8/8/7K w - - 0 1', { from: 'c6', to: 'c7' }, {}, 0, 0, redArmy, boardIds,
+      [{ id: 'petrosian', cardId: 'tigran-petrosian' }, { id: 'spassky', cardId: 'boris-spassky' }]);
+    expect(score?.category).toBe('Discovered Check');
+    const petrosian = score?.operations.filter((operation) => operation.sourceId.startsWith('petrosian')) ?? [];
+    const spassky = score?.operations.filter((operation) => operation.sourceId.startsWith('spassky')) ?? [];
+    expect(petrosian.map((operation) => [operation.kind, operation.afterMultiplier - operation.beforeMultiplier, operation.note.includes('Red Head retrigger')])).toEqual([
+      ['add-multiplier', 5, false], ['add-multiplier', 5, true],
+    ]);
+    expect(spassky.map((operation) => [operation.kind, operation.afterChips - operation.beforeChips, operation.note.includes('Red Head retrigger')])).toEqual([
+      ['add-chips', 25, false], ['add-chips', 25, true],
+    ]);
+    const queenCheck = scorePlayerCheck('4k3/8/8/8/8/8/8/K2Q4 w - - 0 1', { from: 'd1', to: 'e2' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'petrosian:q', cardId: 'tigran-petrosian' }, { id: 'spassky:q', cardId: 'boris-spassky' }]);
+    expect(queenCheck?.operations.filter((operation) => operation.sourceId === 'petrosian:q').map((operation) => operation.afterMultiplier - operation.beforeMultiplier)).toEqual([5]);
+    expect(queenCheck?.operations.filter((operation) => operation.sourceId === 'spassky:q').map((operation) => operation.afterChips - operation.beforeChips)).toEqual([25]);
+  });
+
+  it('uses primary level for Deep Preparation and actual attackers for Flank Attack', () => {
+    const deepPreparation = [{ id: 'caruana', cardId: 'fabiano-caruana' as const }];
+    const capped = scorePlayerCheck('4k3/8/8/8/8/8/R7/7K w - - 0 1', { from: 'a2', to: 'e2' }, { 'Direct Check': 20, 'Capture Bonus': 7 }, 0, 0, undefined, undefined, deepPreparation);
+    expect(capped?.category).toBe('Direct Check');
+    expect(capped?.operations.filter((operation) => operation.sourceId === 'caruana').map((operation) => [operation.kind, operation.afterChips - operation.beforeChips, operation.beforeMultiplier, operation.afterMultiplier])).toEqual([
+      ['add-chips', 25, 20, 20], ['multiply-multiplier', 0, 20, 60],
+    ]);
+    const flank = [{ id: 'firouzja', cardId: 'alireza-firouzja' as const }];
+    const flankCheck = scorePlayerCheck('4k3/8/6R1/8/8/8/8/7K w - - 0 1', { from: 'g6', to: 'g8' }, {}, 0, 0, undefined, undefined, flank);
+    expect(flankCheck?.operations.find((operation) => operation.sourceId === 'firouzja')).toMatchObject({ kind: 'multiply-multiplier', note: expect.stringContaining('actual checking piece') });
+    const discovered = scorePlayerCheck('4k3/8/8/4N3/8/8/8/K3R3 w - - 0 1', { from: 'e5', to: 'g6' }, {}, 0, 0, undefined, undefined, flank);
+    expect(discovered?.category).toBe('Discovered Check');
+    expect(discovered?.operations.some((operation) => operation.sourceId === 'firouzja')).toBeFalsy();
+  });
+
+  it('keeps Lasker rolls seeded, per activation, replay-stable and safe through Red Head, Glass, and copy passes', () => {
+    const base = { category: category('Direct Check'), tags: ['direct'] as const, level: 1,
+      pieces: [{ name: 'Rook', type: 'r' as const, pieceId: 'rook:glass-red', square: 'e2' as const, chips: 5, editionId: 'glass' as const, headId: 'red' as const }],
+      laskerActivationContext: { seed: 'lasker-seed', transactionKey: 'encounter:2:move:17:fen-and-move' } };
+    const cards = [{ id: 'copy:lasker', cardId: 'praggnanandhaa-r' as const }, { id: 'lasker:owned', cardId: 'emanuel-lasker' as const }];
+    const first = calculateCheckScore({ ...base, masterCards: cards });
+    const replay = calculateCheckScore({ ...base, masterCards: cards });
+    const withGlassTransactions = calculateCheckScore({ ...base, masterCards: cards, glassActivations: [
+      { pieceId: 'rook:glass-red', activationIndex: 1, shattered: false },
+      { pieceId: 'rook:glass-red', activationIndex: 2, shattered: false },
+    ] });
+    const rollOps = (result: typeof first) => result.operations.filter((operation) => operation.sourceLabel === 'Emanuel Lasker');
+    expect(rollOps(first)).toHaveLength(4);
+    expect(rollOps(first).map((operation) => operation.afterMultiplier - operation.beforeMultiplier)).toEqual(
+      rollOps(replay).map((operation) => operation.afterMultiplier - operation.beforeMultiplier));
+    expect(rollOps(first).map((operation) => operation.afterMultiplier - operation.beforeMultiplier)).toEqual(
+      rollOps(withGlassTransactions).map((operation) => operation.afterMultiplier - operation.beforeMultiplier));
+    expect(rollOps(first).filter((operation) => operation.sourceId.startsWith('copy:lasker->'))).toHaveLength(2);
+    expect(rollOps(first).map((operation) => operation.afterMultiplier - operation.beforeMultiplier).every((amount) => amount >= 0 && amount <= 24)).toBe(true);
+    expect(new Set(rollOps(first).map((operation) => operation.sourceId)).size).toBe(4);
+    expect(rollOps(first).some((operation) => operation.sourceId.includes(':red-retrigger:'))).toBe(true);
+    const unseeded = calculateCheckScore({ category: base.category, tags: base.tags, level: 1, pieces: base.pieces, masterCards: [{ id: 'lasker:owned', cardId: 'emanuel-lasker' }] });
+    expect(rollOps(unseeded)).toHaveLength(0);
+    const disabled = calculateCheckScore({ ...base, masterCards: [{ id: 'lasker:disabled', cardId: 'emanuel-lasker', disabled: true }] });
+    expect(rollOps(disabled)).toHaveLength(0);
+    const run = { ...createAnteRun('lasker-run', 'prep'), masterCards: [{ id: 'lasker:run', cardId: 'emanuel-lasker' as const }] };
+    const firstRunScore = scorePlayerCheckForRun(run, '4k3/8/8/8/8/8/R7/7K w - - 0 1', { from: 'a2', to: 'e2' });
+    const replayRunScore = scorePlayerCheckForRun(run, '4k3/8/8/8/8/8/R7/7K w - - 0 1', { from: 'a2', to: 'e2' });
+    expect(firstRunScore?.operations.filter((operation) => operation.sourceLabel === 'Emanuel Lasker')).toEqual(replayRunScore?.operations.filter((operation) => operation.sourceLabel === 'Emanuel Lasker'));
+    expect(run.randomCounters).toEqual({});
+  });
+
   it('matches whole-check cards only to the primary category and capture state', () => {
     const ids = ['direct-pressure', 'hidden-blade', 'twin-strike', 'captured-spoils', 'quiet-check'] as const;
     const cards = ids.map((cardId) => ({ id: `owned:${cardId}`, cardId }));
