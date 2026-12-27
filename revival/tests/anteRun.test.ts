@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, eligiblePackConsumables, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, selectHierarchicalOffer,
-  beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, leaveShop, offerRarity, purchaseShopOffer, shopOfferBlockReason, packOfferBlockReason, reorderMasterCard, sellMasterCard, skipBlind,
+  beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, chooseMasterPackCards, continueCashOut, createAnteRun, leaveShop, offerRarity, purchaseShopOffer, shopOfferBlockReason, packOfferBlockReason, reorderMasterCard, sellMasterCard, skipBlind,
   recordEngineOutcome, recordPlayerMove, rerollShop, shopRerollCost, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable, consumableUseReason, repositionRunPiece,
   type AnteRun, type Consumable,
 } from '../src/roguelike/anteRun';
@@ -367,7 +367,9 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(stale).toMatchObject({ cash: shop.cash, packSlots: shop.packSlots, randomCounters: shop.randomCounters });
     expect(stale.message).toContain('no longer available');
     expect(choosePackConsumable(bought, 'stale-id', null)).toBe(bought);
-    const skipped = choosePackConsumable(bought, id, null);
+    const skipped = bought.packSlots[0].family === 'master-cards'
+      ? chooseMasterPackCards(bought, id, [])
+      : choosePackConsumable(bought, id, null);
     expect(skipped).toMatchObject({ phase: 'shop', packOfferId: id, packOfferSold: true, cash: bought.cash, consumables: [] });
     expect(buyPack(skipped, id)).toMatchObject({ cash: skipped.cash, packSlots: skipped.packSlots, randomCounters: skipped.randomCounters });
     const rerolled = rerollShop(skipped);
@@ -385,10 +387,14 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const second = rerolled.packSlots[1];
     const opened = buyPack(rerolled, second.id);
     expect(opened.cash).toBe(rerolled.cash - second.price);
-    expect(opened.packSlots[1]).toMatchObject({ id: second.id, family: second.family, status: 'open', offers: opened.packOffers });
+    expect(opened.packSlots[1]).toMatchObject(second.family === 'master-cards'
+      ? { id: second.id, family: second.family, status: 'open', masterOffers: opened.packMasterOffers }
+      : { id: second.id, family: second.family, status: 'open', offers: opened.packOffers });
     expect(opened.activePackId).toBe(second.id);
     expect(buyPack(opened, shop.packSlots[0].id)).toMatchObject({ cash: opened.cash, packSlots: opened.packSlots, randomCounters: opened.randomCounters });
-    const skipped = choosePackConsumable(opened, second.id, null);
+    const skipped = second.family === 'master-cards'
+      ? chooseMasterPackCards(opened, second.id, [])
+      : choosePackConsumable(opened, second.id, null);
     expect(skipped.cash).toBe(opened.cash);
     expect(skipped.packSlots[1]).toMatchObject({ id: second.id, status: 'sold', choice: null });
     expect(buyPack(skipped, second.id)).toMatchObject({ cash: skipped.cash, packSlots: skipped.packSlots, randomCounters: skipped.randomCounters });
@@ -401,9 +407,10 @@ describe('Small → Big → Boss run and shop transactions', () => {
   it('generates only source-named typed pack families and records prototype substitutions as blocked', () => {
     const fromSeed = (seed: string) => continueCashOut(engineReply({ ...createAnteRun(seed), score: encounterAt(0).goal }));
     const allFamilies = new Set(Array.from({ length: 100 }, (_, index) => fromSeed(`family-seed-${index}`).packSlots.map((slot) => slot.family)).flat());
-    expect(allFamilies).toEqual(new Set(['chessvolution', 'chaturanga', 'cards-of-chess']));
+    expect(allFamilies).toEqual(new Set(['chessvolution', 'chaturanga', 'cards-of-chess', 'master-cards']));
     expect(fromSeed('same-family-seed').packSlots).toEqual(fromSeed('same-family-seed').packSlots);
     for (const [family, pack] of Object.entries(PACK_FAMILY_DEFINITIONS)) {
+      if (family === 'master-cards') { expect(pack.reveals).toEqual([]); continue; }
       expect(pack.reveals.length).toBeGreaterThan(0);
       for (const pair of pack.reveals) for (const item of pair) expect(item.startsWith(`${family === 'cards-of-chess' ? 'Cards of Chess' : family[0].toUpperCase() + family.slice(1)}:`)).toBe(true);
     }
@@ -590,15 +597,23 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const packed = buyPack(shop, shop.packOfferId);
     expect(packed.phase).toBe('pack');
     expect(packed.cash).toBe(shop.cash - packed.packSlots[0].price);
-    expect(packed.packOffers).toHaveLength(({ normal: 3, jumbo: 5, mega: 5 } as const)[packed.packSlots[0].sizeId as 'normal' | 'jumbo' | 'mega']);
+    const offerCount = ({ normal: 3, jumbo: 5, mega: 5 } as const)[packed.packSlots[0].sizeId as 'normal' | 'jumbo' | 'mega'];
     const chooseCount = ({ normal: 1, jumbo: 1, mega: 2 } as const)[packed.packSlots[0].sizeId as 'normal' | 'jumbo' | 'mega'];
-    const chosenCards = packed.packOffers.slice(0, chooseCount);
-    const chosen = choosePackConsumables(packed, packed.packOfferId, chosenCards);
-    expect(chosen).toMatchObject({ phase: 'shop', consumables: chosenCards, packOfferSold: true });
-    expect(chosen.consumables).toEqual(chosenCards);
-    expect(choosePackConsumables(packed, packed.packOfferId, [])).toMatchObject({ phase: 'shop', consumables: [], packOfferSold: true });
+    if (packed.packSlots[0].family === 'master-cards') {
+      expect(packed.packMasterOffers).toHaveLength(offerCount);
+      const selected = [...packed.packMasterOffers.filter((item, index, all) => all.findIndex((candidate) => candidate.cardId === item.cardId) === index)].slice(0, chooseCount);
+      const chosen = chooseMasterPackCards(packed, packed.packOfferId, selected);
+      expect(chosen).toMatchObject({ phase: 'shop', packOfferSold: true, masterCards: selected.map((item) => ({ cardId: item.cardId })) });
+    } else {
+      expect(packed.packOffers).toHaveLength(offerCount);
+      const chosenCards = packed.packOffers.slice(0, chooseCount);
+      const chosen = choosePackConsumables(packed, packed.packOfferId, chosenCards);
+      expect(chosen).toMatchObject({ phase: 'shop', consumables: chosenCards, packOfferSold: true });
+      expect(chosen.consumables).toEqual(chosenCards);
+      expect(choosePackConsumables(packed, packed.packOfferId, [])).toMatchObject({ phase: 'shop', consumables: [], packOfferSold: true });
+    }
     const full = { ...shop, consumables: ['Chaturanga: Direct Study', 'Chaturanga: Capture Study'] as Consumable[] };
-    expect(buyPack(full, full.packOfferId).phase).toBe('shop');
+    expect(buyPack(full, full.packOfferId).phase).toBe(full.packSlots[0].family === 'master-cards' ? 'pack' : 'shop');
   });
 
   it('progresses only after shop, with fresh match and persistent upgrades', () => {

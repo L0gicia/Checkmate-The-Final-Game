@@ -47,7 +47,7 @@ describe('typed Master Card registry integration', () => {
     const guide = buildFieldGuideEntries();
     for (const cardId of ids) {
       const definition = MASTER_CARD_REGISTRY[cardId];
-      expect(definition).toMatchObject({ rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, packEligible: false, copyEligible: true, status: 'eligible' });
+      expect(definition).toMatchObject({ rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, packEligible: true, copyEligible: true, status: 'eligible' });
       const offer = SHOP_OFFERS.find((candidate) => candidate.id === cardId)!;
       const shop = { ...createAnteRun(`rare-followup:${cardId}`, 'prep'), phase: 'shop' as const, cash: 10, offers: [offer] };
       const purchased = purchaseShopOffer(shop, offer.id);
@@ -166,7 +166,7 @@ describe('typed Master Card registry integration', () => {
     for (const [id, name, description] of cards) {
       const definition = MASTER_CARD_REGISTRY[id];
       const price = uncommon.has(id) ? 6 : 4;
-      expect(definition).toMatchObject({ name, description, rarity: uncommon.has(id) ? 'uncommon' : 'common', price, sellPrice: price / 2, status: 'eligible', provenance: id === 'dagger-of-greater-good' ? 'source-supported' : 'owner-approved', eligibilityConfidence: id === 'dagger-of-greater-good' ? 'source' : 'owner', packEligible: false, copyEligible: !['pawn-broker', 'check-tax', 'capture-rebate', 'bargain-hunter', 'dividend', 'dagger-of-greater-good', 'shatter-insurance'].includes(id) });
+      expect(definition).toMatchObject({ name, description, rarity: uncommon.has(id) ? 'uncommon' : 'common', price, sellPrice: price / 2, status: 'eligible', provenance: id === 'dagger-of-greater-good' ? 'source-supported' : 'owner-approved', eligibilityConfidence: id === 'dagger-of-greater-good' ? 'source' : 'owner', packEligible: true, copyEligible: !['pawn-broker', 'check-tax', 'capture-rebate', 'bargain-hunter', 'dividend', 'dagger-of-greater-good', 'shatter-insurance'].includes(id) });
       const offer = SHOP_OFFERS.find((item) => item.kind === 'master-card' && item.cardId === id)!;
       expect(offer).toMatchObject({ name: `Master Card · ${name}`, price, description });
       expect(offerRarity(offer)).toBe(uncommon.has(id) ? 'uncommon' : 'common');

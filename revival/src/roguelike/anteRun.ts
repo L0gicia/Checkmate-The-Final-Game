@@ -19,10 +19,16 @@ export const CHESSVOLUTION_CARDS = [
 ] as const satisfies readonly { name: string; category: CheckCategory['name'] | 'Capture Bonus' }[];
 type ChessvolutionStudy = `Chessvolution: ${typeof CHESSVOLUTION_CARDS[number]['name']} Study`;
 type LegacyChessvolutionStudy = `Chessvolution: ${CheckCategory['name']} Study`;
-export type PackFamily = 'recruitment' | 'strategy' | 'chessvolution' | 'chaturanga' | 'cards-of-chess';
+export type PackFamily = 'recruitment' | 'strategy' | 'chessvolution' | 'chaturanga' | 'cards-of-chess' | 'master-cards';
 export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Chaturanga: The Copier' | 'Chaturanga: Spanish Royal Coffers' | 'Chaturanga: Swiss Gold Reserves' | 'Chaturanga: Sissa the Inventor' | 'Chaturanga: Time' | 'Cards of Chess: Cassia the God of Chess' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Deja Vu' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
 export type PackSizeId = 'normal' | 'jumbo' | 'mega' | 'legacy';
-export interface ProtectedPackSlot { id: string; family: PackFamily; sizeId: PackSizeId; price: number; status: 'sealed' | 'open' | 'sold'; offers: readonly Consumable[]; choice: Consumable | null; choices: readonly Consumable[] }
+export interface MasterCardPackOffer { id: string; cardId: MasterCardId }
+export interface ProtectedPackSlot {
+  id: string; family: PackFamily; sizeId: PackSizeId; price: number; status: 'sealed' | 'open' | 'sold';
+  offers: readonly Consumable[]; choice: Consumable | null; choices: readonly Consumable[];
+  /** Master Pack has its own typed offer and choice arrays; legacy consumable packs keep their serialized shape. */
+  masterOffers?: readonly MasterCardPackOffer[]; masterChoice?: MasterCardPackOffer | null; masterChoices?: readonly MasterCardPackOffer[];
+}
 export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>> = {
   'Chessvolution: Chaturanga': { effect: 'Raises the independent Capture bonus one level.', timing: 'Use in shop; applies to future checking captures.', target: 'Capture bonus level.', risk: 'One use; no primary Capture Check category.' },
   'Chaturanga: Direct Study': { effect: 'Raises Direct Check one category level.', timing: 'Use in shop; applies to future checks.', target: 'Direct Check level.', risk: 'Prototype study; no target selection or rollback after use.' },
@@ -138,6 +144,7 @@ export interface AnteRun {
   offers: readonly ShopOffer[];
   rerolls: number;
   packOffers: readonly Consumable[];
+  packMasterOffers: readonly MasterCardPackOffer[];
   packOfferId: string;
   packOfferSold: boolean;
   packSlots: ProtectedPackSlot[];
@@ -194,10 +201,11 @@ export const PACK_FAMILY_DEFINITIONS: Readonly<Record<PackFamily, { name: string
   chessvolution: { name: 'Chessvolution Pack', price: 5, description: 'Choose one source-named category-level study.', reveals: [['Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study'], ['Chessvolution: Courier Chess Study', 'Chessvolution: Shatranj Study'], ['Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study'], ['Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study']] },
   chaturanga: { name: PACK_OFFER.name, price: PACK_OFFER.price, description: 'Offers source-named Chaturanga cards with implemented effects only. $4 is the established revival family price; no standalone price is asserted for historical cards.', reveals: [['Chaturanga: The Princess', 'Chaturanga: The Princess']] },
   'cards-of-chess': { name: 'The Cards of Chess Pack', price: 7, description: 'Offers supported Cards of Chess effects; unsupported Purple Head cards remain unavailable.', reveals: [['Cards of Chess: Deja Vu', 'Cards of Chess: Greed'], ['Cards of Chess: Apocalypse', 'Cards of Chess: Deja Vu']] },
+  'master-cards': { name: 'Master Pack', price: 4, description: 'Reveals uniformly from eligible implemented Master Cards, with replacement. Owned and repeated cards remain possible; inventory checks run when selecting.', reveals: [] },
 };
-const PACK_FAMILY_ORDER: readonly PackFamily[] = ['chessvolution', 'chaturanga', 'cards-of-chess'];
+const PACK_FAMILY_ORDER: readonly PackFamily[] = ['chessvolution', 'chaturanga', 'cards-of-chess', 'master-cards'];
 export function eligiblePackConsumables(family: PackFamily): readonly Consumable[] {
-  if (family === 'recruitment' || family === 'strategy') return [];
+  if (family === 'recruitment' || family === 'strategy' || family === 'master-cards') return [];
   if (family === 'chessvolution') return [
     'Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study', 'Chessvolution: Courier Chess Study',
     'Chessvolution: Shatranj Study', 'Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study',
@@ -205,6 +213,12 @@ export function eligiblePackConsumables(family: PackFamily): readonly Consumable
   ];
   if (family === 'chaturanga') return ['Chaturanga: The Princess', 'Chaturanga: The Copier', 'Chaturanga: Spanish Royal Coffers', 'Chaturanga: Swiss Gold Reserves', 'Chaturanga: Sissa the Inventor', 'Chaturanga: Time'];
   return ['Cards of Chess: Cassia the God of Chess', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse'];
+}
+export function eligibleMasterPackCards(): readonly MasterCardId[] {
+  return MASTER_CARD_IDS.filter((id) => {
+    const definition = MASTER_CARD_REGISTRY[id];
+    return definition.packEligible && definition.status === 'eligible';
+  });
 }
 export function seededPackFamily(seed: string, counters: AnteRun['randomCounters']): { family: PackFamily; randomCounters: AnteRun['randomCounters'] } {
   const draw = consumeSeed(seed, counters, 'pack-market');
@@ -298,6 +312,7 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
   chessvolution: catalogStatus('source-supported', 'eligible', 'Consumables.cs:338–370', null, 'unknown', null, 'unknown', 'source'),
   chaturanga: catalogStatus('source-supported', 'eligible', 'Consumables.cs:338–370', null, 'unknown', null, 'unknown', 'source'),
   'cards-of-chess': catalogStatus('source-supported', 'eligible', 'Consumables.cs:338–370', null, 'unknown', null, 'unknown', 'source'),
+  'master-cards': catalogStatus('source-supported', 'eligible', 'Consumables.cs:320–403', null, 'source', null, 'unknown', 'source'),
   'voucher:savings-voucher': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'unknown'),
   'voucher:match-purse-voucher': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'unknown'),
   'rarity:legendary': { ...catalogStatus('source-supported', 'unresolved', 'MasterCard.cs:14–50', null, 'source', 'legendary', 'source', 'unknown'), sourceRarityValue: 3, sourceBasePrice: 20 },
@@ -351,7 +366,8 @@ function addHeldConsumable(run: AnteRun, consumable: Consumable): Pick<AnteRun, 
 function withPackAliases(run: AnteRun, packSlots: ProtectedPackSlot[], activePackId: string | null): AnteRun {
   const first = packSlots[0];
   const active = activePackId ? packSlots.find((slot) => slot.id === activePackId) : undefined;
-  return { ...run, packSlots, activePackId, packOfferId: first?.id ?? run.packOfferId, packOfferSold: !!first && first.status !== 'sealed', packOffers: active?.offers ?? [] };
+  return { ...run, packSlots, activePackId, packOfferId: first?.id ?? run.packOfferId, packOfferSold: !!first && first.status !== 'sealed',
+    packOffers: active?.family !== 'master-cards' ? active?.offers ?? [] : [], packMasterOffers: active?.family === 'master-cards' ? active.masterOffers ?? [] : [] };
 }
 
 const categoryForTag: Partial<Record<CheckTag, string>> = {
@@ -573,7 +589,7 @@ export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 
   const runSeed = seed ?? globalThis.crypto.randomUUID();
   return { ante: 1, seed: runSeed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
     lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
-    masterCards: [], consumables: [], lastUsedConsumable: null, heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
+    masterCards: [], consumables: [], lastUsedConsumable: null, heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packMasterOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossModifiersSuppressed: false,
     message: 'Opening Match · Your Friend. Review the quota and opponent tier, then begin.' };
 }
@@ -868,6 +884,18 @@ export function buyPack(run: AnteRun, offerInstanceId: string): AnteRun {
   const size = slot && packSizeForSlot(slot);
   if (!slot || !size) return run;
   let randomCounters = run.randomCounters;
+  if (slot.family === 'master-cards') {
+    const cards = eligibleMasterPackCards();
+    if (!cards.length) return run;
+    const masterOffers: MasterCardPackOffer[] = [];
+    for (let index = 0; index < size.offerCount; index++) {
+      const draw = consumeSeed(run.seed, randomCounters, 'pack'); randomCounters = draw.counters;
+      masterOffers.push({ id: `${slot.id}:master:${index}`, cardId: cards[Math.floor(draw.value * cards.length)] });
+    }
+    const packSlots = run.packSlots.map((candidate) => candidate.id === slot.id ? { ...candidate, status: 'open' as const, offers: [], choice: null, choices: [], masterOffers, masterChoice: null, masterChoices: [] } : candidate);
+    return { ...withPackAliases(run, packSlots, slot.id), phase: 'pack', randomCounters, cash: run.cash - slot.price,
+      message: `${size.name} Master Pack purchased for $${slot.price}. Choose ${size.chooseCount} Master Card(s) or skip; this slot is already paid.` };
+  }
   let reveal: Consumable[] = [];
   if (slot.sizeId === 'legacy') {
     const choices = PACK_FAMILY_DEFINITIONS[slot.family].reveals;
@@ -888,7 +916,7 @@ export function buyPack(run: AnteRun, offerInstanceId: string): AnteRun {
 export function choosePackConsumables(run: AnteRun, offerInstanceId: string, selected: readonly Consumable[]): AnteRun {
   const slot = run.packSlots.find((offer) => offer.id === offerInstanceId);
   const size = slot && packSizeForSlot(slot);
-  if (run.phase !== 'pack' || !slot || !size || slot.status !== 'open' || offerInstanceId !== run.activePackId) return run;
+  if (run.phase !== 'pack' || !slot || !size || slot.family === 'master-cards' || slot.status !== 'open' || offerInstanceId !== run.activePackId) return run;
   if (selected.length) {
     const familyCards = eligiblePackConsumables(slot.family);
     if (catalogStatusFor(slot.family).status !== 'eligible' || selected.some((item) => catalogStatusFor(item).status !== 'eligible' || !familyCards.includes(item))) return run;
@@ -902,6 +930,28 @@ export function choosePackConsumables(run: AnteRun, offerInstanceId: string, sel
   const packSlots = run.packSlots.map((candidate) => candidate.id === offerInstanceId ? { ...candidate, status: 'sold' as const, choice: selected[0] ?? null, choices: [...selected] } : candidate);
   return { ...withPackAliases(run, packSlots, null), phase: 'shop', consumables: heldRun.consumables, heldConsumableIds: heldRun.heldConsumableIds, nextHeldConsumableSerial: heldRun.nextHeldConsumableSerial,
     message: selected.length ? `${selected.join(' and ')} added to held consumables.` : 'Pack skipped; no consumable was added.' };
+}
+export function chooseMasterPackCards(run: AnteRun, offerInstanceId: string, selected: readonly MasterCardPackOffer[]): AnteRun {
+  const slot = run.packSlots.find((offer) => offer.id === offerInstanceId);
+  const size = slot && packSizeForSlot(slot);
+  const reject = (reason: string) => ({ ...run, message: `Master Pack choice rejected: ${reason} No Master Cards were added.` });
+  if (run.phase !== 'pack' || !slot || !size || slot.family !== 'master-cards' || slot.status !== 'open' || offerInstanceId !== run.activePackId) return reject('this offer is not the active open Master Pack.');
+  if (selected.length && selected.length !== size.chooseCount) return reject(`select exactly ${size.chooseCount} card(s), or skip.`);
+  const masterOffers = slot.masterOffers ?? [];
+  if (selected.some((selectedOffer) => !masterOffers.some((offer) => offer.id === selectedOffer.id && offer.cardId === selectedOffer.cardId))) return reject('one selection is not in this pack.');
+  if (new Set(selected.map((offer) => offer.id)).size !== selected.length || new Set(selected.map((offer) => offer.cardId)).size !== selected.length) return reject('the same Master Card cannot be selected twice.');
+  const eligible = new Set(eligibleMasterPackCards());
+  if (selected.some((offer) => !eligible.has(offer.cardId) || !MASTER_CARD_REGISTRY[offer.cardId].packEligible)) return reject('one selection is blocked or no longer eligible.');
+  const existing = new Set(run.masterCards.map((owned) => owned.cardId));
+  const alreadyOwned = selected.find((offer) => existing.has(offer.cardId));
+  if (alreadyOwned) return reject(`${MASTER_CARD_REGISTRY[alreadyOwned.cardId].name} is already owned.`);
+  if (run.masterCards.length + selected.length > 5) return reject(`Master Card capacity is ${run.masterCards.length}/5 and this choice needs ${selected.length} free slot(s).`);
+  const added = selected.map((offer) => ({ id: `${offer.cardId}:pack:${offer.id}`, cardId: offer.cardId }));
+  const packSlots = run.packSlots.map((candidate) => candidate.id === offerInstanceId
+    ? { ...candidate, status: 'sold' as const, masterChoice: selected[0] ?? null, masterChoices: [...selected] }
+    : candidate);
+  return { ...withPackAliases(run, packSlots, null), phase: 'shop', masterCards: [...run.masterCards, ...added],
+    message: selected.length ? `${selected.map((offer) => MASTER_CARD_REGISTRY[offer.cardId].name).join(' and ')} added from the already-paid Master Pack.` : 'Master Pack skipped; no card was added.' };
 }
 export function choosePackConsumable(run: AnteRun, offerInstanceId: string, consumable: Consumable | null): AnteRun {
   return choosePackConsumables(run, offerInstanceId, consumable ? [consumable] : []);
@@ -1122,11 +1172,11 @@ export function packOfferBlockReason(run: AnteRun, offerInstanceId: string): str
   if (!slot) return 'This pack offer is no longer available.';
   if (slot.status !== 'sealed') return slot.status === 'sold' ? 'This pack is already sold.' : 'This pack is already open.';
   if (catalogStatusFor(slot.family).status !== 'eligible') return 'This pack is blocked because its family/output provenance is unresolved.';
-  const cards = eligiblePackConsumables(slot.family);
+  const cards = slot.family === 'master-cards' ? eligibleMasterPackCards() : eligiblePackConsumables(slot.family);
   if (!cards.length) return 'This pack output type is unresolved; no charge or reveal was made.';
   const size = packSizeForSlot(slot);
   const reasons: string[] = [];
-  if (run.consumables.length + size.chooseCount > 2) reasons.push(`Held-consumable capacity is full (${run.consumables.length}/2); this proven pack output needs ${size.chooseCount} space.`);
+  if (slot.family !== 'master-cards' && run.consumables.length + size.chooseCount > 2) reasons.push(`Held-consumable capacity is full (${run.consumables.length}/2); this proven pack output needs ${size.chooseCount} space.`);
   if (run.cash < slot.price) reasons.push(`Need $${slot.price}; you have $${run.cash}.`);
   return reasons.length ? reasons.join(' ') : null;
 }
@@ -1184,7 +1234,7 @@ export function leaveShop(run: AnteRun): AnteRun {
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
   return { ...run, boss, bossModifiersSuppressed: false, bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
-    captureCashEarned: 0, captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
+    captureCashEarned: 0, captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packMasterOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points · ${moveAllowance} White moves · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }
 

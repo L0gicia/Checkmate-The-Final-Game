@@ -40,6 +40,10 @@ describe('Field Guide registry parity', () => {
       expect(entry?.risk).toContain('Costs by size: Normal $4, Jumbo $6, Mega $8');
       for (const item of new Set(pack.reveals.flat())) expect(entries.some((guide) => guide.name === item)).toBe(true);
     }
+    const masterPack = entries.find((entry) => entry.id === 'pack-master-cards');
+    expect(masterPack).toMatchObject({ name: 'Master Pack', status: 'live', timing: expect.stringContaining('Protected seeded slot') });
+    expect(masterPack?.target).toContain('Tempo');
+    expect(masterPack?.risk).toContain('owned IDs are rejected only at selection');
     expect(VOUCHER_OFFERS).toHaveLength(2);
     for (const card of CHESSVOLUTION_CARDS) expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === `Chessvolution: ${card.name} Study`)).toBe(true);
     expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: The Princess')).toBe(true);
@@ -88,7 +92,7 @@ describe('Field Guide registry parity', () => {
     for (const label of ['MC (Master Card)', 'CC (The Cards of Chess)', 'Chaturanga', 'Piece', 'CV (Evolution Pack)']) {
       expect.soft(sourcePackLabels).toContain(label);
     }
-    expect(entries.find((entry) => entry.id === 'legacy-master-pack')).toMatchObject({ status: 'legacy-only', previousNames: ['MC'] });
+    expect(entries.find((entry) => entry.id === 'legacy-master-pack')).toBeUndefined();
     expect(entries.find((entry) => entry.id === 'planned-cardsofchess')?.status).toBe('planned');
     expect(entries.find((entry) => entry.id === 'planned-chaturanga')?.status).toBe('planned');
   });

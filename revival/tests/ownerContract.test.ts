@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHECK_CATEGORIES, scoreCheck } from '../src/roguelike/checkScore';
 import { createInitialArmy, repositionDeployedPiece, benchPiece, clonePiece, sellReservePiece, destroyReservePiece, applyMoveIdentity, activeBoardIds, armyAtEncounterStart } from '../src/roguelike/army';
 import * as armyModule from '../src/roguelike/army';
-import { createAnteRun, recordPlayerMove, recordEngineOutcome, continueCashOut, scorePlayerCheck, SHOP_OFFERS, CONSUMABLE_DEFINITIONS, buyPack, choosePackConsumables, getAnteVoucherOffer } from '../src/roguelike/anteRun';
+import { createAnteRun, recordPlayerMove, recordEngineOutcome, continueCashOut, scorePlayerCheck, SHOP_OFFERS, CONSUMABLE_DEFINITIONS, buyPack, choosePackConsumables, chooseMasterPackCards, getAnteVoucherOffer } from '../src/roguelike/anteRun';
 import { PIECE_EDITIONS } from '../src/roguelike/scoreEngine';
 import * as anteRunModule from '../src/roguelike/anteRun';
 import { calculateCheckScore } from '../src/roguelike/scoreEngine';
@@ -286,17 +286,26 @@ describe('approved market instance contracts', () => {
     const shop = base;
     const opened = buyPack(shop, slot.id);
     expect(opened).toMatchObject({ phase: 'pack', cash: 22 });
-    expect(opened.packOffers).toHaveLength(5);
-    expect(opened.packOffers).not.toContain('Recruitment: Reserve Knight');
-    expect(opened.packOffers).not.toContain('Cards of Chess: Sacrifice Pair');
-    expect(opened.packOffers).not.toContain('Cards of Chess: Sacrifice Trio');
-    const tooFew = choosePackConsumables(opened, slot.id, [opened.packOffers[0]]);
-    expect(tooFew).toBe(opened);
-    const selected = opened.packOffers.slice(0, 2);
-    const done = choosePackConsumables(opened, slot.id, selected);
-    expect(done.consumables).toEqual(selected);
-    expect(done.heldConsumableIds).toHaveLength(2);
-    expect(done.packSlots[0]).toMatchObject({ status: 'sold', choices: selected });
+    if (slot.family === 'master-cards') {
+      expect(opened.packMasterOffers).toHaveLength(5);
+      const selected = [...opened.packMasterOffers.filter((item, index, all) => all.findIndex((candidate) => candidate.cardId === item.cardId) === index)].slice(0, 2);
+      expect(selected).toHaveLength(2);
+      const done = chooseMasterPackCards(opened, slot.id, selected);
+      expect(done.masterCards.map((card) => card.cardId)).toEqual(selected.map((item) => item.cardId));
+      expect(done.packSlots[0]).toMatchObject({ status: 'sold', masterChoices: selected });
+    } else {
+      expect(opened.packOffers).toHaveLength(5);
+      expect(opened.packOffers).not.toContain('Recruitment: Reserve Knight');
+      expect(opened.packOffers).not.toContain('Cards of Chess: Sacrifice Pair');
+      expect(opened.packOffers).not.toContain('Cards of Chess: Sacrifice Trio');
+      const tooFew = choosePackConsumables(opened, slot.id, [opened.packOffers[0]]);
+      expect(tooFew).toBe(opened);
+      const selected = opened.packOffers.slice(0, 2);
+      const done = choosePackConsumables(opened, slot.id, selected);
+      expect(done.consumables).toEqual(selected);
+      expect(done.heldConsumableIds).toHaveLength(2);
+      expect(done.packSlots[0]).toMatchObject({ status: 'sold', choices: selected });
+    }
   });
 
   it('does not synthesize a voucher identity for a new ante or migration fallback', () => {

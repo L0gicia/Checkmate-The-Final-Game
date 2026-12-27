@@ -8,14 +8,14 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossCheckAllowance, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligiblePackConsumables, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, purchaseShopOffer, shopOfferBlockReason, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, purchaseShopOffer, shopOfferBlockReason, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { encounterSelectionCards } from './roguelike/encounterSelection';
 import { readStoredSave, createSave, serializeSave, restoreGame, SAVE_KEY, SAVE_FALLBACK_KEYS } from './roguelike/save';
 import { buildEncounterPosition, currentPurchaseValue, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
-import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
+import { MASTER_CARD_DEFINITIONS, MASTER_CARD_REGISTRY, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
 import { roadmapPosition } from './roguelike/roadmap';
 import { ROADMAP_LEGEND, roadmapPositionText, roadmapRowText } from './roguelike/roadmapPresentation';
 import { repositionRunPiece, consumableUseReason } from './roguelike/anteRun';
@@ -759,6 +759,62 @@ function renderRunTransition(screen: HTMLElement) {
     const size = activePack ? PACK_SIZE_DEFINITIONS.find((item) => item.id === activePack.sizeId) : undefined;
     const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = `${activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].description : ''} Choose ${size?.chooseCount ?? 1} item(s) to hold or skip. The pack was already purchased; skipping does not refund it.`; screen.append(note);
     const offerInstanceId = run.activePackId ?? '';
+    if (activePack?.family === 'master-cards') {
+      const selected: number[] = [];
+      const choiceButtons: Array<{ index: number; button: HTMLButtonElement }> = [];
+      const packCards = document.createElement('div'); packCards.className = 'pack-choice-grid'; packCards.setAttribute('aria-label', 'Master Pack offers');
+      for (const [index, offer] of run.packMasterOffers.entries()) {
+        const definition = MASTER_CARD_REGISTRY[offer.cardId];
+        const article = document.createElement('article'); article.className = 'pack-choice-card';
+        const art = document.createElement('div'); art.className = 'pack-choice-art'; art.setAttribute('aria-hidden', 'true'); art.textContent = '♛';
+        const name = document.createElement('h3'); name.textContent = definition.name;
+        const category = document.createElement('p'); category.className = 'pack-choice-family'; category.textContent = `Master Card · ${definition.rarity}`;
+        const inspect = document.createElement('details'); inspect.className = 'pack-inspect';
+        const summary = document.createElement('summary'); summary.textContent = 'Inspect effect';
+        const info = document.createElement('div'); info.className = 'pack-inspect-content';
+        const effect = document.createElement('p'); effect.textContent = definition.description;
+        const timing = document.createElement('p'); timing.textContent = 'When: after pack confirmation; no extra purchase is charged.';
+        const target = document.createElement('p'); target.textContent = 'Target: one new owned Master Card instance.';
+        const limits = document.createElement('p'); limits.textContent = `Limits: ${definition.priceConfidence === 'source' ? 'source-supported' : 'reviewed'} card; max five owned cards; duplicate owned IDs are rejected.`;
+        const rarity = document.createElement('p'); rarity.className = 'pack-rarity'; rarity.textContent = 'Pack draw is uniform with replacement; this label does not change its chance.';
+        info.append(effect, timing, target, limits, rarity); inspect.append(summary, info);
+        article.append(art, category, name, inspect);
+        const choose = transitionButton(`Select ${definition.name}`, `master-pack-choice-${index}`, () => {
+          const chooseCount = size?.chooseCount ?? 1;
+          if (chooseCount === 1) selected.splice(0, selected.length, index);
+          else {
+            const at = selected.indexOf(index);
+            if (at >= 0) selected.splice(at, 1);
+            else if (selected.length < chooseCount) selected.push(index);
+            else selected.splice(0, 1, index);
+          }
+          for (const choice of choiceButtons) {
+            const active = selected.includes(choice.index);
+            choice.button.textContent = `${active ? 'Selected' : 'Select'} ${MASTER_CARD_REGISTRY[run.packMasterOffers[choice.index].cardId].name}`;
+            choice.button.setAttribute('aria-pressed', String(active));
+          }
+          confirm.disabled = selected.length !== chooseCount;
+          packCards.setAttribute('aria-label', `Master Pack offers. ${selected.length} of ${chooseCount} selections made.`);
+          updateRemaining();
+        });
+        choose.setAttribute('aria-pressed', 'false');
+        choiceButtons.push({ index, button: choose }); article.append(choose); packCards.append(article);
+      }
+      screen.append(packCards);
+      if (run.message.startsWith('Master Pack choice rejected:')) {
+        const status = document.createElement('p'); status.className = 'market-transaction-status'; status.setAttribute('role', 'status'); status.textContent = run.message; screen.append(status);
+      }
+      const confirm = transitionButton(`Take ${size?.chooseCount ?? 1} selection(s)`, 'pack-confirm', () => {
+        run = chooseMasterPackCards(run, offerInstanceId, selected.map((index) => run.packMasterOffers[index])); update(); focusTransition('#shop-heading');
+      }, true);
+      const packFooter = document.createElement('div'); packFooter.className = 'pack-choice-footer';
+      const remaining = document.createElement('p'); remaining.setAttribute('aria-live', 'polite'); remaining.textContent = `Choose ${size?.chooseCount ?? 1} · 0 selected`;
+      const updateRemaining = () => { remaining.textContent = `Choose ${size?.chooseCount ?? 1} · ${selected.length} selected`; };
+      for (const choice of choiceButtons) choice.button.addEventListener('click', updateRemaining);
+      packFooter.append(remaining, confirm, transitionButton('Skip pack', 'pack-skip', () => { run = chooseMasterPackCards(run, offerInstanceId, []); update(); focusTransition('#shop-heading'); }));
+      screen.append(packFooter);
+      return;
+    }
     const selected: number[] = [];
     const choiceButtons: Array<{ index: number; button: HTMLButtonElement }> = [];
     const packCards = document.createElement('div'); packCards.className = 'pack-choice-grid'; packCards.setAttribute('aria-label', 'Pack offers');
