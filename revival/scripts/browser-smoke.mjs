@@ -1,0 +1,408 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createServer as createViteServer } from 'vite';
+
+const root = process.cwd();
+const chromium = process.env.CHROMIUM_BIN ?? '/usr/bin/chromium';
+const appBase = '/Checkmate-The-Final-Game/';
+const viewport = { width: 390, height: 844, deviceScaleFactor: 1, mobile: true };
+const pause = (ms) => new Promise((resolvePause) => setTimeout(resolvePause, ms));
+
+async function freePort() {
+  const listener = createServer();
+  await new Promise((resolveListen, rejectListen) => listener.once('error', rejectListen).listen(0, '127.0.0.1', resolveListen));
+  const { port } = listener.address();
+  await new Promise((resolveClose, rejectClose) => listener.close((error) => error ? rejectClose(error) : resolveClose()));
+  return port;
+}
+
+class Cdp {
+  constructor(url) {
+    this.ws = new WebSocket(url);
+    this.serial = 0;
+    this.pending = new Map();
+    this.listeners = new Map();
+    this.opened = new Promise((resolveOpen, rejectOpen) => {
+      this.ws.addEventListener('open', resolveOpen, { once: true });
+      this.ws.addEventListener('error', rejectOpen, { once: true });
+    });
+    this.ws.addEventListener('message', (event) => {
+      const message = JSON.parse(String(event.data));
+      if (message.id) {
+        const pending = this.pending.get(message.id);
+        if (!pending) return;
+        this.pending.delete(message.id);
+        if (message.error) pending.reject(new Error(`${pending.method}: ${message.error.message}`));
+        else pending.resolve(message.result ?? {});
+        return;
+      }
+      for (const listener of this.listeners.get(message.method) ?? []) listener(message.params ?? {});
+    });
+    this.ws.addEventListener('close', () => {
+      for (const pending of this.pending.values()) pending.reject(new Error('Chrome DevTools connection closed'));
+      this.pending.clear();
+    });
+  }
+
+  async call(method, params = {}) {
+    await this.opened;
+    const id = ++this.serial;
+    const response = new Promise((resolveResponse, rejectResponse) => this.pending.set(id, { method, resolve: resolveResponse, reject: rejectResponse }));
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return response;
+  }
+
+  on(method, listener) {
+    const listeners = this.listeners.get(method) ?? [];
+    listeners.push(listener);
+    this.listeners.set(method, listeners);
+  }
+
+  close() { this.ws.close(); }
+}
+
+function cdpErrorText(details) {
+  return details?.exception?.description ?? details?.text ?? JSON.stringify(details);
+}
+
+async function evaluate(cdp, expression) {
+  const response = await cdp.call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (response.exceptionDetails) throw new Error(`Browser expression failed: ${cdpErrorText(response.exceptionDetails)}`);
+  return response.result?.value;
+}
+
+function selectorExpr(selector) { return JSON.stringify(selector); }
+
+async function waitFor(cdp, expression, description, timeoutMs = 25_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError;
+  let lastValue;
+  while (Date.now() < deadline) {
+    try {
+      lastValue = await evaluate(cdp, expression);
+      if (lastValue) return lastValue;
+    } catch (error) { lastError = error; }
+    await pause(100);
+  }
+  const body = await evaluate(cdp, 'document.body?.innerText?.slice(0,1200) ?? "no document body"').catch(() => 'document context unavailable');
+  throw new Error(`Timed out waiting for ${description}${lastError ? `: ${lastError.message}` : ''}; last=${JSON.stringify(lastValue)}; body=${JSON.stringify(body)}`);
+}
+
+async function tapElement(cdp, elementExpression, label) {
+  const prepared = await evaluate(cdp, `(() => {
+    const element = (${elementExpression});
+    if (!element) return { error: 'missing element' };
+    element.scrollIntoView({ block: 'center', inline: 'center' });
+    const rect = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    return { error: element.disabled ? 'disabled element' : '', visible: rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none', x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width, height: rect.height };
+  })()`);
+  assert.equal(prepared.error, '', `${label} must be enabled`);
+  assert.equal(prepared.visible, true, `${label} must be visible`);
+  assert(prepared.x >= 0 && prepared.x < viewport.width && prepared.y >= 0 && prepared.y < viewport.height,
+    `${label} touch point must be within the phone viewport: ${JSON.stringify(prepared)}`);
+  await cdp.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 0, x: prepared.x, y: prepared.y, radiusX: 2, radiusY: 2, force: 1 }] });
+  await cdp.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await pause(45);
+}
+
+async function tapSelector(cdp, selector, label = selector) {
+  await tapElement(cdp, `document.querySelector(${selectorExpr(selector)})`, label);
+}
+
+async function tapButtonInTextCard(cdp, cardSelector, text, buttonText, label) {
+  const expression = `Array.from(document.querySelectorAll(${selectorExpr(cardSelector)})).find((card) => card.innerText.includes(${JSON.stringify(text)}))?.querySelectorAll('button') && Array.from(Array.from(document.querySelectorAll(${selectorExpr(cardSelector)})).find((card) => card.innerText.includes(${JSON.stringify(text)})).querySelectorAll('button')).find((button) => button.innerText.trim().startsWith(${JSON.stringify(buttonText)}))`;
+  await tapElement(cdp, expression, label);
+}
+
+async function setSelect(cdp, selector, value, label) {
+  const result = await evaluate(cdp, `(() => {
+    const select = document.querySelector(${selectorExpr(selector)});
+    if (!select) return 'missing select';
+    if (!Array.from(select.options).some((option) => option.value === ${JSON.stringify(value)})) return 'missing option';
+    select.value = ${JSON.stringify(value)};
+    select.dispatchEvent(new Event('input', { bubbles: true }));
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return select.value;
+  })()`);
+  assert.equal(result, value, `${label} should accept the selected option`);
+}
+
+async function assertPhoneLayout(cdp, checkpoint) {
+  const layout = await evaluate(cdp, `(() => ({
+    innerWidth: window.innerWidth,
+    clientWidth: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+    bodyScrollWidth: document.body.scrollWidth,
+    title: document.title,
+    transition: document.querySelector('#transition-title')?.innerText ?? '',
+    handVisible: !!document.querySelector('#consumable-hand') && !document.querySelector('#consumable-hand').hidden,
+    masterVisible: !!document.querySelector('#master-card-panel') && !document.querySelector('#master-card-panel').hidden,
+  }))()`);
+  assert.equal(layout.innerWidth, viewport.width, `${checkpoint}: mobile CSS viewport width`);
+  assert(layout.scrollWidth <= layout.clientWidth + 1, `${checkpoint}: document horizontal overflow (${JSON.stringify(layout)})`);
+  assert(layout.bodyScrollWidth <= layout.clientWidth + 1, `${checkpoint}: body horizontal overflow (${JSON.stringify(layout)})`);
+  return layout;
+}
+
+async function startDevServer(port) {
+  const availablePort = port || await freePort();
+  const server = await createViteServer({
+    root,
+    configFile: false,
+    base: appBase,
+    logLevel: 'error',
+    server: {
+      host: '127.0.0.1', port: availablePort, strictPort: true,
+      headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' },
+    },
+  });
+  await server.listen();
+  const address = server.httpServer.address();
+  assert(address && typeof address === 'object', 'Vite should expose its local dev-server address.');
+  const url = `http://127.0.0.1:${address.port}${appBase}`;
+  const response = await fetch(url);
+  assert(response.ok, `Local Vite app should respond at ${url}: HTTP ${response.status}`);
+  const mainModule = await fetch(new URL('src/main.js', url));
+  assert(mainModule.ok && (mainModule.headers.get('content-type') ?? '').includes('javascript'),
+    `Vite should compile the app entry module before Chromium starts: HTTP ${mainModule.status}`);
+  await mainModule.text();
+  return { server, url };
+}
+
+async function launchChromium(profileDir) {
+  const child = spawn(chromium, [
+    '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
+    '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0',
+    '--remote-allow-origins=*', `--user-data-dir=${profileDir}`,
+    `--window-size=${viewport.width},${viewport.height}`, '--force-device-scale-factor=1',
+    '--touch-events=enabled', 'about:blank',
+  ], { stdio: ['ignore', 'ignore', 'pipe'], detached: true });
+  let output = '';
+  let endpointResolve;
+  const endpointPromise = new Promise((resolveEndpoint) => { endpointResolve = resolveEndpoint; });
+  child.stderr.on('data', (chunk) => {
+    output += String(chunk);
+    const match = output.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[^\s]+)/);
+    if (match) endpointResolve(match[1]);
+  });
+  const endpoint = await Promise.race([
+    endpointPromise,
+    pause(15_000).then(() => { throw new Error(`Headless Chromium did not expose CDP; ${output || 'no startup output'}`); }),
+  ]);
+  const port = Number(new URL(endpoint).port);
+  return { child, endpoint, port, output: () => output };
+}
+
+async function browserTarget(browser, debugPort) {
+  const { targetId } = await browser.call('Target.createTarget', { url: 'about:blank' });
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
+    const target = targets.find((item) => item.id === targetId);
+    if (target?.webSocketDebuggerUrl) return new Cdp(target.webSocketDebuggerUrl);
+    await pause(50);
+  }
+  throw new Error('Chrome did not publish its page target endpoint.');
+}
+
+async function configurePage(page) {
+  const pageErrors = [];
+  const httpErrors = [];
+  page.on('Runtime.exceptionThrown', (event) => pageErrors.push(cdpErrorText(event.exceptionDetails)));
+  await page.call('Runtime.enable');
+  await page.call('Page.enable');
+  await page.call('Network.enable');
+  await page.call('Network.setBypassServiceWorker', { bypass: false });
+  page.on('Network.responseReceived', (event) => {
+    if (event.response.status >= 400 && !event.response.url.endsWith('/favicon.ico')) httpErrors.push({ status: event.response.status, url: event.response.url });
+  });
+  await page.call('Emulation.setDeviceMetricsOverride', viewport);
+  await page.call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  return { pageErrors, httpErrors };
+}
+
+async function instrumentTouches(page) {
+  await evaluate(page, `(() => {
+    window.__browserSmokeTouches = [];
+    document.addEventListener('pointerdown', (event) => window.__browserSmokeTouches.push({ type: event.pointerType, target: event.target?.closest?.('button,summary,select')?.outerHTML?.slice(0,180) ?? event.target?.tagName }), true);
+    return true;
+  })()`);
+}
+
+async function verifyVisibleTouch(page) {
+  const touches = await evaluate(page, 'window.__browserSmokeTouches ?? []');
+  assert(touches.some((touch) => touch.type === 'touch'), `Expected real touch pointer events; observed ${JSON.stringify(touches.slice(-6))}`);
+}
+
+async function verifyLiveCycle(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-live-play` });
+  await waitFor(page, `document.body.innerText.includes('Choose your next encounter')`, 'fixture encounter selection');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'isolated engine readiness', 35_000);
+  await instrumentTouches(page);
+  let layout = await assertPhoneLayout(page, 'fixture selection');
+  await tapSelector(page, '#select-encounter', 'select encounter setup');
+  await waitFor(page, `!!document.querySelector('.prep-board')`, 'setup board');
+  layout = await assertPhoneLayout(page, 'pre-match setup');
+
+  await setSelect(page, '[aria-label="Target for Chaturanga: The Princess"]', 'white:b:f1', 'Princess target');
+  await tapElement(page, `Array.from(document.querySelectorAll('.hand-card')).find((card) => card.innerText.includes('Chaturanga: The Princess'))?.querySelector('button')`, 'use Princess');
+  await setSelect(page, '[aria-label="Target for Cards of Chess: Deja Vu"]', 'white:b:f1', 'Deja Vu target');
+  await tapElement(page, `Array.from(document.querySelectorAll('.hand-card')).find((card) => card.innerText.includes('Cards of Chess: Deja Vu'))?.querySelector('button')`, 'use Deja Vu');
+  const pieceTooltip = await evaluate(page, `document.querySelector('[data-prep-square="f1"]')?.title ?? ''`);
+  assert(pieceTooltip.includes('Glass') && pieceTooltip.includes('Red Head'), `Setup piece tooltip should expose both applied modifiers; received ${pieceTooltip}`);
+  await tapSelector(page, '[data-prep-square="f1"]', 'select bishop on f1');
+  await tapSelector(page, '[data-prep-square="b3"]', 'move bishop to b3');
+  const movedPiece = await evaluate(page, `document.querySelector('[data-prep-square="b3"]')?.getAttribute('aria-label') ?? ''`);
+  assert(movedPiece.includes('white:b:f1') && movedPiece.includes('Glass') && movedPiece.includes('Red Head'), `Legal setup interaction should preserve the selected identity/modifiers: ${movedPiece}`);
+  await tapSelector(page, '#begin-encounter', 'begin encounter');
+  await waitFor(page, `document.querySelector('#run-live-status')?.innerText.includes('You play White') || document.querySelector('#run-live-status')?.innerText.includes('Make a legal checking move') || document.querySelector('#run-check-text')?.innerText.includes('Checks remaining')`, 'encounter board');
+  await waitFor(page, `!document.querySelector('#board [data-square="b3"]')?.disabled`, 'human turn enabled');
+  await assertPhoneLayout(page, 'active encounter');
+
+  await tapSelector(page, '#board [data-square="b3"]', 'select bishop on b3');
+  const legalTargets = await evaluate(page, `Array.from(document.querySelectorAll('#board .square.target')).map((node) => node.dataset.square)`);
+  assert(legalTargets.includes('f7'), `Bxf7 should be exposed as a legal checking destination on mobile; targets were ${legalTargets}`);
+  await tapSelector(page, '#board [data-square="f7"]', 'play legal Bxf7 check');
+  await waitFor(page, `!!document.querySelector('#cashout-continue')`, 'actual scored cash-out after engine reply', 25_000);
+  const scored = await evaluate(page, `({ score: document.querySelector('#run-progress-text')?.innerText ?? '', checks: document.querySelector('#run-check-text')?.innerText ?? '', breakdown: document.querySelector('#run-breakdown')?.innerText ?? '', history: document.querySelector('#history')?.innerText ?? '' })`);
+  assert(scored.score.includes('138 of 100'), `Expected the deterministic checking score; got ${JSON.stringify(scored)}`);
+  assert(scored.checks.includes('3 of 4'), `Expected one spent check opportunity; got ${scored.checks}`);
+  assert(scored.history.includes('Bxf7+'), `Expected actual legal SAN and engine reply; got ${scored.history}`);
+  layout = await assertPhoneLayout(page, 'cash-out');
+  await tapSelector(page, '#cashout-continue', 'collect cash-out');
+  await waitFor(page, `!!document.querySelector('#shop-heading')`, 'market after cash-out');
+  await assertPhoneLayout(page, 'market');
+  await tapButtonInTextCard(page, '.market-tile', 'Captured Spoils', 'Select item', 'select Captured Spoils');
+  await tapElement(page, `Array.from(document.querySelectorAll('.market-tile')).find((card) => card.innerText.includes('Captured Spoils'))?.querySelector('button[id^="buy-"]')`, 'buy Captured Spoils');
+  await waitFor(page, `document.querySelector('#shop-heading')?.innerText.includes('Chess Market')`, 'completed Master Card transaction');
+  const ownedMasterCard = await evaluate(page, `document.querySelector('.market-collection')?.innerText.includes('Captured Spoils') ?? false`);
+  assert.equal(ownedMasterCard, true, 'Purchased Master Card should appear in the shop collection.');
+
+  await tapButtonInTextCard(page, '.market-tile', 'Normal Chaturanga Pack', 'Select pack', 'select Normal Chaturanga Pack');
+  await tapElement(page, `Array.from(document.querySelectorAll('.market-tile')).find((card) => card.innerText.includes('Normal Chaturanga Pack'))?.querySelector('button[id^="buy-pack-"]')`, 'open Chaturanga pack');
+  await waitFor(page, `!!document.querySelector('#pack-heading') && !!document.querySelector('#pack-confirm')`, 'pack reveal and choice');
+  await assertPhoneLayout(page, 'pack choices');
+  const princessChoice = await evaluate(page, `Array.from(document.querySelectorAll('#run-transition-screen button')).find((button) => button.innerText.trim() === 'Select Chaturanga: The Princess')?.id ?? ''`);
+  assert(princessChoice, 'Deterministic Chaturanga pack should reveal The Princess.');
+  await tapSelector(page, `#${princessChoice}`, 'select The Princess pack choice');
+  await tapSelector(page, '#pack-confirm', 'confirm pack choice');
+  await waitFor(page, `!!document.querySelector('#shop-heading') && document.querySelector('#consumable-hand')?.innerText.includes('The Princess')`, 'return from pack with selected card held');
+  layout = await assertPhoneLayout(page, 'shop after pack selection');
+  await verifyVisibleTouch(page);
+  const savedBeforeReload = await evaluate(page, `Object.entries(localStorage).flatMap(([key, raw]) => {
+    try {
+      const value = JSON.parse(raw); const run = value?.run;
+      return run ? [{ key, schema: value.schema, phase: run.phase, encounterIndex: run.encounterIndex, score: run.score, cash: run.cash, consumables: run.consumables, masterCards: run.masterCards?.map((card) => card.cardId), packSlots: run.packSlots?.map((slot) => ({ family: slot.family, status: slot.status })) }] : [];
+    } catch { return []; }
+  })`);
+  assert(savedBeforeReload.some((saved) => saved.phase === 'shop' && saved.masterCards?.includes('captured-spoils') && saved.consumables?.includes('Chaturanga: The Princess')),
+    `The ordinary save should contain the committed shop and pack state before reload: ${JSON.stringify(savedBeforeReload)}`);
+
+  await page.call('Page.reload', { ignoreCache: false });
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'reloaded app and isolated engine readiness', 35_000);
+  await instrumentTouches(page);
+  const restored = await evaluate(page, `(() => {
+    const screen = document.querySelector('#run-transition-screen');
+    const heading = document.querySelector('#shop-heading');
+    return {
+      notice: document.body.innerText.includes('Continued saved run'),
+      transitionVisible: !!screen && !screen.hidden,
+      transition: screen?.innerText?.slice(0,800) ?? '',
+      shop: !!heading && !!screen && !screen.hidden && heading.getBoundingClientRect().width > 0,
+      owned: !!screen && !screen.hidden && (screen.innerText.includes('Captured Spoils')),
+      hand: document.querySelector('#consumable-hand')?.innerText ?? '',
+      saved: Object.entries(localStorage).flatMap(([key, raw]) => {
+        try { const value = JSON.parse(raw); return value?.run ? [{ key, phase: value.run.phase, encounterIndex: value.run.encounterIndex, score: value.run.score, cash: value.run.cash, consumables: value.run.consumables, masterCards: value.run.masterCards?.map((card) => card.cardId) }] : []; }
+        catch { return []; }
+      }),
+    };
+  })()`);
+  assert(restored.shop && restored.owned && restored.hand.includes('The Princess'), `Reload should retain shop purchase and selected pack item: ${JSON.stringify({ savedBeforeReload, restored })}`);
+  await assertPhoneLayout(page, 'restored market');
+  await tapSelector(page, '#leave-shop', 'leave shop for next encounter');
+  await waitFor(page, `document.querySelector('#transition-title')?.innerText.includes('Choose your next encounter')`, 'next encounter selection');
+  const next = await evaluate(page, `document.body.innerText.includes('Your Enemy') && document.body.innerText.includes('ANTE 1 · ENCOUNTER 2 / 24')`);
+  assert.equal(next, true, 'Leaving the saved shop should advance to the next encounter.');
+  await assertPhoneLayout(page, 'next encounter');
+  await verifyVisibleTouch(page);
+  return { scored, savedBeforeReload, restored, nextEncounter: next, mobileLayout: layout };
+}
+
+async function verifyMobileInventory(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-live-inventory` });
+  await waitFor(page, `document.querySelector('#master-card-list .owned-master-card') && document.querySelector('#consumable-hand .hand-card')`, 'mobile inventory fixture');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for inventory fixture', 35_000);
+  await instrumentTouches(page);
+  const layout = await assertPhoneLayout(page, 'inventory fixture');
+  const before = await evaluate(page, `({ cards: Array.from(document.querySelectorAll('#master-card-list .owned-master-card h3')).map((node) => node.innerText), hand: document.querySelector('#consumable-hand')?.getBoundingClientRect().toJSON(), panel: document.querySelector('#master-card-panel')?.getBoundingClientRect().toJSON(), board: document.querySelector('#board')?.getBoundingClientRect().toJSON(), viewport: { width: innerWidth, height: innerHeight } })`);
+  assert.equal(before.cards.length, 3, `Inventory fixture should show three ordered Master Cards: ${JSON.stringify(before)}`);
+  assert(before.hand && before.panel && before.board, 'Held consumables, the board and the Master Card list must all be visible at phone size.');
+  const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  assert(!overlaps(before.hand, before.panel) && !overlaps(before.hand, before.board) && !overlaps(before.board, before.panel),
+    `Phone-sized hand, board and Master Card panels should not overlap: ${JSON.stringify(before)}`);
+
+  await tapElement(page, `document.querySelector('#consumable-hand .hand-inspect summary')`, 'open held-card effect details');
+  const details = await evaluate(page, `({ open: document.querySelector('#consumable-hand .hand-inspect')?.open ?? false, text: document.querySelector('#consumable-hand .hand-inspect-content')?.innerText ?? '' })`);
+  assert(details.open && details.text.includes('When:') && details.text.includes('Limits:'), `Tap should expose readable consumable details: ${JSON.stringify(details)}`);
+
+  const firstName = await evaluate(page, `document.querySelector('#master-card-list .owned-master-card h3')?.innerText.split(' · trigger ')[0] ?? ''`);
+  assert(firstName, 'The first Master Card should have an ordered trigger label.');
+  await tapSelector(page, `#master-card-list [aria-label=${JSON.stringify(`Move later in trigger order: ${firstName}`)}]`, `move ${firstName} later in trigger order`);
+  const after = await evaluate(page, `Array.from(document.querySelectorAll('#master-card-list .owned-master-card h3')).map((node) => node.innerText)`);
+  assert(after[0] !== firstName && after[1]?.startsWith(firstName), `Touch reorder should move the first Master Card one slot later: ${JSON.stringify({ before: before.cards, after })}`);
+  await assertPhoneLayout(page, 'reordered Master Cards');
+  await verifyVisibleTouch(page);
+  return { cardsBefore: before.cards, cardsAfter: after, hand: before.hand, board: before.board, panel: before.panel, viewport: layout };
+}
+
+async function main() {
+  const profileDir = await mkdtemp(join(tmpdir(), 'checkmate-browser-smoke-'));
+  let vite;
+  let chrome;
+  let browser;
+  let page;
+  let pageErrors = [];
+  let httpErrors = [];
+  const result = { viewport, chromium };
+  try {
+    vite = await startDevServer();
+    chrome = await launchChromium(profileDir);
+    browser = new Cdp(chrome.endpoint);
+    await browser.call('Target.setDiscoverTargets', { discover: true });
+    page = await browserTarget(browser, chrome.port);
+    ({ pageErrors, httpErrors } = await configurePage(page));
+    try {
+      result.liveCycle = await verifyLiveCycle(page, vite.url);
+      result.mobileInventory = await verifyMobileInventory(page, vite.url);
+    } catch (error) {
+      const browserState = page ? await evaluate(page, `({ url: location.href, readyState: document.readyState, isolated: crossOriginIsolated, controlled: !!navigator.serviceWorker?.controller, body: document.body?.innerText?.slice(0,1600) ?? '' })`).catch((readError) => ({ readError: String(readError) })) : {};
+      throw new Error(`${error.message}\nBrowser state: ${JSON.stringify(browserState)}\nBrowser HTTP errors: ${JSON.stringify(httpErrors)}\nBrowser errors: ${pageErrors.join(' | ') || 'none'}`);
+    }
+    assert.equal(pageErrors.length, 0, `Browser should not report JavaScript/runtime errors: ${pageErrors.join(' | ')}`);
+    result.consoleErrors = pageErrors;
+    process.stdout.write(`${JSON.stringify({ ok: true, ...result }, null, 2)}\n`);
+  } finally {
+    await page?.close();
+    await browser?.close();
+    for (const child of [chrome?.child]) {
+      if (!child || child.exitCode !== null) continue;
+      try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill('SIGTERM'); }
+      await Promise.race([new Promise((resolveExit) => child.once('exit', resolveExit)), pause(2_000)]);
+      if (child.exitCode === null) {
+        try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+      }
+    }
+    await vite?.server.close();
+    await rm(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+
+main().catch((error) => {
+  process.stderr.write(`${error.stack ?? error}\n`);
+  process.exitCode = 1;
+});

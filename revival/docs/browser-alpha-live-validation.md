@@ -16,6 +16,6 @@ Separately, the ordinary run path was restarted through the visible control and 
 
 The legal check, engine response, scoring, cash-out, shop purchase and pack choice were observed in the deterministic development fixture, which uses the production gameplay reducers. Normal save/reload and next-encounter progression were observed separately on an ordinary run. This does not claim that one production-build run covered every step in a single uninterrupted path, or that the dev fixture itself persists.
 
-The mobile-sized browser pass was not completed. The connected Chrome tab exposed a fixed 1180-pixel viewport and no viewport emulation control. The separate native Chromium launch attempt could not connect to an X server (`Missing X server or $DISPLAY`), so it did not provide another viewport. No mobile interaction result is claimed.
+At this checkpoint the mobile-sized browser pass was not completed: the connected Chrome tab exposed a fixed 1180-pixel viewport, and the separate native Chromium launch attempt could not connect to an X server (`Missing X server or $DISPLAY`). The later headless mobile result is recorded in [browser-smoke.md](browser-smoke.md).
 
 No code behavior was changed during this validation. No material product regression was established by the observed fixture reset; it is documented scratch behavior. This checkpoint is private-alpha evidence, not a public release claim.
