@@ -33,7 +33,7 @@ describe('source-backed typed Master Pack', () => {
       if (definition.rarity === 'legendary' || definition.status === 'blocked') expect(definition.packEligible).toBe(false);
     }
     const families = new Set(Array.from({ length: 300 }, (_, index) => seededPackFamily(`master-family:${index}`, {}).family));
-    expect(families).toEqual(new Set<PackFamily>(['chessvolution', 'chaturanga', 'cards-of-chess', 'master-cards']));
+    expect(families).toEqual(new Set<PackFamily>(['chessvolution', 'chaturanga', 'cards-of-chess', 'master-cards', 'piece-pack']));
     expect(PACK_FAMILY_DEFINITIONS['master-cards'].name).toBe('Master Pack');
   });
 
@@ -139,8 +139,8 @@ describe('source-backed typed Master Pack', () => {
     legacy.schema = 21;
     delete legacy.run.packMasterOffers;
     const restored = readSave(JSON.stringify(legacy));
-    expect(SAVE_VERSION).toBe(22);
-    expect(SAVE_KEY).toBe('checkmate.ante-run.v22');
+    expect(SAVE_VERSION).toBe(23);
+    expect(SAVE_KEY).toBe('checkmate.ante-run.v23');
     expect(restored.kind).toBe('valid');
     if (restored.kind === 'valid') expect(restored.value.run.packMasterOffers).toEqual([]);
   });

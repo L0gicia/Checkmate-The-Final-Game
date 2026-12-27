@@ -144,9 +144,9 @@ describe('source-supported historical consumables', () => {
   it('saves last-used history and keeps schema 20 and schema 19 storage keys as fallbacks', () => {
     const used = withHeld({ ...createAnteRun('save-last-used', 'prep'), lastUsedConsumable: 'Chaturanga: The Princess' }, []);
     const fresh = createSave(used, createGame(used.encounterStartFen));
-    expect(SAVE_VERSION).toBe(22);
-    expect(SAVE_KEY).toBe('checkmate.ante-run.v22');
-    expect(SAVE_FALLBACK_KEYS.slice(0, 3)).toEqual(['checkmate.ante-run.v21', 'checkmate.ante-run.v20', 'checkmate.ante-run.v19']);
+    expect(SAVE_VERSION).toBe(23);
+    expect(SAVE_KEY).toBe('checkmate.ante-run.v23');
+    expect(SAVE_FALLBACK_KEYS.slice(0, 4)).toEqual(['checkmate.ante-run.v22', 'checkmate.ante-run.v21', 'checkmate.ante-run.v20', 'checkmate.ante-run.v19']);
     const restored = readSave(serializeSave(fresh));
     expect(restored.kind).toBe('valid');
     if (restored.kind === 'valid') expect(restored.value.run.lastUsedConsumable).toBe('Chaturanga: The Princess');

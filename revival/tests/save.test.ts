@@ -16,6 +16,12 @@ function roundTrip(run: AnteRun, game = createGame()) {
   return { run: result.value.run, game: restoreGame(result.value) };
 }
 
+function legacyChaturangaPack(run: AnteRun): AnteRun {
+  const first = run.packSlots[0];
+  const forced = { ...first, family: 'chaturanga' as const, sizeId: 'normal' as const, price: 4, status: 'sealed' as const, offers: [], choice: null, choices: [] };
+  return { ...run, packSlots: [forced, run.packSlots[1]], packOfferId: forced.id, packOfferSold: false, packOffers: [], packMasterOffers: [], packPieceOffers: [] };
+}
+
 describe('versioned local run persistence', () => {
   it('migrates schema 17 history fields fail-closed and round-trips new encounter counters', () => {
     const source = createSave(beginEncounter(createAnteRun('rare-history-save', 'prep')), createGame());
@@ -24,7 +30,7 @@ describe('versioned local run persistence', () => {
     const oldRun = prior.run as Record<string, unknown>;
     delete oldRun.lastScoredCheckPieceType; delete oldRun.houYifanSwitchCount; delete oldRun.ordinaryQuietWhiteMovesThisEncounter; delete oldRun.whitePieceLossesThisEncounter; delete oldRun.whitePieceLossEventIds;
     const migrated = readSave(JSON.stringify(prior));
-    expect(migrated.kind).toBe('valid');
+    expect(migrated.kind, migrated.kind === 'invalid' ? migrated.reason : '').toBe('valid');
     if (migrated.kind === 'valid') expect(migrated.value.run).toMatchObject({ lastScoredCheckPieceType: null, houYifanSwitchCount: null, ordinaryQuietWhiteMovesThisEncounter: null, whitePieceLossesThisEncounter: null, whitePieceLossEventIds: [] });
     const version18 = structuredClone(source) as unknown as Record<string, unknown>; version18.schema = 18; const v18run = version18.run as Record<string, unknown>; delete v18run.encounterStartBoardIds; delete v18run.blackMovedPieceIds;
     const oldMorhpy = readSave(JSON.stringify(version18)); expect(oldMorhpy.kind).toBe('valid'); if (oldMorhpy.kind === 'valid') expect(oldMorhpy.value.run).toMatchObject({ encounterStartBoardIds: null, blackMovedPieceIds: null });
@@ -269,8 +275,9 @@ describe('versioned local run persistence', () => {
     const applied = useConsumable(bought, bought.heldConsumableIds[0], 'white:r:a1', false, 'cycle:apply-glass');
     expect(applied.army.pieces['white:r:a1'].editionId).toBe('glass');
 
-    const packSlot = applied.packSlots.find((slot) => slot.family === 'chaturanga')!;
-    const opened = buyPack(applied, packSlot.id);
+    const chaturangaPack = legacyChaturangaPack(applied);
+    const packSlot = chaturangaPack.packSlots[0];
+    const opened = buyPack(chaturangaPack, packSlot.id);
     expect(opened).toMatchObject({ phase: 'pack', activePackId: packSlot.id, cash: applied.cash - packSlot.price });
     const count = ({ normal: 1, jumbo: 1, mega: 2 } as const)[packSlot.sizeId as 'normal' | 'jumbo' | 'mega'];
     const selected = choosePackConsumables(opened, packSlot.id, opened.packOffers.slice(0, count));
@@ -787,7 +794,7 @@ describe('versioned local run persistence', () => {
   it('migrates schema-3 open legacy pack choice to slot one and adds slot two without charging', () => {
     const oldStart = beginEncounter(createAnteRun('schema3-open', 'prep'));
     const shop = continueCashOut(recordEngineOutcome({ ...oldStart, turn: 'engine', score: oldStart.goal }, 'live', 'schema3-open-clear'));
-    const opened = buyPack(shop, shop.packOfferId);
+    const opened = buyPack(legacyChaturangaPack(shop), shop.packOfferId);
     const oldRun = structuredClone(opened) as unknown as Record<string, unknown>;
     delete oldRun.packSlots; delete oldRun.activePackId; delete oldRun.cashoutVoucherRedeemed; delete oldRun.cashoutVoucherPending;
     const migrated = readSave(JSON.stringify({ schema: 3, savedAt: Date.now(), run: oldRun, pgn: '' }));
@@ -816,9 +823,9 @@ describe('versioned local run persistence', () => {
     };
     const cleared = recordEngineOutcome({ ...beginEncounter(createAnteRun('schema-three-packs', 'prep')), turn: 'engine', score: encounterAt(0).goal }, 'live', 'schema3-clear');
     const shop = continueCashOut(cleared);
-    const opened = buyPack(shop, shop.packOfferId);
+    const opened = buyPack(legacyChaturangaPack(shop), shop.packOfferId);
     const oldOpen = readSave(legacy(opened));
-    expect(oldOpen.kind).toBe('valid');
+    expect(oldOpen.kind, oldOpen.kind === 'invalid' ? oldOpen.reason : '').toBe('valid');
     if (oldOpen.kind !== 'valid') return;
     expect(oldOpen.migrated).toBe(true);
     expect(oldOpen.value.run.cash).toBe(opened.cash);

@@ -211,6 +211,6 @@ describe('source and owner fidelity regressions', () => {
     expect(blockedHeld.message).toContain('held for compatibility');
 
     const generated = new Set(Array.from({ length: 80 }, (_, index) => seededPackFamily(`catalog-family-${index}`, {}).family));
-    expect(generated).toEqual(new Set(['chessvolution', 'chaturanga', 'cards-of-chess', 'master-cards']));
+    expect(generated).toEqual(new Set(['chessvolution', 'chaturanga', 'cards-of-chess', 'master-cards', 'piece-pack']));
   });
 });

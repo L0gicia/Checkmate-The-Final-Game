@@ -407,10 +407,10 @@ describe('Small → Big → Boss run and shop transactions', () => {
   it('generates only source-named typed pack families and records prototype substitutions as blocked', () => {
     const fromSeed = (seed: string) => continueCashOut(engineReply({ ...createAnteRun(seed), score: encounterAt(0).goal }));
     const allFamilies = new Set(Array.from({ length: 100 }, (_, index) => fromSeed(`family-seed-${index}`).packSlots.map((slot) => slot.family)).flat());
-    expect(allFamilies).toEqual(new Set(['chessvolution', 'chaturanga', 'cards-of-chess', 'master-cards']));
+    expect(allFamilies).toEqual(new Set(['chessvolution', 'chaturanga', 'cards-of-chess', 'master-cards', 'piece-pack']));
     expect(fromSeed('same-family-seed').packSlots).toEqual(fromSeed('same-family-seed').packSlots);
     for (const [family, pack] of Object.entries(PACK_FAMILY_DEFINITIONS)) {
-      if (family === 'master-cards') { expect(pack.reveals).toEqual([]); continue; }
+      if (family === 'master-cards' || family === 'piece-pack') { expect(pack.reveals).toEqual([]); continue; }
       expect(pack.reveals.length).toBeGreaterThan(0);
       for (const pair of pack.reveals) for (const item of pair) expect(item.startsWith(`${family === 'cards-of-chess' ? 'Cards of Chess' : family[0].toUpperCase() + family.slice(1)}:`)).toBe(true);
     }

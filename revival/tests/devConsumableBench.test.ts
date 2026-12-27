@@ -10,7 +10,7 @@ function held(item: Consumable): AnteRun {
 function targetFor(item: Consumable): string | readonly string[] | undefined {
   if (item === 'Cards of Chess: Apocalypse') return ['white:r:a1', 'a3', 'b3'];
   if (item === 'Recruitment: Tempered Rook') return 'a3';
-  if (['Chaturanga: Tempered Training', 'Chaturanga: Laminated Polish', 'Chaturanga: The Princess', 'Cards of Chess: Deja Vu'].includes(item)) return 'white:r:a1';
+  if (['Chaturanga: Tempered Training', 'Chaturanga: Laminated Polish', 'Chaturanga: The Princess', 'Chaturanga: Pollution', 'Cards of Chess: Deja Vu'].includes(item)) return 'white:r:a1';
   return undefined;
 }
 
@@ -32,6 +32,7 @@ function expectExactOutcome(item: Consumable, before: AnteRun, after: AnteRun): 
   if (item === 'Chaturanga: Tempered Training') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ editionId: 'tempered', type: 'r', status: 'deployed' });
   if (item === 'Chaturanga: Laminated Polish') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ auraId: 'laminated', type: 'r', status: 'deployed' });
   if (item === 'Chaturanga: The Princess') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ editionId: 'glass', type: 'r', status: 'deployed' });
+  if (item === 'Chaturanga: Pollution') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ editionId: 'plastic', type: 'r', status: 'deployed' });
   if (item === 'Cards of Chess: Deja Vu') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ headId: 'red', type: 'r', status: 'deployed' });
   if (item === 'Cards of Chess: Greed') {
     const destroyed = after.army.destroyedIds.filter((id) => !before.army.destroyedIds.includes(id)).sort();
@@ -70,7 +71,7 @@ function expectExactOutcome(item: Consumable, before: AnteRun, after: AnteRun): 
 
 describe('development consumable bench', () => {
   it('covers each currently reducer-backed consumable with a real committed use', () => {
-    expect(BENCH_IMPLEMENTED.length).toBe(12);
+    expect(BENCH_IMPLEMENTED.length).toBe(13);
     for (const [index, item] of BENCH_IMPLEMENTED.entries()) {
       const before = held(item);
       const target = targetFor(item);

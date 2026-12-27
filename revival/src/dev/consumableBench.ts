@@ -5,7 +5,7 @@ export const BENCH_IMPLEMENTED: readonly Consumable[] = [
   'Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study', 'Chessvolution: Courier Chess Study',
   'Chessvolution: Shatranj Study', 'Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study',
   'Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study',
-  'Chaturanga: The Princess', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse',
+  'Chaturanga: The Princess', 'Chaturanga: Pollution', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse',
 ];
 
 export const BENCH_UNAVAILABLE: readonly { item: Consumable; status: string }[] = [

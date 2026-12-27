@@ -9,7 +9,7 @@ export interface PieceInstance {
   status: ArmyPieceStatus;
   acquisitionPrice: number;
   sellPrice: number;
-  provenance: 'starter' | 'market' | 'clone';
+  provenance: 'starter' | 'market' | 'clone' | 'pack';
   editionId?: 'tempered' | 'glass' | 'plastic';
   auraId?: 'natural' | 'laminated';
   headId?: 'purple' | 'red';
@@ -81,7 +81,7 @@ export function validateArmy(army: Army): { valid: true } | { valid: false; reas
   if (!army || !army.pieces || !army.lineup || !Array.isArray(army.reserveIds) || !Array.isArray(army.capturedIds) || !Array.isArray(army.destroyedIds) || !Array.isArray(army.soldIds) || !Number.isInteger(army.rosterCapacity) || army.rosterCapacity < 1 || !Number.isInteger(army.deployCapacity) || army.deployCapacity < 2 || !Number.isInteger(army.nextSerial) || army.nextSerial < 1) return { valid: false, reason: 'Army structure or capacity is invalid.' };
   const ids = Object.keys(army.pieces);
   if (ids.length !== new Set(ids).size || Object.entries(army.pieces).some(([id, piece]) => id !== piece.id)) return { valid: false, reason: 'Piece instance IDs must be unique and match their records.' };
-  if (Object.values(army.pieces).some((piece) => !piece || !['p','n','b','r','q','k'].includes(piece.type) || !['deployed','reserve','captured','destroyed','sold'].includes(piece.status) || !Array.isArray(piece.modifierIds) || piece.modifierIds.some((id) => typeof id !== 'string') || !['starter','market','clone'].includes(piece.provenance) || !Number.isSafeInteger(piece.baseChips) || piece.baseChips < 0 || !Number.isFinite(piece.acquisitionPrice) || piece.acquisitionPrice < 0 || !Number.isFinite(piece.sellPrice) || piece.sellPrice < 0 || (piece.editionId !== undefined && !['tempered','glass','plastic'].includes(piece.editionId)) || (piece.auraId !== undefined && !['natural','laminated'].includes(piece.auraId)) || (piece.headId !== undefined && piece.headId !== 'red'))) return { valid: false, reason: 'Piece data contains an invalid type, state, modifier slot or price/value.' };
+  if (Object.values(army.pieces).some((piece) => !piece || !['p','n','b','r','q','k'].includes(piece.type) || !['deployed','reserve','captured','destroyed','sold'].includes(piece.status) || !Array.isArray(piece.modifierIds) || piece.modifierIds.some((id) => typeof id !== 'string') || !['starter','market','clone','pack'].includes(piece.provenance) || !Number.isSafeInteger(piece.baseChips) || piece.baseChips < 0 || !Number.isFinite(piece.acquisitionPrice) || piece.acquisitionPrice < 0 || !Number.isFinite(piece.sellPrice) || piece.sellPrice < 0 || (piece.editionId !== undefined && !['tempered','glass','plastic'].includes(piece.editionId)) || (piece.auraId !== undefined && !['natural','laminated'].includes(piece.auraId)) || (piece.headId !== undefined && piece.headId !== 'red'))) return { valid: false, reason: 'Piece data contains an invalid type, state, modifier slot or price/value.' };
   if (Object.entries(army.lineup).some(([square, id]) => !/^[a-h][123]$/.test(square) || typeof id !== 'string' || !id)) return { valid: false, reason: 'Lineup contains an invalid square or piece ID.' };
   if ([...army.reserveIds, ...army.capturedIds, ...army.destroyedIds, ...army.soldIds].some((id) => typeof id !== 'string' || !id)) return { valid: false, reason: 'Army state lists contain an invalid piece ID.' };
   if (army.reserveIds.length || Object.values(army.pieces).some((piece) => piece.status === 'reserve')) return { valid: false, reason: 'Reserve pieces are no longer supported; preserve the save and place every owned piece on the setup board.' };
@@ -266,6 +266,29 @@ export function recruitTemperedRook(army: Army, square?: Square): { army: Army; 
   const next: Army = { ...army, pieces: { ...army.pieces, [id]: piece }, lineup: { ...army.lineup, [square]: id }, nextSerial: serial + 1 };
   const position = buildEncounterPosition(next, 0);
   return 'reason' in position ? { error: position.reason } : { army: next, piece };
+}
+
+/** Add ordinary source Piece Pack pieces directly onto legal setup squares, with no reserve or invented price. */
+export function addPackPiecesAt(army: Army, placements: readonly { type: Exclude<PieceSymbol, 'k'>; square: Square }[], opponentAdditions: readonly OpponentSetupPiece[] = []): { army: Army; pieces: PieceInstance[]; position: { valid: true; fen: string; boardIds: Record<string, string> } } | { error: string } {
+  if (!placements.length) return { error: 'Choose at least one Piece Pack item, or skip the pack.' };
+  if (new Set(placements.map(({ square }) => square)).size !== placements.length) return { error: 'Choose a distinct setup square for each selected piece.' };
+  if (rosterCount(army) + placements.length > army.rosterCapacity) return { error: `Roster capacity is ${rosterCount(army)}/${army.rosterCapacity}; this choice needs ${placements.length} slot(s).` };
+  if (deployedCount(army) + placements.length > army.deployCapacity) return { error: `Board capacity is ${deployedCount(army)}/${army.deployCapacity}; this choice needs ${placements.length} square(s).` };
+  let serial = army.nextSerial;
+  const pieces: PieceInstance[] = [];
+  const nextPieces = { ...army.pieces };
+  const lineup = { ...army.lineup };
+  for (const { type, square } of placements) {
+    while (nextPieces[`piece:${serial}`]) serial++;
+    if (!['p', 'n', 'b', 'r', 'q'].includes(type) || !/^[a-h][123]$/.test(square) || lineup[square]) return { error: 'Choose a vacant legal rank 1–3 setup square for every selected piece.' };
+    if (type === 'p' && square[1] === '1') return { error: 'A Pawn cannot occupy rank 1 during setup.' };
+    const piece: PieceInstance = { id: `piece:${serial}`, type, baseChips: PIECE_BASE_CHIPS[type], modifierIds: [], status: 'deployed', acquisitionPrice: 0, sellPrice: 0, provenance: 'pack' };
+    nextPieces[piece.id] = piece; lineup[square] = piece.id; pieces.push(piece); serial++;
+  }
+  const nextArmy: Army = { ...army, pieces: nextPieces, lineup, nextSerial: serial };
+  const position = buildEncounterPosition(nextArmy, 0, opponentAdditions);
+  if ('reason' in position) return { error: position.reason };
+  return { army: nextArmy, pieces, position };
 }
 
 export function clonePiece(army: Army, id: string): { army: Army; piece: PieceInstance; price: number } | { error: string } {

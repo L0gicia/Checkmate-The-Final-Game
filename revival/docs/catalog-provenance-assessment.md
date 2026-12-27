@@ -106,6 +106,12 @@ Normal-shop generation is `SHOP_OFFERS` (`anteRun.ts:118–126`); pack generatio
 
 The original Cards of Chess catalog also names Talent, Gold, Royalty, Double Trouble, Cassia the God of Chess, and Ascension (`Consumables.cs:54–117`). Current normal pack pool excludes them. Some source branches are commented or contradictory; they remain **source candidates, not approved working content**. Original Chaturanga names include The Copier, The Prodigy, The Wheat and Chessboard Problem, Sissa the Inventor, King Shirham, The Turk, Spanish Royal Coffers, Swiss Gold Reserves, The Gambler, The Princess, Time, Pollution, and Magnetic (`Consumables.cs:121–187`). Only The Princess is in the current normal pool. Do not infer the absent names’ mechanics/prices from revival analogies.
 
+### Piece Pack and Chaturanga Pollution
+
+`Consumables.cs:320–403` declares Piece Pack as one of the five source pack families and assigns the shared Normal/Jumbo/Mega sizes and prices. The source samples its piece registry uniformly with replacement. Revival uses a deliberately narrower engine-compatible pool of P/N/B/R/Q, excludes unsupported fairy pieces and a second King, then places chosen pieces directly on distinct legal vacant setup squares. This is a source-backed family with a documented compatibility boundary, not a new piece price or reserve mechanic. Choice generation does not filter capacity; actual selection/placement validates capacity and setup legality atomically, and skip remains available.
+
+`Consumables.cs:178–179` gives Pollution the Plastic edition effect. Revival exposes it in the existing Chaturanga pack pool only, targeting an owned non-King with no current Edition and using the existing Plastic scoring bonus. No historical standalone price is claimed. Save schema 23 persists typed Piece Pack offers and choices and migrates the previous schemas.
+
 ## Tickets, packs, shop eligibility, and payouts
 
 ### Tickets

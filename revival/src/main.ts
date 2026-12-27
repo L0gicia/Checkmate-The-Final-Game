@@ -8,7 +8,7 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossCheckAllowance, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, purchaseShopOffer, shopOfferBlockReason, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, purchaseShopOffer, shopOfferBlockReason, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { encounterSelectionCards } from './roguelike/encounterSelection';
@@ -170,8 +170,8 @@ function renderSharedConsumables() {
       : consumableUseReason(run, item);
     if (reason) { const note = document.createElement('p'); note.className = 'hand-unavailable'; note.textContent = reason; card.append(note); }
     let target: HTMLSelectElement | null = null;
-    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Cards of Chess: Deja Vu' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
-      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : item === 'Cards of Chess: Deja Vu' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !piece.headId : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId)).sort((a,b)=>a.id.localeCompare(b.id));
+    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Chaturanga: Pollution' || item === 'Cards of Chess: Deja Vu' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
+      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : item === 'Cards of Chess: Deja Vu' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !piece.headId : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId || item === 'Chaturanga: Pollution' && piece.modifierIds.includes('tempered'))).sort((a,b)=>a.id.localeCompare(b.id));
       target = document.createElement('select'); target.setAttribute('aria-label', `Target for ${item}`);
       const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = eligible.length ? `Choose target (${eligible.length} eligible)` : 'No eligible target'; target.append(placeholder);
       for (const piece of eligible) { const option = document.createElement('option'); option.value = piece.id; option.textContent = `${piece.type.toUpperCase()} · ${piece.id} · ${piece.status}`; target.append(option); }
@@ -813,6 +813,81 @@ function renderRunTransition(screen: HTMLElement) {
       for (const choice of choiceButtons) choice.button.addEventListener('click', updateRemaining);
       packFooter.append(remaining, confirm, transitionButton('Skip pack', 'pack-skip', () => { run = chooseMasterPackCards(run, offerInstanceId, []); update(); focusTransition('#shop-heading'); }));
       screen.append(packFooter);
+      return;
+    }
+    if (activePack?.family === 'piece-pack') {
+      const selected: number[] = [];
+      const squares = new Map<number, Square>();
+      const choiceButtons: Array<{ index: number; button: HTMLButtonElement }> = [];
+      const squarePickers: Array<{ index: number; picker: HTMLSelectElement }> = [];
+      const pieceCards = document.createElement('div'); pieceCards.className = 'pack-choice-grid'; pieceCards.setAttribute('aria-label', 'Piece Pack offers');
+      const capacity = document.createElement('p'); capacity.className = 'transition-lead';
+      capacity.textContent = `Roster ${rosterCount(run.army)}/${run.army.rosterCapacity} · setup board ${Object.keys(run.army.lineup).length}/${run.army.deployCapacity}. Pieces are added only when you select a legal vacant square. If the choice will not fit, skip the already-paid pack; no piece or reserve is generated behind the scenes.`;
+      screen.append(capacity);
+      const remaining = document.createElement('p'); remaining.setAttribute('aria-live', 'polite');
+      let confirm: HTMLButtonElement | null = null;
+      const refreshPieceChoices = () => {
+        for (const { index, picker } of squarePickers) {
+          const offer = run.packPieceOffers[index];
+          const prior = squares.get(index);
+          const others = selected.filter((other) => other !== index && squares.has(other)).map((other) => ({ pieceType: run.packPieceOffers[other].pieceType, square: squares.get(other)! }));
+          const legal = selected.includes(index) ? legalPiecePackSquares(run, offer.pieceType, others) : [];
+          if (prior && !legal.includes(prior)) squares.delete(index);
+          picker.replaceChildren();
+          const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = selected.includes(index) ? legal.length ? 'Choose a legal vacant square' : 'No legal square available' : 'Select this piece first'; picker.append(placeholder);
+          for (const square of legal) { const option = document.createElement('option'); option.value = square; option.textContent = square; picker.append(option); }
+          picker.value = squares.get(index) ?? '';
+          picker.disabled = !selected.includes(index) || !legal.length;
+          const button = choiceButtons.find((choice) => choice.index === index)?.button;
+          if (button) { const active = selected.includes(index); button.textContent = `${active ? 'Selected' : 'Select'} ${offer.pieceType.toUpperCase()}`; button.setAttribute('aria-pressed', String(active)); }
+        }
+        const chooseCount = size?.chooseCount ?? 1;
+        if (confirm) confirm.disabled = selected.length !== chooseCount || selected.some((index) => !squares.has(index));
+        pieceCards.setAttribute('aria-label', `Piece Pack offers. ${selected.length} of ${chooseCount} selected with setup squares.`);
+        remaining.textContent = `Choose ${chooseCount} piece(s) and square(s) · ${selected.filter((index) => squares.has(index)).length} of ${chooseCount} ready`;
+      };
+      for (const [index, offer] of run.packPieceOffers.entries()) {
+        const article = document.createElement('article'); article.className = 'pack-choice-card';
+        const art = document.createElement('div'); art.className = 'pack-choice-art'; art.setAttribute('aria-hidden', 'true'); art.textContent = offer.pieceType === 'n' ? '♞' : offer.pieceType === 'b' ? '♝' : offer.pieceType === 'r' ? '♜' : offer.pieceType === 'q' ? '♛' : '♟';
+        const name = document.createElement('h3'); name.textContent = `${offer.pieceType.toUpperCase()} · ${offer.id}`;
+        const category = document.createElement('p'); category.className = 'pack-choice-family'; category.textContent = 'Ordinary unmodified chess piece';
+        const inspect = document.createElement('details'); inspect.className = 'pack-inspect';
+        const summary = document.createElement('summary'); summary.textContent = 'Inspect piece';
+        const info = document.createElement('div'); info.className = 'pack-inspect-content';
+        const effect = document.createElement('p'); effect.textContent = `Adds one ${offer.pieceType.toUpperCase()} instance with the standard piece chip value and no Edition, Aura, or Head.`;
+        const timing = document.createElement('p'); timing.textContent = 'When: place during this pack choice before the next encounter.';
+        const target = document.createElement('p'); target.textContent = 'Target: an explicitly selected vacant legal setup square on ranks 1–3.';
+        const limits = document.createElement('p'); limits.textContent = 'Limits: only one King is allowed; Pawns cannot occupy rank 1; roster and board capacity apply. Repeated piece types are allowed.';
+        const rarity = document.createElement('p'); rarity.className = 'pack-rarity'; rarity.textContent = 'Uniform draw with replacement. No separate piece purchase price is added.';
+        info.append(effect, timing, target, limits, rarity); inspect.append(summary, info);
+        const picker = document.createElement('select'); picker.setAttribute('aria-label', `Legal vacant setup square for ${offer.pieceType.toUpperCase()} offer ${index + 1}`);
+        picker.addEventListener('change', () => { if (picker.value) squares.set(index, picker.value as Square); else squares.delete(index); refreshPieceChoices(); });
+        const choose = transitionButton(`Select ${offer.pieceType.toUpperCase()} piece`, `piece-pack-choice-${index}`, () => {
+          const chooseCount = size?.chooseCount ?? 1;
+          if (chooseCount === 1) { for (const other of selected) if (other !== index) squares.delete(other); selected.splice(0, selected.length, index); }
+          else {
+            const at = selected.indexOf(index);
+            if (at >= 0) { selected.splice(at, 1); squares.delete(index); }
+            else if (selected.length < chooseCount) selected.push(index);
+            else { squares.delete(selected[0]); selected.splice(0, 1, index); }
+          }
+          refreshPieceChoices();
+        });
+        article.append(art, category, name, inspect, picker, choose); pieceCards.append(article);
+        choiceButtons.push({ index, button: choose }); squarePickers.push({ index, picker });
+      }
+      screen.append(pieceCards);
+      if (run.message.startsWith('Piece Pack choice rejected:')) {
+        const status = document.createElement('p'); status.className = 'market-transaction-status'; status.setAttribute('role', 'status'); status.textContent = run.message; screen.append(status);
+      }
+      const footer = document.createElement('div'); footer.className = 'pack-choice-footer';
+      confirm = transitionButton(`Place ${size?.chooseCount ?? 1} piece(s)`, 'piece-pack-confirm', () => {
+        const placements = selected.flatMap((index) => { const square = squares.get(index); return square ? [{ offer: run.packPieceOffers[index], square }] : []; });
+        run = choosePiecePackPieces(run, offerInstanceId, placements); update(); focusTransition('#shop-heading');
+      }, true);
+      footer.append(remaining, confirm, transitionButton('Skip pack', 'piece-pack-skip', () => { run = choosePiecePackPieces(run, offerInstanceId, []); update(); focusTransition('#shop-heading'); }));
+      screen.append(footer);
+      refreshPieceChoices();
       return;
     }
     const selected: number[] = [];
