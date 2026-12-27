@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
-import { createAnteRun } from '../src/roguelike/anteRun';
+import { beginEncounter, createAnteRun, scorePlayerCheckForRun } from '../src/roguelike/anteRun';
 import { initialBossState } from '../src/roguelike/bosses';
 
 describe('single solo player move transaction', () => {
@@ -73,6 +73,39 @@ describe('single solo player move transaction', () => {
     expect(result?.move.captured).toBe('n');
     expect(result?.run.masterCards[0].progress).toEqual({ kind: 'bounty-hunter-tally', capturedBlackPieceIds: ['0:black:0:back:c1'] });
     expect(result?.score).toBeNull();
+  });
+
+  it('scores Castle Keep on an actual checking castle and records nonchecking castle for later checks', () => {
+    const checkingFen = '5k2/8/8/8/8/8/8/4K2R w K - 0 1';
+    const card = { id: 'castle:owned', cardId: 'castle-keep' as never };
+    const checkingRun = { ...createAnteRun('castle-check'), encounterStartFen: checkingFen, boardIds: { e1: 'white:k:e1', h1: 'white:r:h1', f8: 'black:test:f8' }, masterCards: [card] };
+    const checked = commitSoloPlayerMove(checkingRun, createGame(checkingFen), 'e1', 'g1', undefined, 'castle:gives-check');
+    expect(checked?.move.flags).toContain('k');
+    expect(checked?.run.castledThisEncounter).toBe(true);
+    expect(checked?.score?.operations.find((op) => op.sourceId === 'castle:owned')).toMatchObject({ kind: 'multiply-multiplier', note: expect.stringContaining('castling move itself') });
+
+    const quietFen = 'k7/8/8/8/8/8/8/4K2R w K - 0 1';
+    const quietRun = { ...checkingRun, encounterStartFen: quietFen, boardIds: { e1: 'white:k:e1', h1: 'white:r:h1', a8: 'black:test:a8' } };
+    const quietCastle = commitSoloPlayerMove(quietRun, createGame(quietFen), 'e1', 'g1', undefined, 'castle:quiet');
+    expect(quietCastle?.score).toBeNull();
+    expect(quietCastle?.run.castledThisEncounter).toBe(true);
+    const later = scorePlayerCheckForRun({ ...quietCastle!.run, boardIds: { a1: 'white:r:h1', g1: 'white:k:e1', e8: 'black:test:e8' } }, '4k3/8/8/8/8/8/8/R5K1 w - - 0 1', { from: 'a1', to: 'e1' });
+    expect(later?.operations.find((op) => op.sourceId === 'castle:owned')).toMatchObject({ kind: 'add-multiplier', note: expect.stringContaining('earlier in this encounter') });
+    expect(beginEncounter({ ...createAnteRun('castle-reset', 'prep'), castledThisEncounter: true }).castledThisEncounter).toBe(false);
+  });
+
+  it('records a real promotion identity after its checking score for Promotion March', () => {
+    const fen = '7k/4P3/8/8/8/8/8/K7 w - - 0 1';
+    const source = { ...createAnteRun('promotion-march'), encounterStartFen: fen,
+      boardIds: { e7: 'white:p:e2', a1: 'white:k:e1', h8: 'black:test:h8' },
+      masterCards: [{ id: 'promotion:owned', cardId: 'promotion-march' as never }] };
+    const result = commitSoloPlayerMove(source, createGame(fen), 'e7', 'e8', 'r', 'promotion:checks');
+    expect(result?.move.flags).toContain('p');
+    expect(result?.score?.operations.find((op) => op.sourceId === 'promotion:owned')).toMatchObject({ kind: 'multiply-multiplier', note: expect.stringContaining('promotion move itself') });
+    expect(result?.run.promotedWhitePieceIds).toContain('white:p:e2');
+    const laterRun = { ...result!.run, boardIds: { e1: 'white:p:e2', a1: 'white:k:e1', e8: 'black:test:e8' } };
+    const later = scorePlayerCheckForRun(laterRun, '4k3/8/8/8/8/8/8/K3R3 w - - 0 1', { from: 'e1', to: 'e7' });
+    expect(later?.operations.find((op) => op.sourceId === 'promotion:owned')).toMatchObject({ kind: 'add-multiplier', note: expect.stringContaining('promoted earlier in the run') });
   });
 
   it('applies checkmate and draw precedence through the same one-move transaction', () => {

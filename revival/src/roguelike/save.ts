@@ -6,8 +6,9 @@ import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createIni
 import { BOSS_REGISTRY, bossCheckAllowance, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
 import { isMasterCardId } from './scoreEngine';
 
-export const SAVE_VERSION = 16;
-export const SAVE_KEY = 'checkmate.ante-run.v16';
+export const SAVE_VERSION = 17;
+export const SAVE_KEY = 'checkmate.ante-run.v17';
+export const SIXTEENTH_SAVE_KEY = 'checkmate.ante-run.v16';
 export const FIFTEENTH_SAVE_KEY = 'checkmate.ante-run.v15';
 export const FOURTEENTH_SAVE_KEY = 'checkmate.ante-run.v14';
 export const THIRTEENTH_SAVE_KEY = 'checkmate.ante-run.v13';
@@ -193,6 +194,9 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
   if (run.phase === 'cashout' && run.cashOutBreakdown && run.cashOutBreakdown.captureCashEarned === undefined) run.cashOutBreakdown.captureCashEarned = null;
   if (run.phase === 'cashout' && run.cashOutBreakdown && run.cashOutBreakdown.pawnBrokerBonus === undefined) run.cashOutBreakdown.pawnBrokerBonus = 0;
   if (run.phase === 'cashout' && run.cashOutBreakdown && run.cashOutBreakdown.dividendBonus === undefined) run.cashOutBreakdown.dividendBonus = 0;
+  if (run.castledThisEncounter === undefined) run.castledThisEncounter = null;
+  if (run.promotedWhitePieceIds === undefined) run.promotedWhitePieceIds = null;
+  if (run.shatterInsurancePaidEncounterIndex === undefined) run.shatterInsurancePaidEncounterIndex = null;
   if (!Number.isInteger(run.bossOrdinal) || run.bossOrdinal < 0) run.bossOrdinal = 0;
   if (!['won', 'lost'].includes(run.phase)) run.bossOrdinal = Math.max(run.bossOrdinal, Math.floor(run.encounterIndex / 3) + 1);
   if (!run.boss || typeof run.boss !== 'object') run.boss = !['won', 'lost'].includes(run.phase) ? initialBossState(bossForOrdinal(run.seed, Math.floor(run.encounterIndex / 3)).id) : null;
@@ -232,6 +236,10 @@ function migrateVersionFourteen(value: Record<string, unknown>): SavedRun {
   return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn, pgnStartFen: inferPgnStartFen(value.pgn) };
 }
 function migrateVersionFifteen(value: Record<string, unknown>): SavedRun {
+  if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn, pgnStartFen: typeof value.pgnStartFen === 'string' ? value.pgnStartFen : inferPgnStartFen(value.pgn) };
+}
+function migrateVersionSixteen(value: Record<string, unknown>): SavedRun {
   if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
   return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn, pgnStartFen: typeof value.pgnStartFen === 'string' ? value.pgnStartFen : inferPgnStartFen(value.pgn) };
 }
@@ -376,6 +384,7 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 11) { value = migrateVersionEleven(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 12) { value = migrateVersionTwelve(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 13) { value = migrateVersionThirteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 16) { value = migrateVersionSixteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 15) { value = migrateVersionFifteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 14) { value = migrateVersionFourteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     if (typeof value.pgnStartFen !== 'string' && typeof value.pgn === 'string') value.pgnStartFen = inferPgnStartFen(value.pgn);
@@ -397,6 +406,7 @@ export function readSave(raw: string | null): SaveRead {
     if (!(run.captureCashEarned === null || (Number.isFinite(run.captureCashEarned) && run.captureCashEarned >= 0))) return { kind: 'invalid', reason: 'Saved capture cash ledger is invalid; the saved copy was preserved.' };
     if (!Number.isSafeInteger(run.checkTaxEarned) || run.checkTaxEarned < 0 || run.checkTaxEarned > 2400 || !Array.isArray(run.checkTaxEventIds) || run.checkTaxEventIds.length !== run.checkTaxEarned || new Set(run.checkTaxEventIds).size !== run.checkTaxEventIds.length || run.checkTaxEventIds.some((id) => typeof id !== 'string' || !id) || !Number.isSafeInteger(run.captureRebateEarned) || run.captureRebateEarned < 0 || run.captureRebateEarned > 5 || !Array.isArray(run.captureRebateEventIds) || run.captureRebateEventIds.length !== run.captureRebateEarned || new Set(run.captureRebateEventIds).size !== run.captureRebateEventIds.length || run.captureRebateEventIds.some((id) => typeof id !== 'string' || !id)) return { kind: 'invalid', reason: 'Saved Master Card cash ledger is invalid; the saved copy was preserved.' };
     if (typeof run.whiteCheckHistoryComplete !== 'boolean' || !(run.lastCheckingWhiteMoveNumber === null || (Number.isSafeInteger(run.lastCheckingWhiteMoveNumber) && run.lastCheckingWhiteMoveNumber >= 1 && run.lastCheckingWhiteMoveNumber <= run.moveAllowance - run.movesLeft))) return { kind: 'invalid', reason: 'Saved White check history is invalid; the saved copy was preserved.' };
+    if (!(run.castledThisEncounter === null || typeof run.castledThisEncounter === 'boolean') || !(run.promotedWhitePieceIds === null || Array.isArray(run.promotedWhitePieceIds) && run.promotedWhitePieceIds.length <= 64 && run.promotedWhitePieceIds.every((id) => typeof id === 'string' && !!id) && new Set(run.promotedWhitePieceIds).size === run.promotedWhitePieceIds.length) || !(run.shatterInsurancePaidEncounterIndex === null || Number.isSafeInteger(run.shatterInsurancePaidEncounterIndex) && run.shatterInsurancePaidEncounterIndex >= 0 && run.shatterInsurancePaidEncounterIndex < 24)) return { kind: 'invalid', reason: 'Saved Master Card event history is invalid; the saved copy was preserved.' };
     const armyResult = validateArmy(run.army);
     if ('reason' in armyResult) return { kind: 'invalid', reason: `Saved army is invalid (${armyResult.reason}); the saved copy was preserved.` };
     const setupArmy = armyAtEncounterStart(run.army);

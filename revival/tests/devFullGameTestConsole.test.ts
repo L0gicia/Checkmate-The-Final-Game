@@ -28,7 +28,7 @@ describe('development-only full-game test controls', () => {
     const copier = applyDevTestCommand(roster.run, 'give mc praggnanandhaa-r');
     expect(copier.run.masterCards.map((card) => card.cardId)).toEqual(['true-pawn', 'praggnanandhaa-r']);
     expect(copier.output).toContain('no charge or RNG draw');
-    for (const id of ['pawns-ambition', 'drawbridge', 'checkmate-flourish', 'light-square-maestro', 'dark-square-maestro', 'even-tempo', 'odd-tempo', 'evolutionary-scholar', 'opening-book', 'checkmate-collector', 'shopkeepers-favor']) {
+    for (const id of ['pawns-ambition', 'drawbridge', 'checkmate-flourish', 'light-square-maestro', 'dark-square-maestro', 'even-tempo', 'odd-tempo', 'evolutionary-scholar', 'opening-book', 'checkmate-collector', 'shopkeepers-favor', 'castle-keep', 'promotion-march', 'double-stamp', 'shatter-insurance']) {
       const trialGrant = applyDevTestCommand(run, `give mc ${id}`);
       expect(trialGrant.run.masterCards.map((card) => card.cardId)).toEqual([id]);
       expect(trialGrant.output).toContain(`added ${id}`);

@@ -17,6 +17,16 @@ function roundTrip(run: AnteRun, game = createGame()) {
 }
 
 describe('versioned local run persistence', () => {
+  it('persists Castle, Promotion and Shatter Insurance event evidence and fails closed on schema 16 migration', () => {
+    const run = { ...createAnteRun('event-history-save', 'playing'), castledThisEncounter: true, promotedWhitePieceIds: ['white:p:e2'], shatterInsurancePaidEncounterIndex: 2 };
+    expect(roundTrip(run).run).toMatchObject({ castledThisEncounter: true, promotedWhitePieceIds: ['white:p:e2'], shatterInsurancePaidEncounterIndex: 2 });
+    const legacy = createSave(createAnteRun('schema-sixteen-history', 'playing'), createGame());
+    const legacyRun = legacy.run as unknown as Record<string, unknown>;
+    delete legacyRun.castledThisEncounter; delete legacyRun.promotedWhitePieceIds; delete legacyRun.shatterInsurancePaidEncounterIndex;
+    const migrated = readSave(JSON.stringify({ ...legacy, schema: 16 }));
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: SAVE_VERSION, run: { castledThisEncounter: null, promotedWhitePieceIds: null, shatterInsurancePaidEncounterIndex: null } } });
+  });
+
   it('round trips reviewed growth and Dagger sacrifice state on the owning card instances', () => {
     const run = { ...createAnteRun('uncommon-growth-save', 'prep'), masterCards: [
       { id: 'crown:owned', cardId: 'shattered-crown' as const, progress: { kind: 'shattered-crown' as const, destroyedWhitePieceIds: ['white:r:a1'] } },

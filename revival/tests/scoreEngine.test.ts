@@ -34,6 +34,20 @@ describe('typed attributed scoring engine', () => {
     expect(daggerScore?.operations.find((operation) => operation.sourceId === 'dagger:owned')).toMatchObject({ phase: 'master-card', kind: 'add-multiplier', note: expect.stringContaining('half applies to this checker activation') });
   });
 
+  it('Double Stamp repeats only the first eligible Aura bonus per held card, including a copied descriptor', () => {
+    const base = { category: category('Direct Check'), tags: ['direct'] as const, level: 1,
+      pieces: [
+        { name: 'Rook', type: 'r' as const, chips: 5, pieceId: 'rook', square: 'a1' as const, auraId: 'natural' as const },
+        { name: 'Bishop', type: 'b' as const, chips: 3, pieceId: 'bishop', square: 'c3' as const, auraId: 'natural' as const },
+      ] };
+    const copied = calculateCheckScore({ ...base, masterCards: [{ id: 'stamp-copy', cardId: 'praggnanandhaa-r' }, { id: 'stamp-source', cardId: 'double-stamp' }] });
+    const repeats = copied.operations.filter((op) => op.sourceId === 'stamp-copy->stamp-source' && op.kind === 'add-chips');
+    expect(repeats).toHaveLength(1);
+    expect(repeats[0].afterChips - repeats[0].beforeChips).toBe(25);
+    const laminated = calculateCheckScore({ ...base, pieces: [{ ...base.pieces[0], auraId: 'laminated' }], masterCards: [{ id: 'stamp:laminated', cardId: 'double-stamp' }] });
+    expect(laminated.operations.find((op) => op.sourceId === 'stamp:laminated' && op.kind === 'add-multiplier')).toMatchObject({ beforeMultiplier: 11, afterMultiplier: 21 });
+  });
+
   it('selects the highest unupgraded category product and keeps secondary tags separate', () => {
     const fen = '4k3/8/8/8/8/8/4B3/4R2K w - - 0 1';
     const move = classifyCheckMove(fen, { from: 'e2', to: 'h5' });
@@ -397,6 +411,7 @@ describe('typed attributed scoring engine', () => {
       { id: 'glass:source', cardId: 'glass-resonance' as never },
       { id: 'echo:source', cardId: 'crimson-echo' as never },
       { id: 'layered:source', cardId: 'layered-craft' as never },
+      { id: 'insurance:source', cardId: 'shatter-insurance' as never },
     ]) => {
       const base = createAnteRun(seed, 'playing');
       const id = 'white:r:a1';
@@ -416,6 +431,8 @@ describe('typed attributed scoring engine', () => {
     const survivingSeed = seedFor((first, second) => first >= 0.2 && second >= 0.2);
     const survives = commitSoloPlayerMove(makeRun(survivingSeed), createGame(fen), 'a1', 'e1', undefined, 'modifier-red-survives')!;
     expect(survives.run.army.pieces['white:r:a1'].status).toBe('deployed');
+    expect(survives.run.cash).toBe(0);
+    expect(survives.run.shatterInsurancePaidEncounterIndex).toBeNull();
     expect(survives.run.randomCounters.glass).toBe(2);
     expect(survives.score?.operations.some((op) => op.sourceId === 'echo:source' && op.kind === 'add-multiplier')).toBe(false);
     expect(survives.score?.operations.some((op) => op.sourceId === 'copy:glass->glass:source:red-retrigger:white:r:a1' && op.kind === 'add-chips')).toBe(true);
@@ -427,6 +444,11 @@ describe('typed attributed scoring engine', () => {
     const shatterSeed = seedFor((first) => first < 0.2);
     const shatters = commitSoloPlayerMove(makeRun(shatterSeed), createGame(fen), 'a1', 'e1', undefined, 'modifier-red-shatters')!;
     expect(shatters.run.army.pieces['white:r:a1'].status).toBe('destroyed');
+    expect(shatters.run.cash).toBe(3);
+    expect(shatters.run.shatterInsurancePaidEncounterIndex).toBe(shatters.run.encounterIndex);
+    const alreadyPaid = commitSoloPlayerMove({ ...makeRun(shatterSeed, { edition: 'glass' }, [{ id: 'insurance:source', cardId: 'shatter-insurance' as never }]), shatterInsurancePaidEncounterIndex: 0 }, createGame(fen), 'a1', 'e1', undefined, 'modifier-red-shatters-paid')!;
+    expect(alreadyPaid.run.cash).toBe(0);
+    expect(alreadyPaid.run.shatterInsurancePaidEncounterIndex).toBe(0);
     expect(shatters.run.randomCounters.glass).toBe(1);
     expect(shatters.score?.operations.some((op) => op.sourceId === 'echo:source')).toBe(false);
     expect(shatters.score?.operations.some((op) => op.sourceId === 'echo:source:red-retrigger:white:r:a1')).toBe(false);
@@ -442,6 +464,28 @@ describe('typed attributed scoring engine', () => {
 
     const twoZones = commitSoloPlayerMove(makeRun('layered-two-zones', { edition: 'tempered', aura: 'natural' }, [{ id: 'layered:owned', cardId: 'layered-craft' as never }]), createGame(fen), 'a1', 'e1', undefined, 'modifier-layered-two')!;
     expect(twoZones.score?.operations.find((op) => op.sourceId === 'layered:owned' && op.kind === 'multiply-multiplier')?.afterMultiplier).toBeCloseTo((twoZones.score?.operations.find((op) => op.sourceId === 'layered:owned' && op.kind === 'multiply-multiplier')?.beforeMultiplier ?? 0) * 1.25);
+  });
+
+  it('does not insure a safety-canceled Glass shatter roll', () => {
+    const fen = '4r3/k7/8/8/8/8/4R3/4K3 w - - 0 1';
+    let seed = '';
+    for (let index = 0; index < 10000; index++) {
+      const candidate = `glass-cancel-insurance:${index}`;
+      if (seededValue(candidate, 'glass', 0) < 0.2) { seed = candidate; break; }
+    }
+    expect(seed).not.toBe('');
+    const base = createAnteRun(seed, 'playing');
+    const rookId = 'white:r:a1';
+    const kingId = 'white:k:e1';
+    const run = { ...base, encounterStartFen: fen,
+      army: { ...base.army, pieces: { ...base.army.pieces, [rookId]: { ...base.army.pieces[rookId], editionId: 'glass' as const, modifierIds: ['glass'] } } },
+      boardIds: { e2: rookId, e1: kingId, e8: 'black:test:e8', a7: 'black:test:a7' },
+      masterCards: [{ id: 'insurance:cancel', cardId: 'shatter-insurance' as never }] };
+    const result = commitSoloPlayerMove(run, createGame(fen), 'e2', 'e7', undefined, 'insurance:canceled-roll');
+    expect(result?.score?.operations.some((op) => op.kind === 'glass-activation' && op.note.includes('canceled'))).toBe(true);
+    expect(result?.run.army.pieces[rookId].status).toBe('deployed');
+    expect(result?.run.cash).toBe(0);
+    expect(result?.run.shatterInsurancePaidEncounterIndex).toBeNull();
   });
 
   it('scores seven reviewed positional Uncommons at their exact thresholds and fail-closed conditions', () => {

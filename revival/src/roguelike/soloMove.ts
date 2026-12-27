@@ -32,6 +32,10 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
     const initialScore = gaveCheck ? scorePlayerCheckForRun(identityRun, beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }) : null;
     let score = initialScore;
     let committedRun = identityRun;
+    if (move.flags.includes('p')) {
+      const promotedPieceId = identityRun.boardIds[move.to];
+      if (promotedPieceId) committedRun = { ...identityRun, promotedWhitePieceIds: [...new Set([...(identityRun.promotedWhitePieceIds ?? []), promotedPieceId])] };
+    }
     if (initialScore) {
       const glassIds = [...new Set(initialScore.pieceChips.map((piece) => piece.pieceId).filter((id): id is string => !!id && run.army.pieces[id]?.editionId === 'glass'))];
       const activations: Array<{ pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean }> = [];
@@ -73,6 +77,10 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
       }
       committedRun = { ...committedRun, glassShatterMutations: mutations };
       committedRun = recordPermanentWhitePieceDestructions(committedRun, shatteredIds);
+      const insurance = committedRun.masterCards.find((card) => card.cardId === 'shatter-insurance' && card.id !== committedRun.boss?.disabledMasterCardId);
+      if (shatteredIds.length && insurance && committedRun.shatterInsurancePaidEncounterIndex !== committedRun.encounterIndex) {
+        committedRun = { ...committedRun, cash: committedRun.cash + 3, shatterInsurancePaidEncounterIndex: committedRun.encounterIndex };
+      }
       score = scorePlayerCheckForRun(run, beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, activations, identityRun.boardIds);
     }
     const outcomeBoard = committedRun.glassShatterMutations.length !== run.glassShatterMutations.length ? new Chess(game.fen()) : null;
