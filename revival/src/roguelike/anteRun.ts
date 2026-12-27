@@ -166,9 +166,10 @@ export function skipTagMasterCardReward(seed: string, receiptId: string, tagId: 
 function skipTagMasterCardShopOffer(run: Pick<AnteRun, 'seed' | 'skipTagReceipts'>, receiptId: string): ShopOffer | null {
   const receipt = run.skipTagReceipts.find((candidate) => candidate.offerId === receiptId);
   if (!receipt || (receipt.tagId !== 'rising-star' && receipt.tagId !== 'grandmaster') || !receipt.masterCardRewardId) return null;
-  const cardId = skipTagMasterCardReward(run.seed, receipt.offerId, receipt.tagId);
-  if (cardId !== receipt.masterCardRewardId) return null;
+  const cardId = receipt.masterCardRewardId;
   const definition = MASTER_CARD_REGISTRY[cardId];
+  const expectedRarity = receipt.tagId === 'rising-star' ? 'uncommon' : 'rare';
+  if (!definition || definition.rarity !== expectedRarity || !definition.packEligible || definition.status !== 'eligible') return null;
   return { id: `${run.seed}:skip-master:${receipt.offerId}`, name: `${SKIP_TAG_DEFINITIONS[receipt.tagId].name} · Master Card · ${definition.name}`, price: 0,
     description: `${definition.description} Free Skip Tag reward. Normal ownership and capacity checks apply.`, kind: 'master-card', cardId, skipTagRewardOfferId: receipt.offerId };
 }
@@ -180,11 +181,18 @@ export function skipTagRewardPreview(run: Pick<AnteRun, 'cash' | 'skippedEncount
   if (offer.tagId === 'check-scholar') return offer.category ? `${definition.name}: +3 levels to ${offer.category}.` : `${definition.name}: category reward unavailable.`;
   if (offer.tagId === 'royal-favor') return `${definition.name}: at the next actual shop, ordinary initial offers and sealed packs cost $0; rerolled offers return to listed prices, and Tickets are excluded.`;
   if (offer.tagId === 'fresh-market') return `${definition.name}: at the next actual shop, the first ordinary reroll costs $0; later rerolls use the normal progression, and packs/Tickets are unaffected.`;
-  if (offer.tagId === 'reinforcements') return `${definition.name}: immediately open a free Mega Piece Pack; choose two legal placements or skip the reward, then continue to prep.`;
-  if (offer.tagId === 'masterclass') return `${definition.name}: immediately open a free Mega Master Pack; choose two eligible cards or skip the reward, then continue to prep.`;
-  if (offer.tagId === 'chaturanga-pack') return `${definition.name}: a free Mega Chaturanga Pack reward is currently gated.`;
-  if (offer.tagId === 'evolution-pack') return `${definition.name}: a free Mega Evolution Pack reward is currently gated.`;
-  if (offer.tagId === 'ancient-knowledge') return `${definition.name}: a free Normal Cards of Chess Pack reward is currently gated.`;
+  const packSpec = skipTagPackRewardSpec(offer.tagId);
+  if (packSpec) {
+    const size = PACK_SIZE_DEFINITIONS.find((candidate) => candidate.id === packSpec.sizeId);
+    const family = PACK_FAMILY_DEFINITIONS[packSpec.family];
+    if (!size) return `${definition.name}: pack details are unavailable; no skip or reward is consumed.`;
+    const familyLabel = packSpec.family === 'cards-of-chess' ? 'Cards of Chess Pack' : family.name;
+    const familyShortName = family.name.replace(/^The /, '').replace(/ Pack$/, '');
+    const selection = packSpec.family === 'piece-pack'
+      ? `choose ${size.chooseCount} eligible piece offer(s) with distinct legal setup placements`
+      : `choose ${size.chooseCount} of ${size.offerCount} eligible ${familyShortName} offer(s)`;
+    return `${definition.name}: immediately open a free ${size.name} ${familyLabel}; ${selection}, or skip the reward. Then return to prep.`;
+  }
   if (offer.tagId === 'rising-star' || offer.tagId === 'grandmaster') {
     const cardId = skipTagMasterCardReward(run.seed, offer.id, offer.tagId);
     return cardId ? `${definition.name}: ${MASTER_CARD_REGISTRY[cardId].name}, a free ${offer.tagId === 'rising-star' ? 'Uncommon' : 'Rare'} Master Card in the next actual shop. It uses an existing offer slot; normal ownership and capacity checks still apply.` : `${definition.name}: no eligible ${offer.tagId === 'rising-star' ? 'Uncommon' : 'Rare'} Master Card is available; no reward can be claimed.`;

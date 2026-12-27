@@ -11,6 +11,7 @@ export interface EngineOptions { threads?: number }
 export type EngineStrengthSetting =
   | { readonly mode: 'skill'; readonly skillLevel: number }
   | { readonly mode: 'native-elo'; readonly targetElo: number }
+  | { readonly mode: 'engine-ceiling'; readonly requestedTargetElo: number; readonly ceilingElo: number; readonly skillLevel: 20 }
   | { readonly mode: 'full-strength' };
 interface ReadyWaiter { resolve: () => void; reject: (error: Error) => void; timeout: ReturnType<typeof setTimeout> }
 interface SearchPending {
@@ -148,11 +149,18 @@ export class UciEngine {
       const eloOption = lines.find((line) => /^option name UCI_Elo\s/.test(line));
       const eloRange = eloOption?.match(/\bmin (-?\d+) max (-?\d+)/);
       if (!eloRange || !Number.isInteger(setting.targetElo) || setting.targetElo < Number(eloRange[1]) || setting.targetElo > Number(eloRange[2])) throw new RangeError(`Configured native UCI_Elo target ${setting.targetElo} is outside the engine's advertised range.`);
+    } else if (setting.mode === 'engine-ceiling') {
+      const eloOption = lines.find((line) => /^option name UCI_Elo\s/.test(line));
+      const eloRange = eloOption?.match(/\bmin (-?\d+) max (-?\d+)/);
+      const skillOption = lines.find((line) => /^option name Skill Level\s/.test(line));
+      const skillRange = skillOption?.match(/\bmin (-?\d+) max (-?\d+)/);
+      if (!eloRange || Number(eloRange[2]) !== setting.ceilingElo || !Number.isInteger(setting.requestedTargetElo) || setting.requestedTargetElo <= setting.ceilingElo) throw new RangeError(`Requested engine target ${setting.requestedTargetElo} does not exceed the bundled UCI_Elo ceiling ${setting.ceilingElo}.`);
+      if (!skillRange || Number(skillRange[2]) < setting.skillLevel || Number(skillRange[1]) > setting.skillLevel) throw new RangeError(`Configured Skill Level ${setting.skillLevel} is outside the engine's advertised range.`);
     }
     if (!Number.isFinite(moveTimeMs) || moveTimeMs <= 0) throw new RangeError('Engine search time must be a positive finite number.');
     this.send(`setoption name UCI_LimitStrength value ${setting.mode === 'native-elo' ? 'true' : 'false'}`);
     if (setting.mode === 'native-elo') this.send(`setoption name UCI_Elo value ${setting.targetElo}`);
-    else if (setting.mode === 'skill') this.send(`setoption name Skill Level value ${setting.skillLevel}`);
+    else if (setting.mode === 'skill' || setting.mode === 'engine-ceiling') this.send(`setoption name Skill Level value ${setting.skillLevel}`);
     await this.ready();
     if (sequence !== this.cancelSequence) return null;
     this.send(`position fen ${fen}`);

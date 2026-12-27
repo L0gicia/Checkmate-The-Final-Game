@@ -8,6 +8,8 @@ import { CHESSVOLUTION_CARDS, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, P
 describe('Field Guide registry parity', () => {
   const entries = buildFieldGuideEntries();
   it('includes every active piece, check category, modifier and Master Card definition', () => {
+    expect(entries.find((entry) => entry.id === 'local-engine-ceiling')).toMatchObject({ section: 'Engine', status: 'live', effect: expect.stringContaining('maximum of 2850'), risk: expect.stringContaining('not a measured human Elo') });
+    expect(entries.find((entry) => entry.id === 'local-engine-ceiling')?.effect).toContain('Skill Level 20');
     for (const symbol of Object.keys(PIECE_BASE_CHIPS)) expect(entries.some((entry) => entry.id === `piece-${symbol}`)).toBe(true);
     expect(entries.some((entry) => entry.id === `piece-${TEMPERED_ROOK.definitionId}`)).toBe(true);
     for (const category of CHECK_CATEGORIES) expect(entries.find((entry) => entry.name === category.name)?.effect).toContain(`${category.baseChips} chips × ${category.baseMultiplier}`);

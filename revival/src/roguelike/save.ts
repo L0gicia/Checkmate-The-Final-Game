@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { createGame, pgnSanTokens, replayPgnWithMutations } from '../game';
-import { CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePiecePackTypes, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, MOVES_PER_ANTE, seededPackFamily, type AnteRun, type Consumable, type MasterCardPackOffer, type PiecePackOffer, type PiecePackSelection, type ProtectedPackSlot, type ShopOffer, createSkipTagOffers, skipTagMasterCardReward, SKIP_TAG_DEFINITIONS, isSkipTagCategory, isSkipTagId } from './anteRun';
+import { CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePiecePackTypes, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, MOVES_PER_ANTE, seededPackFamily, type AnteRun, type Consumable, type MasterCardPackOffer, type PiecePackOffer, type PiecePackSelection, type ProtectedPackSlot, type ShopOffer, createSkipTagOffers, SKIP_TAG_DEFINITIONS, isSkipTagCategory, isSkipTagId } from './anteRun';
 import { encounterAt } from './progression';
 import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, migrateReservePiecesToSetup, validateArmy, applyMoveIdentity, PIECE_BASE_CHIPS } from './army';
 import { BOSS_REGISTRY, bossCheckAllowance, bossForOrdinal, bossForRunOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossPoolForOrdinal, initialBossState, type BossOrderOverride, type BossTactic } from './bosses';
@@ -523,7 +523,13 @@ function validSkipTagState(run: AnteRun): boolean {
     if (!offer || receipts.has(receipt.offerId) || receipt.encounterIndex !== offer.encounterIndex || receipt.tagId !== offer.tagId || !isSkipTagId(receipt.tagId) || !Number.isSafeInteger(receipt.cashBefore) || receipt.cashBefore < 0 || !Number.isSafeInteger(receipt.cashDelta) || receipt.cashDelta < 0 || receipt.bountyEarned !== (receipt.tagId === 'bounty')) return false;
     if (receipt.category !== offer.category || receipt.replacementBossId !== offer.replacementBossId) return false;
     const needsMasterReward = receipt.tagId === 'rising-star' || receipt.tagId === 'grandmaster';
-    if (needsMasterReward !== (receipt.masterCardRewardId !== undefined) || (receipt.masterCardRewardId !== undefined && (!eligibleMasterPackCards().includes(receipt.masterCardRewardId) || skipTagMasterCardReward(run.seed, receipt.offerId, receipt.tagId as 'rising-star' | 'grandmaster') !== receipt.masterCardRewardId))) return false;
+    if (needsMasterReward !== (receipt.masterCardRewardId !== undefined)) return false;
+    if (receipt.masterCardRewardId !== undefined) {
+      if (!isMasterCardId(receipt.masterCardRewardId)) return false;
+      const rewardDefinition = MASTER_CARD_REGISTRY[receipt.masterCardRewardId];
+      const expectedRarity = receipt.tagId === 'rising-star' ? 'uncommon' : 'rare';
+      if (rewardDefinition.rarity !== expectedRarity || !rewardDefinition.packEligible || rewardDefinition.status !== 'eligible') return false;
+    }
     const validFastTrackDelta = run.skipTagOfferVersion === 1
       ? receipt.cashDelta === 5 || receipt.cashDelta === 5 * (i + 1)
       : receipt.cashDelta === 5 * (i + 1);
@@ -549,7 +555,10 @@ function validSkipTagState(run: AnteRun): boolean {
     const tagId = receipt?.tagId;
     if (!receipt || (tagId !== 'rising-star' && tagId !== 'grandmaster')) return false;
     const expectedId = `${run.seed}:skip-master:${receiptId}`;
-    const cardId = skipTagMasterCardReward(run.seed, receiptId, tagId);
+    const cardId = receipt.masterCardRewardId;
+    if (!cardId || !isMasterCardId(cardId)) return false;
+    const rewardDefinition = MASTER_CARD_REGISTRY[cardId];
+    if (rewardDefinition.rarity !== (tagId === 'rising-star' ? 'uncommon' : 'rare') || !rewardDefinition.packEligible || rewardDefinition.status !== 'eligible') return false;
     if (visible.id !== expectedId || visible.skipTagRewardOfferId !== receiptId || visible.cardId !== cardId || visible.price !== 0 || visible.name !== `${SKIP_TAG_DEFINITIONS[tagId].name} · Master Card · ${cardId ? MASTER_CARD_REGISTRY[cardId].name : ''}` || visible.description !== `${cardId ? MASTER_CARD_REGISTRY[cardId].description : ''} Free Skip Tag reward. Normal ownership and capacity checks apply.`) return false;
   }
   if (!activeReceipts(run.shopRoyalFavorOfferIds, 'royal-favor') || !activeReceipts(run.shopFreshMarketOfferIds, 'fresh-market')) return false;

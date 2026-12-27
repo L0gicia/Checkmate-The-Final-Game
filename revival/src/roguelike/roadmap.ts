@@ -8,7 +8,8 @@ export interface RoadmapEntry {
   readonly baseTargetElo: number;
   readonly bigBlindTargetElo: number;
   readonly bossBlindTargetElo: number;
-  readonly effectiveBossEngineElo: number;
+  readonly effectiveBossEngineElo: number | null;
+  readonly unrestrictedAtEngineCeiling: boolean;
   readonly status: 'configured' | 'placeholder';
   readonly strengthLabel: string;
 }
@@ -22,7 +23,8 @@ export function buildAnteRoadmap(currentEncounterIndex: number): readonly Roadma
     const boss = getEncounterEngineConfig((ante - 1) * 3 + 2);
     return Object.freeze({ index: offset, ante, baseQuota: encounterAt((ante - 1) * 3).goal,
       baseTargetElo: small.baseRating, bigBlindTargetElo: big.approximateTargetElo,
-      bossBlindTargetElo: boss.approximateTargetElo, effectiveBossEngineElo: boss.targetElo,
+      bossBlindTargetElo: boss.approximateTargetElo, effectiveBossEngineElo: boss.mode === 'native-elo' ? boss.targetElo : null,
+      unrestrictedAtEngineCeiling: boss.mode === 'engine-ceiling',
       status: ante === 1 ? 'configured' : 'placeholder', strengthLabel: opponentSettingLabel(boss) });
   });
 }

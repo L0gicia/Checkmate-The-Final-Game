@@ -3,7 +3,8 @@ import { bossById } from '../roguelike/bosses';
 
 type ConfigBase = { readonly encounter: number; readonly tierName: string; readonly moveTimeMs: number; readonly status: 'configured' | 'provisional' | 'placeholder'; readonly baseRating: number; readonly approximateTargetElo: number | null };
 export type NativeEncounterEngineConfig = ConfigBase & Extract<EngineStrengthSetting, { readonly mode: 'native-elo' }>;
-export type EncounterEngineConfig = NativeEncounterEngineConfig | (ConfigBase & Extract<EngineStrengthSetting, { readonly mode: 'full-strength' }>);
+export type CeilingEncounterEngineConfig = ConfigBase & Extract<EngineStrengthSetting, { readonly mode: 'engine-ceiling' }>;
+export type EncounterEngineConfig = NativeEncounterEngineConfig | CeilingEncounterEngineConfig | (ConfigBase & Extract<EngineStrengthSetting, { readonly mode: 'full-strength' }>);
 
 /** Historical per-ante base array from Tournament.cs; only the first eight antes are in the approved standard run. */
 export const HISTORICAL_ANTE_BASE_ELO = [500, 700, 900, 1100, 1400, 1700, 2100, 2500, 3000] as const;
@@ -12,34 +13,42 @@ export const PINNED_ENGINE_MAX_ELO = 2850;
 const BLIND_MULTIPLIERS = [1, 1.1, 1.2] as const;
 const BLIND_NAMES = ['Your Friend', 'Your Enemy', 'Boss'] as const;
 
+/** Keep UCI_Elo enabled through its exact maximum; higher requests use unrestricted Skill Level 20. */
+export function engineStrengthForRequestedElo(requestedTargetElo: number): EngineStrengthSetting {
+  if (!Number.isSafeInteger(requestedTargetElo) || requestedTargetElo <= 0) throw new RangeError(`Invalid requested engine target ${requestedTargetElo}`);
+  return requestedTargetElo <= PINNED_ENGINE_MAX_ELO
+    ? { mode: 'native-elo', targetElo: requestedTargetElo }
+    : { mode: 'engine-ceiling', requestedTargetElo, ceilingElo: PINNED_ENGINE_MAX_ELO, skillLevel: 20 };
+}
+
+function configuredTarget(base: Omit<ConfigBase, 'approximateTargetElo'>, requestedTargetElo: number): EncounterEngineConfig {
+  return { ...base, approximateTargetElo: requestedTargetElo, ...engineStrengthForRequestedElo(requestedTargetElo) } as EncounterEngineConfig;
+}
+
 /** Configured target figures are approximate desired strengths, never measured human Elo. */
-export const ANTE_ENGINE_CONFIGS: readonly NativeEncounterEngineConfig[] = Array.from({ length: STANDARD_ANTE_COUNT * 3 }, (_, index) => {
+export const ANTE_ENGINE_CONFIGS: readonly EncounterEngineConfig[] = Array.from({ length: STANDARD_ANTE_COUNT * 3 }, (_, index) => {
   const ante = Math.floor(index / 3) + 1;
   const blind = index % 3;
   const baseRating = HISTORICAL_ANTE_BASE_ELO[ante - 1];
-  const approximateTargetElo = Math.round(baseRating * BLIND_MULTIPLIERS[blind]);
-  const targetElo = Math.min(PINNED_ENGINE_MAX_ELO, approximateTargetElo);
-  return {
+  const requestedTargetElo = Math.round(baseRating * BLIND_MULTIPLIERS[blind]);
+  return configuredTarget({
     encounter: index + 1,
     tierName: `Ante ${ante} · ${BLIND_NAMES[blind]}`,
     status: ante === 1 ? 'configured' : 'provisional',
-    mode: 'native-elo',
     baseRating,
-    approximateTargetElo,
-    targetElo,
     moveTimeMs: ante === 1 ? [200, 400, 600][blind] : 650 + (index - 3) * 50,
-  };
+  }, requestedTargetElo);
 });
 export const ENCOUNTER_ENGINE_CONFIGS = ANTE_ENGINE_CONFIGS;
 
-export function getAnteEngineConfig(encounter: number): NativeEncounterEngineConfig {
+export function getAnteEngineConfig(encounter: number): EncounterEngineConfig {
   const config = ENCOUNTER_ENGINE_CONFIGS.find((candidate) => candidate.encounter === encounter);
   if (!config) throw new RangeError(`No encounter engine setting is configured for index ${encounter}`);
   return config;
 }
 
 /** Encounter index is zero-based. */
-export function getEncounterEngineConfig(encounterIndex: number): NativeEncounterEngineConfig;
+export function getEncounterEngineConfig(encounterIndex: number): EncounterEngineConfig;
 export function getEncounterEngineConfig(encounterIndex: number, bossId: string | null | undefined): EncounterEngineConfig;
 export function getEncounterEngineConfig(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers?: boolean): EncounterEngineConfig;
 export function getEncounterEngineConfig(encounterIndex: number, bossId?: string | null, suppressBossModifiers = false): EncounterEngineConfig {
@@ -48,15 +57,19 @@ export function getEncounterEngineConfig(encounterIndex: number, bossId?: string
   if (encounterIndex % 3 !== 2 || !bossId || suppressBossModifiers) return ordinary;
   const boss = bossById(bossId);
   if (boss?.engineMultiplier) {
-    // Multiply the rounded, already-clamped ordinary Boss target.
-    const approximateTargetElo = Math.round(ordinary.targetElo * boss.engineMultiplier);
-    return { ...ordinary, approximateTargetElo, targetElo: Math.min(PINNED_ENGINE_MAX_ELO, approximateTargetElo) };
+    // Compose from the un-clamped ordinary requested target, then choose one engine mode.
+    const requestedTargetElo = Math.round((ordinary.approximateTargetElo ?? ordinary.baseRating * BLIND_MULTIPLIERS[encounterIndex % 3]) * boss.engineMultiplier);
+    return configuredTarget({ encounter: ordinary.encounter, tierName: ordinary.tierName, moveTimeMs: ordinary.moveTimeMs, status: ordinary.status, baseRating: ordinary.baseRating }, requestedTargetElo);
   }
-  if (encounterIndex === 23 && boss?.fullStrength) return { ...ordinary, mode: 'full-strength', approximateTargetElo: null };
+  if (encounterIndex === 23 && boss?.fullStrength) {
+    return { encounter: ordinary.encounter, tierName: ordinary.tierName, moveTimeMs: ordinary.moveTimeMs, status: ordinary.status,
+      baseRating: ordinary.baseRating, mode: 'full-strength', approximateTargetElo: null };
+  }
   return ordinary;
 }
 
 export function opponentSettingLabel(config: EncounterEngineConfig): string {
   if (config.mode === 'full-strength') return `Fairy-Stockfish full strength · no artificial Elo target · ${config.moveTimeMs} ms search`;
-  return `Approximate target ${config.approximateTargetElo}; local engine UCI_Elo ${config.targetElo}${config.targetElo < (config.approximateTargetElo ?? 0) ? ` (engine cap ${PINNED_ENGINE_MAX_ELO})` : ''} · not a measured human rating · ${config.moveTimeMs} ms search`;
+  if (config.mode === 'engine-ceiling') return `Requested target ${config.requestedTargetElo} exceeds the bundled UCI_Elo ceiling ${config.ceilingElo}; unrestricted search at Skill Level ${config.skillLevel} · not an Elo rating · ${config.moveTimeMs} ms search`;
+  return `Approximate target ${config.approximateTargetElo}; local engine UCI_Elo ${config.targetElo} · not a measured human rating · ${config.moveTimeMs} ms search`;
 }

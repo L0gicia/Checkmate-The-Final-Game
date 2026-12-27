@@ -1,6 +1,6 @@
 import type { RoadmapEntry } from './roadmap';
 
-export const ROADMAP_LEGEND = 'Score quotas: Your Friend 1×, Your Enemy 1.5×, Boss 2×. Engine Elo targets separately use Your Enemy base ×1.1 and Boss base ×1.2; these are approximate settings, not measured human ratings. The bundled engine caps UCI_Elo at 2850.';
+export const ROADMAP_LEGEND = 'Score quotas: Your Friend 1×, Your Enemy 1.5×, Boss 2×. Engine strength requests separately use Your Enemy base ×1.1 and Boss base ×1.2; these are approximate settings, not measured human ratings. Requests through UCI_Elo 2850 use the native limited profile; higher requests use unrestricted Skill Level 20 for the same bounded search time. The final AI Boss remains full strength.';
 
 export function roadmapPositionText(currentAnte: number | null, currentMatch: string, nextAnte: number | null): string {
   return currentAnte === null

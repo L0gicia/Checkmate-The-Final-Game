@@ -699,10 +699,14 @@ function renderEncounterSelection(screen: HTMLElement) {
     const card = document.createElement('article'); card.className = `encounter-select-card ${status}`;
     const statusText = document.createElement('p'); statusText.className = 'encounter-card-status'; statusText.textContent = status === 'current' ? 'Current encounter' : status === 'completed' ? 'Completed' : 'Locked';
     const title = document.createElement('h3'); title.textContent = encounter.name;
-    const config = getEncounterEngineConfig(encounter.index, encounter.ante === run.ante && encounter.slot === 2 ? run.boss?.id : undefined);
+    const isCurrentBoss = encounter.ante === run.ante && encounter.slot === 2;
+    const config = getEncounterEngineConfig(encounter.index, isCurrentBoss ? run.boss?.id : undefined, isCurrentBoss && run.bossModifiersSuppressed);
     const quota = document.createElement('p'); quota.className = 'encounter-card-quota'; quota.textContent = `${encounter.goal} point quota${savedGoalDiffers ? ' · saved quota' : ''}`;
     const reward = document.createElement('p'); reward.className = 'encounter-card-reward'; reward.textContent = `$${BASE_PAYOUTS[encounter.slot]} current provisional clear amount · rule unresolved`;
-    const target = document.createElement('p'); target.className = 'encounter-card-target'; target.textContent = `${config.mode === 'full-strength' ? 'Fairy-Stockfish full strength · no Elo target' : `Approx. target ${config.approximateTargetElo}${config.mode === 'native-elo' && config.targetElo < (config.approximateTargetElo ?? 0) ? ` · capped at ${config.targetElo}` : ''}`}${encounter.tier === 'placeholder' ? ' · provisional ladder' : ''}`;
+    const targetLabel = config.mode === 'full-strength' ? 'Fairy-Stockfish full strength · no Elo target'
+      : config.mode === 'engine-ceiling' ? `Requested target ${config.requestedTargetElo} · above engine ceiling ${config.ceilingElo}, unrestricted Skill Level ${config.skillLevel}`
+        : `Approx. target ${config.approximateTargetElo} · UCI_Elo ${config.targetElo}`;
+    const target = document.createElement('p'); target.className = 'encounter-card-target'; target.textContent = `${targetLabel}${encounter.tier === 'placeholder' ? ' · provisional ladder' : ''}`;
     card.append(statusText, title, quota, reward, target);
     if (encounter.slot === 2 && run.boss) {
       const definition = bossById(run.boss.id);
@@ -750,7 +754,7 @@ function renderRunTransition(screen: HTMLElement) {
     if (prepView === 'selection') { renderEncounterSelection(screen); return; }
     const next = encounterAt(run.encounterIndex);
     const currentGoal = run.goal;
-    const cfg = getEncounterEngineConfig(next.index, next.slot === 2 ? run.boss?.id : undefined);
+    const cfg = getEncounterEngineConfig(next.index, next.slot === 2 ? run.boss?.id : undefined, run.bossModifiersSuppressed);
     transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, 'Set up your pieces');
     const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `${next.name} · quota ${currentGoal}${currentGoal !== next.goal ? ' (saved quota)' : ''} · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${next.tier === 'placeholder' ? currentGoal !== next.goal ? 'This in-progress save keeps its previous score quota.' : 'The engine tier remains provisional; this score quota uses the restored historical point curve.' : ''}`; screen.append(detail);
     const readiness = document.createElement('p'); readiness.className = 'transition-note'; readiness.setAttribute('role', 'status');

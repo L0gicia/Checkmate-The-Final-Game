@@ -39,6 +39,26 @@ function seedForSequence(expected: Partial<Record<number, SkipTagId>>): string {
 }
 
 describe('owner-approved ordinary Skip Tags', () => {
+  it('previews each enabled pack reward with its free size, family, selection and return path', () => {
+    const expected = [
+      ['reinforcements', 'Mega', 'Piece Pack', 'choose 2 eligible piece offer(s) with distinct legal setup placements'],
+      ['masterclass', 'Mega', 'Master Pack', 'choose 2 of 5 eligible Master offer(s)'],
+      ['chaturanga-pack', 'Mega', 'Chaturanga Pack', 'choose 2 of 5 eligible Chaturanga offer(s)'],
+      ['evolution-pack', 'Mega', 'Evolution Pack', 'choose 2 of 5 eligible Evolution offer(s)'],
+      ['ancient-knowledge', 'Normal', 'Cards of Chess Pack', 'choose 1 of 3 eligible Cards of Chess offer(s)'],
+    ] as const;
+    for (const [tagId, size, family, selection] of expected) {
+      const seed = seedFor(tagId);
+      const run = createAnteRun(seed, 'prep');
+      const offer = run.skipTagOffers[0];
+      const preview = skipTagRewardPreview(run, { ...offer, tagId });
+      expect(preview).toContain(`free ${size} ${family}`);
+      expect(preview).toContain(selection);
+      expect(preview).toContain('Then return to prep.');
+      expect(preview.toLowerCase()).not.toContain('gated');
+    }
+  });
+
   it('persists one deterministic, unfiltered tag for every ordinary encounter offer', () => {
     const first = createAnteRun('skip-tags-stable', 'prep');
     const reloaded = readSave(serializeSave(createSave(first, createGame(first.encounterStartFen))));
@@ -549,14 +569,20 @@ describe('owner-approved ordinary Skip Tags', () => {
       const skipped = skipBlind(start, `${tagId}:skip`);
       expect(skipped.skipTagReceipts.at(-1)).toMatchObject({ tagId, masterCardRewardId: rewardId, cashDelta: 0 });
       expect(skipped.pendingSkipMasterCardOfferIds).toEqual([offer.id]);
-      const atBoss = skipBlind(skipped, `${tagId}:second-skip`);
+      // A receipt is authoritative once committed. Simulate a catalog whose eligibility
+      // ordering changed after the skip and verify it keeps the saved identity.
+      const expectedRarity = tagId === 'rising-star' ? 'uncommon' : 'rare';
+      const committedRewardId = eligibleMasterPackCards().find((id) => id !== rewardId && MASTER_CARD_REGISTRY[id].rarity === expectedRarity)!;
+      const committed = { ...skipped, skipTagReceipts: skipped.skipTagReceipts.map((receipt) => receipt.offerId === offer.id ? { ...receipt, masterCardRewardId: committedRewardId } : receipt) };
+      expect(readSave(serializeSave(createSave(committed, createGame(committed.encounterStartFen)))).kind).toBe('valid');
+      const atBoss = skipBlind(committed, `${tagId}:second-skip`);
       const boss = beginEncounter({ ...atBoss, boss: initialBossState('the-crusader'), score: atBoss.goal }, 100);
       const cleared = recordEngineOutcome({ ...boss, turn: 'engine' }, 'live', `${tagId}:boss-clear`, undefined, undefined, 200);
       const shop = continueCashOut(cleared);
       const regularOnlyShop = continueCashOut({ ...cleared, pendingSkipMasterCardOfferIds: [] });
       const cardOffer = shop.offers.find((candidate) => candidate.kind === 'master-card' && candidate.skipTagRewardOfferId === offer.id);
       expect(shop.offers).toHaveLength(2);
-      expect(cardOffer).toMatchObject({ kind: 'master-card', cardId: rewardId, price: 0 });
+      expect(cardOffer).toMatchObject({ kind: 'master-card', cardId: committedRewardId, price: 0 });
       expect(shopOfferPrice(shop, cardOffer!.id)).toBe(0);
       expect(shop.randomCounters.shop).toBe((start.randomCounters.shop ?? 0) + 6);
       expect(shop.randomCounters).toEqual(regularOnlyShop.randomCounters);
@@ -565,7 +591,7 @@ describe('owner-approved ordinary Skip Tags', () => {
       expect(reloaded).toMatchObject({ kind: 'valid', value: { run: { shopSkipMasterCardOfferIds: [offer.id], pendingSkipMasterCardOfferIds: [offer.id] } } });
       const restored = reloaded.kind === 'valid' ? reloaded.value.run : shop;
       const bought = purchaseShopOffer(restored, cardOffer!.id);
-      expect(bought.masterCards.at(-1)?.cardId).toBe(rewardId);
+      expect(bought.masterCards.at(-1)?.cardId).toBe(committedRewardId);
       expect(bought.cash).toBe(shop.cash);
       expect(bought.pendingSkipMasterCardOfferIds).toEqual([]);
       expect(bought.consumedSkipMasterCardOfferIds).toEqual([offer.id]);

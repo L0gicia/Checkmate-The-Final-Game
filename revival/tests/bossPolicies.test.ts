@@ -133,6 +133,12 @@ describe('owner-confirmed scoring Boss policies', () => {
     expect(recordEngineOutcome({ ...due, encounterIndex: 1, match: 'Your Enemy' }, 'live', 'botez:not-boss', undefined, queenStillPresent)).toMatchObject({ phase: 'playing', turn: 'player' });
   });
 
+  it('keeps Carlsen suppression separate from the AI Boss strength override', () => {
+    // Carlsen suppresses Boss modifiers, including the AI full-strength Boss rule.
+    expect(getEncounterEngineConfig(23, 'the-ai')).toMatchObject({ mode: 'full-strength' });
+    expect(getEncounterEngineConfig(23, 'the-ai', true)).toMatchObject({ mode: 'engine-ceiling', requestedTargetElo: 3000, ceilingElo: 2850, skillLevel: 20 });
+  });
+
   it('applies the selected modifier-suppression Boss only during play and lets Carlsen suppress it', () => {
     const base = bossRun('viva-la-revolution');
     const rookId = 'white:r:a1';
@@ -186,7 +192,7 @@ describe('owner-confirmed scoring Boss policies', () => {
     expect(bossOpponentPieces('the-crusader', 2, started.bossModifiersSuppressed)).toEqual([]);
     expect(bossOpponentPieces('the-inquisition', 2, started.bossModifiersSuppressed)).toEqual([]);
     expect(getEncounterEngineConfig(2, 'the-wise', true)).toMatchObject({ mode: 'native-elo', approximateTargetElo: 600, targetElo: 600 });
-    expect(getEncounterEngineConfig(23, 'the-ai', true).mode).toBe('native-elo');
+    expect(getEncounterEngineConfig(23, 'the-ai', true)).toMatchObject({ mode: 'engine-ceiling', requestedTargetElo: 3000, ceilingElo: 2850, skillLevel: 20 });
     for (const bossId of ['the-crusader', 'the-inquisition'] as const) {
       const base = { ...prepBase, encounterIndex: 2, ante: 1, match: 'Boss' as const, boss: initialBossState(bossId) };
       const ordinarySetup = beginEncounter(base);
