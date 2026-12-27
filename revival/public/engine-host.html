@@ -6,12 +6,9 @@
 <script>
 (() => {
   const APP_ORIGIN = location.origin;
-  let searchInFlight = false;
-  let testOnlyVariantsEnabled = false;
   const validCommand = (command) => typeof command === 'string' && command.length <= 16384
     && !/[\r\n\u0000]/.test(command)
     && (command === 'uci' || command === 'isready' || command === 'stop' || command === 'quit'
-      || (testOnlyVariantsEnabled && !searchInFlight && /^setoption name UCI_Variant value (?:chess|kingofthehill)$/.test(command))
       || /^setoption name (?:Threads|UCI_Elo) value \d+$/.test(command)
       || /^setoption name Skill Level value -?\d+$/.test(command)
       || /^setoption name UCI_LimitStrength value (?:true|false)$/.test(command)
@@ -23,10 +20,8 @@
   window.addEventListener('message', (event) => {
     if (event.origin !== APP_ORIGIN || event.source !== parent || !event.data || typeof event.data !== 'object') return;
     if (event.data.type === 'terminate') { closed = true; engine?.terminate(); return; }
-    if (event.data.type === 'enable-test-only-variants') { testOnlyVariantsEnabled = true; return; }
     if (event.data.type !== 'uci-command' || !validCommand(event.data.command)) return;
     if (!engine) { send({ type: 'error', message: 'UCI command received before engine startup completed.' }); return; }
-    if (event.data.command.startsWith('go movetime ')) searchInFlight = true;
     engine.postMessage(event.data.command);
   });
   window.addEventListener('error', (event) => send({ type: 'error', message: event.message || 'Local engine context failed.' }));
@@ -36,10 +31,7 @@
     const scriptUrl = new URL('./engine/fairy-stockfish-1.1.12/stockfish.js', location.href).href;
     engine = await window.Stockfish({ mainScriptUrlOrBlob: scriptUrl });
     engine.addMessageListener((line) => {
-      if (typeof line === 'string' && line.length <= 16384) {
-        if (line.startsWith('bestmove ')) searchInFlight = false;
-        send({ type: 'uci-line', line });
-      }
+      if (typeof line === 'string' && line.length <= 16384) send({ type: 'uci-line', line });
     });
     send({ type: 'ready' });
   })().catch((error) => send({ type: 'error', message: error instanceof Error ? error.message : String(error) }));

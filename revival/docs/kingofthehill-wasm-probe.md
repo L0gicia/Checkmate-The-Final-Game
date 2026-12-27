@@ -2,7 +2,7 @@
 
 ## Scope
 
-This checkpoint verifies the built-in `kingofthehill` option in the exact packaged Fairy-Stockfish WASM. It does not activate High Ground, change normal chess.js legality, change score or quota rules, or alter saves. The normal app transport remains orthodox: variant commands are allowed only by the explicit `IframeUciTransport.createForEngineContractProbe` path, only for `chess` or `kingofthehill`, and only while no engine search is outstanding. The host independently enforces the same exact values and search-idle guard. The normal `create` factory cannot change variants.
+This checkpoint verifies the built-in `kingofthehill` option in the exact packaged Fairy-Stockfish WASM with a direct Node probe. It does not activate High Ground, change normal chess.js legality, change score or quota rules, or alter saves. The browser app transport and production engine host reject all `UCI_Variant` commands; the probe does not use the browser transport.
 
 ## Reproduction
 
@@ -12,7 +12,7 @@ From `revival/`:
 npm run test:kingofthehill-wasm
 ```
 
-The no-dependency Node probe copies only the three pinned runtime files into a temporary directory and starts the exact local `stockfish.js` factory. It confirms that the UCI option advertises `chess` and `kingofthehill`, checks legal perft output, waits for readiness after each variant change, and removes its temporary files. It does not load arbitrary variant files or send a custom UCI command.
+The no-dependency Node probe copies only the three pinned runtime files into a temporary directory and starts the exact local `stockfish.js` factory. It confirms that the UCI option advertises `chess` and `kingofthehill`, checks legal perft output, waits for readiness after each variant change, and removes its temporary files. It does not load arbitrary variant files.
 
 ## Observed behavior
 

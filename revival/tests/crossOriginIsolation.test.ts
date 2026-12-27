@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isolationBootstrapDecision, scopedServiceWorkerUrls } from '../src/engine/crossOriginIsolation';
-import { isAllowedUciCommand, testOnlyUciVariantCommand } from '../src/engine/iframeUciTransport';
+import { isAllowedUciCommand } from '../src/engine/iframeUciTransport';
 
 describe('scoped cross-origin isolation bootstrap', () => {
   it('only derives a non-root application path and exact worker scope', () => {
@@ -23,15 +23,8 @@ describe('scoped cross-origin isolation bootstrap', () => {
     expect(isAllowedUciCommand('setoption name Threads value 1')).toBe(true);
     expect(isAllowedUciCommand('position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1')).toBe(true);
     expect(isAllowedUciCommand('go movetime 600')).toBe(true);
-    expect(testOnlyUciVariantCommand('chess')).toBe('setoption name UCI_Variant value chess');
-    expect(testOnlyUciVariantCommand('kingofthehill')).toBe('setoption name UCI_Variant value kingofthehill');
-    expect(isAllowedUciCommand('setoption name UCI_Variant value chess')).toBe(false);
     expect(isAllowedUciCommand('setoption name UCI_Variant value kingofthehill')).toBe(false);
-    expect(isAllowedUciCommand('setoption name UCI_Variant value chess', false, true)).toBe(true);
-    expect(isAllowedUciCommand('setoption name UCI_Variant value kingofthehill', false, true)).toBe(true);
-    expect(isAllowedUciCommand('setoption name UCI_Variant value whitecheck', false, true)).toBe(false);
-    expect(isAllowedUciCommand('setoption name UCI_Variant value custom/path', false, true)).toBe(false);
-    expect(isAllowedUciCommand('setoption name UCI_Variant value kingofthehill', true, true)).toBe(false);
+    expect(isAllowedUciCommand('setoption name UCI_Variant value chess')).toBe(false);
     expect(isAllowedUciCommand('setoption name UCI_Elo value true')).toBe(false);
     expect(isAllowedUciCommand('go movetime 0')).toBe(false);
     expect(isAllowedUciCommand('importScripts("evil.js")')).toBe(false);
