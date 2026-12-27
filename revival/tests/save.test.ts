@@ -17,6 +17,22 @@ function roundTrip(run: AnteRun, game = createGame()) {
 }
 
 describe('versioned local run persistence', () => {
+  it('round-trips per-instance growth and migrates schema 14 with zero inferred progress', () => {
+    const run = { ...createAnteRun('growth-card-save', 'prep'), masterCards: [
+      { id: 'evolutionary-scholar:owned', cardId: 'evolutionary-scholar' as const, progress: { kind: 'evolutionary-scholar' as const, chessvolutionUses: 4 } },
+      { id: 'checkmate-collector:owned', cardId: 'checkmate-collector' as const, progress: { kind: 'checkmate-collector' as const, winningMates: 3 } },
+      { id: 'opening-book:owned', cardId: 'opening-book' as const, progress: { kind: 'opening-book' as const, growth: 3, lastEncounterIndex: 0 } },
+      { id: 'shopkeepers-favor:owned', cardId: 'shopkeepers-favor' as const, progress: { kind: 'shopkeepers-favor' as const, rerollCashSpent: 14 } },
+    ] };
+    expect(roundTrip(run).run.masterCards).toEqual(run.masterCards);
+    const invalidProgress = { ...run, masterCards: [{ id: 'evolutionary-scholar:bad', cardId: 'evolutionary-scholar' as const, progress: { kind: 'evolutionary-scholar' as const, chessvolutionUses: 16 } }] };
+    expect(readSave(serializeSave(createSave(invalidProgress, createGame()))).kind).toBe('invalid');
+    const schemaFourteen = { ...createSave({ ...run, masterCards: [{ id: 'opening-book:legacy', cardId: 'opening-book' as const }] }, createGame()), schema: 14 };
+    const migrated = readSave(JSON.stringify(schemaFourteen));
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: SAVE_VERSION } });
+    if (migrated.kind === 'valid') expect(migrated.value.run.masterCards[0].progress).toBeUndefined();
+  });
+
   it('persists exact scored-category counts and marks older schema 10 history unknown', () => {
     const fresh = { ...createAnteRun('category-guide-save', 'prep'), categoryPlayCounts: { 'Direct Check': 2 }, categoryCountsComplete: true };
     expect(roundTrip(fresh).run).toMatchObject({ categoryPlayCounts: { 'Direct Check': 2 }, categoryCountsComplete: true });

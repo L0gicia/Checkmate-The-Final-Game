@@ -105,6 +105,57 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(shopRerollCost(paid)).toBe(1);
   });
 
+  it('grows Shopkeeper’s Favor from paid reroll cash only and persists exact remainder', () => {
+    const card = { id: 'shopkeepers-favor:owned', cardId: 'shopkeepers-favor' as const };
+    const shop = { ...shopAfterSmall(20), cash: 20, offers: [], masterCards: [card] };
+    const first = rerollShop(shop); // $5
+    expect(first.masterCards[0].progress).toEqual({ kind: 'shopkeepers-favor', rerollCashSpent: 5 });
+    const second = rerollShop({ ...first, cash: 20 }); // $6
+    expect(second.masterCards[0].progress).toEqual({ kind: 'shopkeepers-favor', rerollCashSpent: 11 });
+    const rejected = rerollShop({ ...second, cash: 0 });
+    expect(rejected.masterCards[0].progress).toEqual(second.masterCards[0].progress);
+    const disabled = rerollShop({ ...second, cash: 20, boss: { ...second.boss!, disabledMasterCardId: card.id } });
+    expect(disabled.masterCards[0].progress).toEqual(second.masterCards[0].progress);
+  });
+
+  it('grows Evolutionary Scholar only after a successful Chessvolution use, and Opening Book after the qualifying scored check', () => {
+    const scholar = { id: 'evolutionary-scholar:owned', cardId: 'evolutionary-scholar' as const };
+    const study = { ...createAnteRun('evolution-use', 'prep'), masterCards: [scholar], consumables: ['Chessvolution: Chaturanji Study' as Consumable], heldConsumableIds: ['study-1'] };
+    const used = useConsumable(study, 0);
+    expect(used.masterCards[0].progress).toEqual({ kind: 'evolutionary-scholar', chessvolutionUses: 1 });
+    expect(useConsumable({ ...study, boss: { ...study.boss!, disabledMasterCardId: scholar.id } }, 0).masterCards[0].progress).toBeUndefined();
+    expect(useConsumable({ ...study, consumables: ['Chaturanga: Direct Study' as Consumable] }, 0).masterCards[0].progress).toBeUndefined();
+
+    const book = { id: 'opening-book:owned', cardId: 'opening-book' as const };
+    const beforeMoveEight = { ...createAnteRun('opening-book-use'), masterCards: [book], movesLeft: createAnteRun('opening-book-use').moveAllowance - 7 };
+    const firstCheck = recordPlayerMove(beforeMoveEight, check(), 'live', 'opening-book:first-check');
+    expect(firstCheck.masterCards[0].progress).toEqual({ kind: 'opening-book', growth: 1, lastEncounterIndex: 0 });
+    expect(firstCheck.lastScore?.operations.some((operation) => operation.sourceId === book.id && operation.note.includes('+1 multiplier'))).toBe(false);
+    const repeated = recordPlayerMove({ ...firstCheck, turn: 'player' }, check(), 'live', 'opening-book:first-check');
+    expect(repeated.masterCards[0].progress).toEqual(firstCheck.masterCards[0].progress);
+    const lateCheck = recordPlayerMove({ ...beforeMoveEight, movesLeft: beforeMoveEight.moveAllowance - 8 }, check(), 'live', 'opening-book:move-nine');
+    expect(lateCheck.masterCards[0].progress).toBeUndefined();
+    const suppressed = recordPlayerMove(beforeMoveEight, null, 'live', 'opening-book:suppressed', null, 0, true);
+    expect(suppressed.masterCards[0].progress).toBeUndefined();
+    const nextEncounter = recordPlayerMove({ ...beforeMoveEight, encounterIndex: 1, masterCards: [{ ...book, progress: { kind: 'opening-book', growth: 1, lastEncounterIndex: 0 } }], movesLeft: beforeMoveEight.moveAllowance }, check(), 'live', 'opening-book:next-encounter');
+    expect(nextEncounter.masterCards[0].progress).toEqual({ kind: 'opening-book', growth: 2, lastEncounterIndex: 1 });
+    const disabled = recordPlayerMove({ ...beforeMoveEight, boss: { ...beforeMoveEight.boss!, disabledMasterCardId: book.id } }, check(), 'live', 'opening-book:disabled');
+    expect(disabled.masterCards[0].progress).toBeUndefined();
+  });
+
+  it('grows Checkmate Collector only on a quota-clearing checkmate', () => {
+    const card = { id: 'checkmate-collector:owned', cardId: 'checkmate-collector' as const };
+    const score = check();
+    const win = recordPlayerMove({ ...createAnteRun('collector-win'), masterCards: [card], score: encounterAt(0).goal - score.total * 2 }, score, 'checkmate', 'collector:win');
+    expect(win.phase).toBe('cashout');
+    expect(win.masterCards[0].progress).toEqual({ kind: 'checkmate-collector', winningMates: 1 });
+    const loss = recordPlayerMove({ ...createAnteRun('collector-loss'), masterCards: [card] }, score, 'checkmate', 'collector:loss');
+    expect(loss.phase).toBe('lost');
+    expect(loss.masterCards[0].progress).toBeUndefined();
+    const draw = recordPlayerMove({ ...createAnteRun('collector-draw'), masterCards: [card] }, score, 'draw', 'collector:draw');
+    expect(draw.masterCards[0].progress).toBeUndefined();
+  });
+
   it('keeps a legacy Ticket pending flag across draw without applying its unsupported effect', () => {
     const started = { ...createAnteRun('draw-ticket-flag'), phase: 'playing' as const, turn: 'player' as const,
       cashoutVoucherRedeemed: true, cashoutVoucherPending: true, cash: 7 };

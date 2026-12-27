@@ -7,6 +7,11 @@ export type PieceAuraId = 'natural' | 'laminated';
 export type PieceHeadId = 'purple' | 'red';
 export type MasterCardRarity = 'common' | 'uncommon' | 'rare' | 'unresolved';
 export type MasterCardPiece = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
+export type MasterCardProgress =
+  | { readonly kind: 'evolutionary-scholar'; readonly chessvolutionUses: number }
+  | { readonly kind: 'checkmate-collector'; readonly winningMates: number }
+  | { readonly kind: 'opening-book'; readonly growth: number; readonly lastEncounterIndex: number | null }
+  | { readonly kind: 'shopkeepers-favor'; readonly rerollCashSpent: number };
 export type MasterCardEffect =
   | { readonly kind: 'matching-chips'; readonly piece: MasterCardPiece; readonly amount: number }
   | { readonly kind: 'matching-multiplier'; readonly piece: MasterCardPiece; readonly amount: number }
@@ -44,6 +49,7 @@ export type MasterCardEffect =
   | { readonly kind: 'scored-check-cash'; readonly amount: number }
   | { readonly kind: 'black-pawn-capture-rebate'; readonly amount: number; readonly cap: number }
   | { readonly kind: 'first-reroll-discount'; readonly amount: number }
+  | { readonly kind: 'persistent-card-growth'; readonly progressKind: MasterCardProgress['kind']; readonly initial: number; readonly growth: number; readonly cap: number; readonly operation: 'multiply-multiplier' | 'add-multiplier' }
   | { readonly kind: 'board-position-bonus'; readonly trigger: 'moved-piece-center' | 'actual-checker-rim' | 'actual-checker-black-half' | 'actual-slider-long-shot' | 'actual-checker-point-blank' | 'actual-rook-queen-open-file' | 'actual-slider-main-diagonal' | 'moved-white-king-rank-four' | 'white-pawn-ranks-six-seven'; readonly chips: number; readonly multiplier: number; readonly cap?: number }
   | { readonly kind: 'knight-rim-bonus'; readonly chips: number; readonly multiplier: number }
   | { readonly kind: 'cash-threshold-multiplier'; readonly minimum: number; readonly amount: number }
@@ -81,7 +87,7 @@ export interface PieceScoreSource extends PieceChipInput {
   readonly auraId?: PieceAuraId;
   readonly headId?: PieceHeadId;
 }
-export interface ScoreCardSource { readonly id: string; readonly cardId: MasterCardId; readonly disabled?: boolean }
+export interface ScoreCardSource { readonly id: string; readonly cardId: MasterCardId; readonly disabled?: boolean; readonly progress?: MasterCardProgress }
 export interface TraceOperation {
   readonly sequence: number;
   readonly phase: 'category' | 'piece' | 'master-card' | 'whole-check' | 'final';
@@ -218,6 +224,10 @@ export const MASTER_CARD_REGISTRY = Object.freeze({
   'twin-notation': { name: 'Twin Notation', description: 'Multiplies the scored check by 1.5 when the primary category is Singly or Doubly Disambiguated Check; excludes the secret Doubly Disambiguated Bishop Capture Mate category.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'primary-category-factor', categories: ['Singly Disambiguated Check', 'Doubly Disambiguated Check'], factor: 1.5 } },
   'golden-ledger': { name: 'Golden Ledger', previousNames: ['Zugzwang Ledger'], description: 'Adds 2 chips per whole pre-move dollar held, counting at most $25; adds no multiplier.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'cash-chip-rate', chipsPerDollar: 2, maxDollars: 25 } },
   'empty-throne': { name: 'Empty Throne', description: 'Multiplies the scored check by 2.4 when exactly one held Master Card slot is occupied, including this card; disabled cards still occupy slots.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'single-slot-factor', factor: 2.4 } },
+  'evolutionary-scholar': { name: 'Evolutionary Scholar', description: 'Starts at ×1 and grows by +0.12× after each successful use of a Chessvolution card while owned, capped at ×2.8.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved persistent per-instance growth trial; successful Chessvolution card use only.', packEligible: false, copyEligible: true, effect: { kind: 'persistent-card-growth', progressKind: 'evolutionary-scholar', initial: 1, growth: 0.12, cap: 2.8, operation: 'multiply-multiplier' } },
+  'opening-book': { name: 'Opening Book', description: 'Starts with +0 multiplier. After its first successfully scored check on White move 1–8 in each encounter, it gains +1 multiplier for later checks, capped at +16.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved persistent per-instance growth trial; growth starts after the triggering score.', packEligible: false, copyEligible: true, effect: { kind: 'persistent-card-growth', progressKind: 'opening-book', initial: 0, growth: 1, cap: 16, operation: 'add-multiplier' } },
+  'checkmate-collector': { name: 'Checkmate Collector', description: 'Starts at ×1 and grows by +0.25× after a genuine checkmate that clears the score quota, capped at ×2.75.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved persistent per-instance growth trial; winning checkmate only.', packEligible: false, copyEligible: true, effect: { kind: 'persistent-card-growth', progressKind: 'checkmate-collector', initial: 1, growth: 0.25, cap: 2.75, operation: 'multiply-multiplier' } },
+  'shopkeepers-favor': { name: "Shopkeeper’s Favor", description: 'Starts with +0 multiplier and gains +1 for each completed $5 cumulatively spent on paid rerolls while owned, capped at +20.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved persistent per-instance growth trial; paid reroll cash only.', packEligible: false, copyEligible: true, effect: { kind: 'persistent-card-growth', progressKind: 'shopkeepers-favor', initial: 0, growth: 1, cap: 20, operation: 'add-multiplier' } },
   'consumable-hoarder': { name: 'Consumable Hoarder', description: 'Multiplies the scored check by 1 + 0.4 for each pre-move held consumable (0: ×1, 1: ×1.4, 2: ×1.8).', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon board/cash/Boss pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'consumable-count-factor', base: 1, perConsumable: 0.4 } },
   'high-roller': { name: 'High Roller', description: 'Multiplies the scored check by 1.5 when pre-move cash is $4 or less.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon board/cash/Boss pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'cash-at-most-factor', maximum: 4, factor: 1.5 } },
   'boss-slayer': { name: 'Boss Slayer', description: 'Multiplies a scored check by 1.5 during an actual Boss encounter; does not disable the Boss.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Gemini proposal; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved Uncommon board/cash/Boss pure-scoring trial cohort.', packEligible: false, copyEligible: true, effect: { kind: 'boss-encounter-factor', factor: 1.5 } },
@@ -257,7 +267,7 @@ type MasterCardPhase = 'piece' | 'whole-check' | 'copy';
 function masterCardPhase(effect: MasterCardEffect): MasterCardPhase {
   if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') return 'copy';
   if (effect.kind === 'square-color-bonus') return 'piece';
-  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'previous-check-gap-bonus' || effect.kind === 'last-check-factor' || effect.kind === 'primary-category-factor' || effect.kind === 'cash-chip-rate' || effect.kind === 'single-slot-factor' || effect.kind === 'consumable-count-factor' || effect.kind === 'cash-at-most-factor' || effect.kind === 'boss-encounter-factor' || effect.kind === 'modifier-composition-bonus' || effect.kind === 'modifier-composition-factor' || effect.kind === 'occupied-slot-position' || effect.kind === 'occupied-slot-multiplier' || effect.kind === 'encounter-start-army-factor' || effect.kind === 'reviewed-board-trial' || effect.kind === 'tactical-board-trial' || effect.kind === 'queen-seventh-rank-bonus' || effect.kind === 'pawn-population-advantage' || effect.kind === 'material-edge-bonus' || effect.kind === 'board-position-bonus' || effect.kind === 'cash-threshold-multiplier' || effect.kind === 'consumable-count-multiplier' || effect.kind === 'board-composition-bonus' ? 'whole-check' : 'piece';
+  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'previous-check-gap-bonus' || effect.kind === 'last-check-factor' || effect.kind === 'primary-category-factor' || effect.kind === 'cash-chip-rate' || effect.kind === 'single-slot-factor' || effect.kind === 'consumable-count-factor' || effect.kind === 'cash-at-most-factor' || effect.kind === 'boss-encounter-factor' || effect.kind === 'modifier-composition-bonus' || effect.kind === 'modifier-composition-factor' || effect.kind === 'occupied-slot-position' || effect.kind === 'occupied-slot-multiplier' || effect.kind === 'encounter-start-army-factor' || effect.kind === 'reviewed-board-trial' || effect.kind === 'tactical-board-trial' || effect.kind === 'queen-seventh-rank-bonus' || effect.kind === 'pawn-population-advantage' || effect.kind === 'material-edge-bonus' || effect.kind === 'board-position-bonus' || effect.kind === 'cash-threshold-multiplier' || effect.kind === 'consumable-count-multiplier' || effect.kind === 'board-composition-bonus' || effect.kind === 'persistent-card-growth' ? 'whole-check' : 'piece';
 }
 
 export interface ScoreEngineInput {
@@ -318,13 +328,13 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   // Resolve against one immutable inventory-order snapshot. Copy traversal follows stable IDs,
   // keeps disabled slots in their positions, and never changes owned inventory.
   const cards = [...(input.masterCards ?? [])];
-  const resolveTerminalEffect = (root: ScoreCardSource): { definition: MasterCardDefinition; path: readonly string[] } | undefined => {
-    const visit = (card: ScoreCardSource, visited: readonly string[]): { definition: MasterCardDefinition; path: readonly string[] } | undefined => {
+  const resolveTerminalEffect = (root: ScoreCardSource): { definition: MasterCardDefinition; path: readonly string[]; card: ScoreCardSource } | undefined => {
+    const visit = (card: ScoreCardSource, visited: readonly string[]): { definition: MasterCardDefinition; path: readonly string[]; card: ScoreCardSource } | undefined => {
       if (card.disabled || visited.includes(card.id)) return undefined;
       const path = [...visited, card.id];
       const definition = MASTER_CARD_REGISTRY[card.cardId];
       const effect = definition.effect;
-      if (effect.kind !== 'copy-right' && effect.kind !== 'copy-leftmost') return { definition, path };
+      if (effect.kind !== 'copy-right' && effect.kind !== 'copy-leftmost') return { definition, path, card };
       const index = cards.indexOf(card);
       const target = effect.kind === 'copy-right' ? cards[index + 1] : cards[0];
       if (!target || target === card || target.disabled || !MASTER_CARD_REGISTRY[target.cardId].copyEligible || path.includes(target.id)) return undefined;
@@ -423,7 +433,7 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   const applyWholeCheckCard = (card: ScoreCardSource): void => {
     const resolved = resolveTerminalEffect(card);
     if (!resolved || masterCardPhase(resolved.definition.effect) !== 'whole-check') return;
-    const { definition, path } = resolved;
+    const { definition, path, card: terminalCard } = resolved;
     const effect = definition.effect;
     const sourceId = path.length > 1 ? path.join('->') : card.id;
     const note = path.length > 1 ? `Copied by ${path.slice(0, -1).join(' → ')}: ` : '';
@@ -465,6 +475,17 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
       add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(effect.factor, 'Master Card multiplier factor'), `${note}Exactly one check remained before this move`);
     } else if (effect.kind === 'primary-category-factor' && effect.categories.includes(category.name as typeof effect.categories[number])) {
       add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(effect.factor, 'Master Card multiplier factor'), `${note}Primary ${category.name} check`);
+    } else if (effect.kind === 'persistent-card-growth') {
+      const progress = terminalCard.progress;
+      let current = effect.initial;
+      if (progress?.kind === effect.progressKind) {
+        if (progress.kind === 'evolutionary-scholar') current = Math.min(effect.cap, effect.initial + progress.chessvolutionUses * effect.growth);
+        else if (progress.kind === 'checkmate-collector') current = Math.min(effect.cap, effect.initial + progress.winningMates * effect.growth);
+        else if (progress.kind === 'opening-book') current = Math.min(effect.cap, progress.growth);
+        else current = Math.min(effect.cap, Math.floor(progress.rerollCashSpent / 5) * effect.growth);
+      }
+      if (current > 0 && effect.operation === 'multiply-multiplier') add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(current, 'Persistent Master Card multiplier'), `${note}Current per-instance growth: ×${current}`);
+      else if (current > 0) add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, current * MULT_SCALE, `${note}Current per-instance growth: +${current} multiplier`);
     } else if (effect.kind === 'cash-chip-rate' && Number.isFinite(input.preMoveCash)) {
       const countedDollars = Math.min(effect.maxDollars, Math.max(0, Math.floor(input.preMoveCash!)));
       const chips = checkedInt(countedDollars * effect.chipsPerDollar, 'Cash-based Master Card chips');

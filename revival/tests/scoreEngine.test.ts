@@ -13,6 +13,20 @@ import type { Army } from '../src/roguelike/army';
 
 const category = (name: string) => CHECK_CATEGORIES.find((item) => item.name === name)!;
 describe('typed attributed scoring engine', () => {
+  it('reads persistent growth from the terminal owned card instance without mutating copy state', () => {
+    const base = { category: category('Direct Check'), tags: ['direct'] as const, level: 1, pieces: [] };
+    const scholar = { id: 'evolutionary-scholar:source', cardId: 'evolutionary-scholar' as const, progress: { kind: 'evolutionary-scholar' as const, chessvolutionUses: 15 } };
+    const copied = calculateCheckScore({ ...base, masterCards: [{ id: 'copy:right', cardId: 'praggnanandhaa-r' }, scholar] });
+    expect(copied.operations.find((operation) => operation.sourceLabel === 'Evolutionary Scholar')).toMatchObject({ phase: 'whole-check', kind: 'multiply-multiplier', sourceId: 'copy:right->evolutionary-scholar:source', note: expect.stringContaining('×2.8') });
+    expect(scholar.progress.chessvolutionUses).toBe(15);
+    const book = calculateCheckScore({ ...base, masterCards: [{ id: 'opening-book:source', cardId: 'opening-book', progress: { kind: 'opening-book', growth: 2, lastEncounterIndex: 0 } }] });
+    expect(book.operations.find((operation) => operation.sourceLabel === 'Opening Book')).toMatchObject({ kind: 'add-multiplier', note: expect.stringContaining('+2 multiplier') });
+    const mate = calculateCheckScore({ ...base, masterCards: [{ id: 'collector:source', cardId: 'checkmate-collector', progress: { kind: 'checkmate-collector', winningMates: 7 } }] });
+    expect(mate.operations.find((operation) => operation.sourceLabel === 'Checkmate Collector')).toMatchObject({ kind: 'multiply-multiplier', note: expect.stringContaining('×2.75') });
+    const favor = calculateCheckScore({ ...base, masterCards: [{ id: 'favor:source', cardId: 'shopkeepers-favor', progress: { kind: 'shopkeepers-favor', rerollCashSpent: 104 } }] });
+    expect(favor.operations.find((operation) => operation.sourceLabel === 'Shopkeeper’s Favor')).toMatchObject({ kind: 'add-multiplier', note: expect.stringContaining('+20 multiplier') });
+  });
+
   it('selects the highest unupgraded category product and keeps secondary tags separate', () => {
     const fen = '4k3/8/8/8/8/8/4B3/4R2K w - - 0 1';
     const move = classifyCheckMove(fen, { from: 'e2', to: 'h5' });

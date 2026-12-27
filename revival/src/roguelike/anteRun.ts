@@ -1,7 +1,7 @@
 import { Chess, type Square } from 'chess.js';
 import { CHECK_CATEGORIES, type CheckCategory, type CheckScoreBreakdown } from './checkScore';
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
-import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, type MasterCardId } from './scoreEngine';
+import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, type MasterCardId, type MasterCardProgress } from './scoreEngine';
 import { consumeSeed, seededValue } from './seeded';
 import { advanceBoss, bossById, bossCheckAllowance, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossReward, initialBossState, type BossId, type BossState, type BossTactic } from './bosses';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
@@ -46,7 +46,7 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   ...Object.fromEntries(CHESSVOLUTION_CARDS.map(({ name, category }) => [`Chessvolution: ${name} Study`, { effect: `Raises ${category} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category} level.`, risk: 'Source-named one-use category upgrade; owned level persists across encounters.' }])) as Record<ChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
   ...Object.fromEntries(CHECK_CATEGORIES.filter((category) => !CHESSVOLUTION_CARDS.some((card) => card.category === category.name)).map((category) => [`Chessvolution: ${category.name} Study`, { effect: `Legacy save alias: raises ${category.name} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category.name} level.`, risk: 'Retained only for saved inventory compatibility; not a current offer.' }])) as Record<LegacyChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
 };
-export interface MasterCardInstance { id: string; cardId: MasterCardId }
+export interface MasterCardInstance { id: string; cardId: MasterCardId; progress?: MasterCardProgress }
 export interface GlassShatterMutation { eventId: string; pieceId: string; square: Square; startSquare: Square; ply: number }
 export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' }
@@ -635,13 +635,22 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
   if (score) categoryPlayCounts[score.category] = (categoryPlayCounts[score.category] ?? 0) + 1;
   const checkTax = score && hasActiveMasterCard(scoringRun, 'check-tax') && !scoringRun.checkTaxEventIds.includes(eventId) ? 1 : 0;
   const captureRebate = capturedBlackPawn && hasActiveMasterCard(scoringRun, 'capture-rebate') && scoringRun.captureRebateEarned < 5 && !scoringRun.captureRebateEventIds.includes(eventId) ? 1 : 0;
-  const next = withEvent({ ...scoringRun, boss, randomCounters, categoryPlayCounts, cash: scoringRun.cash + captureValue + checkTax + captureRebate,
+  let next = withEvent({ ...scoringRun, boss, randomCounters, categoryPlayCounts, cash: scoringRun.cash + captureValue + checkTax + captureRebate,
     checkTaxEarned: scoringRun.checkTaxEarned + checkTax, checkTaxEventIds: checkTax ? [...scoringRun.checkTaxEventIds, eventId] : scoringRun.checkTaxEventIds,
     captureRebateEarned: scoringRun.captureRebateEarned + captureRebate, captureRebateEventIds: captureRebate ? [...scoringRun.captureRebateEventIds, eventId] : scoringRun.captureRebateEventIds,
     captureCashEarned: scoringRun.captureCashEarned === null ? null : scoringRun.captureCashEarned + captureValue,
     turn: outcome === 'live' ? 'engine' : 'done', score: scoringRun.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, scoringRun.checksLeft - (gaveCheck ? 1 : 0)), movesLeft: scoringRun.movesLeft - 1,
     lastCheckingWhiteMoveNumber: gaveCheck ? scoringRun.moveAllowance - scoringRun.movesLeft + 1 : scoringRun.lastCheckingWhiteMoveNumber,
     lastScore: resolvedScore ?? scoringRun.lastScore }, eventId);
+  let progressed = { ...next, boss: scoringRun.boss };
+  if (score) progressed = recordOpeningBookGrowth(progressed, scoringRun.moveAllowance - scoringRun.movesLeft + 1);
+  if (outcome === 'checkmate' && next.score >= next.goal) {
+    progressed = updateOwnedCardProgress(progressed, 'checkmate-collector', (progress) => {
+      const mates = progress?.kind === 'checkmate-collector' ? progress.winningMates : 0;
+      return { kind: 'checkmate-collector', winningMates: Math.min(7, mates + 1) };
+    });
+  }
+  next = { ...next, masterCards: progressed.masterCards };
   if (outcome === 'checkmate') return next.score >= next.goal ? clearMatch(next, 'You delivered checkmate. Match cleared!') : { ...next, phase: 'lost', message: `Checkmate score ${next.score} did not reach quota ${next.goal}. Run lost.` };
   if (outcome === 'draw') return resolveDraw(next, eventId);
   if (next.score >= next.goal) return { ...next, message: `Quota reached: ${next.score} / ${next.goal}. Waiting for Stockfish’s reply before the match is cleared.` };
@@ -680,6 +689,31 @@ function hasActiveMasterCard(run: AnteRun, cardId: MasterCardId): boolean {
   const card = run.masterCards.find((instance) => instance.cardId === cardId);
   return !!card && run.boss?.disabledMasterCardId !== card.id;
 }
+function updateOwnedCardProgress(run: AnteRun, cardId: MasterCardId, update: (progress: MasterCardProgress | undefined) => MasterCardProgress): AnteRun {
+  let changed = false;
+  const masterCards = run.masterCards.map((card) => {
+    if (card.cardId !== cardId || run.boss?.disabledMasterCardId === card.id) return card;
+    const progress = update(card.progress);
+    if (progress === card.progress) return card;
+    changed = true;
+    return { ...card, progress };
+  });
+  return changed ? { ...run, masterCards } : run;
+}
+function recordEvolutionUse(run: AnteRun): AnteRun {
+  return updateOwnedCardProgress(run, 'evolutionary-scholar', (progress) => {
+    const uses = progress?.kind === 'evolutionary-scholar' ? progress.chessvolutionUses : 0;
+    return uses >= 15 ? (progress ?? { kind: 'evolutionary-scholar', chessvolutionUses: 15 }) : { kind: 'evolutionary-scholar', chessvolutionUses: uses + 1 };
+  });
+}
+function recordOpeningBookGrowth(run: AnteRun, whiteMoveNumber: number): AnteRun {
+  if (whiteMoveNumber > 8) return run;
+  return updateOwnedCardProgress(run, 'opening-book', (progress) => {
+    const current = progress?.kind === 'opening-book' ? progress : { kind: 'opening-book' as const, growth: 0, lastEncounterIndex: null };
+    if (current.lastEncounterIndex === run.encounterIndex) return current;
+    return { kind: 'opening-book', growth: Math.min(16, current.growth + 1), lastEncounterIndex: run.encounterIndex };
+  });
+}
 function clearMatch(run: AnteRun, message: string): AnteRun {
   const cashOutBreakdown = calculateCashOut(run);
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
@@ -700,7 +734,9 @@ export function rerollShop(run: AnteRun): AnteRun {
   if (run.phase !== 'shop' || run.cash < cost) return run;
   const rerolls = run.rerolls + 1;
   const generated = offersForShop(run, rerolls);
-  const updated = { ...run, cash: run.cash - cost, rerolls, offers: generated.offers, randomCounters: generated.randomCounters, purchasedThisShop: [] };
+  let paid = { ...run, cash: run.cash - cost, rerolls, offers: generated.offers, randomCounters: generated.randomCounters, purchasedThisShop: [] };
+  paid = updateOwnedCardProgress(paid, 'shopkeepers-favor', (progress) => ({ kind: 'shopkeepers-favor', rerollCashSpent: (progress?.kind === 'shopkeepers-favor' ? progress.rerollCashSpent : 0) + cost }));
+  const updated = paid;
   return { ...updated, message: `Regular offers rerolled for $${cost}. Both pack offers stayed in place; next reroll costs $${shopRerollCost(updated)}.` };
 }
 export function shopRerollCost(run: AnteRun): number {
@@ -878,19 +914,19 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
   }
   if (consumable === 'Chessvolution: Chaturanga') {
     const level = (run.levels['Capture Bonus'] ?? 1) + 1;
-    return finish({ ...run, levels: { ...run.levels, 'Capture Bonus': level, 'Capture Check': level }, message: `Chaturanga raised the Capture bonus to level ${level}.` });
+    return finish({ ...recordEvolutionUse(run), levels: { ...run.levels, 'Capture Bonus': level, 'Capture Check': level }, message: `Chaturanga raised the Capture bonus to level ${level}.` });
   }
   const mappedCategory = CHESSVOLUTION_CARDS.find(({ name }) => consumable === `Chessvolution: ${name} Study`)?.category;
   if (mappedCategory === 'Capture Bonus') {
     const level = (run.levels['Capture Bonus'] ?? 1) + 1;
-    return finish({ ...run, levels: { ...run.levels, 'Capture Bonus': level }, message: `${consumable} used. Capture bonus is now level ${level}.` });
+    return finish({ ...recordEvolutionUse(run), levels: { ...run.levels, 'Capture Bonus': level }, message: `${consumable} used. Capture bonus is now level ${level}.` });
   }
   const category = consumable === 'Chaturanga: Direct Study' ? 'Direct Check'
     : consumable === 'Chaturanga: Capture Study' ? 'Capture Check'
       : mappedCategory ?? (consumable.startsWith('Chessvolution: ') ? consumable.slice('Chessvolution: '.length, -' Study'.length) : null);
   if (!category || !CHECK_CATEGORIES.some((item) => item.name === category)) return run;
   const level = (run.levels[category] ?? 1) + 1;
-  return finish({ ...run, levels: { ...run.levels, [category]: level }, message: `${consumable} used. ${category} is now level ${level}.` });
+  return finish({ ...(mappedCategory ? recordEvolutionUse(run) : run), levels: { ...run.levels, [category]: level }, message: `${consumable} used. ${category} is now level ${level}.` });
 }
 
 /** Reasons an owned consumable cannot be activated in the current run phase/turn. */
