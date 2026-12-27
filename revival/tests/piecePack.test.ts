@@ -111,8 +111,8 @@ describe('source-backed Piece Pack', () => {
     const old = JSON.parse(serializeSave(createSave(run, createGame(run.encounterStartFen)))) as { schema: number; run: Record<string, unknown> };
     old.schema = 22; delete old.run.packPieceOffers;
     const restored = readSave(JSON.stringify(old));
-    expect(SAVE_VERSION).toBe(34);
-    expect(SAVE_KEY).toBe('checkmate.ante-run.v34');
+    expect(SAVE_VERSION).toBe(35);
+    expect(SAVE_KEY).toBe('checkmate.ante-run.v35');
     expect(restored.kind).toBe('valid');
     if (restored.kind === 'valid') expect(restored.value.run.packPieceOffers).toEqual([]);
 

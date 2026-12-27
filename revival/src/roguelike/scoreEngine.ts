@@ -112,7 +112,7 @@ export interface PieceScoreSource extends PieceChipInput {
   readonly auraId?: PieceAuraId;
   readonly headId?: PieceHeadId;
 }
-export interface ScoreCardSource { readonly id: string; readonly cardId: MasterCardId; readonly disabled?: boolean; readonly progress?: MasterCardProgress }
+export interface ScoreCardSource { readonly id: string; readonly cardId: MasterCardId; readonly disabled?: boolean; readonly progress?: MasterCardProgress; readonly auraId?: PieceAuraId }
 export interface TraceOperation {
   readonly sequence: number;
   readonly phase: 'category' | 'piece' | 'in-hand' | 'master-card' | 'whole-check' | 'final';
@@ -557,9 +557,7 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
 
   // Whole-check Master Cards resolve once after every checker activation (including Red Head)
   // and before points rounding. They are never multiplied by checker count or retriggers.
-  const applyWholeCheckCard = (card: ScoreCardSource): void => {
-    const resolved = resolveTerminalEffect(card);
-    if (!resolved || masterCardPhase(resolved.definition.effect) !== 'whole-check') return;
+  const applyResolvedWholeCheckCard = (card: ScoreCardSource, resolved: NonNullable<ReturnType<typeof resolveTerminalEffect>>): void => {
     const { definition, path, card: terminalCard } = resolved;
     const effect = definition.effect;
     const sourceId = path.length > 1 ? path.join('->') : card.id;
@@ -903,6 +901,22 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
         if (effect.multiplier) add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * count * MULT_SCALE, `${note}Post-move board composition: ${count} qualifying ${effect.condition}`);
       }
     }
+  };
+  const applyWholeCheckCard = (card: ScoreCardSource): void => {
+    if (card.disabled) return;
+    const resolved = resolveTerminalEffect(card);
+    // Piece-phase card abilities have a distinct repeated checker-activation
+    // cadence. Until their cross-phase Aura boundary is owner-specified, keep
+    // this new Master Card Aura path fail-closed for those held cards.
+    if (!resolved || masterCardPhase(resolved.definition.effect) !== 'whole-check') return;
+    const target = `check:${category.name}`;
+    // Source Score.cs orders additive editions before the independent card ability
+    // and multiplicative editions after it. Aura identity belongs to this held
+    // instance; copy descriptors never inherit a target card's separate Aura.
+    if (card.auraId === 'natural') add('whole-check', 'add-chips', `master-aura:${card.id}`, 'Natural Master Card Aura', target, PIECE_AURAS.natural.chips, 0, 'One Natural Aura on this active held Master Card');
+    else if (card.auraId === 'laminated') add('whole-check', 'add-multiplier', `master-aura:${card.id}`, 'Laminated Master Card Aura', target, 0, PIECE_AURAS.laminated.multiplierBonus * MULT_SCALE, 'One Laminated Aura before this held card’s ability');
+    applyResolvedWholeCheckCard(card, resolved);
+    if (card.auraId === 'rainbow') add('whole-check', 'multiply-multiplier', `master-aura:${card.id}`, 'Rainbow Master Card Aura', target, 0, factor(PIECE_AURAS.rainbow.multiplier, 'Master Card Aura multiplier'), 'One Rainbow Aura after this held card’s ability');
   };
   for (const card of cards) applyWholeCheckCard(card);
 

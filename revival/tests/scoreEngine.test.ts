@@ -13,6 +13,58 @@ import type { Army } from '../src/roguelike/army';
 
 const category = (name: string) => CHECK_CATEGORIES.find((item) => item.name === name)!;
 describe('reviewed Rare cohort scoring', () => {
+  it('scores an owned Master Card aura once in its slot, around only its own ability', () => {
+    const result = calculateCheckScore({
+      category: category('Direct Check'), tags: ['direct'], level: 1,
+      pieces: [
+        { name: 'Rook', type: 'r', pieceId: 'rook-a', square: 'e1', chips: 5, headId: 'red' },
+        { name: 'Bishop', type: 'b', pieceId: 'bishop-b', square: 'e2', chips: 3 },
+      ],
+      masterCards: [
+        { id: 'natural', cardId: 'tempo', auraId: 'natural' },
+        { id: 'laminated', cardId: 'tempo', auraId: 'laminated' },
+        { id: 'rainbow', cardId: 'tempo', auraId: 'rainbow' },
+      ],
+    });
+    const auraOps = result.operations.filter((operation) => operation.sourceId.startsWith('master-aura:'));
+    expect(auraOps.map((operation) => [operation.sourceId, operation.kind, operation.phase])).toEqual([
+      ['master-aura:natural', 'add-chips', 'whole-check'],
+      ['master-aura:laminated', 'add-multiplier', 'whole-check'],
+      ['master-aura:rainbow', 'multiply-multiplier', 'whole-check'],
+    ]);
+    expect(auraOps[0].afterChips - auraOps[0].beforeChips).toBe(25);
+    expect(auraOps[1].afterMultiplier - auraOps[1].beforeMultiplier).toBe(10);
+    expect(auraOps[2].afterMultiplier / auraOps[2].beforeMultiplier).toBe(1.5);
+    expect(auraOps.filter((operation) => operation.sourceId === 'master-aura:natural')).toHaveLength(1);
+
+    const legal = scorePlayerCheck('2k5/8/6N1/8/8/8/8/K7 w - - 0 1', { from: 'g6', to: 'e7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'legal-aura', cardId: 'tempo', auraId: 'natural' }])!;
+    expect(legal.operations.find((operation) => operation.sourceId === 'master-aura:legal-aura')).toMatchObject({ kind: 'add-chips', afterChips: expect.any(Number) });
+    expect(legal.operations.find((operation) => operation.sourceId === 'master-aura:legal-aura')!.afterChips - legal.operations.find((operation) => operation.sourceId === 'master-aura:legal-aura')!.beforeChips).toBe(25);
+  });
+
+  it('does not copy a target card aura and skips the aura of a disabled held card', () => {
+    const result = calculateCheckScore({
+      category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [],
+      masterCards: [
+        { id: 'copy', cardId: 'praggnanandhaa-r', auraId: 'laminated' },
+        { id: 'target', cardId: 'tempo', auraId: 'rainbow' },
+        { id: 'disabled', cardId: 'sharp-eye', auraId: 'natural', disabled: true },
+      ],
+    });
+    expect(result.operations.filter((operation) => operation.sourceId.startsWith('master-aura:')).map((operation) => operation.sourceId)).toEqual(['master-aura:copy', 'master-aura:target']);
+    expect(result.operations.some((operation) => operation.sourceId === 'master-aura:copy' && operation.kind === 'multiply-multiplier')).toBe(false);
+  });
+
+  it('fails closed for a Master Card Aura attached to a repeated piece-phase ability', () => {
+    const result = calculateCheckScore({
+      category: category('Direct Check'), tags: ['direct'], level: 1,
+      pieces: [{ name: 'Knight', type: 'n', pieceId: 'knight-a', square: 'e4', chips: 3 }],
+      masterCards: [{ id: 'piece-card', cardId: 'knight-drill', auraId: 'natural' }],
+    });
+    expect(result.operations.some((operation) => operation.sourceId === 'master-aura:piece-card')).toBe(false);
+  });
+
   it('scores Nepomniachtchi from committed participant order, resets on R/Q/K, and exposes per-instance progress updates', () => {
     const result = calculateCheckScore({
       category: category('Direct Check'), tags: ['direct'], level: 1,

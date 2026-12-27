@@ -23,6 +23,23 @@ function legacyChaturangaPack(run: AnteRun): AnteRun {
 }
 
 describe('versioned local run persistence', () => {
+  it('persists Master Card Aura identity and migrates schema 34 cards without one', () => {
+    const owned = { ...createAnteRun('master-aura-save', 'prep'), masterCards: [
+      { id: 'aura-natural', cardId: 'tempo' as const, auraId: 'natural' as const },
+      { id: 'aura-rainbow', cardId: 'sharp-eye' as const, auraId: 'rainbow' as const },
+    ] };
+    expect(roundTrip(owned).run.masterCards).toEqual(owned.masterCards);
+
+    const previous = createSave({ ...owned, masterCards: [{ id: 'legacy-card', cardId: 'tempo' }] }, createGame());
+    (previous as unknown as { schema: number }).schema = 34;
+    const prior = readSave(JSON.stringify(previous));
+    expect(prior).toMatchObject({ kind: 'valid', migrated: true, value: { schema: SAVE_VERSION, run: { masterCards: [{ id: 'legacy-card', cardId: 'tempo' }] } } });
+
+    const invalid = createSave(owned, createGame());
+    (invalid.run.masterCards[0] as unknown as { auraId: string }).auraId = 'glitched';
+    expect(readSave(serializeSave(invalid)).kind).toBe('invalid');
+  });
+
   it('migrates schema 17 history fields fail-closed and round-trips new encounter counters', () => {
     const source = createSave(beginEncounter(createAnteRun('rare-history-save', 'prep')), createGame());
     const prior = structuredClone(source) as unknown as Record<string, unknown>;

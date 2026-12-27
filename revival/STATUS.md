@@ -1,5 +1,13 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Master Card Aura identity and safe score-phase checkpoint
+
+- Added optional Aura identity to owned Master Card instances, with save schema 35 migration from schema 34 and strict Aura ID validation. The existing source-backed values are applied once per active held instance in its whole-check slot: Natural +25 chips and Laminated +10 additive multiplier before that card's independent whole-check ability; Rainbow ×1.5 after. Traces use the held instance ID. Red Head and checker count do not repeat the operation, and a copied ability never copies a target card's separate Aura. The owned-card panel displays attached Aura and its score value.
+- A Master Card whose ability has repeated piece-activation timing fails closed for attached Master Card Auras because the additive-before/ability/multiplicative-after cross-phase boundary is not established there. No normal Aura acquisition was added.
+- Enchanted Master remains out of the live Skip Tag pool. Owner approval fixes its reward to one random existing Aura, but current receipt policy does not establish which next-shop Master Card is selected or how that identity is committed. No rarity, redraw, offer timing, or duplicate stacking was inferred.
+- Targeted verification: score/save suites pass **122/122**, covering Natural/Laminated/Rainbow values and phase, one-time held-card attribution despite multiple participants/Red Head, copied ability without copied Aura, fail-closed repeated piece-phase card ability, actual legal score adapter, schema 34 migration, reload, and invalid Aura rejection. Consolidated suite passed **433/433 across 35 files**; `npm run typecheck`, `npm run build`, production dev-console exclusion, and `git diff --check` passed.
+- The rebuilt production smoke passed headless at 390×844: fresh run, legal `e4`, legal Stockfish reply `...e5`, reload restored `e4 e5` and active v35 save, with no page or HTTP errors. It confirmed no production variant command exposure. The smoke had no acquired Aura card, so attached-Aura visual rendering was validated by source/typecheck rather than a production interaction; normal Aura acquisition remains gated.
+
 ## Pinned WASM King of the Hill direct-probe checkpoint
 
 - Verified the exact shipped Fairy-Stockfish WASM advertises built-in `kingofthehill`, permits legal King entry to a center square, ends a position when either King occupies the hill, and retains ordinary checkmate/stalemate behavior. After switching to `chess` and awaiting `readyok`, the same central-King position again has orthodox legal moves. Reproduction: from `revival/`, `npm run test:kingofthehill-wasm`.

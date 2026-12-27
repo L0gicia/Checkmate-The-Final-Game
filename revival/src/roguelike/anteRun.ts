@@ -1,7 +1,7 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { CHECK_CATEGORIES, type CheckCategory, type CheckScoreBreakdown } from './checkScore';
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
-import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, type MasterCardId, type MasterCardProgress } from './scoreEngine';
+import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, type MasterCardId, type MasterCardProgress, type PieceAuraId } from './scoreEngine';
 import { consumeSeed, seededValue } from './seeded';
 import { completeEncounterClockMove, startEncounterClock, stopEncounterClock, settleEncounterClock, type EncounterClock } from './clock';
 import { advanceBoss, bossById, bossCheckAllowance, bossForOrdinal, bossForRunOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossPoolForOrdinal, bossReward, initialBossState, type BossId, type BossOrderOverride, type BossState, type BossTactic } from './bosses';
@@ -71,7 +71,7 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   ...Object.fromEntries(CHESSVOLUTION_CARDS.map(({ name, category }) => [`Chessvolution: ${name} Study`, { effect: `Raises ${category} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category} level.`, risk: 'Source-named one-use category upgrade; owned level persists across encounters.' }])) as Record<ChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
   ...Object.fromEntries(CHECK_CATEGORIES.filter((category) => !CHESSVOLUTION_CARDS.some((card) => card.category === category.name)).map((category) => [`Chessvolution: ${category.name} Study`, { effect: `Legacy save alias: raises ${category.name} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category.name} level.`, risk: 'Retained only for saved inventory compatibility; not a current offer.' }])) as Record<LegacyChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
 };
-export interface MasterCardInstance { id: string; cardId: MasterCardId; progress?: MasterCardProgress }
+export interface MasterCardInstance { id: string; cardId: MasterCardId; progress?: MasterCardProgress; auraId?: PieceAuraId }
 export interface GlassShatterMutation { eventId: string; pieceId: string; square: Square; startSquare: Square; ply: number; editionId?: 'glass' | 'ancient' }
 export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' }
