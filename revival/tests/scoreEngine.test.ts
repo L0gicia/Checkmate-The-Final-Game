@@ -506,6 +506,51 @@ describe('typed attributed scoring engine', () => {
     expect(unknownStart?.operations.some((op) => op.sourceId === 'minimalist')).toBe(false);
   });
 
+  it('scores five tactical-board Uncommons only from legal post-move geometry', () => {
+    const score = (fen: string, move: { from: Square; to: Square }, id: string) => scorePlayerCheck(fen, move, {}, 0, 0, undefined, undefined, [{ id: `held:${id}`, cardId: id as never }]);
+    const smothered = score('4k3/3ppp2/N7/8/8/8/8/7K w - - 0 1', { from: 'a6', to: 'c7' }, 'smothered-crown');
+    expect(smothered?.operations.find((op) => op.sourceId === 'held:smothered-crown')).toMatchObject({ kind: 'add-chips', afterChips: expect.any(Number) });
+    expect(smothered?.operations.find((op) => op.sourceId === 'held:smothered-crown')?.afterChips).toBe(38);
+    const smotheredEdge = score('k7/pp6/8/1N6/8/8/8/7K w - - 0 1', { from: 'b5', to: 'c7' }, 'smothered-crown');
+    expect(smotheredEdge?.operations.find((op) => op.sourceId === 'held:smothered-crown')?.afterChips).toBe(28);
+    const crowdedBoard = { movedPieceSquare: 'c3' as Square, movedPieceType: 'n' as const, blackKingSquare: 'e4' as Square,
+      actualCheckers: [{ square: 'c3' as Square, type: 'n' as const }],
+      whitePieces: [{ square: 'c3' as Square, type: 'n' as const }],
+      blackPieces: ['d3','e3','f3','d4','f4','d5','e5','f5'].map((square) => ({ square: square as Square, type: 'p' as const })) };
+    const crowded = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [], boardPosition: crowdedBoard,
+      masterCards: [{ id: 'held:smothered-crown', cardId: 'smothered-crown' }] });
+    const crowdedBonus = crowded.operations.find((op) => op.sourceId === 'held:smothered-crown');
+    expect(crowdedBonus && crowdedBonus.afterChips - crowdedBonus.beforeChips).toBe(60);
+
+    const fork = score('4k3/8/8/8/8/3q4/8/4Q2K w - - 0 1', { from: 'e1', to: 'e2' }, 'forked-tongue');
+    expect(fork?.category).toBe('Direct Check');
+    expect(fork?.operations.find((op) => op.sourceId === 'held:forked-tongue')).toMatchObject({ kind: 'multiply-multiplier', afterMultiplier: 1.5 });
+    const pinnedFork = score('4k3/8/K7/8/8/8/3q4/4Qb2 w - - 0 1', { from: 'e1', to: 'e2' }, 'forked-tongue');
+    expect(pinnedFork).not.toBeNull();
+    expect(pinnedFork?.operations.some((op) => op.sourceId === 'held:forked-tongue')).toBe(false);
+    expect(scorePlayerCheck('4k3/8/8/8/8/3q4/4p3/N3R2K w - - 0 1', { from: 'a1', to: 'c2' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'fork-noncheck', cardId: 'forked-tongue' as never }])).toBeNull();
+
+    const skewer = score('8/8/4r3/8/4k3/8/4N3/4R2K w - - 0 1', { from: 'e2', to: 'c3' }, 'skewer-line');
+    expect(skewer?.operations.find((op) => op.sourceId === 'held:skewer-line')).toMatchObject({ kind: 'multiply-multiplier', afterMultiplier: expect.any(Number) });
+    const blockedSkewer = score('8/8/4r3/4p3/4k3/8/4N3/4R2K w - - 0 1', { from: 'e2', to: 'c3' }, 'skewer-line');
+    expect(blockedSkewer?.operations.some((op) => op.sourceId === 'held:skewer-line')).toBe(false);
+    const wrongChecker = score('8/8/4q3/8/N3k3/8/4p3/4R2K w - - 0 1', { from: 'a4', to: 'c5' }, 'skewer-line');
+    expect(wrongChecker?.operations.some((op) => op.sourceId === 'held:skewer-line')).toBe(false);
+
+    const pin = score('4k3/3nrb2/N1B3B1/8/8/8/8/4R2K w - - 0 1', { from: 'a6', to: 'c7' }, 'pin-and-win');
+    expect(pin?.operations.filter((op) => op.sourceId === 'held:pin-and-win').map((op) => [op.kind, op.afterChips, op.afterMultiplier])).toEqual([['add-chips', 38, 1], ['add-multiplier', 38, 11]]);
+    const noPin = score('4k3/8/N7/8/8/8/8/7K w - - 0 1', { from: 'a6', to: 'c7' }, 'pin-and-win');
+    expect(noPin?.operations.some((op) => op.sourceId === 'held:pin-and-win')).toBe(false);
+    const backRank = score('k7/pp5R/8/8/8/8/8/7K w - - 0 1', { from: 'h7', to: 'h8' }, 'back-rank-guillotine');
+    expect(backRank?.operations.find((op) => op.sourceId === 'held:back-rank-guillotine')).toMatchObject({ kind: 'multiply-multiplier', afterMultiplier: expect.any(Number) });
+    const edgeEscape = score('k7/p6R/8/8/8/8/8/7K w - - 0 1', { from: 'h7', to: 'h8' }, 'back-rank-guillotine');
+    expect(edgeEscape?.operations.some((op) => op.sourceId === 'held:back-rank-guillotine')).toBe(false);
+    const copiedSmothered = scorePlayerCheck('4k3/3ppp2/N7/8/8/8/8/7K w - - 0 1', { from: 'a6', to: 'c7' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'copy-smothered', cardId: 'praggnanandhaa-r' as never }, { id: 'smothered-source', cardId: 'smothered-crown' as never }]);
+    expect(copiedSmothered?.operations.find((op) => op.sourceId === 'copy-smothered->smothered-source')).toMatchObject({ kind: 'add-chips' });
+  });
+
   it('copies whole-check effects once in their phase while preserving disabled slots and blocking cycles', () => {
     const card = (id: string, cardId: string, disabled = false) => ({ id, cardId: cardId as never, ...(disabled ? { disabled: true } : {}) });
     const copy = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [

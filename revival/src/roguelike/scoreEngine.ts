@@ -35,6 +35,7 @@ export type MasterCardEffect =
   | { readonly kind: 'occupied-slot-multiplier'; readonly multiplierPerSlot: number }
   | { readonly kind: 'encounter-start-army-factor'; readonly maximumWhitePieces: number; readonly factor: number }
   | { readonly kind: 'reviewed-board-trial'; readonly condition: 'rooks-on-seventh' | 'three-same-piece-type' | 'defended-center-checker' | 'opposite-bishop-colors'; readonly factor: number; readonly otherMultiplier?: number; readonly chips?: number }
+  | { readonly kind: 'tactical-board-trial'; readonly condition: 'smothered-crown' | 'forked-tongue' | 'skewer-line' | 'pin-and-win' | 'back-rank-guillotine'; readonly factor?: number; readonly chipsPerPiece?: number; readonly multiplierPerPiece?: number; readonly cap?: number }
   | { readonly kind: 'activation-synergy'; readonly trigger: 'glass' | 'red-head-retrigger' | 'plastic' | 'unmodified' | 'two-modifier-zones'; readonly chips: number; readonly multiplier: number; readonly factor?: number }
   | { readonly kind: 'queen-seventh-rank-bonus'; readonly specialSquare: Square; readonly specialChips: number; readonly specialMultiplier: number; readonly otherMultiplier: number }
   | { readonly kind: 'pawn-population-advantage'; readonly chips: number; readonly multiplier: number }
@@ -239,6 +240,11 @@ export const MASTER_CARD_REGISTRY = Object.freeze({
   'minimalist-army': { name: 'Minimalist Army', description: 'Multiplies by 1.5 when the committed encounter-start board had at most eight White pieces, including the King.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed balance decision; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative trial wording for U52.', packEligible: false, copyEligible: true, effect: { kind: 'encounter-start-army-factor', maximumWhitePieces: 8, factor: 1.5 } },
   'center-anchor': { name: 'Center Anchor', previousNames: ['Central Outpost'], description: 'Adds 20 chips and multiplies by 1.5 once when an actual checking piece occupies d4, e4, d5, or e5 and a live White Pawn geometrically defends that square.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed balance decision; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative trial wording for U55.', packEligible: false, copyEligible: true, effect: { kind: 'reviewed-board-trial', condition: 'defended-center-checker', factor: 1.5, chips: 20 } },
   'color-complex': { name: 'Color Complex', previousNames: ['Opposite-Color Chaos'], description: 'Adds 5 multiplier when both sides have Bishops, all live White Bishops share one square color, and all live Black Bishops occupy the opposite color.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed balance decision; historical Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative trial wording for U56.', packEligible: false, copyEligible: true, effect: { kind: 'reviewed-board-trial', condition: 'opposite-bishop-colors', factor: 1, otherMultiplier: 5 } },
+  'smothered-crown': { name: 'Smothered Crown', description: 'Adds 10 chips for each in-board adjacent square occupied by a Black piece, capped at six pieces, once per scored check.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed tactical-board trial; source Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative trial definition for U27; not historical content.', packEligible: false, copyEligible: true, effect: { kind: 'tactical-board-trial', condition: 'smothered-crown', chipsPerPiece: 10, cap: 6 } },
+  'forked-tongue': { name: 'Forked Tongue', description: 'Multiplies by 1.5 once when one actual White checker legally attacks the Black King and a Black Queen or Rook.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed tactical-board trial; source Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative trial definition for U28; not historical content.', packEligible: false, copyEligible: true, effect: { kind: 'tactical-board-trial', condition: 'forked-tongue', factor: 1.5 } },
+  'skewer-line': { name: 'Skewer Line', description: 'Multiplies by 1.75 once when an actual White checking Bishop, Rook, or Queen has an unobstructed ray through the Black King to a Black Queen or Rook as the first piece beyond it.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed tactical-board trial; source Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative trial definition for U29; not historical content.', packEligible: false, copyEligible: true, effect: { kind: 'tactical-board-trial', condition: 'skewer-line', factor: 1.75 } },
+  'pin-and-win': { name: 'Pin & Win', description: 'Adds 15 chips and 5 multiplier per distinct absolutely pinned live Black piece, capped at two pieces, once per scored check.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed tactical-board trial; source Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative trial definition for U30; not historical content.', packEligible: false, copyEligible: true, effect: { kind: 'tactical-board-trial', condition: 'pin-and-win', chipsPerPiece: 15, multiplierPerPiece: 5, cap: 2 } },
+  'back-rank-guillotine': { name: 'Back-Rank Guillotine', description: 'Multiplies by 1.5 once on an actual horizontal Rook or Queen check to a Black King on rank 8 when every in-board adjacent rank-7 escape square is occupied by a Black Pawn.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed tactical-board trial; source Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative trial definition for U32; not historical content.', packEligible: false, copyEligible: true, effect: { kind: 'tactical-board-trial', condition: 'back-rank-guillotine', factor: 1.5 } },
   'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-discovered-multiplier', amount: 2 } },
   'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-capture-chip-factor', factor: 1.5 } },
 } as const satisfies Readonly<Record<string, MasterCardDefinition>>);
@@ -251,7 +257,7 @@ type MasterCardPhase = 'piece' | 'whole-check' | 'copy';
 function masterCardPhase(effect: MasterCardEffect): MasterCardPhase {
   if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') return 'copy';
   if (effect.kind === 'square-color-bonus') return 'piece';
-  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'previous-check-gap-bonus' || effect.kind === 'last-check-factor' || effect.kind === 'primary-category-factor' || effect.kind === 'cash-chip-rate' || effect.kind === 'single-slot-factor' || effect.kind === 'consumable-count-factor' || effect.kind === 'cash-at-most-factor' || effect.kind === 'boss-encounter-factor' || effect.kind === 'modifier-composition-bonus' || effect.kind === 'modifier-composition-factor' || effect.kind === 'occupied-slot-position' || effect.kind === 'occupied-slot-multiplier' || effect.kind === 'encounter-start-army-factor' || effect.kind === 'reviewed-board-trial' || effect.kind === 'queen-seventh-rank-bonus' || effect.kind === 'pawn-population-advantage' || effect.kind === 'material-edge-bonus' || effect.kind === 'board-position-bonus' || effect.kind === 'cash-threshold-multiplier' || effect.kind === 'consumable-count-multiplier' || effect.kind === 'board-composition-bonus' ? 'whole-check' : 'piece';
+  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'previous-check-gap-bonus' || effect.kind === 'last-check-factor' || effect.kind === 'primary-category-factor' || effect.kind === 'cash-chip-rate' || effect.kind === 'single-slot-factor' || effect.kind === 'consumable-count-factor' || effect.kind === 'cash-at-most-factor' || effect.kind === 'boss-encounter-factor' || effect.kind === 'modifier-composition-bonus' || effect.kind === 'modifier-composition-factor' || effect.kind === 'occupied-slot-position' || effect.kind === 'occupied-slot-multiplier' || effect.kind === 'encounter-start-army-factor' || effect.kind === 'reviewed-board-trial' || effect.kind === 'tactical-board-trial' || effect.kind === 'queen-seventh-rank-bonus' || effect.kind === 'pawn-population-advantage' || effect.kind === 'material-edge-bonus' || effect.kind === 'board-position-bonus' || effect.kind === 'cash-threshold-multiplier' || effect.kind === 'consumable-count-multiplier' || effect.kind === 'board-composition-bonus' ? 'whole-check' : 'piece';
 }
 
 export interface ScoreEngineInput {
@@ -269,7 +275,7 @@ export interface ScoreEngineInput {
   readonly bossEncounter?: boolean;
   readonly previousCheckingWhiteMoveNumber?: number | null;
   readonly whiteCheckHistoryComplete?: boolean;
-  readonly boardPosition?: { readonly movedPieceSquare: Square; readonly movedPieceType: PieceSymbol; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whitePieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly blackPieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whiteModifierPieces?: readonly { readonly pieceId: string; readonly editionId?: PieceEditionId; readonly auraId?: PieceAuraId; readonly headId?: PieceHeadId }[] };
+  readonly boardPosition?: { readonly movedPieceSquare: Square; readonly movedPieceType: PieceSymbol; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whitePieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly blackPieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whiteModifierPieces?: readonly { readonly pieceId: string; readonly editionId?: PieceEditionId; readonly auraId?: PieceAuraId; readonly headId?: PieceHeadId }[]; readonly legalMajorCapturesByChecker?: readonly { readonly checkerSquare: Square; readonly targetSquare: Square }[] };
   readonly preMoveCash?: number;
   readonly preMoveConsumableCount?: number;
   readonly encounterStartWhitePieceCount?: number;
@@ -498,6 +504,85 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
         if (effect.condition === 'opposite-bishop-colors') add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, (effect.otherMultiplier ?? 0) * MULT_SCALE, `${note}Both sides' Bishops occupy opposite single square colors`);
         else add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(effect.factor, 'Master Card multiplier factor'), `${note}The live post-move board qualifies: ${effect.condition}`);
       }
+    } else if (effect.kind === 'tactical-board-trial' && input.boardPosition) {
+      const { blackKingSquare, actualCheckers, whitePieces, blackPieces } = input.boardPosition;
+      const file = (square: Square) => square.charCodeAt(0) - 97;
+      const rank = (square: Square) => Number(square[1]);
+      const squareAt = (f: number, r: number): Square | undefined => f >= 0 && f < 8 && r >= 1 && r <= 8 ? `${String.fromCharCode(97 + f)}${r}` as Square : undefined;
+      let matches = false;
+      let count = 0;
+      if (effect.condition === 'smothered-crown') {
+        for (let df = -1; df <= 1; df++) for (let dr = -1; dr <= 1; dr++) {
+          if (!df && !dr) continue;
+          const adjacent = squareAt(file(blackKingSquare) + df, rank(blackKingSquare) + dr);
+          if (adjacent && blackPieces.some((piece) => piece.square === adjacent)) count++;
+        }
+        count = Math.min(effect.cap ?? 6, count);
+        if (count > 0) add('whole-check', 'add-chips', sourceId, definition.name, target, (effect.chipsPerPiece ?? 0) * count, 0, `${note}${count} occupied in-board squares adjacent to the Black King (cap ${effect.cap ?? 6})`);
+        return;
+      }
+      if (effect.condition === 'forked-tongue') {
+        matches = (input.boardPosition.legalMajorCapturesByChecker ?? []).some(({ checkerSquare, targetSquare }) =>
+          actualCheckers.some((checker) => checker.square === checkerSquare) && blackPieces.some((piece) => piece.square === targetSquare && (piece.type === 'q' || piece.type === 'r')));
+      } else if (effect.condition === 'skewer-line') {
+        matches = actualCheckers.some(({ square, type }) => {
+          if (type !== 'b' && type !== 'r' && type !== 'q') return false;
+          const dfRaw = file(blackKingSquare) - file(square); const drRaw = rank(blackKingSquare) - rank(square);
+          const diagonal = Math.abs(dfRaw) === Math.abs(drRaw) && dfRaw !== 0;
+          const orthogonal = (dfRaw === 0) !== (drRaw === 0);
+          if (type === 'b' && !diagonal || type === 'r' && !orthogonal || type === 'q' && !diagonal && !orthogonal) return false;
+          const df = Math.sign(dfRaw); const dr = Math.sign(drRaw);
+          let f = file(square) + df; let r = rank(square) + dr;
+          while (f !== file(blackKingSquare) || r !== rank(blackKingSquare)) {
+            const step = squareAt(f, r);
+            if (!step || whitePieces.some((piece) => piece.square === step) || blackPieces.some((piece) => piece.square === step)) return false;
+            f += df; r += dr;
+          }
+          f += df; r += dr;
+          while (squareAt(f, r)) {
+            const step = squareAt(f, r)!;
+            const piece = [...whitePieces, ...blackPieces].find((candidate) => candidate.square === step);
+            if (piece) return piece.type !== 'k' && blackPieces.includes(piece) && (piece.type === 'q' || piece.type === 'r');
+            f += df; r += dr;
+          }
+          return false;
+        });
+      } else if (effect.condition === 'pin-and-win') {
+        const directions = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]] as const;
+        const pinned = new Set<Square>();
+        for (const [df, dr] of directions) {
+          let f = file(blackKingSquare) + df; let r = rank(blackKingSquare) + dr;
+          let first: (typeof blackPieces)[number] | undefined;
+          while (squareAt(f, r)) {
+            const step = squareAt(f, r)!;
+            const piece = [...whitePieces, ...blackPieces].find((candidate) => candidate.square === step);
+            if (piece) {
+              if (!first) {
+                if (blackPieces.includes(piece) && piece.type !== 'k') first = piece;
+                else break;
+              } else {
+                const diagonal = df !== 0 && dr !== 0;
+                const matchingSlider = piece.type === 'q' || diagonal && piece.type === 'b' || !diagonal && piece.type === 'r';
+                if (whitePieces.includes(piece) && matchingSlider) pinned.add(first.square);
+                break;
+              }
+            }
+            f += df; r += dr;
+          }
+        }
+        count = Math.min(effect.cap ?? 2, pinned.size);
+        if (count > 0) {
+          add('whole-check', 'add-chips', sourceId, definition.name, target, (effect.chipsPerPiece ?? 0) * count, 0, `${note}${count} distinct absolutely pinned live Black pieces (cap ${effect.cap ?? 2})`);
+          add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, (effect.multiplierPerPiece ?? 0) * count * MULT_SCALE, `${note}${count} distinct absolutely pinned live Black pieces (cap ${effect.cap ?? 2})`);
+        }
+        return;
+      } else {
+        const kingFile = file(blackKingSquare);
+        const escapes = [kingFile - 1, kingFile, kingFile + 1].map((f) => squareAt(f, 7)).filter((square): square is Square => !!square);
+        matches = rank(blackKingSquare) === 8 && actualCheckers.some(({ square, type }) => (type === 'r' || type === 'q') && rank(square) === 8 && file(square) !== kingFile) &&
+          escapes.length > 0 && escapes.every((square) => blackPieces.some((piece) => piece.square === square && piece.type === 'p'));
+      }
+      if (matches) add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(effect.factor ?? 1, 'Master Card multiplier factor'), `${note}The actual post-move tactical board qualifies: ${effect.condition}`);
     } else if (effect.kind === 'consumable-count-factor' && Number.isSafeInteger(input.preMoveConsumableCount) && input.preMoveConsumableCount! > 0) {
       const count = input.preMoveConsumableCount!;
       add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(effect.base + effect.perConsumable * count, 'Consumable Hoarder multiplier factor'), `${note}${count} actual pre-move held consumables`);

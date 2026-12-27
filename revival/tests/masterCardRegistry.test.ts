@@ -103,9 +103,14 @@ describe('typed Master Card registry integration', () => {
       ['minimalist-army', 'Minimalist Army', 'Multiplies by 1.5 when the committed encounter-start board had at most eight White pieces, including the King.'],
       ['center-anchor', 'Center Anchor', 'Adds 20 chips and multiplies by 1.5 once when an actual checking piece occupies d4, e4, d5, or e5 and a live White Pawn geometrically defends that square.'],
       ['color-complex', 'Color Complex', 'Adds 5 multiplier when both sides have Bishops, all live White Bishops share one square color, and all live Black Bishops occupy the opposite color.'],
+      ['smothered-crown', 'Smothered Crown', 'Adds 10 chips for each in-board adjacent square occupied by a Black piece, capped at six pieces, once per scored check.'],
+      ['forked-tongue', 'Forked Tongue', 'Multiplies by 1.5 once when one actual White checker legally attacks the Black King and a Black Queen or Rook.'],
+      ['skewer-line', 'Skewer Line', 'Multiplies by 1.75 once when an actual White checking Bishop, Rook, or Queen has an unobstructed ray through the Black King to a Black Queen or Rook as the first piece beyond it.'],
+      ['pin-and-win', 'Pin & Win', 'Adds 15 chips and 5 multiplier per distinct absolutely pinned live Black piece, capped at two pieces, once per scored check.'],
+      ['back-rank-guillotine', 'Back-Rank Guillotine', 'Multiplies by 1.5 once on an actual horizontal Rook or Queen check to a Black King on rank 8 when every in-board adjacent rank-7 escape square is occupied by a Black Pawn.'],
     ] as const;
     const guide = buildFieldGuideEntries();
-    const uncommon = new Set(['overtime', 'battery-alignment', 'crossfire', 'en-passant-specialist', 'twin-notation', 'golden-ledger', 'empty-throne', 'consumable-hoarder', 'high-roller', 'boss-slayer', 'open-file-highway', 'long-diagonal', 'kings-march', 'pawn-storm', 'lacquer-master', 'verdant-grove', 'mod-collector', 'glass-resonance', 'crimson-echo', 'polymer-press', 'pure-ivory', 'layered-craft', 'two-pigs-on-the-seventh', 'position-matters', 'patron-of-the-arts', 'apocalypse-prophet', 'minimalist-army', 'center-anchor', 'color-complex']);
+    const uncommon = new Set(['overtime', 'battery-alignment', 'crossfire', 'en-passant-specialist', 'twin-notation', 'golden-ledger', 'empty-throne', 'consumable-hoarder', 'high-roller', 'boss-slayer', 'open-file-highway', 'long-diagonal', 'kings-march', 'pawn-storm', 'lacquer-master', 'verdant-grove', 'mod-collector', 'glass-resonance', 'crimson-echo', 'polymer-press', 'pure-ivory', 'layered-craft', 'two-pigs-on-the-seventh', 'position-matters', 'patron-of-the-arts', 'apocalypse-prophet', 'minimalist-army', 'center-anchor', 'color-complex', 'smothered-crown', 'forked-tongue', 'skewer-line', 'pin-and-win', 'back-rank-guillotine']);
     for (const [id, name, description] of cards) {
       const definition = MASTER_CARD_REGISTRY[id];
       const price = uncommon.has(id) ? 6 : 4;

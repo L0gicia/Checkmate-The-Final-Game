@@ -368,6 +368,20 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
   const boardPieces = (color: 'w' | 'b') => (['p', 'n', 'b', 'r', 'q', 'k'] as const).flatMap((type) => after.findPiece({ type, color }).map((square) => ({ square, type })));
   const whitePieces = boardPieces('w');
   const blackPieces = boardPieces('b');
+  // Forked Tongue asks whether the same checker has an actual legal capture of a
+  // Black Queen/Rook, even though the scored post-move FEN naturally says Black to move.
+  // Rebuild only the side-to-move field for this geometric legality query so absolute
+  // pins are respected without requiring that a capture be the opponent's next move.
+  let legalMajorCapturesByChecker: { checkerSquare: Square; targetSquare: Square }[] = [];
+  try {
+    const whiteAttackPosition = new Chess(after.fen().replace(/ [wb] /, ' w '));
+    legalMajorCapturesByChecker = classified.checkers.flatMap((checkerSquare) => whiteAttackPosition.moves({ square: checkerSquare, verbose: true })
+      .flatMap((move) => move.captured && (move.captured === 'q' || move.captured === 'r') && after.get(move.to)?.color === 'b'
+        ? [{ checkerSquare, targetSquare: move.to }]
+        : []));
+  } catch {
+    // Invalid or unavailable legality context fails closed for Forked Tongue.
+  }
   const whiteSquares = new Set(whitePieces.map(({ square }) => square));
   const mappedArmyPieces = army && boardIds ? Object.entries(boardIds).flatMap(([square, id]) => army.pieces[id] ? [{ square: square as Square, id, instance: army.pieces[id] }] : []) : [];
   const idsForLiveWhitePieces = whitePieces.map(({ square }) => boardIds?.[square]);
@@ -382,6 +396,7 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
   return calculateCheckScore({ category, tags: classified.tags, level: levels[category.name] ?? 1, pieces, masterCards, captureLevel: levels['Capture Bonus'] ?? levels['Capture Check'] ?? 1,
     checkmate: after.isCheckmate(), boardPosition: { movedPieceSquare: classified.move.to, movedPieceType: after.get(classified.move.to)!.type, blackKingSquare,
       actualCheckers: classified.checkers.flatMap((square) => { const piece = after.get(square); return piece ? [{ square, type: piece.type }] : []; }), whitePieces, blackPieces,
+      legalMajorCapturesByChecker,
       ...(whiteModifierPieces ? { whiteModifierPieces } : {}) },
     ...(whiteMoveNumber !== undefined ? { whiteMoveNumber } : {}), ...(checkingMoveNumber !== undefined ? { checkingMoveNumber } : {}),
     previousCheckingWhiteMoveNumber, whiteCheckHistoryComplete, checksLeft, bossEncounter,

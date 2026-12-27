@@ -504,3 +504,18 @@ These seven owner-approved trial proposals use the source Uncommon $6/$3 purchas
 | U56 `color-complex` / Color Complex (formerly Opposite-Color Chaos) | +5 additive multiplier when both sides retain Bishops, each side's Bishops are internally same-color, and the two sides occupy opposite colors. | Bishopless or mixed-color positions do not qualify. |
 
 All are whole-check effects applied in held order. Copies retain the copier's held-slot position. Legal score transactions, boundary/failure cases, card registry and shop purchase, save/reload, Field Guide, developer console, and provenance are covered.
+
+
+## Owner-reviewed Uncommon tactical-board trial cohort
+
+These five are conservative owner-reviewed trial definitions, not historical content. Each uses source Uncommon $6/$3 prices, remains copy-eligible under the existing pure-scoring copy rule, and introduces no pack or odds policy. All apply once in held order during the whole-check phase.
+
+| Uncommon ID / display name | Trial trigger | Acceptance boundary |
+|---|---|---|
+| U27 `smothered-crown` / Smothered Crown | +10 chips per Black-occupied square adjacent to the Black King, capped at six. | Counts only in-board adjacent occupied squares; no attacked-square or extra Knight bonus. |
+| U28 `forked-tongue` / Forked Tongue | ×1.5 when one actual White checker legally attacks the Black King and Black Queen or Rook. | Legal capture geometry is evaluated independently of turn and rejects absolute-pinned pseudo-attacks; no next-move capture is required. |
+| U29 `skewer-line` / Skewer Line | ×1.75 when an actual checking White slider has an unobstructed ray through the Black King to the first Black Queen/Rook beyond it. | Blockers and wrong/nonchecking pieces do not qualify. |
+| U30 `pin-and-win` / Pin & Win | +15 chips and +5 additive multiplier per distinct absolutely pinned live Black piece, capped at two. | Requires a Black piece between its King and a compatible White Rook/Bishop/Queen on a true pin ray. |
+| U32 `back-rank-guillotine` / Back-Rank Guillotine | ×1.5 on an actual horizontal rank-8 Rook/Queen check to a Black King on rank 8 when every in-board adjacent rank-7 escape square is occupied by a Black Pawn. | Edge files inspect only adjacent files that remain on the board. |
+
+U31 Desperado and U33 Windmill remain unimplemented and unclaimed; no speculative triggers were added. Tests cover legal checking moves and negative geometry, including a pinned pseudo-attack, blocked skewer ray, wrong geometry, pin cap, and edge-file back rank. Registry, shop, save/reload, Field Guide, developer console, and provenance paths are covered.
