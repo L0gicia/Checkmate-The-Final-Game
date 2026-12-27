@@ -91,6 +91,14 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'planned-cardsofchess')?.status).toBe('planned');
     expect(entries.find((entry) => entry.id === 'planned-chaturanga')?.status).toBe('planned');
   });
+  it('shows the reviewed Rare follow-up timing and level transaction accurately', () => {
+    expect(entries.find((entry) => entry.id === 'master-alexander-alekhine')?.timing).toContain('actual checking Rook rays');
+    expect(entries.find((entry) => entry.id === 'master-hou-yifan')?.timing).toContain('committed legal move');
+    expect(entries.find((entry) => entry.id === 'master-mikhail-tal')?.timing).toContain('After a genuinely scored check is committed');
+    expect(entries.find((entry) => entry.id === 'master-mikhail-tal')?.risk).toContain('Buy $10; sell exact instance for $5.');
+    expect(entries.find((entry) => entry.id === 'master-paul-morphy')?.timing).toContain('Whole-check phase once on White moves 1–8');
+    expect(entries.find((entry) => entry.id === 'master-paul-morphy')?.risk).toContain('Buy $10; sell exact instance for $5.');
+  });
   it('does not reveal unselected Boss identities in the generic Field Guide catalogue', () => {
     expect(entries.filter((item) => item.section === 'Bosses')).toEqual([]);
     expect(entries.some((item) => item.name.startsWith('Boss ·'))).toBe(false);

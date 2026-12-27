@@ -3,6 +3,7 @@ import { createGame } from '../src/game';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
 import { beginEncounter, createAnteRun, scorePlayerCheckForRun } from '../src/roguelike/anteRun';
 import { initialBossState } from '../src/roguelike/bosses';
+import { seededValue } from '../src/roguelike/seeded';
 
 describe('single solo player move transaction', () => {
   it('commits a nonchecking move once and records no check score', () => {
@@ -106,6 +107,24 @@ describe('single solo player move transaction', () => {
     const laterRun = { ...result!.run, boardIds: { e1: 'white:p:e2', a1: 'white:k:e1', e8: 'black:test:e8' } };
     const later = scorePlayerCheckForRun(laterRun, '4k3/8/8/8/8/8/8/K3R3 w - - 0 1', { from: 'e1', to: 'e7' });
     expect(later?.operations.find((op) => op.sourceId === 'promotion:owned')).toMatchObject({ kind: 'add-multiplier', note: expect.stringContaining('promoted earlier in the run') });
+  });
+
+  it('keeps Hou Yifan’s committed moved type when the checking Glass piece shatters', () => {
+    const seed = Array.from({ length: 500 }, (_, index) => `hou-glass:${index}`).find((candidate) => seededValue(candidate, 'glass', 0) < 0.2)!;
+    const fen = '4k3/8/8/8/R7/8/8/K7 w - - 0 1';
+    const base = createAnteRun(seed, 'playing');
+    const rook = Object.values(base.army.pieces).find((piece) => piece.type === 'r')!;
+    const king = Object.values(base.army.pieces).find((piece) => piece.type === 'k')!;
+    const lineupSquare = Object.entries(base.army.lineup).find(([, id]) => id === rook.id)?.[0]!;
+    const army = { ...base.army, pieces: { ...base.army.pieces, [rook.id]: { ...rook, editionId: 'glass' as const, modifierIds: ['glass'] } }, lineup: { ...base.army.lineup, [lineupSquare]: rook.id } };
+    const source = { ...base, encounterStartFen: fen, encounterStartBoardIds: { a4: rook.id, a1: king.id, e8: 'black:0:back:e8' },
+      boardIds: { a4: rook.id, a1: king.id, e8: 'black:0:back:e8' }, army,
+      masterCards: [{ id: 'hou:owned', cardId: 'hou-yifan' as never }] };
+    const result = commitSoloPlayerMove(source, createGame(fen), 'a4', 'e4', undefined, 'hou:glass-check');
+    expect(result?.run.army.pieces[rook.id].status).toBe('destroyed');
+    expect(result?.score?.category).toBe('Direct Check');
+    expect(result?.run.lastScoredCheckPieceType).toBe('r');
+    expect(result?.run.houYifanSwitchCount).toBe(0);
   });
 
   it('applies checkmate and draw precedence through the same one-move transaction', () => {

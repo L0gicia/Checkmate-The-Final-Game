@@ -26,8 +26,10 @@ describe('versioned local run persistence', () => {
     const migrated = readSave(JSON.stringify(prior));
     expect(migrated.kind).toBe('valid');
     if (migrated.kind === 'valid') expect(migrated.value.run).toMatchObject({ lastScoredCheckPieceType: null, houYifanSwitchCount: null, ordinaryQuietWhiteMovesThisEncounter: null, whitePieceLossesThisEncounter: null, whitePieceLossEventIds: [] });
-    const live = { ...source.run, lastScoredCheckPieceType: 'n' as const, houYifanSwitchCount: 2, ordinaryQuietWhiteMovesThisEncounter: 5, whitePieceLossesThisEncounter: 3, whitePieceLossEventIds: ['encounter:event:piece'] };
-    expect(roundTrip(live).run).toMatchObject({ lastScoredCheckPieceType: 'n', houYifanSwitchCount: 2, ordinaryQuietWhiteMovesThisEncounter: 5, whitePieceLossesThisEncounter: 3, whitePieceLossEventIds: ['encounter:event:piece'] });
+    const version18 = structuredClone(source) as unknown as Record<string, unknown>; version18.schema = 18; const v18run = version18.run as Record<string, unknown>; delete v18run.encounterStartBoardIds; delete v18run.blackMovedPieceIds;
+    const oldMorhpy = readSave(JSON.stringify(version18)); expect(oldMorhpy.kind).toBe('valid'); if (oldMorhpy.kind === 'valid') expect(oldMorhpy.value.run).toMatchObject({ encounterStartBoardIds: null, blackMovedPieceIds: null });
+    const live = { ...source.run, encounterStartBoardIds: { ...source.run.encounterStartBoardIds! }, blackMovedPieceIds: ['black:0:back:b8'], lastScoredCheckPieceType: 'n' as const, houYifanSwitchCount: 2, ordinaryQuietWhiteMovesThisEncounter: 5, whitePieceLossesThisEncounter: 3, whitePieceLossEventIds: ['encounter:event:piece'] };
+    expect(roundTrip(live).run).toMatchObject({ lastScoredCheckPieceType: 'n', houYifanSwitchCount: 2, ordinaryQuietWhiteMovesThisEncounter: 5, whitePieceLossesThisEncounter: 3, whitePieceLossEventIds: ['encounter:event:piece'], blackMovedPieceIds: ['black:0:back:b8'] });
   });
 
   it('persists Castle, Promotion and Shatter Insurance event evidence and fails closed on schema 16 migration', () => {

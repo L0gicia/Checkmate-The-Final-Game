@@ -22,8 +22,10 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
   const beforeFen = game.fen();
   const checkpoint = game.checkpoint?.();
   const rollback = () => { if (checkpoint && game.restore) game.restore(checkpoint); else game.undo(); };
+  const movingPieceBeforeMove = new Chess(beforeFen).get(from)?.type;
   const move = game.move(from, to, promotion);
   if (!move) return null;
+  const committedMovedPieceType = (move.promotion as 'q' | 'r' | 'b' | 'n' | undefined) ?? movingPieceBeforeMove;
   const gaveCheck = game.inCheck();
   const deliveredOutcome = game.outcome();
   try {
@@ -94,7 +96,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
       const capturedPiece = new Chess(beforeFen).get(capturedSquare as Square);
       if (capturedId && capturedPiece?.color === 'b' && capturedPiece.type === move.captured) committedRun = recordBlackNonPawnCapture(committedRun, `${run.encounterIndex}:${capturedId}`);
     }
-    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue, gaveCheck, move.captured === 'p', { movedPieceType: new Chess(game.fen()).get(move.to)?.type, ordinaryQuietWhiteMove: !gaveCheck && !move.flags.includes('c') && !move.flags.includes('e') && !move.flags.includes('p') && !move.flags.includes('k') && !move.flags.includes('q') });
+    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue, gaveCheck, move.captured === 'p', { movedPieceType: committedMovedPieceType, ordinaryQuietWhiteMove: !gaveCheck && !move.flags.includes('c') && !move.flags.includes('e') && !move.flags.includes('p') && !move.flags.includes('k') && !move.flags.includes('q') });
     if (nextRun === committedRun) { rollback(); return null; }
     return { move, score, run: nextRun };
   } catch (error) {

@@ -22,6 +22,51 @@ describe('reviewed Rare cohort scoring', () => {
     const blocked = calculateCheckScore({ ...base, boardPosition: { ...base.boardPosition, whitePieces: [base.boardPosition.whitePieces[0], { square: 'e3' as Square, type: 'p' as const }, base.boardPosition.whitePieces[2]] }, masterCards: [{ id: 'alekhine', cardId: 'alexander-alekhine' }] });
     expect(blocked.operations.some((operation) => operation.sourceId === 'alekhine')).toBe(false);
   });
+  it('checks Alekhine batteries horizontally in both directions and vertically without crossing either color', () => {
+    const make = (blackKingSquare: Square, checkerSquare: Square, behindRook: Square, behindQueen: Square, blackPieces: Array<{ square: Square; type: 'k' | 'p' }> = [{ square: blackKingSquare, type: 'k' }]) => calculateCheckScore({
+      category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [], masterCards: [{ id: 'alekhine', cardId: 'alexander-alekhine' }],
+      boardPosition: { movedPieceSquare: checkerSquare, movedPieceType: 'r', blackKingSquare, actualCheckers: [{ square: checkerSquare, type: 'r' }],
+        whitePieces: [{ square: checkerSquare, type: 'r' }, { square: behindRook, type: 'r' }, { square: behindQueen, type: 'q' }], blackPieces },
+    });
+    for (const result of [make('h4','e4','d4','c4'), make('a4','d4','e4','f4'), make('e8','e4','e3','e2')])
+      expect(result.operations.some((operation) => operation.sourceId === 'alekhine' && operation.kind === 'multiply-multiplier')).toBe(true);
+    const blocked = make('h4','e4','d4','c4', [{ square: 'h4', type: 'k' }, { square: 'f4', type: 'p' }]);
+    expect(blocked.operations.some((operation) => operation.sourceId === 'alekhine')).toBe(false);
+    const noActualChecker = calculateCheckScore({ category: category('Direct Check'), tags: ['direct'], level: 1, pieces: [], masterCards: [{ id: 'alekhine', cardId: 'alexander-alekhine' }], boardPosition: { movedPieceSquare: 'e4', movedPieceType: 'r', blackKingSquare: 'h4', actualCheckers: [], whitePieces: [{ square: 'e4', type: 'r' }, { square: 'd4', type: 'r' }, { square: 'c4', type: 'q' }], blackPieces: [{ square: 'h4', type: 'k' }] } });
+    expect(noActualChecker.operations.some((operation) => operation.sourceId === 'alekhine')).toBe(false);
+  });
+  it('applies Tal only after a committed scored check and Morphy only to unmoved original Black IDs during White moves 1–8', () => {
+    const fen = 'bnrrkq2/8/8/8/8/8/K7/R7 w - - 0 1';
+    const base = createAnteRun('morphy-run', 'playing');
+    const original = { a8: 'black:0:back:a8', b8: 'black:0:back:b8', c8: 'black:0:back:c8', d8: 'black:0:back:d8', e8: 'black:0:back:e8', f8: 'black:0:back:f8' };
+    const run = { ...base, encounterStartFen: fen, encounterStartBoardIds: original, boardIds: { ...original, a1: 'white:r:a1', a2: 'white:k:a2' }, masterCards: [{ id: 'morphy', cardId: 'paul-morphy' as const }] };
+    const score = scorePlayerCheckForRun(run, fen, { from: 'a1', to: 'e1' })!;
+    expect(score.operations.find((operation) => operation.sourceId === 'morphy')).toMatchObject({ kind: 'add-chips', note: expect.stringContaining('5 undeveloped ordinary Black pieces') });
+    expect(score.operations.find((operation) => operation.sourceId === 'morphy' && operation.kind === 'add-multiplier')?.afterMultiplier).toBeGreaterThan(1);
+    const movedBlack = { ...run, blackMovedPieceIds: ['black:0:back:b8'] };
+    const afterBlackMove = scorePlayerCheckForRun(movedBlack, fen, { from: 'a1', to: 'e1' })!;
+    expect(afterBlackMove.operations.find((operation) => operation.sourceId === 'morphy' && operation.kind === 'add-chips')?.afterChips).toBe(score.operations.find((operation) => operation.sourceId === 'morphy' && operation.kind === 'add-chips')!.afterChips - 10);
+    const move8 = scorePlayerCheckForRun({ ...run, movesLeft: 93 }, fen, { from: 'a1', to: 'e1' })!;
+    expect(move8.operations.some((operation) => operation.sourceId === 'morphy')).toBe(true);
+    const move9 = scorePlayerCheckForRun({ ...run, movesLeft: 92 }, fen, { from: 'a1', to: 'e1' })!;
+    expect(move9.operations.some((operation) => operation.sourceId === 'morphy')).toBe(false);
+
+    const blackReplyGame = new Chess();
+    blackReplyGame.move({ from: 'e2', to: 'e4' });
+    const blackReply = blackReplyGame.move({ from: 'b8', to: 'c6' });
+    const blackSource = { ...createAnteRun('black-move-identities', 'playing'), turn: 'engine' as const };
+    const blackMoved = applyRunMoveIdentity(blackSource, { from: 'b8', to: 'c6', color: 'b', flags: blackReply.flags });
+    expect(blackMoved?.blackMovedPieceIds).toContain('black:0:back:b8');
+    const talSeed = Array.from({ length: 100 }, (_, index) => `tal:${index}`).find((seed) => seededValue(`${seed}:0:1:tal-event:tal-instance`, 'effects', 0) < 0.25)!;
+    const talRun = { ...createAnteRun(talSeed, 'playing'), masterCards: [{ id: 'tal-instance', cardId: 'mikhail-tal' as const }] };
+    const talScore = scorePlayerCheck('4k3/8/8/8/8/8/K7/R7 w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, undefined, undefined, talRun.masterCards)!;
+    expect(talScore.level).toBe(1);
+    const committed = recordPlayerMove(talRun, talScore, 'live', 'tal-event', null, 0, true, false, { movedPieceType: 'r' });
+    expect(committed.levels[talScore.category]).toBe(2);
+    expect(recordPlayerMove(committed, talScore, 'live', 'tal-event', null, 0, true, false, { movedPieceType: 'r' })).toBe(committed);
+    const suppressed = recordPlayerMove(talRun, null, 'live', 'suppressed-tal-event', null, 0, true);
+    expect(suppressed.levels).toEqual(talRun.levels);
+  });
   it('uses prior committed history inputs for Hou Yifan, Karpov, and Wesley So, failing closed on unknown state', () => {
     const base = { category: category('Direct Check'), tags: ['direct'] as const, level: 1, pieces: [], boardPosition: { movedPieceSquare: 'e4' as Square, movedPieceType: 'r' as const, blackKingSquare: 'e8' as Square, actualCheckers: [{ square: 'e4' as Square, type: 'r' as const }], whitePieces: [{ square: 'e4' as Square, type: 'r' as const }], blackPieces: [{ square: 'e8' as Square, type: 'k' as const }] } };
     const score = calculateCheckScore({ ...base, masterCards: [{ id: 'hou', cardId: 'hou-yifan' }, { id: 'karpov', cardId: 'anatoly-karpov' }, { id: 'wesley', cardId: 'wesley-so' }], priorScoredCheckPieceType: 'n', houYifanSwitchCount: 1, ordinaryQuietWhiteMoves: 2, priorWhitePieceLosses: 1 });

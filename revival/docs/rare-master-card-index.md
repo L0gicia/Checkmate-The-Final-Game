@@ -26,7 +26,18 @@ R04/R08/R12/R14/R20 use actual legal post-move board/category state in the exist
 | R05 | Anatoly Karpov | Live owner-reviewed trial | ×(1 + 0.15n), capped at ×2.5, where n is the number of earlier committed ordinary quiet White moves in this encounter. The checking move itself is excluded; captures, promotions, castling, and checks do not increment. Old active saves without the counter fail closed. |
 | R06 | Alexander Alekhine | Live owner-reviewed trial | ×2.5 for an actual checking White Rook with a contiguous Rook then Queen behind it on the ray toward the Black King; ×1.5 for a checking Rook with a Queen immediately behind it. Gaps and nonchecking alignments do not qualify. |
 | R07 | Hou Yifan | Live owner-reviewed trial | A scored check by a different moved-piece type adds 30 chips and applies a stacking ×0.25 factor up to ×2. The first scored check has no switch bonus; a repeated type resets the factor to ×1. History changes only on committed scored checks, once per move. |
-| R09 | Mikhail Tal | Deferred | Historical source intent is a 1-in-4 chance to raise the selected Chessvolution category after a scored check. This checkpoint does not yet have a transaction-owned deterministic roll and next-event category upgrade path proven safe through preview, copy, Red Head, and replay. No Capture Bonus or RNG policy was guessed. |
+| R09 | Mikhail Tal | Resolved in the follow-up section below | The previous checkpoint deferred the source 1-in-4 intent pending a safe committed-event roll. The follow-up below records its deterministic implementation; no Capture Bonus or copied level transaction is allowed. |
 | R18 | Wesley So | Live provisional owner-reviewed trial | +100 chips, reduced by 20 for each previously captured or permanently destroyed White piece in the encounter, floor 0. Captures and Glass destruction count once through committed event identities; the current check's shatter does not retroactively reduce its score. |
 
 All four live cards retain source Rare $10/$5 pricing and `packEligible: false`. R05/R06/R07/R18 are owner-reviewed trials, not historical effect claims. Existing Rare copy direction and phase behavior remain unchanged; R07’s score effect is pure and uses encounter history maintained by committed score transactions.
+
+## Rare trial completion and review corrections
+
+| Review index | Card | Current status | Provenance and operative rule |
+| --- | --- | --- | --- |
+| R03 | Paul Morphy | Live owner-reviewed trial | On White moves 1–8, +10 chips and +1 additive multiplier per undeveloped ordinary Black Knight, Bishop, Rook, or Queen, capped at five. A piece must still have its canonical encounter-start ID on its original square and must never have moved. Boss-added Black identities are excluded. Legacy active saves without reliable Black move history fail closed. |
+| R09 | Mikhail Tal | Live deterministic implementation of source intent | The source 1-in-4 category upgrade is rolled only when a scored move is committed. The immutable roll key uses run seed, encounter, White move number, event ID, and held instance ID. A successful roll raises the actual selected category’s existing level after the triggering score; it never raises Capture Bonus. Tal is not copy eligible, so copied level transactions cannot occur. |
+
+The Alekhine battery now traverses toward the actual Black King in either horizontal direction or vertically and checks both colors for blockers. Hou Yifan records the moved type from the legal move before Glass processing, using promotion type when applicable. The moved-type history changes only for a committed scored check; a suppressed check does not advance it.
+
+R05/R06/R07/R09/R18 and R03’s board rule are owner-reviewed trial definitions, except Tal’s source 1-in-4 intent. All remain Rare $10/$5; no pack odds or eligibility were added.
