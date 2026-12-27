@@ -9,7 +9,7 @@ import { encounterAt } from '../src/roguelike/progression';
 
 describe('seeded boss registry and tactic counters', () => {
   it('uses a no-repeat regular Boss pool and the distinct Ante 8 Press pool', () => {
-    expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various', 'the-wise', 'the-one-check', 'viva-la-revolution', 'royal-coup', 'botez-gambit']);
+    expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various', 'the-wise', 'the-one-check', 'viva-la-revolution', 'royal-coup', 'the-clock', 'botez-gambit']);
     expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-press', 'the-cheater', 'the-force-of-the-jedi', 'the-ai']);
     const regular = Array.from({ length: REGULAR_BOSS_REGISTRY.length }, (_, ordinal) => bossForOrdinal('confirmed-boss-pools', ordinal));
     expect(regular.map((boss) => boss.id)).toContain('the-crusader');

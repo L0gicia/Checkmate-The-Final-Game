@@ -14,7 +14,7 @@ import { MASTER_CARD_REGISTRY } from '../src/roguelike/scoreEngine';
 
 const directFen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
 const check = (levels: Readonly<Record<string, number>> = {}, rookBonus = 0, knightBonus = 0) => scorePlayerCheck(directFen, { from: 'a1', to: 'e1' }, levels, rookBonus, knightBonus)!;
-const engineReply = (state: ReturnType<typeof createAnteRun>, outcome: 'live'|'checkmate'|'draw' = 'live', id = `engine:${state.encounterIndex}:${state.processedEventIds.length}`) => recordEngineOutcome({ ...state, turn: 'engine' }, outcome, id);
+const engineReply = (state: ReturnType<typeof createAnteRun>, outcome: 'live'|'checkmate'|'draw' = 'live', id = `engine:${state.encounterIndex}:${state.processedEventIds.length}`) => recordEngineOutcome({ ...state, turn: 'engine', clock: state.clock ? { ...state.clock, activeSide: 'black', activeSince: Date.now() } : null }, outcome, id);
 const clearedSmall = (startingCash = 0, movesLeft = 40) => engineReply({ ...createAnteRun(), cash: startingCash, movesLeft, score: encounterAt(0).goal });
 const shopAfterSmall = (startingCash = 0, movesLeft = 40) => continueCashOut(clearedSmall(startingCash, movesLeft));
 

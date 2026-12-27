@@ -17,7 +17,7 @@ export interface SoloMoveGame {
   restore?(checkpoint: { pgn: string; mutations: readonly { square: Square; ply: number }[] }): void;
 }
 
-export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Square, to: Square, promotion: 'q' | 'r' | 'b' | 'n' | undefined, eventId: string) {
+export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Square, to: Square, promotion: 'q' | 'r' | 'b' | 'n' | undefined, eventId: string, atMs = Date.now()) {
   if (run.phase !== 'playing' || run.turn !== 'player' || game.turn() !== 'w' || !eventId || run.processedEventIds.includes(eventId)) return null;
   const beforeFen = game.fen();
   const checkpoint = game.checkpoint?.();
@@ -99,7 +99,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
       const capturedPiece = new Chess(beforeFen).get(capturedSquare as Square);
       if (capturedId && capturedPiece?.color === 'b' && capturedPiece.type === move.captured) committedRun = recordBlackNonPawnCapture(committedRun, `${run.encounterIndex}:${capturedId}`);
     }
-    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue, gaveCheck, move.captured === 'p', { movedPieceType: committedMovedPieceType, ordinaryQuietWhiteMove: !gaveCheck && !move.flags.includes('c') && !move.flags.includes('e') && !move.flags.includes('p') && !move.flags.includes('k') && !move.flags.includes('q') });
+    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue, gaveCheck, move.captured === 'p', { movedPieceType: committedMovedPieceType, ordinaryQuietWhiteMove: !gaveCheck && !move.flags.includes('c') && !move.flags.includes('e') && !move.flags.includes('p') && !move.flags.includes('k') && !move.flags.includes('q'), atMs });
     if (nextRun === committedRun) { rollback(); return null; }
     return { move, score, run: nextRun };
   } catch (error) {

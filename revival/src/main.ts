@@ -8,7 +8,8 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossCheckAllowance, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, purchaseShopOffer, shopOfferBlockReason, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, purchaseShopOffer, shopOfferBlockReason, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, type AnteRun } from './roguelike/anteRun';
+import { settleEncounterClock } from './roguelike/clock';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { encounterSelectionCards } from './roguelike/encounterSelection';
@@ -61,13 +62,13 @@ let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 const startupSearch = new URLSearchParams(location.search);
 const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consumable-bench');
 const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
-const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss'));
+const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
 const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview);
 
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
   const stored = readStoredSave((key) => localStorage.getItem(key));
-  if (stored.kind === 'valid') { run = stored.value.run; soloGame = restoreGame(stored.value); game = soloGame; if (import.meta.env.DEV && run.seed === 'qa-inquisition-terminal-8') { devLivePlayFixture = true; devInquisitionTerminalFixture = true; } if (import.meta.env.DEV && run.seed === 'qa-gate3-recruit') devRecruitFixture = true; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
+  if (stored.kind === 'valid') { run = stored.value.run; soloGame = restoreGame(stored.value); game = soloGame; run = settleRunClock(run, Date.now()); if (run.phase !== 'playing') soloEpoch += 1; if (import.meta.env.DEV && run.seed === 'qa-inquisition-terminal-8') { devLivePlayFixture = true; devInquisitionTerminalFixture = true; } if (import.meta.env.DEV && run.seed === 'qa-gate3-recruit') devRecruitFixture = true; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
 
@@ -107,6 +108,11 @@ function outcomeText() {
     return game.turn() === 'w' ? `Your move${game.inCheck()?' — check':''}` : 'Waiting for the engine';
   }
   return `${game.turn()==='w'?'White':'Black'} to move${game.inCheck()?' — check':''}`;
+}
+
+function formatClock(milliseconds: number): string {
+  const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 function update() {
@@ -355,8 +361,12 @@ function choose(square: Square) {
 function commitMove(from: Square, to: Square, promotion?: 'q' | 'r' | 'b' | 'n'): boolean {
   if (mode === 'solo') {
     if (!engineReady || engineBusy || run.phase !== 'playing' || run.turn !== 'player') return false;
+    const acceptedAtMs = Date.now();
+    const settled = settleRunClock(run, acceptedAtMs);
+    if (settled !== run) { run = settled; if (run.phase !== 'playing') { soloEpoch += 1; void engine?.stop(); } }
+    if (run.phase !== 'playing') { update(); return false; }
     const moveId = `player:${soloEpoch}:${run.encounterIndex}:${soloGame.history().length}:${from}${to}${promotion ?? ''}`;
-    const committed = commitSoloPlayerMove(run, soloGame, from, to, promotion, moveId);
+    const committed = commitSoloPlayerMove(run, soloGame, from, to, promotion, moveId, acceptedAtMs);
     if (!committed) return false;
     run = committed.run;
     engineMessage = run.message;
@@ -412,6 +422,9 @@ async function requestEngineMove() {
   try {
     const uciMove = await localEngine.search(beforeFen, config.moveTimeMs, config);
     if (token !== soloEpoch || mode !== 'solo' || soloGame.fen() !== beforeFen || soloGame.turn() !== 'b') return;
+    const responseAtMs = Date.now();
+    const settled = settleRunClock(run, responseAtMs);
+    if (settled !== run) { run = settled; if (run.phase !== 'playing') { soloEpoch += 1; void localEngine.stop(); return; } }
     if (!uciMove) throw new Error('The engine cancelled or returned no move. Your turn is still pending; use Retry local engine.');
     const move = applyLegalUciMove(soloGame, uciMove);
     const identityRun = applySoloEngineMoveIdentity(run, { ...move, color: 'b' });
@@ -420,7 +433,7 @@ async function requestEngineMove() {
     let lossRun = identityRun;
     let capturedWhitePieceId: string | undefined;
     if (move.flags.includes('c') || move.flags.includes('e')) { const capturedSquare = move.flags.includes('e') ? `${move.to[0]}${move.from[1]}` : move.to; const capturedId = run.boardIds[capturedSquare]; if (capturedId && identityRun.army.pieces[capturedId]) { capturedWhitePieceId = capturedId; lossRun = recordWhitePieceLoss(lossRun, capturedId, `${eventId}:capture:${capturedId}`); } }
-    const nextRun = recordEngineOutcome(lossRun, soloGame.outcome() === 'checkmate' ? 'checkmate' : soloGame.outcome() ? 'draw' : 'live', eventId, capturedWhitePieceId, soloGame.fen());
+    const nextRun = recordEngineOutcome(lossRun, soloGame.outcome() === 'checkmate' ? 'checkmate' : soloGame.outcome() ? 'draw' : 'live', eventId, capturedWhitePieceId, soloGame.fen(), responseAtMs);
     if (nextRun === identityRun) { soloGame.undo(); throw new Error('The engine reply was stale or already applied. Retry the local engine.'); }
     run = nextRun;
     engineMessage = `Stockfish replied ${move.san}. ${run.message}`;
@@ -537,6 +550,9 @@ function renderSolo() {
   meter.value = Math.min(run.score, run.goal);
   document.querySelector<HTMLElement>('#run-check-text')!.textContent = `Checks remaining: ${run.checksLeft} of ${bossCheckAllowance(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined, run.bossModifiersSuppressed)}`;
   document.querySelector<HTMLElement>('#run-move-text')!.textContent = `White moves remaining: ${run.movesLeft} of ${run.moveAllowance}`;
+  const clockText = document.querySelector<HTMLElement>('#run-clock-text')!;
+  clockText.hidden = !run.clock;
+  if (run.clock) clockText.textContent = `The Clock · White ${formatClock(run.clock.whiteMsRemaining)} · Black ${formatClock(run.clock.blackMsRemaining)} · ${run.clock.activeSide === 'white' ? 'White running' : run.clock.activeSide === 'black' ? 'Black running' : 'stopped'}`;
   document.querySelector<HTMLElement>('#run-cash-text')!.textContent = `Cash: $${run.cash}${run.checkTaxEarned ? ` · Check Tax earned: $${run.checkTaxEarned}` : ''}${run.phase === 'cashout' && run.cashOutBreakdown ? ` · +$${run.cashOutBreakdown.total} pending` : ''}`;
   const liveStatus = document.querySelector<HTMLElement>('#run-live-status')!;
   const phaseMessage = run.phase === 'lost' ? 'Run lost. Restart is available.'
@@ -1214,15 +1230,16 @@ try {
     devIdentityPreview = true;
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
-  } else if (import.meta.env.DEV && (search.has('dev-preview-viva-la-revolution-boss') || search.has('dev-preview-royal-coup-boss') || search.has('dev-preview-botez-gambit-boss'))) {
+  } else if (import.meta.env.DEV && (search.has('dev-preview-viva-la-revolution-boss') || search.has('dev-preview-royal-coup-boss') || search.has('dev-preview-botez-gambit-boss') || search.has('dev-preview-the-clock-boss'))) {
     devBossFixture = true;
-    const id = search.has('dev-preview-viva-la-revolution-boss') ? 'viva-la-revolution' as const : search.has('dev-preview-royal-coup-boss') ? 'royal-coup' as const : 'botez-gambit' as const;
+    const id = search.has('dev-preview-viva-la-revolution-boss') ? 'viva-la-revolution' as const : search.has('dev-preview-royal-coup-boss') ? 'royal-coup' as const : search.has('dev-preview-botez-gambit-boss') ? 'botez-gambit' as const : 'the-clock' as const;
     const base = createAnteRun(`dev-preview:${id}`, 'prep');
     const position = buildEncounterPosition(base.army, 2, bossOpponentPieces(id, 2));
     if (!('reason' in position)) run = { ...base, encounterIndex: 2, ante: 1, match: MATCHES[2], goal: encounterAt(2).goal,
       encounterStartFen: position.fen, boardIds: position.boardIds, boss: initialBossState(id), bossOrdinal: 1,
       message: id === 'botez-gambit'
         ? 'Development-only Botez Gambit fixture. The live board is checked after Black replies to White move 10; promoted Queens count.'
+        : id === 'the-clock' ? 'Development-only The Clock fixture. Start the match to begin the 3:00 clocks; each legal move adds 2 seconds.'
         : `Development-only ${bossById(id)?.name} fixture. Start the actual match and score a legal check to verify selected-Boss piece-modifier suppression.` };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-boss')) {
@@ -1415,3 +1432,18 @@ if (devConsumableBench) {
     });
   }
 }
+
+// The visible clock is derived every 200 ms; only move, restore, and timeout
+// transitions write a save. This keeps timer display work out of localStorage.
+setInterval(() => {
+  if (mode !== 'solo' || run.phase !== 'playing' || !run.clock) return;
+  const preview = settleEncounterClock(run.clock, Date.now());
+  const text = document.querySelector<HTMLElement>('#run-clock-text');
+  if (text) text.textContent = `The Clock · White ${formatClock(preview.clock.whiteMsRemaining)} · Black ${formatClock(preview.clock.blackMsRemaining)} · ${preview.clock.activeSide === 'white' ? 'White running' : preview.clock.activeSide === 'black' ? 'Black running' : 'expired'}`;
+  if (!preview.timedOut) return;
+  run = settleRunClock(run, Date.now());
+  soloEpoch += 1;
+  void engine?.stop();
+  engineBusy = false;
+  update();
+}, 200);
