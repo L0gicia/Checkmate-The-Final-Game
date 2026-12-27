@@ -60,6 +60,7 @@ function validMasterCardProgress(card: AnteRun['masterCards'][number]): boolean 
   if (card.cardId === 'shattered-crown') return progress.kind === 'shattered-crown' && Array.isArray(progress.destroyedWhitePieceIds) && progress.destroyedWhitePieceIds.length <= 128 && progress.destroyedWhitePieceIds.every((id) => typeof id === 'string' && !!id) && new Set(progress.destroyedWhitePieceIds).size === progress.destroyedWhitePieceIds.length;
   if (card.cardId === 'bounty-hunter-tally') return progress.kind === 'bounty-hunter-tally' && Array.isArray(progress.capturedBlackPieceIds) && progress.capturedBlackPieceIds.length <= 25 && progress.capturedBlackPieceIds.every((id) => typeof id === 'string' && !!id) && new Set(progress.capturedBlackPieceIds).size === progress.capturedBlackPieceIds.length;
   if (card.cardId === 'dagger-of-greater-good') return progress.kind === 'dagger-of-greater-good' && Array.isArray(progress.sacrificedCardIds) && progress.sacrificedCardIds.every((id) => typeof id === 'string' && !!id) && new Set(progress.sacrificedCardIds).size === progress.sacrificedCardIds.length && Number.isSafeInteger(progress.sacrificedSellValue) && progress.sacrificedSellValue >= 0;
+  if (card.cardId === 'ian-nepomniatchi') return progress.kind === 'nepomniatchi-scaling' && Number.isSafeInteger(progress.additiveMultiplier) && progress.additiveMultiplier >= 0;
   return false;
 }
 function previousQuotaForEncounter(index: number): number {

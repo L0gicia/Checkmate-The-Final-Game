@@ -51,6 +51,7 @@ export interface CheckScoreBreakdown {
   readonly operations: readonly import('./scoreEngine').TraceOperation[];
   readonly captureBonus?: { readonly chips: number; readonly multiplier: number; readonly level: number };
   readonly glassActivations?: readonly { readonly pieceId: string; readonly activationIndex: number; readonly shattered: boolean; readonly cancelledByKingSafety?: boolean; readonly editionId?: 'glass' | 'ancient' }[];
+  readonly masterCardProgressUpdates?: readonly { readonly instanceId: string; readonly progress: import('./scoreEngine').MasterCardProgress }[];
 }
 
 /** Level 1 is the catalog base; each later level adds the legacy increment. */

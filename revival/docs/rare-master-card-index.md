@@ -1,6 +1,6 @@
 # Rare Master Card index and provenance
 
-This index records the bounded Rare cohorts reviewed at checkpoints `677b02094abad7577dc7667fd7f2092fb44bfcfe` and `1f586057ac455be91cde9c9c45424c2ec6990b86`. Historical evidence and owner-reviewed trial interpretations are labeled separately. Rare source pricing is $10 to buy and $5 to sell (`Checkmate The Final Game/Chess Mechanics/MasterCard.cs:31–50`). New cards remain in the existing Master Card shop and save registry with `packEligible: false`; this change adds no pack odds or output rules.
+This index records the bounded Rare cohorts reviewed at checkpoints `677b02094abad7577dc7667fd7f2092fb44bfcfe` and `1f586057ac455be91cde9c9c45424c2ec6990b86`. Historical evidence and owner-reviewed trial interpretations are labeled separately. Rare source pricing is $10 to buy and $5 to sell (`Checkmate The Final Game/Chess Mechanics/MasterCard.cs:31–50`). Cards use the existing Master Card shop and save registry; ordinary Master Pack output is governed by the separately documented source-backed typed pack path.
 
 | Review index | Card | Current status | Provenance and operative rule |
 | --- | --- | --- | --- |
@@ -14,6 +14,14 @@ This index records the bounded Rare cohorts reviewed at checkpoints `677b02094ab
 | R20 | Alireza Firouzja | Live owner-reviewed trial | Flank Attack: ×1.5 once per scored check when an actual checking piece occupies file a, b, g, or h and rank 6–8. A nonchecking moved participant does not qualify. |
 
 The two existing Rare copy cards, Praggnanandhaa R and Judit Polgar, are unchanged. They retain source Rare price and rarity, their owner-approved copy directions, and current phase-aware copy-chain behavior. No other Rare roster effects, odds, eligibility, or balance values are inferred here.
+
+## R19 — Ian Nepomniachtchi
+
+The owner-approved Gemini roster correction (Dec 26, 2026, 12:55 PM CT) promotes Ian Nepomniachtchi to the reviewed Rare roster. This is distinct from the historical source classification: `MasterCard.cs:82–85` constructs “Ian Nepomniatchi” as Common. The effect is restored from `MasterCard.cs:240–246`: numeric piece type 0 increments its scaling; type 1 resets it. `Pieces.cs:261–310` maps type 0 to Pawn/Knight/Bishop and type 1 to Rook/Queen/King.
+
+The implementation gives each owned instance independent saved additive-multiplier scaling. Each actual participating Pawn, Knight, or Bishop activation grows the instance by +1 and applies that new value; each participating Rook, Queen, or King resets its scaling to 0. A Red Head retrigger is another activation in the existing participant/card order. Progress changes only on a genuinely scored committed check; preview stays pure, repeated event IDs are ignored, and copying is disabled because progression is stateful. Ding Liren behavior is not extended.
+
+The card uses the established Rare $10 buy/$5 sell rule and existing eligible Master Pack pool. Tests cover minor growth, major reset between activations, separate instances, Red Head, committed legal scoring, suppressed/replayed events, and save validation/reload. The historical Common classification and owner-approved Rare promotion are kept separately in registry provenance.
 
 ## Validation evidence
 

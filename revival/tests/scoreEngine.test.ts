@@ -13,6 +13,46 @@ import type { Army } from '../src/roguelike/army';
 
 const category = (name: string) => CHECK_CATEGORIES.find((item) => item.name === name)!;
 describe('reviewed Rare cohort scoring', () => {
+  it('scores Nepomniachtchi from committed participant order, resets on R/Q/K, and exposes per-instance progress updates', () => {
+    const result = calculateCheckScore({
+      category: category('Direct Check'), tags: ['direct'], level: 1,
+      pieces: [
+        { name: 'Pawn', type: 'p', pieceId: 'p1', square: 'a1', chips: 1 },
+        { name: 'Rook', type: 'r', pieceId: 'r1', square: 'b1', chips: 1 },
+        { name: 'Knight', type: 'n', pieceId: 'n1', square: 'c1', chips: 1 },
+      ],
+      masterCards: [{ id: 'ian-a', cardId: 'ian-nepomniatchi' as never, progress: { kind: 'nepomniatchi-scaling', additiveMultiplier: 4 } }],
+    });
+    expect(result.operations.filter((op) => op.sourceId === 'ian-a').map((op) => op.afterMultiplier - op.beforeMultiplier)).toEqual([5, 1]);
+    expect(result.masterCardProgressUpdates).toEqual([{ instanceId: 'ian-a', progress: { kind: 'nepomniatchi-scaling', additiveMultiplier: 1 } }]);
+  });
+
+  it('treats each Red Head retrigger as another activation and keeps growth isolated by held instance', () => {
+    const result = calculateCheckScore({
+      category: category('Direct Check'), tags: ['direct'], level: 1,
+      pieces: [{ name: 'Knight', type: 'n', pieceId: 'n1', square: 'a1', chips: 1, headId: 'red' }],
+      masterCards: [
+        { id: 'ian-a', cardId: 'ian-nepomniatchi' as never },
+        { id: 'ian-b', cardId: 'ian-nepomniatchi' as never, progress: { kind: 'nepomniatchi-scaling', additiveMultiplier: 7 } },
+      ],
+    });
+    expect(result.masterCardProgressUpdates).toEqual([
+      { instanceId: 'ian-a', progress: { kind: 'nepomniatchi-scaling', additiveMultiplier: 2 } },
+      { instanceId: 'ian-b', progress: { kind: 'nepomniatchi-scaling', additiveMultiplier: 9 } },
+    ]);
+    expect(result.operations.filter((op) => op.sourceId.startsWith('ian-a')).map((op) => op.afterMultiplier - op.beforeMultiplier)).toEqual([1, 2]);
+    expect(result.operations.filter((op) => op.sourceId.startsWith('ian-b')).map((op) => op.afterMultiplier - op.beforeMultiplier)).toEqual([8, 9]);
+  });
+  it('commits growth only for an actual legal scored check and ignores replay or suppressed checks', () => {
+    const run = { ...createAnteRun('ian-committed-growth', 'playing'), masterCards: [{ id: 'ian:owned', cardId: 'ian-nepomniatchi' as const }] };
+    const score = scorePlayerCheck('2k5/8/6N1/8/8/8/8/K7 w - - 0 1', { from: 'g6', to: 'e7' }, {}, 0, 0, undefined, undefined, run.masterCards)!;
+    expect(score.category).toBe('Direct Check');
+    const committed = recordPlayerMove(run, score, 'live', 'ian:check:1', null, 0, true, false, { movedPieceType: 'n' });
+    expect(committed.masterCards[0].progress).toEqual({ kind: 'nepomniatchi-scaling', additiveMultiplier: 1 });
+    expect(recordPlayerMove(committed, score, 'live', 'ian:check:1', null, 0, true)).toBe(committed);
+    const suppressed = recordPlayerMove(run, null, 'live', 'ian:suppressed', null, 0, true);
+    expect(suppressed.masterCards[0].progress).toBeUndefined();
+  });
   it('scores Alekhine battery factors from a legal post-move board snapshot', () => {
     const base = { category: category('Direct Check'), tags: ['direct'] as const, level: 1, pieces: [], boardPosition: { movedPieceSquare: 'e4' as Square, movedPieceType: 'r' as const, blackKingSquare: 'e8' as Square, actualCheckers: [{ square: 'e4' as Square, type: 'r' as const }], whitePieces: [{ square: 'e4' as Square, type: 'r' as const }, { square: 'e3' as Square, type: 'r' as const }, { square: 'e2' as Square, type: 'q' as const }], blackPieces: [{ square: 'e8' as Square, type: 'k' as const }] } };
     const complete = calculateCheckScore({ ...base, masterCards: [{ id: 'alekhine', cardId: 'alexander-alekhine' }] });

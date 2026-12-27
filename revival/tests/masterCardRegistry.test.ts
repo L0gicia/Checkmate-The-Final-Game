@@ -65,6 +65,17 @@ describe('typed Master Card registry integration', () => {
     expect(guide.find((entry) => entry.id === 'master-alireza-firouzja')?.timing).toContain('actual checker');
   });
 
+  it('records Ian Nepomniachtchi as owner-approved Rare while preserving the source Common classification and effect', () => {
+    const definition = MASTER_CARD_REGISTRY['ian-nepomniatchi'];
+    expect(definition).toMatchObject({ name: 'Ian Nepomniachtchi', previousNames: ['Ian Nepomniatchi'], rarity: 'rare', rarityConfidence: 'owner', price: 10, sellPrice: 5, packEligible: true, copyEligible: false, provenance: 'owner-approved' });
+    expect(definition.source).toContain('MasterCard.cs:31–50,82–85,240–246');
+    expect(definition.ownerDecision).toContain('historical source declares this card Common');
+    const offer = SHOP_OFFERS.find((candidate) => candidate.id === 'ian-nepomniatchi')!;
+    const purchased = purchaseShopOffer({ ...createAnteRun('ian-registry', 'prep'), phase: 'shop', cash: 10, offers: [offer] }, offer.id);
+    expect(purchased.masterCards).toMatchObject([{ cardId: 'ian-nepomniatchi', id: expect.stringContaining('ian-nepomniatchi') }]);
+    expect(buildFieldGuideEntries().find((entry) => entry.id === 'master-ian-nepomniatchi')).toMatchObject({ name: 'Ian Nepomniachtchi', status: 'live', timing: expect.stringContaining('Rook/Queen/King resets') });
+  });
+
   it('integrates owner-reviewed Common and Uncommon trial cards through registry, shop, save and guide', () => {
     const cards = [
       ['tempo', 'Tempo', 'Adds 3 multiplier once per scored check.'],

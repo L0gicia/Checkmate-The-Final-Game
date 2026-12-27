@@ -753,6 +753,10 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
     turn: outcome === 'live' ? 'engine' : 'done', score: scoringRun.score + (resolvedScore?.total ?? 0), checksLeft: Math.max(0, scoringRun.checksLeft - (gaveCheck ? 1 : 0)), movesLeft: scoringRun.movesLeft - 1,
     lastCheckingWhiteMoveNumber: gaveCheck ? scoringRun.moveAllowance - scoringRun.movesLeft + 1 : scoringRun.lastCheckingWhiteMoveNumber,
     lastScore: resolvedScore ?? scoringRun.lastScore, lastScoredCheckPieceType: score && commit.movedPieceType ? commit.movedPieceType : scoringRun.lastScoredCheckPieceType, houYifanSwitchCount: score && commit.movedPieceType ? (scoringRun.lastScoredCheckPieceType && scoringRun.lastScoredCheckPieceType !== commit.movedPieceType ? Math.min(4, (scoringRun.houYifanSwitchCount ?? 0) + 1) : 0) : scoringRun.houYifanSwitchCount, ordinaryQuietWhiteMovesThisEncounter: scoringRun.ordinaryQuietWhiteMovesThisEncounter === null ? null : scoringRun.ordinaryQuietWhiteMovesThisEncounter + (commit.ordinaryQuietWhiteMove ? 1 : 0) }, eventId);
+  if (score?.masterCardProgressUpdates?.length) {
+    const updates = new Map(score.masterCardProgressUpdates.map((item) => [item.instanceId, item.progress]));
+    next = { ...next, masterCards: next.masterCards.map((card) => updates.has(card.id) ? { ...card, progress: updates.get(card.id) } : card) };
+  }
   if (score && score.category !== 'Capture Bonus') {
     const whiteMoveNumber = scoringRun.moveAllowance - scoringRun.movesLeft + 1;
     for (const card of scoringRun.masterCards) if (card.cardId === 'mikhail-tal' && card.id !== scoringRun.boss?.disabledMasterCardId) {

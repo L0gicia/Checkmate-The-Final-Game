@@ -74,6 +74,16 @@ describe('versioned local run persistence', () => {
     if (migrated.kind === 'valid') expect(migrated.value.run.masterCards[0].progress).toBeUndefined();
   });
 
+  it('round-trips Ian Nepomniachtchi scaling independently by owned instance and rejects invalid progress', () => {
+    const run = { ...createAnteRun('ian-nepomniatchi-save', 'prep'), masterCards: [
+      { id: 'ian:first', cardId: 'ian-nepomniatchi' as const, progress: { kind: 'nepomniatchi-scaling' as const, additiveMultiplier: 8 } },
+      { id: 'ian:second', cardId: 'ian-nepomniatchi' as const },
+    ] };
+    expect(roundTrip(run).run.masterCards).toEqual(run.masterCards);
+    const invalid = { ...run, masterCards: [{ ...run.masterCards[0], progress: { kind: 'nepomniatchi-scaling' as const, additiveMultiplier: -1 } }] };
+    expect(readSave(serializeSave(createSave(invalid, createGame()))).kind).toBe('invalid');
+  });
+
   it('persists exact scored-category counts and marks older schema 10 history unknown', () => {
     const fresh = { ...createAnteRun('category-guide-save', 'prep'), categoryPlayCounts: { 'Direct Check': 2 }, categoryCountsComplete: true };
     expect(roundTrip(fresh).run).toMatchObject({ categoryPlayCounts: { 'Direct Check': 2 }, categoryCountsComplete: true });

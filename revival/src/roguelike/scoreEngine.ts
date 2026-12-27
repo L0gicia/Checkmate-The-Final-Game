@@ -15,11 +15,14 @@ export type MasterCardProgress =
   | { readonly kind: 'shopkeepers-favor'; readonly rerollCashSpent: number }
   | { readonly kind: 'shattered-crown'; readonly destroyedWhitePieceIds: readonly string[] }
   | { readonly kind: 'bounty-hunter-tally'; readonly capturedBlackPieceIds: readonly string[] }
-  | { readonly kind: 'dagger-of-greater-good'; readonly sacrificedCardIds: readonly string[]; readonly sacrificedSellValue: number };
+  | { readonly kind: 'dagger-of-greater-good'; readonly sacrificedCardIds: readonly string[]; readonly sacrificedSellValue: number }
+  | { readonly kind: 'nepomniatchi-scaling'; readonly additiveMultiplier: number };
+
 export type MasterCardEffect =
   | { readonly kind: 'matching-chips'; readonly piece: MasterCardPiece; readonly amount: number }
   | { readonly kind: 'matching-multiplier'; readonly piece: MasterCardPiece; readonly amount: number }
   | { readonly kind: 'major-piece-activation'; readonly chips: number; readonly multiplier: number }
+  | { readonly kind: 'nepomniatchi-scaling' }
   | { readonly kind: 'lasker-random-activation'; readonly maximumInclusive: 24 }
   | { readonly kind: 'whole-check-chips'; readonly amount: number }
   | { readonly kind: 'whole-check-multiplier'; readonly amount: number }
@@ -141,6 +144,7 @@ export interface ScoreEngineResult {
   readonly categoryLevelChips: number;
   readonly captureBonus: { readonly chips: number; readonly multiplier: number; readonly level: number };
   readonly glassActivations: readonly { readonly pieceId: string; readonly activationIndex: number; readonly shattered: boolean; readonly cancelledByKingSafety?: boolean; readonly editionId?: 'glass' | 'ancient' }[];
+  readonly masterCardProgressUpdates: readonly { readonly instanceId: string; readonly progress: MasterCardProgress }[];
 }
 
 // Multipliers are held in thousandths so every state transition is deterministic.
@@ -199,6 +203,7 @@ export const MASTER_CARD_REGISTRY = Object.freeze({
   'false-queen': { name: 'The False Queen', description: 'Each participating checking queen adds 3 multiplier.', rarity: 'common', rarityValue: 0, price: 4, sellPrice: 2, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,74,209–212', ownerDecision: null, packEligible: true, copyEligible: true, effect: { kind: 'matching-multiplier', piece: 'q', amount: 3 } },
   'praggnanandhaa-r': { name: 'Praggnanandhaa R', description: 'Copies the pure scoring effect of the immediately right Master Card.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50,107', ownerDecision: 'David confirmed immediate-right copy direction, Dec 26, 2026 12:55 Central', packEligible: true, copyEligible: true, effect: { kind: 'copy-right' } },
   'judit-polgar': { name: 'Judit Polgar', description: 'Copies the pure scoring effect of the leftmost Master Card.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50,108', ownerDecision: 'David confirmed leftmost copy direction, Dec 26, 2026 12:55 Central', packEligible: true, copyEligible: true, effect: { kind: 'copy-leftmost' } },
+  'ian-nepomniatchi': { name: 'Ian Nepomniachtchi', previousNames: ['Ian Nepomniatchi'], description: 'Each participating Pawn, Knight, or Bishop activation increases this held card’s additive multiplier by 1, then applies the new value. A participating Rook, Queen, or King resets its scaling to 0. Red Head retriggers are separate activations.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50,82–85,240–246; Pieces.cs:261–310', ownerDecision: 'Owner-approved Rare roster R19 promotion (Dec 26, 2026 12:55 PM CT); historical source declares this card Common. Restores the source type-based scaling/reset without extending Ding Liren behavior. Stateful growth is per owned instance and is not copied.', packEligible: true, copyEligible: false, effect: { kind: 'nepomniatchi-scaling' } },
   'mikhail-botvinnik': { name: 'Mikhail Botvinnik', description: 'Adds 10 chips and 1 multiplier for each live White Pawn on the d or e file, ranks 5–7, capped at four Pawns; once per scored check.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Rare proposal; historical Rare price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative board trial for R12; not historical content.', packEligible: true, copyEligible: true, effect: { kind: 'rare-board-trial', condition: 'advanced-central-pawns', chipsPerPawn: 10, multiplierPerPawn: 1 } },
   'vladimir-kramnik': { name: 'Vladimir Kramnik', description: 'Multiplies by 2 once per scored check only when neither side has a live Queen.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Rare proposal; historical Rare price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative board trial for R14; not historical content.', packEligible: true, copyEligible: true, effect: { kind: 'rare-board-trial', condition: 'no-live-queens', factor: 2 } },
   'bobby-fischer': { name: 'Bobby Fischer', description: 'Multiplies by 1.5 once per scored check when two live White Bishops occupy opposite square colors.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Rare proposal; historical Rare price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative Bishop Pair trial for R4; not historical content.', packEligible: true, copyEligible: true, effect: { kind: 'rare-board-trial', condition: 'opposite-color-bishop-pair', factor: 1.5 } },
@@ -401,6 +406,7 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   // keeps disabled slots in their positions, and never changes owned inventory.
   const cards = [...(input.masterCards ?? [])];
   const auraRepeatUsed = new Set<string>();
+  const nepomniatchiScaling = new Map(cards.filter((card) => card.cardId === 'ian-nepomniatchi').map((card) => [card.id, card.progress?.kind === 'nepomniatchi-scaling' ? card.progress.additiveMultiplier : 0]));
   const resolveTerminalEffect = (root: ScoreCardSource): { definition: MasterCardDefinition; path: readonly string[]; card: ScoreCardSource } | undefined => {
     const visit = (card: ScoreCardSource, visited: readonly string[]): { definition: MasterCardDefinition; path: readonly string[]; card: ScoreCardSource } | undefined => {
       if (card.disabled || visited.includes(card.id)) return undefined;
@@ -477,6 +483,12 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
         } else if (effect.kind === 'major-piece-activation' && (p.type === 'r' || p.type === 'q' || p.type === 'k')) {
           if (effect.chips) add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, effect.chips, 0, withCopyNote(`Participating White ${p.name} major-piece activation`));
           if (effect.multiplier) add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, effect.multiplier * MULT_SCALE, withCopyNote(`Participating White ${p.name} major-piece activation`));
+        } else if (effect.kind === 'nepomniatchi-scaling') {
+          const next = p.type === 'p' || p.type === 'n' || p.type === 'b'
+            ? (nepomniatchiScaling.get(card.id) ?? 0) + 1
+            : p.type === 'r' || p.type === 'q' || p.type === 'k' ? 0 : nepomniatchiScaling.get(card.id) ?? 0;
+          nepomniatchiScaling.set(card.id, next);
+          if (p.type === 'p' || p.type === 'n' || p.type === 'b') add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, next * MULT_SCALE, withCopyNote(`Minor-piece activation grows this owned card to +${next} multiplier, then applies it`));
         } else if (effect.kind === 'lasker-random-activation' && input.laskerActivationContext) {
           const activationIndex = retrigger ? 2 : 1;
           const transactionSeed = `${input.laskerActivationContext.seed}:${input.laskerActivationContext.transactionKey}:${card.id}:${id}:${activationIndex}`;
@@ -902,5 +914,5 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   const categoryLevelChips = (level - 1) * category.chipsPerLevel;
   const frozenPieces = Object.freeze(orderedPieces.map((p) => Object.freeze({ name: p.name, chips: p.chips, ...(p.pieceId ? { pieceId: p.pieceId } : {}), ...(p.square ? { square: p.square } : {}) })));
   const categoryTag: Partial<Record<string, CheckTag>> = { 'Direct Check': 'direct', 'Capture Check': 'capture', 'Double Check': 'double', 'Discovered Check': 'discovered', 'Promotion Check': 'promotion', 'Castling Check': 'castling', 'Cross Check': 'cross', 'En Passant Check': 'en-passant' };
-  return Object.freeze({ category: category.name, primaryCategory: category.name, tags: Object.freeze([...tags]), secondaryTags: Object.freeze(tags.filter((tag) => tag !== categoryTag[category.name])), level, chips, multiplier: mult / MULT_SCALE, points, total: points, operations: Object.freeze(finalOps), pieceChips: frozenPieces, pieceChipTotal, categoryBaseChips: category.baseChips, categoryLevelChips, captureBonus: Object.freeze({ chips: captureChips, multiplier: captureMultiplier, level: captureLevel }), glassActivations: Object.freeze([...(input.glassActivations ?? [])]) });
+  return Object.freeze({ category: category.name, primaryCategory: category.name, tags: Object.freeze([...tags]), secondaryTags: Object.freeze(tags.filter((tag) => tag !== categoryTag[category.name])), level, chips, multiplier: mult / MULT_SCALE, points, total: points, operations: Object.freeze(finalOps), pieceChips: frozenPieces, pieceChipTotal, categoryBaseChips: category.baseChips, categoryLevelChips, captureBonus: Object.freeze({ chips: captureChips, multiplier: captureMultiplier, level: captureLevel }), glassActivations: Object.freeze([...(input.glassActivations ?? [])]), masterCardProgressUpdates: Object.freeze(cards.filter((card) => card.cardId === 'ian-nepomniatchi').flatMap((card) => { const value = nepomniatchiScaling.get(card.id); return value === undefined || value === (card.progress?.kind === 'nepomniatchi-scaling' ? card.progress.additiveMultiplier : 0) ? [] : [{ instanceId: card.id, progress: Object.freeze({ kind: 'nepomniatchi-scaling' as const, additiveMultiplier: value }) }]; })) });
 }
