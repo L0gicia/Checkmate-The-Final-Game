@@ -309,8 +309,9 @@ describe('typed attributed scoring engine', () => {
 
     const rainbowArmy = { ...base, pieces: { ...base.pieces, [rook.id]: { ...rook, auraId: 'rainbow' as const } } };
     const rainbow = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, rainbowArmy, boardIds)!;
-    expect(rainbow.operations.find((operation) => operation.sourceId === `aura:${rook.id}`)).toMatchObject({ kind: 'multiply-multiplier' });
-    expect(rainbow.operations.find((operation) => operation.sourceId === `aura:${rook.id}`)?.afterMultiplier).toBeGreaterThan(0);
+    const rainbowOp = rainbow.operations.find((operation) => operation.sourceId === `aura:${rook.id}`)!;
+    expect(rainbowOp).toMatchObject({ kind: 'multiply-multiplier' });
+    expect(rainbowOp.afterMultiplier / rainbowOp.beforeMultiplier).toBe(1.5);
 
     const knight = Object.values(base.pieces).find((piece) => piece.type === 'n')!;
     const doubleArmy = { ...base, pieces: { ...base.pieces,
@@ -319,6 +320,29 @@ describe('typed attributed scoring engine', () => {
       { e1: rook.id, e3: knight.id, h1: king.id, e5: 'black:test:king' }, cards)!;
     expect(double.tags).toContain('double');
     expect(double.operations.filter((operation) => operation.sourceId === 'double-stamp:owned').map((operation) => [operation.targetId, operation.afterChips - operation.beforeChips, operation.afterMultiplier - operation.beforeMultiplier])).toEqual([[knight.id, 25, 0]]);
+  });
+
+  it('applies Metal once per live White Metal piece after participant and Red Head scoring, before whole-check cards', () => {
+    const base = createInitialArmy();
+    const king = Object.values(base.pieces).find((piece) => piece.type === 'k')!;
+    const rook = Object.values(base.pieces).find((piece) => piece.type === 'r')!;
+    const bishop = Object.values(base.pieces).find((piece) => piece.type === 'b')!;
+    const army = { ...base, pieces: { ...base.pieces,
+      [rook.id]: { ...rook, editionId: 'metal' as never, headId: 'red' as const },
+      [bishop.id]: { ...bishop, editionId: 'metal' as never },
+    } };
+    const score = scorePlayerCheck('4k3/8/4R3/8/8/8/1B6/K7 w - - 0 1', { from: 'e6', to: 'e7' }, {}, 0, 0, army,
+      { a1: king.id, e7: rook.id, b2: bishop.id, e8: 'black:test:king' }, [{ id: 'tempo:metal-order', cardId: 'tempo' }]);
+    expect(score?.category).toBe('Direct Check');
+    const inHand = score?.operations.filter((operation) => operation.phase === 'in-hand' && operation.sourceLabel === 'Metal edition') ?? [];
+    expect(inHand).toHaveLength(2);
+    expect(inHand.map((operation) => operation.targetId).sort()).toEqual([bishop.id, rook.id].sort());
+    expect(inHand.every((operation) => operation.kind === 'multiply-multiplier' && operation.afterMultiplier / operation.beforeMultiplier === 2)).toBe(true);
+    const lastPiece = Math.max(...(score?.operations.filter((operation) => operation.phase === 'piece').map((operation) => operation.sequence) ?? []));
+    const firstInHand = Math.min(...inHand.map((operation) => operation.sequence));
+    const wholeCheck = score?.operations.find((operation) => operation.sourceId === 'tempo:metal-order')!;
+    expect(lastPiece).toBeLessThan(firstInHand);
+    expect(firstInHand).toBeLessThan(wholeCheck.sequence);
   });
 
   it('uses primary level for Deep Preparation and actual attackers for Flank Attack', () => {

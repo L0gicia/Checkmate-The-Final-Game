@@ -584,6 +584,32 @@ describe('versioned local run persistence', () => {
     expect(receipt).toMatchObject({ pawnBrokerBonus: 2, total: cleared.cashOut });
   });
 
+  it('persists Gold Edition and Gold Head win payouts and collects them only once', () => {
+    const started = beginEncounter(createAnteRun('gold-cashout-save', 'prep'));
+    const rook = started.army.pieces['white:r:h1'];
+    const bishop = started.army.pieces['white:b:c1'];
+    const army = { ...started.army, pieces: { ...started.army.pieces,
+      [rook.id]: { ...rook, editionId: 'gold' as never, headId: 'gold' as never },
+      [bishop.id]: { ...bishop, editionId: 'gold' as never, headId: 'gold' as never },
+    } };
+    const won = recordEngineOutcome({ ...started, army, turn: 'engine', score: started.goal }, 'live', 'gold-cashout:save');
+    const stored = readSave(serializeSave(createSave(won, createGame(won.encounterStartFen))));
+    expect(stored.kind).toBe('valid');
+    if (stored.kind !== 'valid') return;
+    expect(stored.value.run.cashOutBreakdown).toMatchObject({ goldEditionBonus: 6, goldHeadBonus: 6, total: won.cashOut });
+    const collected = continueCashOut(stored.value.run);
+    expect(continueCashOut(collected)).toBe(collected);
+
+    const legacyWin = recordEngineOutcome({ ...started, turn: 'engine', score: started.goal }, 'live', 'gold-cashout:legacy-save');
+    const schema24 = structuredClone(createSave(legacyWin, createGame(legacyWin.encounterStartFen))) as unknown as Record<string, unknown>;
+    schema24.schema = 24;
+    const legacyRun = schema24.run as Record<string, unknown>;
+    delete (legacyRun.cashOutBreakdown as Record<string, unknown>).goldEditionBonus;
+    delete (legacyRun.cashOutBreakdown as Record<string, unknown>).goldHeadBonus;
+    const migrated = readSave(JSON.stringify(schema24));
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: SAVE_VERSION, run: { cashOutBreakdown: { goldEditionBonus: 0, goldHeadBonus: 0 } } } });
+  });
+
   it('migrates schema 13 check-gap history only from matching actual PGN moves', () => {
     const game = createGame();
     let run = createAnteRun('schema-thirteen-gap-history');

@@ -112,6 +112,12 @@ describe('development-only full-game test controls', () => {
     expect(head.run.army.pieces['white:n:b1'].headId).toBe('red');
     const ancient = applyDevTestCommand(base, 'apply "Chaturanga: The Wheat and Chessboard Problem" white:r:a1');
     expect(ancient.run.army.pieces['white:r:a1'].editionId).toBe('ancient');
+    const metal = applyDevTestCommand(base, 'apply "Chaturanga: The Turk" white:r:a1');
+    expect(metal.run.army.pieces['white:r:a1'].editionId).toBe('metal');
+    const goldEdition = applyDevTestCommand(base, 'apply "Chaturanga: King Shirham" white:r:a1');
+    expect(goldEdition.run.army.pieces['white:r:a1'].editionId).toBe('gold');
+    const goldHead = applyDevTestCommand(base, 'apply "Cards of Chess: Gold" white:r:a1');
+    expect(goldHead.run.army.pieces['white:r:a1'].headId).toBe('gold');
     const magnetic = applyDevTestCommand(base, 'modifier magnetic white:r:a1');
     expect(magnetic.run.army.pieces['white:r:a1'].editionId).toBe('magnetic');
     expect(magnetic.output).toContain('no acquisition or charge');

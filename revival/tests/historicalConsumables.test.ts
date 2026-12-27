@@ -16,6 +16,9 @@ const sissa: Consumable = 'Chaturanga: Sissa the Inventor';
 const coffers: Consumable = 'Chaturanga: Spanish Royal Coffers';
 const gold: Consumable = 'Chaturanga: Swiss Gold Reserves';
 const time: Consumable = 'Chaturanga: Time';
+const kingShirham: Consumable = 'Chaturanga: King Shirham' as Consumable;
+const turk: Consumable = 'Chaturanga: The Turk' as Consumable;
+const goldHeadCard: Consumable = 'Cards of Chess: Gold' as Consumable;
 
 function withHeld(run: AnteRun, cards: readonly Consumable[], serial = 0): AnteRun {
   return { ...run, consumables: [...cards], heldConsumableIds: cards.map((_, index) => `${run.seed}:held:${index}`), nextHeldConsumableSerial: cards.length + serial };
@@ -122,7 +125,7 @@ describe('source-supported historical consumables', () => {
     expect(catalogStatusFor(wheat)).toMatchObject({ status: 'eligible', provenance: 'source-supported', source: 'Consumables.cs:146–179' });
     expect(eligiblePackConsumables('cards-of-chess')).toContain(cassette);
     expect([copier, sissa, coffers, gold, time, wheat].every((item) => eligiblePackConsumables('chaturanga').includes(item))).toBe(true);
-    for (const [family, candidate] of [['cards-of-chess', cassette], ['chaturanga', sissa], ['chaturanga', wheat]] as const) {
+    for (const [family, candidate] of [['cards-of-chess', cassette], ['cards-of-chess', goldHeadCard], ['chaturanga', sissa], ['chaturanga', wheat], ['chaturanga', kingShirham], ['chaturanga', turk]] as const) {
       const normal = PACK_SIZE_DEFINITIONS.find((size) => size.id === 'normal')!;
       const makeShop = (seed: string) => {
         const slot = { id: `historical:${family}`, family, sizeId: normal.id, price: normal.price, status: 'sealed' as const, offers: [], choice: null, choices: [] };
@@ -142,6 +145,30 @@ describe('source-supported historical consumables', () => {
       expect(claimed.consumables).toEqual([candidate]);
       expect(claimed.heldConsumableIds).toEqual([`${shop.seed}:held:0`]);
     }
+    expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(goldHeadCard);
+    expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(kingShirham);
+    expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(turk);
+  });
+
+  it('applies source-mapped Gold, Metal and Gold Head through their existing pack consumable families', () => {
+    expect(eligiblePackConsumables('cards-of-chess')).toContain(goldHeadCard);
+    expect(eligiblePackConsumables('chaturanga')).toEqual(expect.arrayContaining([kingShirham, turk]));
+    expect(catalogStatusFor(goldHeadCard)).toMatchObject({ status: 'eligible', provenance: 'source-supported' });
+    expect(catalogStatusFor(kingShirham)).toMatchObject({ status: 'eligible', provenance: 'source-supported' });
+    expect(catalogStatusFor(turk)).toMatchObject({ status: 'eligible', provenance: 'source-supported' });
+
+    const makeUse = (card: Consumable, targetId: string, eventId: string) => {
+      const start = withHeld(createAnteRun(`modifier-consumable:${eventId}`, 'prep'), [card]);
+      return useConsumable(start, start.heldConsumableIds[0], targetId, false, eventId);
+    };
+    const goldStart = createAnteRun('king-shirham-target', 'prep');
+    const rook = goldStart.army.pieces['white:r:h1'];
+    const goldResult = makeUse(kingShirham, rook.id, 'king-shirham:gold');
+    expect(goldResult.army.pieces[rook.id].editionId).toBe('gold');
+    const metalResult = makeUse(turk, rook.id, 'the-turk:metal');
+    expect(metalResult.army.pieces[rook.id].editionId).toBe('metal');
+    const goldHeadResult = makeUse(goldHeadCard, rook.id, 'cards-gold:head');
+    expect(goldHeadResult.army.pieces[rook.id].headId).toBe('gold');
   });
 
   it('applies The Wheat and Chessboard Problem to an eligible owned piece through the normal consumable transaction', () => {
@@ -157,9 +184,9 @@ describe('source-supported historical consumables', () => {
   it('saves last-used history and keeps schema 20 and schema 19 storage keys as fallbacks', () => {
     const used = withHeld({ ...createAnteRun('save-last-used', 'prep'), lastUsedConsumable: 'Chaturanga: The Princess' }, []);
     const fresh = createSave(used, createGame(used.encounterStartFen));
-    expect(SAVE_VERSION).toBe(24);
-    expect(SAVE_KEY).toBe('checkmate.ante-run.v24');
-    expect(SAVE_FALLBACK_KEYS.slice(0, 5)).toEqual(['checkmate.ante-run.v23', 'checkmate.ante-run.v22', 'checkmate.ante-run.v21', 'checkmate.ante-run.v20', 'checkmate.ante-run.v19']);
+    expect(SAVE_VERSION).toBe(25);
+    expect(SAVE_KEY).toBe('checkmate.ante-run.v25');
+    expect(SAVE_FALLBACK_KEYS.slice(0, 6)).toEqual(['checkmate.ante-run.v24', 'checkmate.ante-run.v23', 'checkmate.ante-run.v22', 'checkmate.ante-run.v21', 'checkmate.ante-run.v20', 'checkmate.ante-run.v19']);
     const restored = readSave(serializeSave(fresh));
     expect(restored.kind).toBe('valid');
     if (restored.kind === 'valid') expect(restored.value.run.lastUsedConsumable).toBe('Chaturanga: The Princess');

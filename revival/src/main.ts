@@ -85,8 +85,8 @@ function appendPieceVisual(button: HTMLElement, glyph: string, pieceId?: string)
   const piece = pieceId ? run.army.pieces[pieceId] : undefined;
   if (piece) {
     const markers: Array<[string, string, string]> = [];
-    if (piece.editionId) markers.push(['piece-marker edition-marker', piece.editionId === 'tempered' ? 'T' : piece.editionId === 'glass' ? 'G' : piece.editionId === 'plastic' ? 'P' : piece.editionId === 'ancient' ? 'A' : 'M', `${PIECE_EDITIONS[piece.editionId].label} edition`]);
-    if (piece.headId) markers.push(['piece-marker head-marker', 'R', `${PIECE_HEADS[piece.headId].label} Head`]);
+    if (piece.editionId) markers.push(['piece-marker edition-marker', piece.editionId === 'tempered' ? 'T' : piece.editionId === 'glass' ? 'G' : piece.editionId === 'plastic' ? 'P' : piece.editionId === 'ancient' ? 'A' : piece.editionId === 'gold' ? 'Au' : 'M', `${PIECE_EDITIONS[piece.editionId].label} edition`]);
+    if (piece.headId) markers.push(['piece-marker head-marker', piece.headId === 'gold' ? 'Au' : 'R', `${PIECE_HEADS[piece.headId].label} Head`]);
     if (piece.auraId) markers.push(['piece-marker aura-marker', piece.auraId === 'laminated' ? 'L' : piece.auraId === 'rainbow' ? 'R' : 'N', `${PIECE_AURAS[piece.auraId].label} aura`]);
     for (const [className, label, title] of markers) { const marker = document.createElement('span'); marker.className = className; marker.textContent = label; marker.title = title; marker.setAttribute('aria-hidden', 'true'); visual.append(marker); }
     if (markers.length) { button.classList.add('has-piece-modifiers'); button.title = prepPieceDetails(pieceId!); }
@@ -170,8 +170,8 @@ function renderSharedConsumables() {
       : consumableUseReason(run, item);
     if (reason) { const note = document.createElement('p'); note.className = 'hand-unavailable'; note.textContent = reason; card.append(note); }
     let target: HTMLSelectElement | null = null;
-    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Chaturanga: Pollution' || item === 'Chaturanga: The Wheat and Chessboard Problem' || item === 'Cards of Chess: Deja Vu' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
-      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : item === 'Cards of Chess: Deja Vu' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !piece.headId : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId || (item === 'Chaturanga: Pollution' || item === 'Chaturanga: The Wheat and Chessboard Problem') && piece.modifierIds.includes('tempered'))).sort((a,b)=>a.id.localeCompare(b.id));
+    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Chaturanga: Pollution' || item === 'Chaturanga: The Wheat and Chessboard Problem' || item === 'Chaturanga: King Shirham' || item === 'Chaturanga: The Turk' || item === 'Cards of Chess: Deja Vu' || item === 'Cards of Chess: Gold' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
+      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : item === 'Cards of Chess: Deja Vu' || item === 'Cards of Chess: Gold' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !piece.headId : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId || (item === 'Chaturanga: Pollution' || item === 'Chaturanga: The Wheat and Chessboard Problem' || item === 'Chaturanga: King Shirham' || item === 'Chaturanga: The Turk') && piece.modifierIds.includes('tempered'))).sort((a,b)=>a.id.localeCompare(b.id));
       target = document.createElement('select'); target.setAttribute('aria-label', `Target for ${item}`);
       const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = eligible.length ? `Choose target (${eligible.length} eligible)` : 'No eligible target'; target.append(placeholder);
       for (const piece of eligible) { const option = document.createElement('option'); option.value = piece.id; option.textContent = `${piece.type.toUpperCase()} · ${piece.id} · ${piece.status}`; target.append(option); }
@@ -587,9 +587,9 @@ function prepPieceDetails(id: string): string {
   if (!piece) return 'Piece no longer exists in this saved roster.';
   const modifiers = [
     ...piece.modifierIds.map((modifier) => modifier === 'tempered' ? `${PIECE_EDITIONS.tempered.label}: +${PIECE_EDITIONS.tempered.chips} checker chips` : modifier),
-    ...(piece.editionId ? [(() => { const edition = PIECE_EDITIONS[piece.editionId!]; return `${edition.label}: ${'chips' in edition ? `+${edition.chips} checker chips` : 'chipsMultiplier' in edition ? `×${edition.chipsMultiplier} piece chips` : 'multiplierBonus' in edition ? `+${edition.multiplierBonus} multiplier` : `×${edition.multiplier} multiplier`}`; })()] : []),
+    ...(piece.editionId ? [(() => { const edition = PIECE_EDITIONS[piece.editionId!]; return `${edition.label}: ${'chips' in edition ? `+${edition.chips} checker chips` : 'chipsMultiplier' in edition ? `×${edition.chipsMultiplier} piece chips` : 'multiplierBonus' in edition ? `+${edition.multiplierBonus} multiplier` : 'winCashBonus' in edition ? `+$${edition.winCashBonus} at genuine encounter win if live` : `×${edition.multiplier} multiplier`}`; })()] : []),
     ...(piece.auraId ? [(() => { const aura = PIECE_AURAS[piece.auraId!]; return `${aura.label}: ${'chips' in aura ? `+${aura.chips} checker chips` : 'multiplierBonus' in aura ? `+${aura.multiplierBonus} multiplier` : `×${aura.multiplier} multiplier`}`; })()] : []),
-    ...(piece.headId ? [`${PIECE_HEADS[piece.headId].label}: repeats a qualifying score effect` ] : []),
+    ...(piece.headId ? [piece.headId === 'gold' ? 'Gold Head: +$3 at genuine encounter win if live' : 'Red Head: repeats a qualifying score effect'] : []),
   ];
   return `${id} · ${piece.type.toUpperCase()} · ${piece.baseChips} base chips · ${modifiers.length ? modifiers.join(' · ') : 'no modifiers'} · ${piece.status}`;
 }
@@ -741,6 +741,8 @@ function renderRunTransition(screen: HTMLElement) {
       ...(total.cashoutVoucherBonus ? [['Match Purse · one-use voucher' as string, `+$${total.cashoutVoucherBonus}`] as [string, string]] : []),
       ...(total.pawnBrokerBonus ? [['Purse · encounter win' as string, `+$${total.pawnBrokerBonus}`] as [string, string]] : []),
       ...(total.dividendBonus ? [['Dividend · qualifying match win' as string, `+$${total.dividendBonus}`] as [string, string]] : []),
+      ...(total.goldEditionBonus ? [['Gold Edition · live White pieces' as string, `+$${total.goldEditionBonus}`] as [string, string]] : []),
+      ...(total.goldHeadBonus ? [['Gold Head · live White pieces' as string, `+$${total.goldHeadBonus}`] as [string, string]] : []),
       ...(run.boss && !bossById(run.boss.id)?.sourceGrounded && !bossById(run.boss.id)?.ownerApproved ? [[`Boss reward · ${bossById(run.boss.id)?.name ?? 'Boss'}`, total.bossBonus ? `+$${total.bossBonus}` : '+$0 · target not met'] as [string, string]] : []),
       ['Total to collect', `$${total.total}`],
     ];

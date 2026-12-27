@@ -680,4 +680,34 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(beginEncounter(selected)).toBe(selected);
     expect(selected.cash).toBe(boss.cash);
   });
+
+  it('pays Gold Edition and Gold Head once per surviving live White piece on genuine wins only', () => {
+    const started = beginEncounter(createAnteRun('gold-cashout-live', 'prep'));
+    const rook = Object.values(started.army.pieces).find((piece) => piece.type === 'r' && piece.status === 'deployed')!;
+    const bishop = Object.values(started.army.pieces).find((piece) => piece.type === 'b' && piece.status === 'deployed')!;
+    const excluded = Object.values(started.army.pieces).filter((piece) => ['p', 'n', 'q'].includes(piece.type) && piece.status === 'deployed').slice(0, 3);
+    const excludedStatus = ['captured', 'sold', 'destroyed'] as const;
+    const pieces = { ...started.army.pieces,
+      [rook.id]: { ...rook, editionId: 'gold' as never, headId: 'gold' as never },
+      [bishop.id]: { ...bishop, editionId: 'gold' as never },
+    } as typeof started.army.pieces;
+    const boardIds = { ...started.boardIds };
+    excluded.forEach((piece, index) => {
+      const square = Object.entries(boardIds).find(([, id]) => id === piece.id)?.[0];
+      if (square) delete boardIds[square as keyof typeof boardIds];
+      pieces[piece.id] = { ...piece, status: excludedStatus[index], editionId: 'gold' as never, headId: 'gold' as never };
+    });
+    const ready = { ...started, turn: 'engine' as const, score: started.goal, boardIds, army: { ...started.army, pieces } };
+    const won = recordEngineOutcome(ready, 'live', 'gold-cashout:win');
+    expect(won.cashOutBreakdown).toMatchObject({ goldEditionBonus: 6, goldHeadBonus: 3 });
+    expect(won.cashOutBreakdown?.total).toBe(won.cashOutBreakdown!.base + won.cashOutBreakdown!.unusedMoves + won.cashOutBreakdown!.interest + 9);
+    const collected = continueCashOut(won);
+    expect(collected.cash).toBe(ready.cash + won.cashOut);
+    expect(continueCashOut(collected)).toBe(collected);
+
+    const draw = recordEngineOutcome({ ...ready, score: 0 }, 'draw', 'gold-cashout:draw');
+    expect(draw.cashOutBreakdown).toMatchObject({ goldEditionBonus: 0, goldHeadBonus: 0, total: 0 });
+    const loss = recordEngineOutcome({ ...ready, score: 0 }, 'checkmate', 'gold-cashout:loss');
+    expect(loss).toMatchObject({ phase: 'lost', cashOutBreakdown: null });
+  });
 });

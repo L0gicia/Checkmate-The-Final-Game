@@ -167,6 +167,34 @@ describe('single solo player move transaction', () => {
     expect(cancelled?.run.shatterInsurancePaidEncounterIndex).toBeNull();
   });
 
+  it('keeps Ancient Red Head shatter rolls separate and saves the second-roll destruction', () => {
+    const fen = '4k3/8/8/8/8/8/3R4/4K3 w - - 0 1';
+    const makeRun = (seed: string) => {
+      const base = createAnteRun(seed, 'playing');
+      const rookId = 'white:r:h1';
+      return { ...base, encounterStartFen: fen, encounterStartBoardIds: { d2: rookId, e1: 'white:k:e1', e8: 'black:0:back:e8' },
+        boardIds: { d2: rookId, e1: 'white:k:e1', e8: 'black:0:back:e8' },
+        army: { ...base.army, pieces: { ...base.army.pieces, [rookId]: { ...base.army.pieces[rookId], editionId: 'ancient' as const, modifierIds: ['ancient'], headId: 'red' as const } } } };
+    };
+    const firstSeed = Array.from({ length: 1000 }, (_, i) => `ancient-red-first:${i}`).find((seed) => seededValue(seed, 'glass', 0) < 0.2)!;
+    const firstGame = createGame(fen);
+    const first = commitSoloPlayerMove(makeRun(firstSeed), firstGame, 'd2', 'e2', undefined, 'ancient-red-first');
+    expect(first?.score?.glassActivations).toEqual([{ pieceId: 'white:r:h1', activationIndex: 1, shattered: true, editionId: 'ancient' }]);
+    expect(first?.score?.operations.some((op) => op.sourceId.includes('red-retrigger'))).toBe(false);
+
+    const secondSeed = Array.from({ length: 1000 }, (_, i) => `ancient-red-second:${i}`).find((seed) => seededValue(seed, 'glass', 0) >= 0.2 && seededValue(seed, 'glass', 1) < 0.2)!;
+    const secondGame = createGame(fen);
+    const second = commitSoloPlayerMove(makeRun(secondSeed), secondGame, 'd2', 'e2', undefined, 'ancient-red-second');
+    expect(second?.score?.glassActivations).toEqual([{ pieceId: 'white:r:h1', activationIndex: 1, shattered: false, editionId: 'ancient' }, { pieceId: 'white:r:h1', activationIndex: 2, shattered: true, editionId: 'ancient' }]);
+    expect(second?.run.randomCounters.glass).toBe(2);
+    const saved = readSave(serializeSave(createSave(second!.run, secondGame)));
+    expect(saved.kind, saved.kind === 'invalid' ? saved.reason : '').toBe('valid');
+    if (saved.kind === 'valid') {
+      expect(saved.value.run.glassShatterMutations[0]).toMatchObject({ pieceId: 'white:r:h1', editionId: 'ancient' });
+      expect(restoreGame(saved.value).fen()).toBe(secondGame.fen());
+    }
+  });
+
   it('applies checkmate and draw precedence through the same one-move transaction', () => {
     const mate = createGame('7k/7p/5KQ1/8/8/8/8/8 w - - 0 1');
     const source = createAnteRun();

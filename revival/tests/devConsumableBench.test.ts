@@ -10,7 +10,7 @@ function held(item: Consumable): AnteRun {
 function targetFor(item: Consumable): string | readonly string[] | undefined {
   if (item === 'Cards of Chess: Apocalypse') return ['white:r:a1', 'a3', 'b3'];
   if (item === 'Recruitment: Tempered Rook') return 'a3';
-  if (['Chaturanga: Tempered Training', 'Chaturanga: Laminated Polish', 'Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Wheat and Chessboard Problem', 'Cards of Chess: Deja Vu'].includes(item)) return 'white:r:a1';
+  if (['Chaturanga: Tempered Training', 'Chaturanga: Laminated Polish', 'Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Wheat and Chessboard Problem', 'Chaturanga: King Shirham', 'Chaturanga: The Turk', 'Cards of Chess: Deja Vu', 'Cards of Chess: Gold'].includes(item)) return 'white:r:a1';
   return undefined;
 }
 
@@ -34,7 +34,10 @@ function expectExactOutcome(item: Consumable, before: AnteRun, after: AnteRun): 
   if (item === 'Chaturanga: The Princess') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ editionId: 'glass', type: 'r', status: 'deployed' });
   if (item === 'Chaturanga: Pollution') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ editionId: 'plastic', type: 'r', status: 'deployed' });
   if (item === 'Chaturanga: The Wheat and Chessboard Problem') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ editionId: 'ancient', type: 'r', status: 'deployed' });
+  if (item === 'Chaturanga: King Shirham') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ editionId: 'gold', type: 'r', status: 'deployed' });
+  if (item === 'Chaturanga: The Turk') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ editionId: 'metal', type: 'r', status: 'deployed' });
   if (item === 'Cards of Chess: Deja Vu') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ headId: 'red', type: 'r', status: 'deployed' });
+  if (item === 'Cards of Chess: Gold') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ headId: 'gold', type: 'r', status: 'deployed' });
   if (item === 'Cards of Chess: Greed') {
     const destroyed = after.army.destroyedIds.filter((id) => !before.army.destroyedIds.includes(id)).sort();
     expect(destroyed, item).toHaveLength(3);
@@ -72,7 +75,7 @@ function expectExactOutcome(item: Consumable, before: AnteRun, after: AnteRun): 
 
 describe('development consumable bench', () => {
   it('covers each currently reducer-backed consumable with a real committed use', () => {
-    expect(BENCH_IMPLEMENTED.length).toBe(14);
+    expect(BENCH_IMPLEMENTED.length).toBe(17);
     for (const [index, item] of BENCH_IMPLEMENTED.entries()) {
       const before = held(item);
       const target = targetFor(item);

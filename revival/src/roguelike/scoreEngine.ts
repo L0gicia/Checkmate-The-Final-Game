@@ -3,9 +3,9 @@ import type { CheckTag } from './classifyCheck';
 import type { PieceSymbol, Square } from 'chess.js';
 import { seededValue } from './seeded';
 
-export type PieceEditionId = 'tempered' | 'glass' | 'plastic' | 'ancient' | 'magnetic';
+export type PieceEditionId = 'tempered' | 'glass' | 'plastic' | 'ancient' | 'magnetic' | 'metal' | 'gold';
 export type PieceAuraId = 'natural' | 'laminated' | 'rainbow';
-export type PieceHeadId = 'purple' | 'red';
+export type PieceHeadId = 'purple' | 'red' | 'gold';
 export type MasterCardRarity = 'common' | 'uncommon' | 'rare' | 'legendary' | 'unresolved';
 export type MasterCardPiece = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
 export type MasterCardProgress =
@@ -112,7 +112,7 @@ export interface PieceScoreSource extends PieceChipInput {
 export interface ScoreCardSource { readonly id: string; readonly cardId: MasterCardId; readonly disabled?: boolean; readonly progress?: MasterCardProgress }
 export interface TraceOperation {
   readonly sequence: number;
-  readonly phase: 'category' | 'piece' | 'master-card' | 'whole-check' | 'final';
+  readonly phase: 'category' | 'piece' | 'in-hand' | 'master-card' | 'whole-check' | 'final';
   readonly kind: 'add-chips' | 'multiply-chips' | 'add-multiplier' | 'multiply-multiplier' | 'round-points' | 'double-points' | 'glass-activation';
   readonly sourceId: string;
   readonly sourceLabel: string;
@@ -173,13 +173,15 @@ export const PIECE_EDITIONS = {
   plastic: { label: 'Plastic', chips: 15 },
   ancient: { label: 'Ancient', chipsMultiplier: 2, shatterProbability: 0.2 },
   magnetic: { label: 'Magnetic', multiplierBonus: 3 },
+  metal: { label: 'Metal', multiplier: 2 },
+  gold: { label: 'Gold', winCashBonus: 3 },
 } as const;
 export const PIECE_AURAS = {
   natural: { label: 'Natural', chips: 25 },
   laminated: { label: 'Laminated', multiplierBonus: 10 },
   rainbow: { label: 'Rainbow', multiplier: 1.5 },
 } as const;
-export const PIECE_HEADS = { purple: { label: 'Purple Head', onCapture: true }, red: { label: 'Red Head', repeat: true } } as const;
+export const PIECE_HEADS = { purple: { label: 'Purple Head', onCapture: true }, red: { label: 'Red Head', repeat: true }, gold: { label: 'Gold Head', winCashBonus: 3 } } as const;
 
 /** Source/owner checked Master Card authority. Pack output stays disabled until a typed Master Pack is approved. */
 export const MASTER_CARD_REGISTRY = Object.freeze({
@@ -512,6 +514,16 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     };
     const primaryShattered = activation(false);
     if (p.headId === 'red' && !primaryShattered) activation(true);
+  }
+
+  // Metal scores once per surviving live White Metal identity after all checker
+  // and Red Head activations, before the whole-check Master Card phase.
+  const inHandIds = new Set<string>();
+  for (const piece of input.boardPosition?.whiteModifierPieces ?? []) {
+    if (piece.editionId !== 'metal' || !piece.pieceId || inHandIds.has(piece.pieceId)) continue;
+    inHandIds.add(piece.pieceId);
+    add('in-hand', 'multiply-multiplier', `in-hand:metal:${piece.pieceId}`, 'Metal edition', piece.pieceId, 0,
+      factor(PIECE_EDITIONS.metal.multiplier, 'Metal in-hand multiplier'), 'One surviving live White Metal piece in the in-hand phase');
   }
 
   // Whole-check Master Cards resolve once after every checker activation (including Red Head)

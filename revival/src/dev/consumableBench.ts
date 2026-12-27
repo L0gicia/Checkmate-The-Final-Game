@@ -5,7 +5,7 @@ export const BENCH_IMPLEMENTED: readonly Consumable[] = [
   'Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study', 'Chessvolution: Courier Chess Study',
   'Chessvolution: Shatranj Study', 'Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study',
   'Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study',
-  'Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Wheat and Chessboard Problem', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse',
+  'Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Wheat and Chessboard Problem', 'Chaturanga: King Shirham', 'Chaturanga: The Turk', 'Cards of Chess: Gold', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse',
 ];
 
 export const BENCH_UNAVAILABLE: readonly { item: Consumable; status: string }[] = [
@@ -73,8 +73,8 @@ function renderPreviewBoard(run: AnteRun): HTMLElement {
       const symbol = document.createElement('span'); symbol.className = 'piece-glyph'; symbol.textContent = glyphs[piece.color + piece.type]; visual.append(symbol);
       const owned = pieceId ? run.army.pieces[pieceId] : undefined;
       const marks: Array<[string,string,string]> = [];
-      if (owned?.editionId) marks.push(['edition-marker', owned.editionId === 'tempered' ? 'T' : owned.editionId === 'glass' ? 'G' : owned.editionId === 'plastic' ? 'P' : owned.editionId === 'ancient' ? 'A' : 'M', `${owned.editionId} edition`]);
-      if (owned?.headId) marks.push(['head-marker', 'R', `${owned.headId} Head`]);
+      if (owned?.editionId) marks.push(['edition-marker', owned.editionId === 'tempered' ? 'T' : owned.editionId === 'glass' ? 'G' : owned.editionId === 'plastic' ? 'P' : owned.editionId === 'ancient' ? 'A' : owned.editionId === 'gold' ? 'Au' : 'M', `${owned.editionId} edition`]);
+      if (owned?.headId) marks.push(['head-marker', owned.headId === 'gold' ? 'Au' : 'R', `${owned.headId} Head`]);
       if (owned?.auraId) marks.push(['aura-marker', owned.auraId === 'laminated' ? 'L' : owned.auraId === 'rainbow' ? 'R' : 'N', `${owned.auraId} aura`]);
       for (const [kind, text, title] of marks) { const marker = document.createElement('span'); marker.className = `piece-marker ${kind}`; marker.textContent = text; marker.title = title; marker.setAttribute('aria-hidden', 'true'); visual.append(marker); }
       if (marks.length) cell.classList.add('has-piece-modifiers');
