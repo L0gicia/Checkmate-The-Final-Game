@@ -1,6 +1,6 @@
 # Deterministic scoring fixture snapshot
 
-Reproduce the structured JSON with `npm run --silent scoring:snapshot` from `revival/`. The command calls the same `scorePlayerCheck` path used by the score tests; each fixture must classify as a legal scored check or the script exits with an error. The JSON includes ordered score operations and held-card identities.
+Reproduce the structured JSON with `npm run --silent scoring:snapshot` from `revival/`. The command calls the same `scorePlayerCheck` path used by the score tests; each fixture must classify as a legal scored check or the script exits with an error. The JSON includes compact ordered scoring-phase deltas and held-card identities.
 
 This is a compact calculator diagnostic, not a playability estimate, acquisition model, or full-run balance result. Fixtures use documented legal positions; they do not model repeated encounters, shop access, card availability, move selection, or the likelihood of constructing these positions.
 

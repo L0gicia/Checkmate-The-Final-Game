@@ -75,10 +75,10 @@ const results = fixtures.map((fixture) => {
     tags: score.tags,
     base: { chips: score.chips, multiplier: score.multiplier, points: score.points },
     heldCards: (fixture.cards ?? []).map(cardSummary),
-    operations: score.operations.map((operation) => ({
-      phase: operation.phase, source: operation.sourceLabel, sourceId: operation.sourceId, targetId: operation.targetId,
-      kind: operation.kind, chipsBefore: operation.beforeChips, chipsAfter: operation.afterChips,
-      multiplierBefore: operation.beforeMultiplier, multiplierAfter: operation.afterMultiplier, note: operation.note,
+    operations: score.operations.filter((operation) => operation.phase !== 'category' && operation.phase !== 'final').map((operation) => ({
+      phase: operation.phase, source: operation.sourceLabel, sourceId: operation.sourceId,
+      kind: operation.kind, chipsDelta: operation.afterChips - operation.beforeChips,
+      multiplierDelta: operation.afterMultiplier - operation.beforeMultiplier,
     })),
     outcome: { chips: score.chips, multiplier: score.multiplier, points: score.points },
   };
