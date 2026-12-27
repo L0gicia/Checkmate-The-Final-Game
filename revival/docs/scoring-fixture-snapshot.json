@@ -7,19 +7,19 @@
       "ante": 1,
       "encounter": "Your Friend",
       "goal": 100,
-      "status": "configured"
+      "quotaStatus": "configured"
     },
     {
       "ante": 5,
       "encounter": "Your Friend",
       "goal": 7500,
-      "status": "placeholder"
+      "quotaStatus": "configured"
     },
     {
       "ante": 8,
       "encounter": "Boss",
       "goal": 250000,
-      "status": "placeholder"
+      "quotaStatus": "configured"
     }
   ],
   "quotaComparison": [
@@ -31,21 +31,21 @@
           "ante": 1,
           "encounter": "Your Friend",
           "goal": 100,
-          "status": "configured",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 5,
           "encounter": "Your Friend",
           "goal": 7500,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 8,
           "encounter": "Boss",
           "goal": 250000,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         }
       ]
@@ -58,21 +58,21 @@
           "ante": 1,
           "encounter": "Your Friend",
           "goal": 100,
-          "status": "configured",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 5,
           "encounter": "Your Friend",
           "goal": 7500,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 8,
           "encounter": "Boss",
           "goal": 250000,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         }
       ]
@@ -85,21 +85,21 @@
           "ante": 1,
           "encounter": "Your Friend",
           "goal": 100,
-          "status": "configured",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 5,
           "encounter": "Your Friend",
           "goal": 7500,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 8,
           "encounter": "Boss",
           "goal": 250000,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         }
       ]
@@ -112,21 +112,21 @@
           "ante": 1,
           "encounter": "Your Friend",
           "goal": 100,
-          "status": "configured",
+          "quotaStatus": "configured",
           "clearsFixture": true
         },
         {
           "ante": 5,
           "encounter": "Your Friend",
           "goal": 7500,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 8,
           "encounter": "Boss",
           "goal": 250000,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         }
       ]
@@ -139,21 +139,21 @@
           "ante": 1,
           "encounter": "Your Friend",
           "goal": 100,
-          "status": "configured",
+          "quotaStatus": "configured",
           "clearsFixture": true
         },
         {
           "ante": 5,
           "encounter": "Your Friend",
           "goal": 7500,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 8,
           "encounter": "Boss",
           "goal": 250000,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         }
       ]
@@ -166,21 +166,21 @@
           "ante": 1,
           "encounter": "Your Friend",
           "goal": 100,
-          "status": "configured",
+          "quotaStatus": "configured",
           "clearsFixture": true
         },
         {
           "ante": 5,
           "encounter": "Your Friend",
           "goal": 7500,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 8,
           "encounter": "Boss",
           "goal": 250000,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         }
       ]
@@ -193,21 +193,21 @@
           "ante": 1,
           "encounter": "Your Friend",
           "goal": 100,
-          "status": "configured",
+          "quotaStatus": "configured",
           "clearsFixture": true
         },
         {
           "ante": 5,
           "encounter": "Your Friend",
           "goal": 7500,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 8,
           "encounter": "Boss",
           "goal": 250000,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         }
       ]
@@ -220,21 +220,21 @@
           "ante": 1,
           "encounter": "Your Friend",
           "goal": 100,
-          "status": "configured",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 5,
           "encounter": "Your Friend",
           "goal": 7500,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 8,
           "encounter": "Boss",
           "goal": 250000,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         }
       ]
@@ -247,21 +247,21 @@
           "ante": 1,
           "encounter": "Your Friend",
           "goal": 100,
-          "status": "configured",
+          "quotaStatus": "configured",
           "clearsFixture": true
         },
         {
           "ante": 5,
           "encounter": "Your Friend",
           "goal": 7500,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         },
         {
           "ante": 8,
           "encounter": "Boss",
           "goal": 250000,
-          "status": "placeholder",
+          "quotaStatus": "configured",
           "clearsFixture": false
         }
       ]
@@ -276,7 +276,7 @@
       "tags": [
         "direct"
       ],
-      "base": {
+      "withoutHeldMasterCards": {
         "chips": 10,
         "multiplier": 1,
         "points": 10
@@ -306,10 +306,10 @@
       "tags": [
         "direct"
       ],
-      "base": {
+      "withoutHeldMasterCards": {
         "chips": 10,
-        "multiplier": 4,
-        "points": 40
+        "multiplier": 1,
+        "points": 10
       },
       "heldCards": [
         {
@@ -351,10 +351,10 @@
       "tags": [
         "direct"
       ],
-      "base": {
+      "withoutHeldMasterCards": {
         "chips": 10,
-        "multiplier": 7,
-        "points": 70
+        "multiplier": 1,
+        "points": 10
       },
       "heldCards": [
         {
@@ -412,10 +412,10 @@
         "discovered",
         "double"
       ],
-      "base": {
+      "withoutHeldMasterCards": {
         "chips": 38,
-        "multiplier": 6,
-        "points": 228
+        "multiplier": 4,
+        "points": 152
       },
       "heldCards": [
         {
@@ -466,10 +466,10 @@
         "direct",
         "cross"
       ],
-      "base": {
+      "withoutHeldMasterCards": {
         "chips": 109,
-        "multiplier": 14,
-        "points": 1526
+        "multiplier": 8,
+        "points": 872
       },
       "heldCards": [
         {
@@ -513,10 +513,10 @@
         "discovered",
         "en-passant"
       ],
-      "base": {
+      "withoutHeldMasterCards": {
         "chips": 141,
-        "multiplier": 26,
-        "points": 3666
+        "multiplier": 13,
+        "points": 1833
       },
       "heldCards": [
         {
@@ -566,10 +566,10 @@
       "tags": [
         "direct"
       ],
-      "base": {
-        "chips": 35,
-        "multiplier": 6,
-        "points": 210
+      "withoutHeldMasterCards": {
+        "chips": 10,
+        "multiplier": 1,
+        "points": 10
       },
       "heldCards": [
         {
@@ -625,10 +625,10 @@
       "tags": [
         "direct"
       ],
-      "base": {
+      "withoutHeldMasterCards": {
         "chips": 10,
-        "multiplier": 7,
-        "points": 70
+        "multiplier": 1,
+        "points": 10
       },
       "heldCards": [
         {
@@ -686,10 +686,10 @@
         "discovered",
         "double"
       ],
-      "base": {
-        "chips": 88,
+      "withoutHeldMasterCards": {
+        "chips": 63,
         "multiplier": 6,
-        "points": 528
+        "points": 378
       },
       "heldCards": [
         {

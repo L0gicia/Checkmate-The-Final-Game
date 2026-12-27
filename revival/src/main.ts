@@ -713,7 +713,7 @@ function renderEncounterSelection(screen: HTMLElement) {
     const targetLabel = config.mode === 'full-strength' ? 'Fairy-Stockfish full strength · no Elo target'
       : config.mode === 'engine-ceiling' ? `Requested target ${config.requestedTargetElo} · above engine ceiling ${config.ceilingElo}, unrestricted Skill Level ${config.skillLevel}`
         : `Approx. target ${config.approximateTargetElo} · UCI_Elo ${config.targetElo}`;
-    const target = document.createElement('p'); target.className = 'encounter-card-target'; target.textContent = `${targetLabel}${encounter.tier === 'placeholder' ? ' · provisional ladder' : ''}`;
+    const target = document.createElement('p'); target.className = 'encounter-card-target'; target.textContent = `${targetLabel}${config.status === 'configured' ? '' : ' · engine strength provisional'}`;
     card.append(statusText, title, quota, reward, target);
     if (encounter.slot === 2 && run.boss) {
       const definition = bossById(run.boss.id);
@@ -763,7 +763,9 @@ function renderRunTransition(screen: HTMLElement) {
     const currentGoal = run.goal;
     const cfg = getEncounterEngineConfig(next.index, next.slot === 2 ? run.boss?.id : undefined, run.bossModifiersSuppressed);
     transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, 'Set up your pieces');
-    const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `${next.name} · quota ${currentGoal}${currentGoal !== next.goal ? ' (saved quota)' : ''} · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${next.tier === 'placeholder' ? currentGoal !== next.goal ? 'This in-progress save keeps its previous score quota.' : 'The engine tier remains provisional; this score quota uses the restored historical point curve.' : ''}`; screen.append(detail);
+    const quotaNote = currentGoal !== next.goal ? 'This in-progress save keeps its previous score quota.' : 'This encounter uses the owner-approved historical point quota.';
+    const engineNote = cfg.status === 'configured' ? '' : ' Engine strength remains provisional.';
+    const detail = document.createElement('p'); detail.className = 'transition-lead'; detail.textContent = `${next.name} · quota ${currentGoal}${currentGoal !== next.goal ? ' (saved quota)' : ''} · ${cfg.tierName} · ${opponentSettingLabel(cfg)}. ${quotaNote}${engineNote}`; screen.append(detail);
     const readiness = document.createElement('p'); readiness.className = 'transition-note'; readiness.setAttribute('role', 'status');
     readiness.textContent = engineReady ? 'Local Fairy-Stockfish is ready.' : `${engineError ?? 'Local Fairy-Stockfish is still starting.'} The encounter cannot begin until the local engine is ready.`;
     screen.append(readiness);

@@ -1,4 +1,4 @@
-import { getEncounterEngineConfig, HISTORICAL_ANTE_BASE_ELO, opponentSettingLabel, PINNED_ENGINE_MAX_ELO, STANDARD_ANTE_COUNT } from '../engine/anteStrength';
+import { getEncounterEngineConfig, HISTORICAL_ANTE_BASE_ELO, opponentSettingLabel, PINNED_ENGINE_MAX_ELO, STANDARD_ANTE_COUNT, type EncounterEngineConfig } from '../engine/anteStrength';
 import { encounterAt } from './progression';
 
 export interface RoadmapEntry {
@@ -10,7 +10,7 @@ export interface RoadmapEntry {
   readonly bossBlindTargetElo: number;
   readonly effectiveBossEngineElo: number | null;
   readonly unrestrictedAtEngineCeiling: boolean;
-  readonly status: 'configured' | 'placeholder';
+  readonly engineStatus: EncounterEngineConfig['status'];
   readonly strengthLabel: string;
 }
 
@@ -25,7 +25,7 @@ export function buildAnteRoadmap(currentEncounterIndex: number): readonly Roadma
       baseTargetElo: small.baseRating, bigBlindTargetElo: big.approximateTargetElo,
       bossBlindTargetElo: boss.approximateTargetElo, effectiveBossEngineElo: boss.mode === 'native-elo' ? boss.targetElo : null,
       unrestrictedAtEngineCeiling: boss.mode === 'engine-ceiling',
-      status: ante === 1 ? 'configured' : 'placeholder', strengthLabel: opponentSettingLabel(boss) });
+      engineStatus: boss.status, strengthLabel: opponentSettingLabel(boss) });
   });
 }
 export function roadmapPosition(currentEncounterIndex: number): {

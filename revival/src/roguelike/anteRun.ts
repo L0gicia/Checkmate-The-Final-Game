@@ -1752,7 +1752,7 @@ function advanceToNextEncounter(run: AnteRun): AnteRun {
     pendingSkipBountyOfferIds: startsNextAnte ? [] : run.pendingSkipBountyOfferIds,
     bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
     captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
-    message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points · ${moveAllowance} White moves · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
+    message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points from the approved point curve · ${moveAllowance} White moves. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
   return refreshCurrentChangeOpponentOffer(advanced);
 }
 

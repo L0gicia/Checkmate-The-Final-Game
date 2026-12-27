@@ -8,8 +8,8 @@ describe('visible Ante Guide copy', () => {
     const renderedRows = entries.map(roadmapRowText);
     expect(renderedRows).toHaveLength(8);
     expect(renderedRows[0]).toBe('Ante 1 · Friend quota 100 points · Base engine target 500');
-    expect(renderedRows[1]).toBe('Ante 2 · Friend quota 250 points · Base engine target 700 · engine provisional');
-    expect(renderedRows[7]).toBe('Ante 8 · Friend quota 125000 points · Base engine target 2500 · engine provisional');
+    expect(renderedRows[1]).toBe('Ante 2 · Friend quota 250 points · Base engine target 700 · engine strength provisional');
+    expect(renderedRows[7]).toBe('Ante 8 · Friend quota 125000 points · Base engine target 2500 · engine strength provisional');
     expect(renderedRows.join('\n')).not.toMatch(/Big Blind|Boss Blind|UCI_Elo|Crusader|Inquisition/);
     expect(ROADMAP_LEGEND).toContain('×1.1');
     expect(ROADMAP_LEGEND).toContain('×1.2');

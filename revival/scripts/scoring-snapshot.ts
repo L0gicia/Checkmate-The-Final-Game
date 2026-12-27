@@ -67,13 +67,15 @@ function cardSummary(card: Card) {
 const results = fixtures.map((fixture) => {
   const score = scorePlayerCheck(fixture.fen, { from: fixture.from, to: fixture.to }, {}, 0, 0, fixture.army, fixture.boardIds, fixture.cards ?? []);
   if (!score) throw new Error(`Fixture ${fixture.id} did not produce a legal scored check`);
+  const withoutHeldMasterCards = scorePlayerCheck(fixture.fen, { from: fixture.from, to: fixture.to }, {}, 0, 0, fixture.army, fixture.boardIds, []);
+  if (!withoutHeldMasterCards) throw new Error(`Fixture ${fixture.id} did not retain its legal check without held Master Cards`);
   return {
     id: fixture.id,
     purpose: fixture.purpose,
     move: `${fixture.from}-${fixture.to}`,
     primaryCategory: score.category,
     tags: score.tags,
-    base: { chips: score.chips, multiplier: score.multiplier, points: score.points },
+    withoutHeldMasterCards: { chips: withoutHeldMasterCards.chips, multiplier: withoutHeldMasterCards.multiplier, points: withoutHeldMasterCards.points },
     heldCards: (fixture.cards ?? []).map(cardSummary),
     operations: score.operations.filter((operation) => operation.phase !== 'category' && operation.phase !== 'final').map((operation) => ({
       phase: operation.phase, source: operation.sourceLabel, sourceId: operation.sourceId,
@@ -86,7 +88,7 @@ const results = fixtures.map((fixture) => {
 
 const quotaCheckpoints = [0, 12, 23].map((index) => {
   const encounter = encounterAt(index);
-  return { ante: encounter.ante, encounter: encounter.name, goal: encounter.goal, status: encounter.tier };
+  return { ante: encounter.ante, encounter: encounter.name, goal: encounter.goal, quotaStatus: encounter.quotaStatus };
 });
 const quotaComparison = results.map((result) => ({
   fixtureId: result.id,

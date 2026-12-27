@@ -10,5 +10,6 @@ export function roadmapPositionText(currentAnte: number | null, currentMatch: st
 
 /** Minimal visible row copy: current ante base values only. */
 export function roadmapRowText(entry: RoadmapEntry): string {
-  return `Ante ${entry.ante} · Friend quota ${entry.baseQuota} points · Base engine target ${entry.baseTargetElo}${entry.status === 'placeholder' ? ' · engine provisional' : ''}`;
+  const engineStatus = entry.engineStatus === 'configured' ? '' : entry.engineStatus === 'provisional' ? ' · engine strength provisional' : ' · engine strength placeholder';
+  return `Ante ${entry.ante} · Friend quota ${entry.baseQuota} points · Base engine target ${entry.baseTargetElo}${engineStatus}`;
 }

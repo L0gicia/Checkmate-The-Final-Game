@@ -13,6 +13,7 @@ describe('read-only Ante Roadmap projection', () => {
       const index = (entry.ante - 1) * 3;
       const config = getEncounterEngineConfig(index);
       expect(entry).toMatchObject({ ante: encounterAt(index).ante, baseQuota: encounterAt(index).goal, baseTargetElo: config.baseRating });
+      expect(entry.engineStatus).toBe(config.status);
       expect(entry).not.toHaveProperty('bossId');
     }
     expect(entries.map((entry) => entry.baseTargetElo)).toEqual([500, 700, 900, 1100, 1400, 1700, 2100, 2500]);

@@ -1,6 +1,6 @@
 # Stage 6 progression and economy checkpoint
 
-This is a provisional configuration and deterministic balance review, not a completed playtest or rating calibration. It uses the checked-in scoring/quota fixtures and existing cash-out rules. No complete-game benchmark loop was run.
+The eight-ante point quota curve is the owner-approved historical mapping. This document separately records provisional engine settings and a deterministic balance review; it is not a completed playtest or rating calibration. It uses the checked-in scoring/quota fixtures and existing cash-out rules. No complete-game benchmark loop was run.
 
 ## Opponent configuration
 
