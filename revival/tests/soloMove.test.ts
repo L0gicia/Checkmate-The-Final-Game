@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
-import { beginEncounter, createAnteRun, scorePlayerCheckForRun } from '../src/roguelike/anteRun';
+import { applyRunMoveIdentity, beginEncounter, continueCashOut, createAnteRun, recordEngineOutcome, scorePlayerCheckForRun } from '../src/roguelike/anteRun';
 import { initialBossState } from '../src/roguelike/bosses';
 import { seededValue } from '../src/roguelike/seeded';
 import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
+import { applyDevTestCommand } from '../src/dev/fullGameTestConsole';
 
 describe('single solo player move transaction', () => {
   it('commits a nonchecking move once and records no check score', () => {
@@ -33,6 +34,111 @@ describe('single solo player move transaction', () => {
     expect(metal).toHaveLength(1);
     expect(metal[0].afterMultiplier / metal[0].beforeMultiplier).toBe(2);
     expect(result?.score?.operations.some((operation) => operation.sourceId.includes('red-retrigger'))).toBe(true);
+  });
+
+  it('rolls Glitched cash and multiplier independently on each committed checker activation', () => {
+    const eventId = 'glitched:independent-check';
+    const queenId = 'white:q:d1';
+    const transactionSeed = (seed: string, activation: number) => `${seed}:0:${eventId}:${queenId}:${activation}`;
+    const findSeed = (cash: boolean, multiplier: boolean) => Array.from({ length: 10000 }, (_, index) => `glitched-independent:${index}`).find((seed) =>
+      (seededValue(transactionSeed(seed, 1), 'glitched-cash', 0) < 1 / 25) === cash
+      && (seededValue(transactionSeed(seed, 1), 'glitched-multiplier', 0) < 1 / 25) === multiplier)!;
+    const commitQueenCheck = (seed: string, withRed = false, checkEventId = eventId) => {
+      const fixture = applyDevTestCommand(createAnteRun(seed, 'prep'), `modifier glitched ${queenId}`);
+      const base = beginEncounter(fixture.run);
+      const queen = base.army.pieces[queenId];
+      const army = { ...base.army, pieces: { ...base.army.pieces, [queenId]: { ...queen, ...(withRed ? { headId: 'red' as const } : {}) } } };
+      const source = { ...base, cash: 7, army };
+      const game = createGame();
+      const firstWhite = commitSoloPlayerMove(source, game, 'e2', 'e4', undefined, `${eventId}:e4`)!;
+      const blackMove = game.move('f7', 'f6')!;
+      const blackRun = applyRunMoveIdentity({ ...firstWhite.run, turn: 'engine' }, { from: blackMove.from, to: blackMove.to, color: 'b', flags: blackMove.flags })!;
+      const ready = recordEngineOutcome(blackRun, 'live', `${eventId}:f6`);
+      const preview = scorePlayerCheckForRun(ready, game.fen(), { from: 'd1', to: 'h5' }, undefined, ready.boardIds, checkEventId);
+      expect(ready.cash).toBe(7); // The deterministic preview cannot pay or mutate the run.
+      const result = commitSoloPlayerMove(ready, game, 'd1', 'h5', undefined, checkEventId)!;
+      expect(preview?.operations.filter((operation) => ['Glitched cash roll', 'Glitched cash award', 'Glitched multiplier roll'].includes(operation.sourceLabel))).toEqual(result.score?.operations.filter((operation) => ['Glitched cash roll', 'Glitched cash award', 'Glitched multiplier roll'].includes(operation.sourceLabel)));
+      return { result, game };
+    };
+
+    for (const [cash, multiplier] of [[false, false], [true, false], [false, true], [true, true]] as const) {
+      const { result } = commitQueenCheck(findSeed(cash, multiplier));
+      expect(result.score?.category).toBe('Direct Check');
+      const cashRoll = result.score?.operations.find((operation) => operation.sourceLabel === 'Glitched cash roll');
+      const multiplierRoll = result.score?.operations.find((operation) => operation.sourceLabel === 'Glitched multiplier roll');
+      expect(cashRoll?.note).toContain(cash ? 'succeeded' : 'did not trigger');
+      expect(multiplierRoll?.note).toContain(multiplier ? 'succeeded' : 'did not trigger');
+      expect(result.run.cash).toBe(7 + (cash ? 15 : 0));
+      expect(result.run.glitchedCashEarned).toBe(cash ? 15 : 0);
+      const multiplierOperation = result.score?.operations.find((operation) => operation.sourceId.includes('glitched-multiplier') && operation.kind === 'add-multiplier');
+      expect(multiplierOperation !== undefined).toBe(multiplier);
+      if (multiplierOperation) expect(multiplierOperation.afterMultiplier - multiplierOperation.beforeMultiplier).toBe(30);
+    }
+
+    const redEvent = 'glitched:red-retrigger';
+    const redSeed = Array.from({ length: 10000 }, (_, index) => `glitched-red:${index}`).find((seed) => {
+      const key = (activation: number) => `${seed}:0:${redEvent}:${queenId}:${activation}`;
+      return seededValue(key(1), 'glitched-cash', 0) >= 1 / 25
+        && seededValue(key(1), 'glitched-multiplier', 0) >= 1 / 25
+        && seededValue(key(2), 'glitched-cash', 0) < 1 / 25
+        && seededValue(key(2), 'glitched-multiplier', 0) < 1 / 25;
+    })!;
+    const { result: redResult, game } = commitQueenCheck(redSeed, true, redEvent);
+    expect(redResult.score?.operations.filter((operation) => operation.sourceLabel === 'Glitched cash roll')).toHaveLength(2);
+    expect(redResult.score?.operations.filter((operation) => operation.sourceLabel === 'Glitched multiplier roll')).toHaveLength(2);
+    expect(redResult.run.cash).toBe(22);
+    expect(redResult.run.glitchedCashEarned).toBe(15);
+    expect(redResult.run.glitchedCashEventIds).toEqual([redEvent]);
+    expect(redResult.score?.operations.some((operation) => operation.sourceId.includes('red-retrigger') && operation.sourceLabel === 'Glitched Edition')).toBe(true);
+    const duplicate = commitSoloPlayerMove(redResult.run, game, 'd1', 'h5', undefined, redEvent);
+    expect(duplicate).toBeNull();
+    const saved = readSave(serializeSave(createSave(redResult.run, game)));
+    expect(saved.kind).toBe('valid');
+    if (saved.kind === 'valid') {
+      expect(saved.value.run.glitchedCashEarned).toBe(15);
+      expect(saved.value.run.glitchedCashEventIds).toEqual([redEvent]);
+      expect(saved.value.run.cash).toBe(22);
+    }
+  });
+
+  it('does not roll or pay Glitched on a nonchecking move, and records the cash before a once-only cashout', () => {
+    const base = createAnteRun('glitched-no-check');
+    const queenId = 'white:q:d1';
+    const queen = base.army.pieces[queenId];
+    const run = { ...base, cash: 4, army: { ...base.army, pieces: { ...base.army.pieces, [queenId]: { ...queen, editionId: 'glitched' as const } } } };
+    const quiet = commitSoloPlayerMove(run, createGame(), 'e2', 'e4', undefined, 'glitched:quiet');
+    expect(quiet?.score).toBeNull();
+    expect(quiet?.run).toMatchObject({ cash: 4, glitchedCashEarned: 0, glitchedCashEventIds: [] });
+    const suppressedSource = { ...run, encounterIndex: 2, match: 'Boss' as const,
+      boardIds: { a1: 'white:r:a1', h1: 'white:k:h1', e8: 'black:0:back:e8' },
+      army: { ...run.army, pieces: { ...run.army.pieces, 'white:r:a1': { ...run.army.pieces['white:r:a1'], editionId: 'glitched' as const } } },
+      boss: { ...initialBossState('the-stubborn'), stubbornCategory: 'Discovered Check' },
+    };
+    const suppressed = commitSoloPlayerMove(suppressedSource, createGame('4k3/8/8/8/8/8/8/R6K w - - 0 1'), 'a1', 'e1', undefined, 'glitched:suppressed');
+    expect(suppressed?.score).toBeNull();
+    expect(suppressed?.run).toMatchObject({ cash: 4, glitchedCashEarned: 0, glitchedCashEventIds: [] });
+
+    const { result, game: cashoutGame } = (() => {
+      const eventId = 'glitched:cashout';
+      const seed = Array.from({ length: 10000 }, (_, index) => `glitched-cashout:${index}`).find((candidate) => seededValue(`${candidate}:0:${eventId}:${queenId}:1`, 'glitched-cash', 0) < 1 / 25)!;
+      const fixture = applyDevTestCommand(createAnteRun(seed, 'prep'), `modifier glitched ${queenId}`);
+      const start = beginEncounter(fixture.run);
+      const targetQueen = start.army.pieces[queenId];
+      const staged = { ...start, cash: 4, army: { ...start.army, pieces: { ...start.army.pieces, [queenId]: targetQueen } } };
+      const game = createGame();
+      const white = commitSoloPlayerMove(staged, game, 'e2', 'e4', undefined, 'glitched:cashout:e4')!;
+      const reply = game.move('f7', 'f6')!;
+      const black = applyRunMoveIdentity({ ...white.run, turn: 'engine' }, { from: reply.from, to: reply.to, color: 'b', flags: reply.flags })!;
+      const ready = recordEngineOutcome(black, 'live', 'glitched:cashout:f6');
+      const checking = commitSoloPlayerMove(ready, game, 'd1', 'h5', undefined, eventId)!;
+      const atQuota = { ...checking.run, goal: checking.run.score };
+      return { result: recordEngineOutcome({ ...atQuota, turn: 'engine' }, 'live', 'glitched:cashout:engine'), game };
+    })();
+    expect(cashoutGame.history()).toEqual(['e4', 'f6', 'Qh5+']);
+    expect(result.cash).toBe(19);
+    expect(result.cashOutBreakdown).toMatchObject({ prePayoutBankroll: 19, glitchedEditionCashEarned: 15, captureCashEarned: 0 });
+    expect(result.cashOutBreakdown?.total).toBe(result.cashOutBreakdown!.base + result.cashOutBreakdown!.unusedMoves + result.cashOutBreakdown!.interest + result.cashOutBreakdown!.cashoutVoucherBonus + result.cashOutBreakdown!.pawnBrokerBonus + result.cashOutBreakdown!.dividendBonus + result.cashOutBreakdown!.bossBonus + result.cashOutBreakdown!.goldEditionBonus + result.cashOutBreakdown!.goldHeadBonus);
+    expect(continueCashOut(result).cash).toBe(19 + result.cashOutBreakdown!.total);
   });
 
   it('scores a direct checking move and a capture check exactly once', () => {

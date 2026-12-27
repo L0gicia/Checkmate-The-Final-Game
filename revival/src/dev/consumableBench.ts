@@ -73,7 +73,7 @@ function renderPreviewBoard(run: AnteRun): HTMLElement {
       const symbol = document.createElement('span'); symbol.className = 'piece-glyph'; symbol.textContent = glyphs[piece.color + piece.type]; visual.append(symbol);
       const owned = pieceId ? run.army.pieces[pieceId] : undefined;
       const marks: Array<[string,string,string]> = [];
-      if (owned?.editionId) marks.push(['edition-marker', owned.editionId === 'tempered' ? 'T' : owned.editionId === 'glass' ? 'G' : owned.editionId === 'plastic' ? 'P' : owned.editionId === 'ancient' ? 'A' : owned.editionId === 'gold' ? 'Au' : 'M', `${owned.editionId} edition`]);
+      if (owned?.editionId) marks.push(['edition-marker', owned.editionId === 'tempered' ? 'T' : owned.editionId === 'glass' ? 'G' : owned.editionId === 'plastic' ? 'P' : owned.editionId === 'ancient' ? 'A' : owned.editionId === 'gold' ? 'Au' : owned.editionId === 'glitched' ? 'Gl' : 'M', `${owned.editionId} edition`]);
       if (owned?.headId) marks.push(['head-marker', owned.headId === 'gold' ? 'Au' : owned.headId === 'blue' ? 'B' : owned.headId === 'purple' ? 'Pu' : 'R', `${owned.headId} Head`]);
       if (owned?.auraId) marks.push(['aura-marker', owned.auraId === 'laminated' ? 'L' : owned.auraId === 'rainbow' ? 'R' : 'N', `${owned.auraId} aura`]);
       for (const [kind, text, title] of marks) { const marker = document.createElement('span'); marker.className = `piece-marker ${kind}`; marker.textContent = text; marker.title = title; marker.setAttribute('aria-hidden', 'true'); visual.append(marker); }

@@ -3,7 +3,7 @@ import type { CheckTag } from './classifyCheck';
 import type { PieceSymbol, Square } from 'chess.js';
 import { seededValue } from './seeded';
 
-export type PieceEditionId = 'tempered' | 'glass' | 'plastic' | 'ancient' | 'magnetic' | 'metal' | 'gold';
+export type PieceEditionId = 'tempered' | 'glass' | 'plastic' | 'ancient' | 'magnetic' | 'metal' | 'gold' | 'glitched';
 export type PieceAuraId = 'natural' | 'laminated' | 'rainbow';
 export type PieceHeadId = 'purple' | 'red' | 'blue' | 'gold';
 export type MasterCardRarity = 'common' | 'uncommon' | 'rare' | 'legendary' | 'unresolved';
@@ -113,7 +113,7 @@ export interface ScoreCardSource { readonly id: string; readonly cardId: MasterC
 export interface TraceOperation {
   readonly sequence: number;
   readonly phase: 'category' | 'piece' | 'in-hand' | 'master-card' | 'whole-check' | 'final';
-  readonly kind: 'add-chips' | 'multiply-chips' | 'add-multiplier' | 'multiply-multiplier' | 'round-points' | 'double-points' | 'glass-activation';
+  readonly kind: 'add-chips' | 'multiply-chips' | 'add-multiplier' | 'multiply-multiplier' | 'round-points' | 'double-points' | 'glass-activation' | 'random-roll' | 'cash-award';
   readonly sourceId: string;
   readonly sourceLabel: string;
   readonly targetId?: string;
@@ -122,6 +122,7 @@ export interface TraceOperation {
   readonly beforeMultiplier: number;
   readonly afterMultiplier: number;
   readonly note: string;
+  readonly cashDelta?: number;
 }
 export interface ScoreEngineResult {
   readonly category: string;
@@ -175,6 +176,7 @@ export const PIECE_EDITIONS = {
   magnetic: { label: 'Magnetic', multiplierBonus: 3 },
   metal: { label: 'Metal', multiplier: 2 },
   gold: { label: 'Gold', winCashBonus: 3 },
+  glitched: { label: 'Glitched', cashChance: 1 / 25, cashAmount: 15, multiplierChance: 1 / 25, multiplierBonus: 30, addedPurchaseValue: 5 },
 } as const;
 export const PIECE_AURAS = {
   natural: { label: 'Natural', chips: 25 },
@@ -349,6 +351,7 @@ export interface ScoreEngineInput {
   readonly promotedPieceIds?: readonly string[] | null;
   readonly currentPromotionPieceId?: string;
   readonly laskerActivationContext?: { readonly seed: string; readonly transactionKey: string };
+  readonly editionActivationContext?: { readonly seed: string; readonly transactionKey: string };
   readonly priorScoredCheckPieceType?: PieceSymbol | null;
   readonly houYifanSwitchCount?: number | null;
   readonly ordinaryQuietWhiteMoves?: number | null;
@@ -372,6 +375,10 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     if (kind === 'add-multiplier') mult = checkedInt(mult + multDelta, 'Multiplier', MAX_MULT);
     if (kind === 'multiply-multiplier') mult = checkedInt(Math.round(mult * multDelta / FACTOR_SCALE), 'Multiplier', MAX_MULT);
     ops.push(Object.freeze({ sequence: ops.length + 1, phase, kind, sourceId, sourceLabel, ...(targetId ? { targetId } : {}), beforeChips, afterChips: chips, beforeMultiplier: beforeMultiplier / MULT_SCALE, afterMultiplier: mult / MULT_SCALE, note }));
+  };
+  const traceRoll = (sourceId: string, sourceLabel: string, targetId: string, note: string, cashDelta?: number) => {
+    ops.push(Object.freeze({ sequence: ops.length + 1, phase: 'piece' as const, kind: cashDelta === undefined ? 'random-roll' as const : 'cash-award' as const, sourceId, sourceLabel, targetId,
+      beforeChips: chips, afterChips: chips, beforeMultiplier: mult / MULT_SCALE, afterMultiplier: mult / MULT_SCALE, note, ...(cashDelta !== undefined ? { cashDelta } : {}) }));
   };
   // Category base then every Chessvolution level increment is a discrete trace step.
   add('category', 'add-chips', `category:${category.name}`, category.name, `category:${category.name}`, category.baseChips, 0, 'Category base chips');
@@ -430,6 +437,16 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
       if (p.editionId === 'plastic') add('piece', 'add-chips', source(`edition:${id}`), 'Plastic edition', id, PIECE_EDITIONS.plastic.chips, 0, note('Edition chips'));
       if (p.editionId === 'magnetic') add('piece', 'add-multiplier', source(`edition:${id}`), 'Magnetic edition', id, 0, PIECE_EDITIONS.magnetic.multiplierBonus * MULT_SCALE, note('Edition multiplier bonus'));
       if (p.editionId === 'ancient') add('piece', 'multiply-chips', source(`edition:${id}`), 'Ancient edition', id, factor(PIECE_EDITIONS.ancient.chipsMultiplier, 'Edition chip factor'), 0, note('Edition multiplies this activation’s chips'));
+      if (p.editionId === 'glitched' && input.editionActivationContext) {
+        const activationIndex = retrigger ? 2 : 1;
+        const transactionSeed = `${input.editionActivationContext.seed}:${input.editionActivationContext.transactionKey}:${id}:${activationIndex}`;
+        const cashSucceeded = seededValue(transactionSeed, 'glitched-cash', 0) < PIECE_EDITIONS.glitched.cashChance;
+        const multiplierSucceeded = seededValue(transactionSeed, 'glitched-multiplier', 0) < PIECE_EDITIONS.glitched.multiplierChance;
+        traceRoll(source(`edition:${id}:glitched-cash`), 'Glitched cash roll', id, `Independent 1-in-25 cash roll ${cashSucceeded ? 'succeeded' : 'did not trigger'} on activation ${activationIndex}.`);
+        if (cashSucceeded) traceRoll(source(`edition:${id}:glitched-cash-award`), 'Glitched cash award', id, `+$${PIECE_EDITIONS.glitched.cashAmount} cash, attributed to this scored activation.`, PIECE_EDITIONS.glitched.cashAmount);
+        traceRoll(source(`edition:${id}:glitched-multiplier`), 'Glitched multiplier roll', id, `Independent 1-in-25 multiplier roll ${multiplierSucceeded ? 'succeeded' : 'did not trigger'} on activation ${activationIndex}.`);
+        if (multiplierSucceeded) add('piece', 'add-multiplier', source(`edition:${id}:glitched-multiplier`), 'Glitched Edition', id, 0, PIECE_EDITIONS.glitched.multiplierBonus * MULT_SCALE, note('Independent 1-in-25 roll added +30 multiplier'));
+      }
       if (p.editionId === 'glass' || p.editionId === 'ancient') {
         const activationIndex = glassResult?.activationIndex ?? (retrigger ? 2 : 1);
         if (p.editionId === 'glass') add('piece', 'multiply-multiplier', source(`edition:${id}`), 'Glass edition', id, 0, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), note('Edition multiplies the current multiplier'));

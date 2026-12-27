@@ -51,6 +51,7 @@ describe('Field Guide registry parity', () => {
     expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: The Princess')).toBe(true);
     expect(entries.find((entry) => entry.name === 'Cards of Chess: Sacrifice!')).toMatchObject({ status: 'live', effect: expect.stringContaining('Purple Head') });
     expect(entries.find((entry) => entry.name === 'Cards of Chess: Talent')).toMatchObject({ status: 'live', effect: expect.stringContaining('Blue Head') });
+    expect(entries.find((entry) => entry.id === 'edition-glitched')).toMatchObject({ status: 'wired, not offered', effect: expect.stringContaining('independently rolls 1-in-25'), risk: expect.stringContaining('tracked separately from capture income') });
     expect(CONSUMABLE_DEFINITIONS['Cards of Chess: Sacrifice!'].effect).toContain('Purple Head');
     expect(CONSUMABLE_DEFINITIONS['Cards of Chess: Deja Vu'].effect).toContain('Red Head');
     expect(entries.find((entry) => entry.name === 'Chaturanga: Laminated Polish')?.effect).toContain('Laminated aura');

@@ -87,7 +87,7 @@ function masterCardShopOffer(cardId: MasterCardId): ShopOffer {
 }
 const MASTER_CARD_SHOP_OFFERS: readonly ShopOffer[] = MASTER_CARD_IDS.map(masterCardShopOffer);
 
-export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; pawnBrokerBonus: number; dividendBonus: number; bossBonus: number; goldEditionBonus: number; goldHeadBonus: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
+export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; pawnBrokerBonus: number; dividendBonus: number; bossBonus: number; goldEditionBonus: number; goldHeadBonus: number; glitchedEditionCashEarned: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
 export interface AnteRun {
   ante: number;
   seed: string;
@@ -126,6 +126,8 @@ export interface AnteRun {
   cash: number;
   /** Capture income credited at capture time. Null means a legacy save did not track it separately. */
   captureCashEarned: number | null;
+  glitchedCashEarned: number;
+  glitchedCashEventIds: string[];
   /** Check Tax income credited at score commit; cumulative and already held in cash. */
   checkTaxEarned: number;
   /** Stable player event IDs already paid by Check Tax, independent of the bounded general event cache. */
@@ -404,7 +406,7 @@ export type PrimaryCategorySelector = (categories: readonly CheckCategory[]) => 
 export const highestUnupgradedBaseProduct: PrimaryCategorySelector = (categories) => [...categories].sort((a, b) => CHECK_CATEGORIES.indexOf(b) - CHECK_CATEGORIES.indexOf(a))[0];
 export const overlapPolicyDescription = 'Default, configurable policy: overlapping tags select the category with the highest level-1 (unupgraded) base chips × multiplier; only after selection does its purchased level apply. Cross Check is a tag; an en-passant Cross Check keeps both tags and En Passant wins the default product comparison.';
 
-export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean; editionId?: 'glass' | 'ancient' }[], whiteMoveNumber?: number, checkingMoveNumber?: number, preMoveCash?: number, preMoveConsumableCount?: number, previousCheckingWhiteMoveNumber?: number | null, whiteCheckHistoryComplete = false, checksLeft?: number, bossEncounter = false, encounterStartWhitePieceCount?: number, eventState?: { castledEarlier: boolean | null; promotedWhitePieceIds: readonly string[] | null; priorScoredCheckPieceType?: import('chess.js').PieceSymbol | null; houYifanSwitchCount?: number | null; ordinaryQuietWhiteMoves?: number | null; priorWhitePieceLosses?: number | null; undevelopedBlackPieceCount?: number | null }, laskerActivationContext?: { readonly seed: string; readonly transactionKey: string }): CheckScoreBreakdown | null {
+export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean; editionId?: 'glass' | 'ancient' }[], whiteMoveNumber?: number, checkingMoveNumber?: number, preMoveCash?: number, preMoveConsumableCount?: number, previousCheckingWhiteMoveNumber?: number | null, whiteCheckHistoryComplete = false, checksLeft?: number, bossEncounter = false, encounterStartWhitePieceCount?: number, eventState?: { castledEarlier: boolean | null; promotedWhitePieceIds: readonly string[] | null; priorScoredCheckPieceType?: import('chess.js').PieceSymbol | null; houYifanSwitchCount?: number | null; ordinaryQuietWhiteMoves?: number | null; priorWhitePieceLosses?: number | null; undevelopedBlackPieceCount?: number | null }, laskerActivationContext?: { readonly seed: string; readonly transactionKey: string }, editionActivationContext?: { readonly seed: string; readonly transactionKey: string }): CheckScoreBreakdown | null {
   const classified = classifyCheckMove(beforeFen, move);
   if (classified.status !== 'check') return null;
   const categories = classified.tags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoryForTag[tag])).filter((category): category is CheckCategory => !!category);
@@ -477,11 +479,11 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
     promotionMove: classified.move.flags.includes('p'), promotedPieceIds: eventState?.promotedWhitePieceIds ?? null, priorScoredCheckPieceType: eventState?.priorScoredCheckPieceType, houYifanSwitchCount: eventState?.houYifanSwitchCount, ordinaryQuietWhiteMoves: eventState?.ordinaryQuietWhiteMoves, priorWhitePieceLosses: eventState?.priorWhitePieceLosses, undevelopedBlackPieceCount: eventState?.undevelopedBlackPieceCount,
     currentPromotionPieceId: classified.move.flags.includes('p') ? movingId : undefined,
     ...(preMoveCash !== undefined ? { preMoveCash } : {}), ...(preMoveConsumableCount !== undefined ? { preMoveConsumableCount } : {}),
-    ...(glassActivations !== undefined ? { glassActivations } : {}), ...(encounterStartWhitePieceCount !== undefined ? { encounterStartWhitePieceCount } : {}), ...(laskerActivationContext ? { laskerActivationContext } : {}) });
+    ...(glassActivations !== undefined ? { glassActivations } : {}), ...(encounterStartWhitePieceCount !== undefined ? { encounterStartWhitePieceCount } : {}), ...(laskerActivationContext ? { laskerActivationContext } : {}), ...(editionActivationContext ? { editionActivationContext } : {}) });
 }
 
 /** Score a legal check with only the currently revealed Boss's approved policy. */
-export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean; editionId?: 'glass' | 'ancient' }[], scoreBoardIds: Readonly<Record<string, string>> = run.boardIds): CheckScoreBreakdown | null {
+export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean; editionId?: 'glass' | 'ancient' }[], scoreBoardIds: Readonly<Record<string, string>> = run.boardIds, transactionKey?: string): CheckScoreBreakdown | null {
   const boss = !run.bossModifiersSuppressed && run.encounterIndex % 3 === 2 ? run.boss : null;
   const definition = boss && bossById(boss.id);
   const selectCategory: PrimaryCategorySelector = (categories) => {
@@ -517,7 +519,8 @@ export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { 
     run.army, scoreBoardIds, cards, selectCategory, glassActivations, currentWhiteMoveNumber, currentCheckingMoveNumber, run.cash, run.consumables.length,
     run.lastCheckingWhiteMoveNumber, run.whiteCheckHistoryComplete, run.checksLeft, run.encounterIndex % 3 === 2, encounterStartWhitePieceCount,
     { castledEarlier: run.castledThisEncounter, promotedWhitePieceIds: run.promotedWhitePieceIds, priorScoredCheckPieceType: run.lastScoredCheckPieceType, houYifanSwitchCount: run.houYifanSwitchCount, ordinaryQuietWhiteMoves: run.ordinaryQuietWhiteMovesThisEncounter, priorWhitePieceLosses: run.whitePieceLossesThisEncounter, undevelopedBlackPieceCount },
-    { seed: run.seed, transactionKey: `${run.encounterIndex}:${run.movesLeft}:${beforeFen}:${move.from}${move.to}${move.promotion ?? '-'}` });
+    { seed: run.seed, transactionKey: `${run.encounterIndex}:${run.movesLeft}:${beforeFen}:${move.from}${move.to}${move.promotion ?? '-'}` },
+    transactionKey ? { seed: run.seed, transactionKey: `${run.encounterIndex}:${transactionKey}` } : undefined);
 }
 
 function shuffleBossMasterCards(seed: string, counters: AnteRun['randomCounters'], cards: readonly MasterCardInstance[]) {
@@ -612,7 +615,7 @@ export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 
   if ('reason' in start) throw new Error(start.reason);
   const runSeed = seed ?? globalThis.crypto.randomUUID();
   return { ante: 1, seed: runSeed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
-    lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
+    lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], lastUsedConsumable: null, heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossModifiersSuppressed: false,
     message: 'Opening Match · Your Friend. Review the quota and opponent tier, then begin.' };
@@ -704,7 +707,7 @@ function resolveDraw(run: AnteRun, eventId: string): AnteRun {
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
   const packed = withPackAliases(run, packs.slots, null);
   const drawResult = { ...packed, randomCounters: packs.randomCounters, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
-    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, prePayoutBankroll: run.cash, captureCashEarned: run.captureCashEarned, total: 0 }, cashOutCollected: false,
+    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, glitchedEditionCashEarned: run.glitchedCashEarned, prePayoutBankroll: run.cash, captureCashEarned: run.captureCashEarned, total: 0 }, cashOutCollected: false,
     offers: [], rerolls: 0, purchasedThisShop: [] };
   const next = run.processedEventIds.includes(eventId) ? drawResult : withEvent(drawResult, eventId);
   return { ...next, message: 'Draw. Capture cash is retained; no match-end reward is paid.' };
@@ -738,7 +741,10 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
   if (score) categoryPlayCounts[score.category] = (categoryPlayCounts[score.category] ?? 0) + 1;
   const checkTax = score && hasActiveMasterCard(scoringRun, 'check-tax') && !scoringRun.checkTaxEventIds.includes(eventId) ? 1 : 0;
   const captureRebate = capturedBlackPawn && hasActiveMasterCard(scoringRun, 'capture-rebate') && scoringRun.captureRebateEarned < 5 && !scoringRun.captureRebateEventIds.includes(eventId) ? 1 : 0;
-  let next = withEvent({ ...scoringRun, boss, randomCounters, categoryPlayCounts, castledThisEncounter: tactic === 'castle' ? true : scoringRun.castledThisEncounter, cash: scoringRun.cash + captureValue + checkTax + captureRebate,
+  const glitchedCash = score?.operations.reduce((sum, operation) => sum + (operation.kind === 'cash-award' ? operation.cashDelta ?? 0 : 0), 0) ?? 0;
+  const glitchedCashEventIds = glitchedCash > 0 ? [...scoringRun.glitchedCashEventIds, eventId].slice(-128) : scoringRun.glitchedCashEventIds;
+  let next = withEvent({ ...scoringRun, boss, randomCounters, categoryPlayCounts, castledThisEncounter: tactic === 'castle' ? true : scoringRun.castledThisEncounter, cash: scoringRun.cash + captureValue + checkTax + captureRebate + glitchedCash,
+    glitchedCashEarned: scoringRun.glitchedCashEarned + glitchedCash, glitchedCashEventIds,
     checkTaxEarned: scoringRun.checkTaxEarned + checkTax, checkTaxEventIds: checkTax ? [...scoringRun.checkTaxEventIds, eventId] : scoringRun.checkTaxEventIds,
     captureRebateEarned: scoringRun.captureRebateEarned + captureRebate, captureRebateEventIds: captureRebate ? [...scoringRun.captureRebateEventIds, eventId] : scoringRun.captureRebateEventIds,
     captureCashEarned: scoringRun.captureCashEarned === null ? null : scoringRun.captureCashEarned + captureValue,
@@ -798,7 +804,7 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
   const liveWhitePieces = [...new Set(Object.values(run.boardIds))].map((id) => run.army.pieces[id]).filter((piece) => piece?.status === 'deployed');
   const goldEditionBonus = liveWhitePieces.filter((piece) => piece.editionId === 'gold').length * 3;
   const goldHeadBonus = liveWhitePieces.filter((piece) => piece.headId === 'gold').length * 3;
-  return { base, unusedMoves, interest, cashoutVoucherBonus, pawnBrokerBonus, dividendBonus, bossBonus, goldEditionBonus, goldHeadBonus, prePayoutBankroll, captureCashEarned: run.captureCashEarned, total: base + unusedMoves + interest + cashoutVoucherBonus + pawnBrokerBonus + dividendBonus + bossBonus + goldEditionBonus + goldHeadBonus };
+  return { base, unusedMoves, interest, cashoutVoucherBonus, pawnBrokerBonus, dividendBonus, bossBonus, goldEditionBonus, goldHeadBonus, glitchedEditionCashEarned: run.glitchedCashEarned, prePayoutBankroll, captureCashEarned: run.captureCashEarned, total: base + unusedMoves + interest + cashoutVoucherBonus + pawnBrokerBonus + dividendBonus + bossBonus + goldEditionBonus + goldHeadBonus };
 }
 function hasActiveMasterCard(run: AnteRun, cardId: MasterCardId): boolean {
   const card = run.masterCards.find((instance) => instance.cardId === cardId);
@@ -1386,7 +1392,7 @@ export function leaveShop(run: AnteRun): AnteRun {
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
   return { ...run, boss, bossModifiersSuppressed: false, bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
-    captureCashEarned: 0, captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
+    captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points · ${moveAllowance} White moves · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }
 

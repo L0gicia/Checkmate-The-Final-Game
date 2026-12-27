@@ -125,9 +125,14 @@ describe('development-only full-game test controls', () => {
     const magnetic = applyDevTestCommand(base, 'modifier magnetic white:r:a1');
     expect(magnetic.run.army.pieces['white:r:a1'].editionId).toBe('magnetic');
     expect(magnetic.output).toContain('no acquisition or charge');
+    const glitched = applyDevTestCommand(base, 'modifier glitched white:r:a1');
+    expect(glitched.run.army.pieces['white:r:a1'].editionId).toBe('glitched');
+    expect(glitched.run.cash).toBe(base.cash);
+    expect(glitched.output).toContain('no acquisition or charge');
     const rainbow = applyDevTestCommand(base, 'modifier rainbow white:r:a1');
     expect(rainbow.run.army.pieces['white:r:a1'].auraId).toBe('rainbow');
     expect(parseDevTestCommand('modifier magnetic white:r:a1')).toEqual({ kind: 'modifier', modifier: 'magnetic', pieceId: 'white:r:a1' });
+    expect(parseDevTestCommand('modifier glitched white:r:a1')).toEqual({ kind: 'modifier', modifier: 'glitched', pieceId: 'white:r:a1' });
     for (const input of ['apply "Chaturanga: Laminated Polish" white:r:a1', 'apply "Cards of Chess: Deja Vu" white:k:e1', 'apply "Cards of Chess: Deja Vu" missing:n:b1', 'apply "Cards of Chess: The Queen" white:n:b1']) {
       const rejected = applyDevTestCommand(base, input);
       expect(rejected.run).toBe(base);

@@ -29,6 +29,7 @@ describe('persistent individual army and chess identity', () => {
     expect(currentPurchaseValue({ ...rook, editionId: 'magnetic' })).toBe(9);
     expect(currentPurchaseValue({ ...rook, editionId: 'metal' })).toBe(9);
     expect(currentPurchaseValue({ ...rook, editionId: 'gold' })).toBe(8);
+    expect(currentPurchaseValue({ ...rook, editionId: 'glitched' })).toBe(10);
     expect(currentPurchaseValue({ ...rook, headId: 'gold' })).toBe(9);
     expect(currentPurchaseValue({ ...rook, headId: 'purple' })).toBe(8);
     expect(currentPurchaseValue({ ...rook, headId: 'blue' as const })).toBe(8);

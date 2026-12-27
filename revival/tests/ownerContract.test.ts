@@ -469,7 +469,7 @@ describe('approved lineup and Glass contract', () => {
     const move = game.move({ from: 'h8', to: 'h1' });
     const capture = applyMoveIdentity(glassArmy, activeBoardIds(glassArmy, 0), move!);
     const cashout = { ...createAnteRun('glass-choice-block', 'prep'), phase: 'cashout' as const, army: capture!.army,
-      cashOutBreakdown: { base: 5, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, prePayoutBankroll: 0, captureCashEarned: 0, total: 5 } };
+      cashOutBreakdown: { base: 5, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, glitchedEditionCashEarned: 0, prePayoutBankroll: 0, captureCashEarned: 0, total: 5 } };
     expect(cashout.cash).toBe(0);
     expect(cashout.army.capturedIds).toContain(id);
     const continued = continueCashOut(cashout);

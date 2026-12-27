@@ -85,7 +85,7 @@ function appendPieceVisual(button: HTMLElement, glyph: string, pieceId?: string)
   const piece = pieceId ? run.army.pieces[pieceId] : undefined;
   if (piece) {
     const markers: Array<[string, string, string]> = [];
-    if (piece.editionId) markers.push(['piece-marker edition-marker', piece.editionId === 'tempered' ? 'T' : piece.editionId === 'glass' ? 'G' : piece.editionId === 'plastic' ? 'P' : piece.editionId === 'ancient' ? 'A' : piece.editionId === 'gold' ? 'Au' : 'M', `${PIECE_EDITIONS[piece.editionId].label} edition`]);
+    if (piece.editionId) markers.push(['piece-marker edition-marker', piece.editionId === 'tempered' ? 'T' : piece.editionId === 'glass' ? 'G' : piece.editionId === 'plastic' ? 'P' : piece.editionId === 'ancient' ? 'A' : piece.editionId === 'gold' ? 'Au' : piece.editionId === 'glitched' ? 'Gl' : 'M', `${PIECE_EDITIONS[piece.editionId].label} edition`]);
     if (piece.headId) markers.push(['piece-marker head-marker', piece.headId === 'gold' ? 'Au' : piece.headId === 'blue' ? 'B' : piece.headId === 'purple' ? 'Pu' : 'R', `${PIECE_HEADS[piece.headId].label} Head`]);
     if (piece.auraId) markers.push(['piece-marker aura-marker', piece.auraId === 'laminated' ? 'L' : piece.auraId === 'rainbow' ? 'R' : 'N', `${PIECE_AURAS[piece.auraId].label} aura`]);
     for (const [className, label, title] of markers) { const marker = document.createElement('span'); marker.className = className; marker.textContent = label; marker.title = title; marker.setAttribute('aria-hidden', 'true'); visual.append(marker); }
@@ -588,7 +588,7 @@ function prepPieceDetails(id: string): string {
   if (!piece) return 'Piece no longer exists in this saved roster.';
   const modifiers = [
     ...piece.modifierIds.map((modifier) => modifier === 'tempered' ? `${PIECE_EDITIONS.tempered.label}: +${PIECE_EDITIONS.tempered.chips} checker chips` : modifier),
-    ...(piece.editionId ? [(() => { const edition = PIECE_EDITIONS[piece.editionId!]; return `${edition.label}: ${'chips' in edition ? `+${edition.chips} checker chips` : 'chipsMultiplier' in edition ? `×${edition.chipsMultiplier} piece chips` : 'multiplierBonus' in edition ? `+${edition.multiplierBonus} multiplier` : 'winCashBonus' in edition ? `+$${edition.winCashBonus} at genuine encounter win if live` : `×${edition.multiplier} multiplier`}`; })()] : []),
+    ...(piece.editionId ? [(() => { const edition = PIECE_EDITIONS[piece.editionId!]; return `${edition.label}: ${piece.editionId === 'glitched' ? 'independent 1-in-25 rolls for +$15 and +30 multiplier on each scored activation' : 'chips' in edition ? `+${edition.chips} checker chips` : 'chipsMultiplier' in edition ? `×${edition.chipsMultiplier} piece chips` : 'multiplierBonus' in edition ? `+${edition.multiplierBonus} multiplier` : 'winCashBonus' in edition ? `+$${edition.winCashBonus} at genuine encounter win if live` : `×${edition.multiplier} multiplier`}`; })()] : []),
     ...(piece.auraId ? [(() => { const aura = PIECE_AURAS[piece.auraId!]; return `${aura.label}: ${'chips' in aura ? `+${aura.chips} checker chips` : 'multiplierBonus' in aura ? `+${aura.multiplierBonus} multiplier` : `×${aura.multiplier} multiplier`}`; })()] : []),
     ...(piece.headId ? [piece.headId === 'gold' ? 'Gold Head: +$3 at genuine encounter win if live' : piece.headId === 'purple' ? 'Purple Head: one random Chaturanga card on actual Black capture' : piece.headId === 'blue' ? 'Blue Head: one random visible Chessvolution card at genuine win if live' : 'Red Head: repeats a qualifying score effect'] : []),
   ];
@@ -738,6 +738,7 @@ function renderRunTransition(screen: HTMLElement) {
       ['Provisional base payout (amount unresolved)', `$${total.base}`],
       [`Provisional unused-move payout (rule unresolved; ${run.movesLeft} moves left)`, `+$${total.unusedMoves}`],
       [`Capture income already earned (included in held cash; ${total.captureCashEarned === null ? 'legacy amount untracked' : `$${total.captureCashEarned}`})`, 'already held'],
+      ...(total.glitchedEditionCashEarned ? [['Glitched Edition · earned on scored checks (included in held cash)' as string, `+$${total.glitchedEditionCashEarned} already held`] as [string, string]] : []),
       [`Interest on pre-payout held cash ($${total.prePayoutBankroll}; $1 per full $${INTEREST_CASH_STEP}, capped at $${INTEREST_CAP})`, `+$${total.interest}`],
       ...(total.cashoutVoucherBonus ? [['Match Purse · one-use voucher' as string, `+$${total.cashoutVoucherBonus}`] as [string, string]] : []),
       ...(total.pawnBrokerBonus ? [['Purse · encounter win' as string, `+$${total.pawnBrokerBonus}`] as [string, string]] : []),

@@ -125,6 +125,10 @@ Metal applies ×2 once per distinct surviving live White Metal piece in a whole-
 
 Magnetic adds +3 multiplier per participating activation and Rainbow multiplies the activation multiplier by ×1.5 in the existing Aura phase. Both are available to the development fixture and Field Guide but remain gated from ordinary acquisition. The source modifier index assigns Magnetic index 5 and Glitched index 6, while `Consumables.cs`'s final index-6 mapping names Magnetic; this mismatch is unresolved and no acquisition rule was inferred. Existing purchase-value logic reflects source add-ons of +$3 for Ancient and +$4 for Magnetic/Rainbow, without changing base prices. Double Stamp repeats Natural or Laminated only; Rainbow neither receives a repeat nor consumes first-eligible-use state.
 
+### Glitched Edition transaction checkpoint
+
+Original `Modifiers.cs:17–24,46–55` independently rolls 1-in-25 for +$15 and 1-in-25 for +30 additive multiplier on each eligible White checker activation. The revival uses separate deterministic roll domains keyed by the committed move transaction, encounter, stable piece ID, and activation number; a surviving Red Head retrigger receives a second independent pair. The score preview is pure, and only the committed scored-check transaction applies an earned $15 to cash. Each roll is traced, cash is kept separate from capture income, and the earned line is visible in cashout without being paid twice. Nonchecks and suppressed checks do not roll. Glitched adds +$5 to source piece purchase value. The Gambler/Magnetic source index conflict remains unresolved, so Glitched is dev-verifiable and documented but not in ordinary acquisition or pack pools.
+
 ## Tickets, packs, shop eligibility, and payouts
 
 ### Tickets

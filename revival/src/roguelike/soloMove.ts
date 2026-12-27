@@ -31,7 +31,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
   try {
     const identityRun = applyRunMoveIdentity(run, { from: move.from, to: move.to, color: 'w', flags: move.flags });
     if (!identityRun) { rollback(); return null; }
-    const initialScore = gaveCheck ? scorePlayerCheckForRun(identityRun, beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }) : null;
+    const initialScore = gaveCheck ? scorePlayerCheckForRun(identityRun, beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, undefined, identityRun.boardIds, eventId) : null;
     let score = initialScore;
     let committedRun = identityRun;
     if (move.flags.includes('p')) {
@@ -87,7 +87,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
       if (glassShatteredIds.length && insurance && committedRun.shatterInsurancePaidEncounterIndex !== committedRun.encounterIndex) {
         committedRun = { ...committedRun, cash: committedRun.cash + 3, shatterInsurancePaidEncounterIndex: committedRun.encounterIndex };
       }
-      score = scorePlayerCheckForRun(run, beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, activations, identityRun.boardIds);
+      score = scorePlayerCheckForRun(run, beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, activations, identityRun.boardIds, eventId);
     }
     const outcomeBoard = committedRun.glassShatterMutations.length !== run.glassShatterMutations.length ? new Chess(game.fen()) : null;
     const gameOutcome = deliveredOutcome === 'checkmate' ? 'checkmate' as const : deliveredOutcome === 'draw' ? 'draw' as const : outcomeBoard ? (outcomeBoard.isCheckmate() ? 'checkmate' as const : outcomeBoard.isStalemate() ? 'stalemate' as const : outcomeBoard.isDraw() ? 'draw' as const : null) : game.outcome();
