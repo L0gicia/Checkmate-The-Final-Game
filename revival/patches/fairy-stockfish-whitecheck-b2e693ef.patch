@@ -1,0 +1,91 @@
+--- a/src/variant.h
++++ b/src/variant.h
+@@ -150,0 +151 @@
++  bool checkCountingWhiteOnly = false;
+--- a/src/position.h
++++ b/src/position.h
+@@ -216,0 +217 @@
++  bool check_counting_for(Color c) const;
+@@ -1089,0 +1091,5 @@
++inline bool Position::check_counting_for(Color c) const {
++  assert(var != nullptr);
++  return var->checkCounting && (!var->checkCountingWhiteOnly || c == WHITE);
++}
++
+--- a/src/position.cpp
++++ b/src/position.cpp
+@@ -476 +476,2 @@
+-          st->checksRemaining[BLACK] = CheckCount(std::max(token - '0', 0));
++          st->checksRemaining[BLACK] = check_counting_for(BLACK)
++              ? CheckCount(std::max(token - '0', 0)) : CHECKS_0;
+@@ -482 +483 @@
+-          st->checksRemaining[BLACK] = CheckCount(1);
++          st->checksRemaining[BLACK] = check_counting_for(BLACK) ? CheckCount(1) : CHECKS_0;
+@@ -539 +540,2 @@
+-          st->checksRemaining[BLACK] = CheckCount(std::max(3 - (token - '0'), 0));
++          st->checksRemaining[BLACK] = check_counting_for(BLACK)
++              ? CheckCount(std::max(3 - (token - '0'), 0)) : CHECKS_0;
+@@ -1596 +1598 @@
+-  if (check_counting() && givesCheck)
++  if (check_counting_for(us) && givesCheck)
+@@ -2478 +2480 @@
+-  if (check_counting() && color_of(moved_piece(m)) == sideToMove && gives_check(m))
++  if (check_counting_for(color_of(moved_piece(m))) && color_of(moved_piece(m)) == sideToMove && gives_check(m))
+@@ -2841 +2843,4 @@
+-  if (check_counting() && checks_remaining(~sideToMove) == 0)
++  if (check_counting()
++      && (check_counting_for(WHITE) && check_counting_for(BLACK)
++              ? checks_remaining(~sideToMove) == 0
++              : sideToMove == BLACK && checks_remaining(WHITE) == 0))
+--- a/src/variant.cpp
++++ b/src/variant.cpp
+@@ -620,0 +621,8 @@
++        return v;
++    }
++    // White wins after n checks; Black checks remain orthodox and uncounted.
++    Variant* whitecheck_variant() {
++        Variant* v = chess_variant_base()->init();
++        v->startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 4+0 0 1";
++        v->checkCounting = true;
++        v->checkCountingWhiteOnly = true;
+@@ -1899,0 +1908 @@
++    add("whitecheck", whitecheck_variant());
+--- a/src/evaluate.cpp
++++ b/src/evaluate.cpp
+@@ -703 +703 @@
+-    if (!pos.check_counting() || pos.checks_remaining(Them) > 1)
++    if (!pos.check_counting_for(Them) || pos.checks_remaining(Them) > 1)
+@@ -787 +787 @@
+-    if (pos.check_counting())
++    if (pos.check_counting_for(Them))
+@@ -805,2 +805,2 @@
+-                 + 183 * popcount(kingRing[Us] & (weak | ~pos.board_bb(Us, KING))) * (1 + pos.captures_to_hand() + pos.check_counting())
+-                 + 148 * popcount(unsafeChecks) * (1 + pos.check_counting())
++                 + 183 * popcount(kingRing[Us] & (weak | ~pos.board_bb(Us, KING))) * (1 + pos.captures_to_hand() + pos.check_counting_for(Them))
++                 + 148 * popcount(unsafeChecks) * (1 + pos.check_counting_for(Them))
+@@ -808 +808 @@
+-                 +  69 * kingAttacksCount[Them] * (2 + 8 * pos.check_counting() + pos.captures_to_hand()) / 2
++                 +  69 * kingAttacksCount[Them] * (2 + 8 * pos.check_counting_for(Them) + pos.captures_to_hand()) / 2
+@@ -812 +812 @@
+-                       * 2 / (2 + 2 * pos.check_counting() + 2 * pos.two_boards() + 2 * pos.makpong()
++                       * 2 / (2 + 2 * pos.check_counting_for(Them) + 2 * pos.two_boards() + 2 * pos.makpong()
+@@ -828,3 +828,3 @@
+-    score -= FlankAttacks * kingFlankAttack * (1 + 5 * pos.captures_to_hand() + pos.check_counting());
+-
+-    if (pos.check_counting())
++    score -= FlankAttacks * kingFlankAttack * (1 + 5 * pos.captures_to_hand() + pos.check_counting_for(Them));
++
++    if (pos.check_counting_for(Them))
+@@ -1243 +1243 @@
+-    if (pos.check_counting())
++    if (pos.check_counting_for(Us))
+@@ -1643,2 +1643,7 @@
+-             nnue +=  6 * scale / (5 * pos.checks_remaining( us))
+-                    - 6 * scale / (5 * pos.checks_remaining(~us));
++             if (!pos.check_counting_for(BLACK))
++                 nnue += us == WHITE
++                     ? 6 * scale / (5 * std::max<int>(pos.checks_remaining(WHITE), 1))
++                     : -6 * scale / (5 * std::max<int>(pos.checks_remaining(WHITE), 1));
++             else
++                 nnue +=  6 * scale / (5 * pos.checks_remaining( us))
++                        - 6 * scale / (5 * pos.checks_remaining(~us));

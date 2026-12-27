@@ -4,13 +4,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const sourceDir = path.resolve(scriptDir, '../../Fairy-Stockfish-master/src');
-const build = spawnSync('make', ['-C', sourceDir, 'build', 'ARCH=x86-64'], { stdio: 'inherit' });
+const sourceDir = process.env.FAIRY_STOCKFISH_SOURCE_DIR
+  ? path.resolve(process.env.FAIRY_STOCKFISH_SOURCE_DIR)
+  : path.resolve(scriptDir, '../../Fairy-Stockfish-master/src');
+const build = spawnSync('make', ['-C', sourceDir, 'build', 'ARCH=x86-64', 'nnue=no'], { stdio: 'inherit' });
 if (build.status !== 0) throw new Error(`Native Fairy-Stockfish build failed with status ${build.status ?? build.error}.`);
 
+const engineEnv = { ...process.env };
+if (process.env.FAIRY_STOCKFISH_BUILTIN_VARIANT === '1')
+  delete engineEnv.FAIRY_STOCKFISH_VARIANT_PATH;
+else
+  engineEnv.FAIRY_STOCKFISH_VARIANT_PATH = 'variants.ini';
 const child = spawn(path.join(sourceDir, 'stockfish'), [], {
   cwd: sourceDir,
-  env: { ...process.env, FAIRY_STOCKFISH_VARIANT_PATH: 'variants.ini' },
+  env: engineEnv,
   stdio: ['pipe', 'pipe', 'pipe'],
 });
 const lines = [];

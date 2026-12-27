@@ -1,5 +1,11 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Exact-package whitecheck source checkpoint
+
+- Ported the native asymmetric White-only check-count variant onto the exact pinned Fairy-Stockfish source archive without changing the historical native checkout or shipped WASM. The archive SHA-256 is `6fd0f6cbe78b3a245507c51b0fe99bb44a4ac354ea63ce2d9ae8855629cbee4d`; the GPL-3.0 patch is [fairy-stockfish-whitecheck-b2e693ef.patch](patches/fairy-stockfish-whitecheck-b2e693ef.patch), SHA-256 `4d719004a879b8cef37a3f75d451bf5aefeef587a7688299c9d762a6f63c48b2`. It registers a built-in UCI variant and does not require arbitrary external variant-file loading.
+- Reproducibility: `npm run test:asymmetric-package` verifies the archive hash, patches a temporary extraction, builds with the native package Makefile (`ARCH=x86-64 nnue=no`) and runs the UCI contract probe. Verified `n=1/2/4`, White terminal checks, repeated uncounted Black checks, FEN canonicalization, both mate directions, stalemate, repetition, 50-move rule, built-in 3check and orthodox chess. The exact archive remains unchanged and the temporary extraction is removed.
+- Browser WASM remains unbuilt because Emscripten 2.0.26 is unavailable here. No app transport, game/save rule, published runtime, or live browser behavior was changed or enabled.
+
 ## Restored historical score quotas — current bounded stage
 
 - David directed restoration of original point scaling. `Tournament.cs:140–149` `baseptreq` maps source Round1–8 to base point targets `[100,250,750,3000,7500,15000,40000,125000]` because Round0 is index 0 and `Tourneynum` starts at 1. `Game.cs:28–34` is interpreted as intended `1×/1.5×/2×` for Your Friend/Your Enemy/Boss despite its apparent game-number fallback; May 2 `Shop.unity:2943,3206,6234` independently confirms the same card ratios and order. The interpretation and source distinctions are in the owner contract and evidence matrix.
