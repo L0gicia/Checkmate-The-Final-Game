@@ -54,7 +54,11 @@ describe('Small → Big → Boss run and shop transactions', () => {
 
   it('pays Purse only in a real cleared-match cash-out line', () => {
     const card = { id: 'pawn-broker:owned', cardId: 'pawn-broker' as never };
-    const holding = { ...createAnteRun('pawn-broker-win'), masterCards: [card], cash: 4 };
+    const skipSeed = Array.from({ length: 1000 }, (_, index) => `pawn-broker-win-${index}`).find((seed) => {
+      const tag = createAnteRun(seed, 'prep').skipTagOffers[0].tagId;
+      return tag !== 'fast-track' && tag !== 'treasury' && tag !== 'masterclass' && tag !== 'reinforcements';
+    })!;
+    const holding = { ...createAnteRun(skipSeed), masterCards: [card], cash: 4 };
     const won = engineReply({ ...holding, score: holding.goal });
     expect(won).toMatchObject({ phase: 'cashout', cash: 4, cashOutBreakdown: { pawnBrokerBonus: 2, total: 11 } });
     const collected = continueCashOut(won);

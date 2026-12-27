@@ -64,7 +64,9 @@ const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consuma
 const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
 const devSkipRoyalFavorPreview = import.meta.env.DEV && startupSearch.has('dev-preview-royal-favor');
 const devSkipFreshMarketPreview = import.meta.env.DEV && startupSearch.has('dev-preview-fresh-market');
-const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview);
+const devSkipMasterclassPreview = import.meta.env.DEV && startupSearch.has('dev-preview-masterclass');
+const devSkipReinforcementsPreview = import.meta.env.DEV && startupSearch.has('dev-preview-reinforcements');
+const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview || devSkipMasterclassPreview || devSkipReinforcementsPreview);
 const devSkipOpponentPreview = import.meta.env.DEV && startupSearch.has('dev-preview-change-opponent');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
 const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
@@ -808,11 +810,14 @@ function renderRunTransition(screen: HTMLElement) {
   if (run.phase === 'pack') {
     if (import.meta.env.DEV && devPreviewSeeded) { const preview = document.createElement('p'); preview.className = 'dev-preview-label'; preview.textContent = 'Development preview: seeded integration-test state.'; screen.append(preview); }
     const activePack = run.packSlots.find((slot) => slot.id === run.activePackId);
+    const skipPackReward = run.packReturnPhase === 'prep';
     const familyName = activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].name : 'Sealed pack';
-    const heading = transitionHeading(screen, familyName.toUpperCase(), 'Choose an item');
+    const heading = transitionHeading(screen, `${familyName.toUpperCase()}${skipPackReward ? ' · SKIP TAG REWARD' : ''}`, 'Choose an item');
     heading.id = 'pack-heading';
     const size = activePack ? PACK_SIZE_DEFINITIONS.find((item) => item.id === activePack.sizeId) : undefined;
-    const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = `${activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].description : ''} Choose ${size?.chooseCount ?? 1} item(s) to hold or skip. The pack was already purchased; skipping does not refund it.`; screen.append(note);
+    const note = document.createElement('p'); note.className = 'transition-lead'; note.textContent = skipPackReward
+      ? `Free Skip Tag reward. ${activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].description : ''} Choose ${size?.chooseCount ?? 1} item(s) or skip the reward; either way, continue to prep with no cash charge.`
+      : `${activePack ? PACK_FAMILY_DEFINITIONS[activePack.family].description : ''} Choose ${size?.chooseCount ?? 1} item(s) to hold or skip. The pack was already purchased; skipping does not refund it.`; screen.append(note);
     const offerInstanceId = run.activePackId ?? '';
     if (activePack?.family === 'master-cards') {
       const selected: number[] = [];
@@ -860,13 +865,13 @@ function renderRunTransition(screen: HTMLElement) {
         const status = document.createElement('p'); status.className = 'market-transaction-status'; status.setAttribute('role', 'status'); status.textContent = run.message; screen.append(status);
       }
       const confirm = transitionButton(`Take ${size?.chooseCount ?? 1} selection(s)`, 'pack-confirm', () => {
-        run = chooseMasterPackCards(run, offerInstanceId, selected.map((index) => run.packMasterOffers[index])); update(); focusTransition('#shop-heading');
+        run = chooseMasterPackCards(run, offerInstanceId, selected.map((index) => run.packMasterOffers[index])); update(); focusTransition(skipPackReward ? '#transition-title' : '#shop-heading');
       }, true);
       const packFooter = document.createElement('div'); packFooter.className = 'pack-choice-footer';
       const remaining = document.createElement('p'); remaining.setAttribute('aria-live', 'polite'); remaining.textContent = `Choose ${size?.chooseCount ?? 1} · 0 selected`;
       const updateRemaining = () => { remaining.textContent = `Choose ${size?.chooseCount ?? 1} · ${selected.length} selected`; };
       for (const choice of choiceButtons) choice.button.addEventListener('click', updateRemaining);
-      packFooter.append(remaining, confirm, transitionButton('Skip pack', 'pack-skip', () => { run = chooseMasterPackCards(run, offerInstanceId, []); update(); focusTransition('#shop-heading'); }));
+      packFooter.append(remaining, confirm, transitionButton(skipPackReward ? 'Skip reward · continue to prep' : 'Skip pack', 'pack-skip', () => { run = chooseMasterPackCards(run, offerInstanceId, []); update(); focusTransition(skipPackReward ? '#transition-title' : '#shop-heading'); }));
       screen.append(packFooter);
       return;
     }
@@ -938,9 +943,9 @@ function renderRunTransition(screen: HTMLElement) {
       const footer = document.createElement('div'); footer.className = 'pack-choice-footer';
       confirm = transitionButton(`Place ${size?.chooseCount ?? 1} piece(s)`, 'piece-pack-confirm', () => {
         const placements = selected.flatMap((index) => { const square = squares.get(index); return square ? [{ offer: run.packPieceOffers[index], square }] : []; });
-        run = choosePiecePackPieces(run, offerInstanceId, placements); update(); focusTransition('#shop-heading');
+        run = choosePiecePackPieces(run, offerInstanceId, placements); update(); focusTransition(skipPackReward ? '#transition-title' : '#shop-heading');
       }, true);
-      footer.append(remaining, confirm, transitionButton('Skip pack', 'piece-pack-skip', () => { run = choosePiecePackPieces(run, offerInstanceId, []); update(); focusTransition('#shop-heading'); }));
+      footer.append(remaining, confirm, transitionButton(skipPackReward ? 'Skip reward · continue to prep' : 'Skip pack', 'piece-pack-skip', () => { run = choosePiecePackPieces(run, offerInstanceId, []); update(); focusTransition(skipPackReward ? '#transition-title' : '#shop-heading'); }));
       screen.append(footer);
       refreshPieceChoices();
       return;
@@ -995,12 +1000,12 @@ function renderRunTransition(screen: HTMLElement) {
       return familyEligible ? choiceButtons.at(-1)?.button ?? null : null;
     });
     screen.append(packCards);
-    const confirm = transitionButton(`Take ${size?.chooseCount ?? 1} selection(s)`, 'pack-confirm', () => { run = choosePackConsumables(run, offerInstanceId, selected.map((index) => run.packOffers[index])); update(); focusTransition('#shop-heading'); }, true);
+    const confirm = transitionButton(`Take ${size?.chooseCount ?? 1} selection(s)`, 'pack-confirm', () => { run = choosePackConsumables(run, offerInstanceId, selected.map((index) => run.packOffers[index])); update(); focusTransition(skipPackReward ? '#transition-title' : '#shop-heading'); }, true);
     const packFooter = document.createElement('div'); packFooter.className = 'pack-choice-footer';
     const remaining = document.createElement('p'); remaining.setAttribute('aria-live', 'polite'); remaining.textContent = `Choose ${size?.chooseCount ?? 1} · 0 selected`;
     const updateRemaining = () => { remaining.textContent = `Choose ${size?.chooseCount ?? 1} · ${selected.length} selected`; };
     for (const button of cards) button?.addEventListener('click', updateRemaining);
-    packFooter.append(remaining, confirm, transitionButton('Skip pack', 'pack-skip', () => { run = choosePackConsumables(run, offerInstanceId, []); update(); focusTransition('#shop-heading'); }));
+    packFooter.append(remaining, confirm, transitionButton(skipPackReward ? 'Skip reward · continue to prep' : 'Skip pack', 'pack-skip', () => { run = choosePackConsumables(run, offerInstanceId, []); update(); focusTransition(skipPackReward ? '#transition-title' : '#shop-heading'); }));
     screen.append(packFooter);
     return;
   }
@@ -1269,10 +1274,10 @@ try {
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && devSkipTagPreview) {
-    const seed = devSkipOpponentPreview ? 'dev-skip-change-opponent-6' : devSkipRoyalFavorPreview ? 'dev-skip-royal-favor-1' : devSkipFreshMarketPreview ? 'dev-skip-fresh-market-3' : 'dev-skip-check-scholar-12';
+    const seed = devSkipOpponentPreview ? 'dev-skip-v4-change-opponent-6' : devSkipRoyalFavorPreview ? 'dev-skip-v4-royal-favor-7' : devSkipFreshMarketPreview ? 'dev-skip-v4-fresh-market-3' : devSkipMasterclassPreview ? 'dev-skip-v4-masterclass-3' : devSkipReinforcementsPreview ? 'dev-skip-v4-reinforcements-0' : 'dev-skip-v4-check-scholar-6';
     run = { ...createAnteRun(seed, 'prep'), message: 'Development-only Skip Tag preview. Offers are deterministic and no player save is read or written.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
-    const route = devSkipOpponentPreview ? 'dev-preview-change-opponent' : devSkipRoyalFavorPreview ? 'dev-preview-royal-favor' : devSkipFreshMarketPreview ? 'dev-preview-fresh-market' : 'dev-preview-skip-tags';
+    const route = devSkipOpponentPreview ? 'dev-preview-change-opponent' : devSkipRoyalFavorPreview ? 'dev-preview-royal-favor' : devSkipFreshMarketPreview ? 'dev-preview-fresh-market' : devSkipMasterclassPreview ? 'dev-preview-masterclass' : devSkipReinforcementsPreview ? 'dev-preview-reinforcements' : 'dev-preview-skip-tags';
     history.replaceState(null, '', `${location.pathname}?${route}`);
   } else if (import.meta.env.DEV && (search.has('dev-preview-viva-la-revolution-boss') || search.has('dev-preview-royal-coup-boss') || search.has('dev-preview-botez-gambit-boss') || search.has('dev-preview-the-clock-boss'))) {
     devBossFixture = true;

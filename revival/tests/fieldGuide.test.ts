@@ -120,9 +120,10 @@ describe('Field Guide registry parity', () => {
   });
   it('documents the bounded Skip Tag subset and its timing', () => {
     for (const [id, tag] of Object.entries(SKIP_TAG_DEFINITIONS)) {
-      expect(entries.find((entry) => entry.id === `skip-tag-${id}`)).toMatchObject({ section: 'Skip Tags', name: tag.name, effect: tag.effect, status: 'live', timing: expect.stringContaining('ordinary encounter offer') });
+      expect(entries.find((entry) => entry.id === `skip-tag-${id}`)).toMatchObject({ section: 'Skip Tags', name: tag.name, effect: tag.effect, status: tag.status === 'live' ? 'live' : 'planned', timing: expect.stringContaining('ordinary encounter offer') });
     }
     expect(entries.find((entry) => entry.id === 'skip-tag-bounty')?.risk).toContain('no historical odds are claimed');
-    expect(entries.filter((entry) => entry.section === 'Skip Tags')).toHaveLength(7);
+    expect(entries.filter((entry) => entry.section === 'Skip Tags')).toHaveLength(12);
+    expect(entries.find((entry) => entry.id === 'skip-tag-chaturanga-pack')?.status).toBe('planned');
   });
 });
