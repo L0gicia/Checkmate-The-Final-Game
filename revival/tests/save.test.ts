@@ -17,6 +17,19 @@ function roundTrip(run: AnteRun, game = createGame()) {
 }
 
 describe('versioned local run persistence', () => {
+  it('migrates schema 17 history fields fail-closed and round-trips new encounter counters', () => {
+    const source = createSave(beginEncounter(createAnteRun('rare-history-save', 'prep')), createGame());
+    const prior = structuredClone(source) as unknown as Record<string, unknown>;
+    prior.schema = 17;
+    const oldRun = prior.run as Record<string, unknown>;
+    delete oldRun.lastScoredCheckPieceType; delete oldRun.houYifanSwitchCount; delete oldRun.ordinaryQuietWhiteMovesThisEncounter; delete oldRun.whitePieceLossesThisEncounter; delete oldRun.whitePieceLossEventIds;
+    const migrated = readSave(JSON.stringify(prior));
+    expect(migrated.kind).toBe('valid');
+    if (migrated.kind === 'valid') expect(migrated.value.run).toMatchObject({ lastScoredCheckPieceType: null, houYifanSwitchCount: null, ordinaryQuietWhiteMovesThisEncounter: null, whitePieceLossesThisEncounter: null, whitePieceLossEventIds: [] });
+    const live = { ...source.run, lastScoredCheckPieceType: 'n' as const, houYifanSwitchCount: 2, ordinaryQuietWhiteMovesThisEncounter: 5, whitePieceLossesThisEncounter: 3, whitePieceLossEventIds: ['encounter:event:piece'] };
+    expect(roundTrip(live).run).toMatchObject({ lastScoredCheckPieceType: 'n', houYifanSwitchCount: 2, ordinaryQuietWhiteMovesThisEncounter: 5, whitePieceLossesThisEncounter: 3, whitePieceLossEventIds: ['encounter:event:piece'] });
+  });
+
   it('persists Castle, Promotion and Shatter Insurance event evidence and fails closed on schema 16 migration', () => {
     const run = { ...createAnteRun('event-history-save', 'playing'), castledThisEncounter: true, promotedWhitePieceIds: ['white:p:e2'], shatterInsurancePaidEncounterIndex: 2 };
     expect(roundTrip(run).run).toMatchObject({ castledThisEncounter: true, promotedWhitePieceIds: ['white:p:e2'], shatterInsurancePaidEncounterIndex: 2 });

@@ -21,7 +21,7 @@ describe('development-only full-game test controls', () => {
       expect(result.run).toBe(run);
       expect(result.output).toContain('Rejected:');
     }
-    expect(devTestHelp()).toContain('Approved Master Card IDs: rook-tempering, knight-drill, true-pawn, true-bishop, true-queen, false-pawn, false-knight, false-bishop, false-rook, false-queen, praggnanandhaa-r, judit-polgar, mikhail-botvinnik, vladimir-kramnik, bobby-fischer, tigran-petrosian, boris-spassky, emanuel-lasker, fabiano-caruana, alireza-firouzja, tempo, sharp-eye, direct-pressure, hidden-blade, twin-strike, captured-spoils, quiet-check, pawns-ambition, drawbridge, checkmate-flourish, light-square-maestro, dark-square-maestro, even-tempo, odd-tempo');
+    expect(devTestHelp()).toContain('Approved Master Card IDs: rook-tempering, knight-drill, true-pawn, true-bishop, true-queen, false-pawn, false-knight, false-bishop, false-rook, false-queen, praggnanandhaa-r, judit-polgar, mikhail-botvinnik, vladimir-kramnik, bobby-fischer, tigran-petrosian, boris-spassky, emanuel-lasker, alexander-alekhine, hou-yifan, anatoly-karpov, wesley-so, fabiano-caruana, alireza-firouzja, tempo, sharp-eye, direct-pressure, hidden-blade, twin-strike, captured-spoils, quiet-check, pawns-ambition, drawbridge, checkmate-flourish, light-square-maestro, dark-square-maestro, even-tempo, odd-tempo');
     expect(devTestHelp()).not.toContain('file-scholar');
     expect(devTestHelp()).not.toContain('Legendary');
     const roster = applyDevTestCommand(run, 'give mc true-pawn');

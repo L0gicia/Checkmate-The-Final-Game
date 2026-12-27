@@ -6,8 +6,9 @@ import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createIni
 import { BOSS_REGISTRY, bossCheckAllowance, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
 import { isMasterCardId } from './scoreEngine';
 
-export const SAVE_VERSION = 17;
-export const SAVE_KEY = 'checkmate.ante-run.v17';
+export const SAVE_VERSION = 18;
+export const SAVE_KEY = 'checkmate.ante-run.v18';
+export const SEVENTEENTH_SAVE_KEY = 'checkmate.ante-run.v17';
 export const SIXTEENTH_SAVE_KEY = 'checkmate.ante-run.v16';
 export const FIFTEENTH_SAVE_KEY = 'checkmate.ante-run.v15';
 export const FOURTEENTH_SAVE_KEY = 'checkmate.ante-run.v14';
@@ -131,6 +132,12 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
   const run = structuredClone(input) as unknown as AnteRun;
   run.masterCards = Array.isArray(run.masterCards) ? run.masterCards.map((card) => ({ ...card })) : [];
   run.randomCounters = run.randomCounters ?? {};
+  // New history effects fail closed for an already active save whose earlier moves cannot be reconstructed authoritatively.
+  run.lastScoredCheckPieceType = ['p','n','b','r','q','k'].includes(String(run.lastScoredCheckPieceType)) ? run.lastScoredCheckPieceType : null;
+  run.houYifanSwitchCount = Number.isSafeInteger(run.houYifanSwitchCount) && run.houYifanSwitchCount! >= 0 && run.houYifanSwitchCount! <= 4 ? run.houYifanSwitchCount : (run.phase === 'playing' ? null : 0);
+  run.ordinaryQuietWhiteMovesThisEncounter = Number.isSafeInteger(run.ordinaryQuietWhiteMovesThisEncounter) && run.ordinaryQuietWhiteMovesThisEncounter! >= 0 ? run.ordinaryQuietWhiteMovesThisEncounter : (run.phase === 'playing' ? null : 0);
+  run.whitePieceLossesThisEncounter = Number.isSafeInteger(run.whitePieceLossesThisEncounter) && run.whitePieceLossesThisEncounter! >= 0 ? run.whitePieceLossesThisEncounter : (run.phase === 'playing' ? null : 0);
+  run.whitePieceLossEventIds = Array.isArray(run.whitePieceLossEventIds) ? [...new Set(run.whitePieceLossEventIds.filter((id): id is string => typeof id === 'string' && !!id))].slice(-128) : [];
   run.cashoutVoucherRedeemed = typeof run.cashoutVoucherRedeemed === 'boolean' ? run.cashoutVoucherRedeemed : false;
   run.cashoutVoucherPending = typeof run.cashoutVoucherPending === 'boolean' ? run.cashoutVoucherPending : false;
   run.captureCashEarned = Number.isFinite(run.captureCashEarned) ? run.captureCashEarned : null;
@@ -384,6 +391,7 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 11) { value = migrateVersionEleven(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 12) { value = migrateVersionTwelve(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 13) { value = migrateVersionThirteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 17) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 16) { value = migrateVersionSixteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 15) { value = migrateVersionFifteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 14) { value = migrateVersionFourteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }

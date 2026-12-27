@@ -12,6 +12,27 @@ import { seededValue } from '../src/roguelike/seeded';
 import type { Army } from '../src/roguelike/army';
 
 const category = (name: string) => CHECK_CATEGORIES.find((item) => item.name === name)!;
+describe('reviewed Rare cohort scoring', () => {
+  it('scores Alekhine battery factors from a legal post-move board snapshot', () => {
+    const base = { category: category('Direct Check'), tags: ['direct'] as const, level: 1, pieces: [], boardPosition: { movedPieceSquare: 'e4' as Square, movedPieceType: 'r' as const, blackKingSquare: 'e8' as Square, actualCheckers: [{ square: 'e4' as Square, type: 'r' as const }], whitePieces: [{ square: 'e4' as Square, type: 'r' as const }, { square: 'e3' as Square, type: 'r' as const }, { square: 'e2' as Square, type: 'q' as const }], blackPieces: [{ square: 'e8' as Square, type: 'k' as const }] } };
+    const complete = calculateCheckScore({ ...base, masterCards: [{ id: 'alekhine', cardId: 'alexander-alekhine' }] });
+    expect(complete.operations.find((operation) => operation.sourceId === 'alekhine')).toMatchObject({ kind: 'multiply-multiplier', note: expect.stringContaining('contiguous allied battery') });
+    const partial = calculateCheckScore({ ...base, boardPosition: { ...base.boardPosition, whitePieces: [base.boardPosition.whitePieces[0], { square: 'e3' as Square, type: 'q' as const }] }, masterCards: [{ id: 'alekhine', cardId: 'alexander-alekhine' }] });
+    expect(partial.operations.find((operation) => operation.sourceId === 'alekhine')?.afterMultiplier).toBeGreaterThan(1);
+    const blocked = calculateCheckScore({ ...base, boardPosition: { ...base.boardPosition, whitePieces: [base.boardPosition.whitePieces[0], { square: 'e3' as Square, type: 'p' as const }, base.boardPosition.whitePieces[2]] }, masterCards: [{ id: 'alekhine', cardId: 'alexander-alekhine' }] });
+    expect(blocked.operations.some((operation) => operation.sourceId === 'alekhine')).toBe(false);
+  });
+  it('uses prior committed history inputs for Hou Yifan, Karpov, and Wesley So, failing closed on unknown state', () => {
+    const base = { category: category('Direct Check'), tags: ['direct'] as const, level: 1, pieces: [], boardPosition: { movedPieceSquare: 'e4' as Square, movedPieceType: 'r' as const, blackKingSquare: 'e8' as Square, actualCheckers: [{ square: 'e4' as Square, type: 'r' as const }], whitePieces: [{ square: 'e4' as Square, type: 'r' as const }], blackPieces: [{ square: 'e8' as Square, type: 'k' as const }] } };
+    const score = calculateCheckScore({ ...base, masterCards: [{ id: 'hou', cardId: 'hou-yifan' }, { id: 'karpov', cardId: 'anatoly-karpov' }, { id: 'wesley', cardId: 'wesley-so' }], priorScoredCheckPieceType: 'n', houYifanSwitchCount: 1, ordinaryQuietWhiteMoves: 2, priorWhitePieceLosses: 1 });
+    expect(score.operations.some((operation) => operation.sourceId === 'hou' && operation.kind === 'add-chips' && operation.afterChips > operation.beforeChips)).toBe(true);
+    expect(score.operations.some((operation) => operation.sourceId === 'karpov' && operation.kind === 'multiply-multiplier')).toBe(true);
+    expect(score.operations.some((operation) => operation.sourceId === 'wesley' && operation.kind === 'add-chips' && operation.afterChips - operation.beforeChips === 80)).toBe(true);
+    const unknown = calculateCheckScore({ ...base, masterCards: [{ id: 'karpov', cardId: 'anatoly-karpov' }, { id: 'wesley', cardId: 'wesley-so' }], ordinaryQuietWhiteMoves: null, priorWhitePieceLosses: null });
+    expect(unknown.operations.some((operation) => operation.sourceId === 'karpov' || operation.sourceId === 'wesley')).toBe(false);
+  });
+});
+
 describe('typed attributed scoring engine', () => {
   it('reads persistent growth from the terminal owned card instance without mutating copy state', () => {
     const base = { category: category('Direct Check'), tags: ['direct'] as const, level: 1, pieces: [] };

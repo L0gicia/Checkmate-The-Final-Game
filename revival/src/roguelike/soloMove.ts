@@ -1,6 +1,6 @@
 import { Chess, type Square } from 'chess.js';
 import type { AnteRun } from './anteRun';
-import { applyRunMoveIdentity, recordBlackNonPawnCapture, recordPermanentWhitePieceDestructions, recordPlayerMove, scorePlayerCheckForRun } from './anteRun';
+import { applyRunMoveIdentity, recordBlackNonPawnCapture, recordPermanentWhitePieceDestructions, recordPlayerMove, recordWhitePieceLoss, scorePlayerCheckForRun } from './anteRun';
 import { consumeSeed } from './seeded';
 import type { MoveIdentityInput } from './army';
 
@@ -77,6 +77,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
       }
       committedRun = { ...committedRun, glassShatterMutations: mutations };
       committedRun = recordPermanentWhitePieceDestructions(committedRun, shatteredIds);
+      for (const pieceId of shatteredIds) committedRun = recordWhitePieceLoss(committedRun, pieceId, `${eventId}:glass:${pieceId}`);
       const insurance = committedRun.masterCards.find((card) => card.cardId === 'shatter-insurance' && card.id !== committedRun.boss?.disabledMasterCardId);
       if (shatteredIds.length && insurance && committedRun.shatterInsurancePaidEncounterIndex !== committedRun.encounterIndex) {
         committedRun = { ...committedRun, cash: committedRun.cash + 3, shatterInsurancePaidEncounterIndex: committedRun.encounterIndex };
@@ -93,7 +94,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
       const capturedPiece = new Chess(beforeFen).get(capturedSquare as Square);
       if (capturedId && capturedPiece?.color === 'b' && capturedPiece.type === move.captured) committedRun = recordBlackNonPawnCapture(committedRun, `${run.encounterIndex}:${capturedId}`);
     }
-    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue, gaveCheck, move.captured === 'p');
+    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue, gaveCheck, move.captured === 'p', { movedPieceType: new Chess(game.fen()).get(move.to)?.type, ordinaryQuietWhiteMove: !gaveCheck && !move.flags.includes('c') && !move.flags.includes('e') && !move.flags.includes('p') && !move.flags.includes('k') && !move.flags.includes('q') });
     if (nextRun === committedRun) { rollback(); return null; }
     return { move, score, run: nextRun };
   } catch (error) {
