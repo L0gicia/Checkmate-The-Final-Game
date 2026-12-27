@@ -3,8 +3,8 @@ import type { CheckTag } from './classifyCheck';
 import type { PieceSymbol, Square } from 'chess.js';
 import { seededValue } from './seeded';
 
-export type PieceEditionId = 'tempered' | 'glass' | 'plastic';
-export type PieceAuraId = 'natural' | 'laminated';
+export type PieceEditionId = 'tempered' | 'glass' | 'plastic' | 'ancient' | 'magnetic';
+export type PieceAuraId = 'natural' | 'laminated' | 'rainbow';
 export type PieceHeadId = 'purple' | 'red';
 export type MasterCardRarity = 'common' | 'uncommon' | 'rare' | 'legendary' | 'unresolved';
 export type MasterCardPiece = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
@@ -139,7 +139,7 @@ export interface ScoreEngineResult {
   readonly categoryBaseChips: number;
   readonly categoryLevelChips: number;
   readonly captureBonus: { readonly chips: number; readonly multiplier: number; readonly level: number };
-  readonly glassActivations: readonly { readonly pieceId: string; readonly activationIndex: number; readonly shattered: boolean; readonly cancelledByKingSafety?: boolean }[];
+  readonly glassActivations: readonly { readonly pieceId: string; readonly activationIndex: number; readonly shattered: boolean; readonly cancelledByKingSafety?: boolean; readonly editionId?: 'glass' | 'ancient' }[];
 }
 
 // Multipliers are held in thousandths so every state transition is deterministic.
@@ -171,10 +171,13 @@ export const PIECE_EDITIONS = {
   tempered: { label: 'Tempered', chips: 2 },
   glass: { label: 'Glass', multiplier: 3, shatterProbability: 0.2 },
   plastic: { label: 'Plastic', chips: 15 },
+  ancient: { label: 'Ancient', chipsMultiplier: 2, shatterProbability: 0.2 },
+  magnetic: { label: 'Magnetic', multiplierBonus: 3 },
 } as const;
 export const PIECE_AURAS = {
   natural: { label: 'Natural', chips: 25 },
   laminated: { label: 'Laminated', multiplierBonus: 10 },
+  rainbow: { label: 'Rainbow', multiplier: 1.5 },
 } as const;
 export const PIECE_HEADS = { purple: { label: 'Purple Head', onCapture: true }, red: { label: 'Red Head', repeat: true } } as const;
 
@@ -195,8 +198,8 @@ export const MASTER_CARD_REGISTRY = Object.freeze({
   'mikhail-botvinnik': { name: 'Mikhail Botvinnik', description: 'Adds 10 chips and 1 multiplier for each live White Pawn on the d or e file, ranks 5–7, capped at four Pawns; once per scored check.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Rare proposal; historical Rare price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative board trial for R12; not historical content.', packEligible: true, copyEligible: true, effect: { kind: 'rare-board-trial', condition: 'advanced-central-pawns', chipsPerPawn: 10, multiplierPerPawn: 1 } },
   'vladimir-kramnik': { name: 'Vladimir Kramnik', description: 'Multiplies by 2 once per scored check only when neither side has a live Queen.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Rare proposal; historical Rare price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative board trial for R14; not historical content.', packEligible: true, copyEligible: true, effect: { kind: 'rare-board-trial', condition: 'no-live-queens', factor: 2 } },
   'bobby-fischer': { name: 'Bobby Fischer', description: 'Multiplies by 1.5 once per scored check when two live White Bishops occupy opposite square colors.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Rare proposal; historical Rare price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative Bishop Pair trial for R4; not historical content.', packEligible: true, copyEligible: true, effect: { kind: 'rare-board-trial', condition: 'opposite-color-bishop-pair', factor: 1.5 } },
-  'tigran-petrosian': { name: 'Tigran Petrosian', description: 'Each participating White Rook or Queen activation adds 5 multiplier.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50,94,251–254; owner-reviewed major-piece interpretation', ownerDecision: 'R13 qualification interpreted as participating White Rook or Queen; historical numeric pieceType mapping is not claimed.', packEligible: true, copyEligible: true, effect: { kind: 'major-piece-activation', chips: 0, multiplier: 5 } },
-  'boris-spassky': { name: 'Boris Spassky', description: 'Each participating White Rook or Queen activation adds 25 chips.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50,95,255–258; owner-reviewed major-piece interpretation', ownerDecision: 'R15 qualification interpreted as participating White Rook or Queen; historical numeric pieceType mapping is not claimed.', packEligible: true, copyEligible: true, effect: { kind: 'major-piece-activation', chips: 25, multiplier: 0 } },
+  'tigran-petrosian': { name: 'Tigran Petrosian', description: 'Each participating White Rook, Queen, or King activation adds 5 multiplier.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,94,251–254; Pieces.cs:256–310', ownerDecision: 'Pieces.cs maps numeric type 1 to Rook, Queen, and King; legal castling includes the King and castling Rook as participants.', packEligible: true, copyEligible: true, effect: { kind: 'major-piece-activation', chips: 0, multiplier: 5 } },
+  'boris-spassky': { name: 'Boris Spassky', description: 'Each participating White Rook, Queen, or King activation adds 25 chips.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'source', status: 'eligible', provenance: 'source-supported', source: 'MasterCard.cs:31–50,95,255–258; Pieces.cs:256–310', ownerDecision: 'Pieces.cs maps numeric type 1 to Rook, Queen, and King; legal castling includes the King and castling Rook as participants.', packEligible: true, copyEligible: true, effect: { kind: 'major-piece-activation', chips: 25, multiplier: 0 } },
   'emanuel-lasker': { name: 'Emanuel Lasker', description: 'Each participating checker activation adds a seeded integer from 0 through 24 multiplier; Red Head retriggers receive their own stable activation value.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50,234–237; Score.cs:112,119; deterministic revival seed policy', ownerDecision: 'Preserve source range and per-activation cadence using a pure immutable transaction-keyed value; this does not claim to reproduce the historical unseeded RNG algorithm.', packEligible: true, copyEligible: true, effect: { kind: 'lasker-random-activation', maximumInclusive: 24 } },
   'alexander-alekhine': { name: 'Alexander Alekhine', description: 'Multiplies by 2.5 for a complete Rook–Rook–Queen Alekhine battery checking the Black King, or 1.5 for a checking Rook with an allied Queen immediately behind it.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Rare trial; historical Rare price rule MasterCard.cs:31–50', ownerDecision: 'Approved precise battery geometry trial for R6; not historical content.', packEligible: true, copyEligible: true, effect: { kind: 'alekhine-battery' } },
   'hou-yifan': { name: 'Hou Yifan', description: 'On a scored check by a different moved-piece type, adds 30 chips and a stacking +0.25× factor up to ×2; a repeated type resets the factor to ×1.', rarity: 'rare', rarityValue: 2, price: 10, sellPrice: 5, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed Rare trial; historical Rare price rule MasterCard.cs:31–50', ownerDecision: 'Approved committed-check moved-piece history trial for R7; not historical content.', packEligible: true, copyEligible: true, effect: { kind: 'hou-yifan-switch' } },
@@ -326,7 +329,7 @@ export interface ScoreEngineInput {
   readonly pieces: readonly PieceScoreSource[];
   readonly masterCards?: readonly ScoreCardSource[];
   readonly captureLevel?: number;
-  readonly glassActivations?: readonly { readonly pieceId: string; readonly activationIndex: number; readonly shattered: boolean; readonly cancelledByKingSafety?: boolean }[];
+  readonly glassActivations?: readonly { readonly pieceId: string; readonly activationIndex: number; readonly shattered: boolean; readonly cancelledByKingSafety?: boolean; readonly editionId?: 'glass' | 'ancient' }[];
   readonly checkmate?: boolean;
   readonly whiteMoveNumber?: number;
   readonly checkingMoveNumber?: number;
@@ -412,8 +415,9 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     const results = committedGlassResults?.filter((result) => result.pieceId === id) ?? [];
     let resultCursor = 0;
     const activation = (retrigger: boolean): boolean => {
-      const glassResult = p.editionId === 'glass' && committedGlassResults !== undefined ? results[resultCursor++] : undefined;
-      if (p.editionId === 'glass' && committedGlassResults !== undefined && !glassResult) return true;
+      const shatterEdition = p.editionId === 'glass' || p.editionId === 'ancient' ? p.editionId : undefined;
+      const glassResult = shatterEdition && committedGlassResults !== undefined ? results[resultCursor++] : undefined;
+      if (shatterEdition && committedGlassResults !== undefined && !glassResult) return true;
       const suffix = retrigger ? `:red-retrigger:${id}` : '';
       const source = (base: string) => `${base}${suffix}`;
       const note = (value: string) => retrigger ? `Red Head retrigger: ${value}` : value;
@@ -422,20 +426,24 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
       for (const bonus of p.extraChipBonuses ?? []) add('piece', 'add-chips', source(bonus.id), bonus.label, id, bonus.chips, 0, note('Persistent piece-chip bonus'));
       if (p.editionId === 'tempered') add('piece', 'add-chips', source(`edition:${id}`), 'Tempered edition', id, PIECE_EDITIONS.tempered.chips, 0, note('Edition chips'));
       if (p.editionId === 'plastic') add('piece', 'add-chips', source(`edition:${id}`), 'Plastic edition', id, PIECE_EDITIONS.plastic.chips, 0, note('Edition chips'));
-      if (p.editionId === 'glass') {
+      if (p.editionId === 'magnetic') add('piece', 'add-multiplier', source(`edition:${id}`), 'Magnetic edition', id, 0, PIECE_EDITIONS.magnetic.multiplierBonus * MULT_SCALE, note('Edition multiplier bonus'));
+      if (p.editionId === 'ancient') add('piece', 'multiply-chips', source(`edition:${id}`), 'Ancient edition', id, factor(PIECE_EDITIONS.ancient.chipsMultiplier, 'Edition chip factor'), 0, note('Edition multiplies this activation’s chips'));
+      if (p.editionId === 'glass' || p.editionId === 'ancient') {
         const activationIndex = glassResult?.activationIndex ?? (retrigger ? 2 : 1);
-        add('piece', 'multiply-multiplier', source(`edition:${id}`), 'Glass edition', id, 0, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), note('Edition multiplies the current multiplier'));
+        if (p.editionId === 'glass') add('piece', 'multiply-multiplier', source(`edition:${id}`), 'Glass edition', id, 0, factor(PIECE_EDITIONS.glass.multiplier, 'Edition multiplier'), note('Edition multiplies the current multiplier'));
         if (glassResult) {
+          const label = p.editionId === 'ancient' ? 'Ancient' : 'Glass';
           const outcome = glassResult.cancelledByKingSafety
-            ? '20% shatter roll succeeded; removal was canceled because it would expose the White king. Glass remains intact; the roll stays consumed.'
+            ? `20% shatter roll succeeded; removal was canceled because it would expose the White king. ${label} remains intact; the roll stays consumed.`
             : glassResult.shattered
-              ? '20% shatter roll succeeded; the current activation completes, then this piece is permanently destroyed and receives no later activation.'
+              ? `20% shatter roll succeeded; the current activation completes, then this piece is permanently destroyed and receives no later activation. Edition: ${label}.`
               : '20% shatter roll did not trigger.';
           pendingGlassTrace = { activationIndex, outcome };
         }
       }
       if (p.auraId === 'natural') add('piece', 'add-chips', source(`aura:${id}`), 'Natural aura', id, PIECE_AURAS.natural.chips, 0, note('Aura chips'));
       if (p.auraId === 'laminated') add('piece', 'add-multiplier', source(`aura:${id}`), 'Laminated aura', id, 0, PIECE_AURAS.laminated.multiplierBonus * MULT_SCALE, note('Aura multiplier bonus'));
+      if (p.auraId === 'rainbow') add('piece', 'multiply-multiplier', source(`aura:${id}`), 'Rainbow aura', id, 0, factor(PIECE_AURAS.rainbow.multiplier, 'Aura multiplier'), note('Aura multiplies the current multiplier'));
       const applyMasterCard = (card: ScoreCardSource, phase: MasterCardPhase): void => {
         const resolved = resolveTerminalEffect(card);
         if (!resolved || masterCardPhase(resolved.definition.effect) !== phase && !(resolved.definition.effect.kind === 'promotion-march' && phase === 'piece')) return;
@@ -447,7 +455,7 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
           add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, effect.amount, 0, withCopyNote(`Matching ${p.name} adds ${effect.amount} chips`));
         } else if (effect.kind === 'matching-multiplier' && p.type === effect.piece) {
           add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, effect.amount * MULT_SCALE, withCopyNote(`Matching ${p.name} adds ${effect.amount} multiplier`));
-        } else if (effect.kind === 'major-piece-activation' && (p.type === 'r' || p.type === 'q')) {
+        } else if (effect.kind === 'major-piece-activation' && (p.type === 'r' || p.type === 'q' || p.type === 'k')) {
           if (effect.chips) add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, effect.chips, 0, withCopyNote(`Participating White ${p.name} major-piece activation`));
           if (effect.multiplier) add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, effect.multiplier * MULT_SCALE, withCopyNote(`Participating White ${p.name} major-piece activation`));
         } else if (effect.kind === 'lasker-random-activation' && input.laskerActivationContext) {
@@ -477,7 +485,7 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
           add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, card.progress.sacrificedSellValue * MULT_SCALE / 2, withCopyNote(`Sacrificed sell value $${card.progress.sacrificedSellValue}; half applies to this checker activation`));
         } else if (effect.kind === 'promotion-march' && p.pieceId && p.pieceId !== input.currentPromotionPieceId && input.promotedPieceIds?.includes(p.pieceId)) {
           add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, 5 * MULT_SCALE, withCopyNote('This stable White piece identity promoted earlier in the run'));
-        } else if (effect.kind === 'double-stamp' && p.auraId && !auraRepeatUsed.has(card.id)) {
+        } else if (effect.kind === 'double-stamp' && (p.auraId === 'natural' || p.auraId === 'laminated') && !auraRepeatUsed.has(card.id)) {
           auraRepeatUsed.add(card.id);
           if (p.auraId === 'natural') add('master-card', 'add-chips', sourceIdFor(card.id), definition.name, id, PIECE_AURAS.natural.chips, 0, withCopyNote('Repeats the supported Natural aura bonus once this check after normal Aura'));
           else add('master-card', 'add-multiplier', sourceIdFor(card.id), definition.name, id, 0, PIECE_AURAS.laminated.multiplierBonus * MULT_SCALE, withCopyNote('Repeats the supported Laminated aura bonus once this check after normal Aura'));
@@ -499,7 +507,7 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
         }
       };
       for (const card of cards) applyMasterCard(card, 'piece');
-      if (pendingGlassTrace) add('piece', 'glass-activation', `glass:${id}:activation:${pendingGlassTrace.activationIndex}`, 'Glass activation', id, 0, 0, pendingGlassTrace.outcome);
+      if (pendingGlassTrace) add('piece', 'glass-activation', `${p.editionId}:${id}:activation:${pendingGlassTrace.activationIndex}`, `${p.editionId === 'ancient' ? 'Ancient' : 'Glass'} activation`, id, 0, 0, pendingGlassTrace.outcome);
       return Boolean(glassResult?.shattered);
     };
     const primaryShattered = activation(false);

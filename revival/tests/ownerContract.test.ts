@@ -571,7 +571,7 @@ describe('approved lineup and Glass contract', () => {
       move: (from: Square, to: Square) => { try { const m = board.move({ from, to }); return { before: m.before, from: m.from, to: m.to, promotion: m.promotion, captured: m.captured, san: m.san, flags: m.flags }; } catch { return null; } },
       removePiece: (square: Square) => Boolean(board.remove(square)), historyLength: () => board.history().length, undo: () => board.undo() };
     const result = commitSoloPlayerMove(run, game, 'd2', 'e2', undefined, 'glass-red-first-shatter');
-    expect(result?.score?.glassActivations).toEqual([{ pieceId: glassId, activationIndex: 1, shattered: true }]);
+    expect(result?.score?.glassActivations).toEqual([{ pieceId: glassId, activationIndex: 1, shattered: true, editionId: 'glass' }]);
     expect(result?.run.randomCounters.glass).toBe(1);
     expect(result?.run.army.pieces[glassId].status).toBe('destroyed');
     expect(result?.score?.points).toBe(30); // Direct Check 5 + rook 5, then this activation's Glass ×3.
@@ -598,7 +598,7 @@ describe('approved lineup and Glass contract', () => {
       move: (from: Square, to: Square) => { try { const m = board.move({ from, to }); return { before: m.before, from: m.from, to: m.to, promotion: m.promotion, captured: m.captured, san: m.san, flags: m.flags }; } catch { return null; } },
       removePiece: (square: Square) => Boolean(board.remove(square)), historyLength: () => board.history().length, undo: () => board.undo() };
     const result = commitSoloPlayerMove(run, game, 'd2', 'e2', undefined, 'glass-red-two-draws');
-    expect(result?.score?.glassActivations).toEqual([{ pieceId: glassId, activationIndex: 1, shattered: false }, { pieceId: glassId, activationIndex: 2, shattered: true }]);
+    expect(result?.score?.glassActivations).toEqual([{ pieceId: glassId, activationIndex: 1, shattered: false, editionId: 'glass' }, { pieceId: glassId, activationIndex: 2, shattered: true, editionId: 'glass' }]);
     expect(result?.run.randomCounters.glass).toBe(2);
     expect(result?.run.army.pieces[glassId].status).toBe('destroyed');
     expect(result?.run.glassShatterMutations).toHaveLength(1);

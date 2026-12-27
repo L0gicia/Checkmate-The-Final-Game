@@ -10,8 +10,8 @@ export interface PieceInstance {
   acquisitionPrice: number;
   sellPrice: number;
   provenance: 'starter' | 'market' | 'clone' | 'pack';
-  editionId?: 'tempered' | 'glass' | 'plastic';
-  auraId?: 'natural' | 'laminated';
+  editionId?: 'tempered' | 'glass' | 'plastic' | 'ancient' | 'magnetic';
+  auraId?: 'natural' | 'laminated' | 'rainbow';
   headId?: 'purple' | 'red';
 }
 export interface Army {
@@ -34,9 +34,12 @@ export function currentPurchaseValue(piece: PieceInstance): number {
   let value = base;
   if (piece.editionId === 'tempered') value += 2;
   if (piece.editionId === 'glass') value += 4;
+  if (piece.editionId === 'ancient') value += 3;
+  if (piece.editionId === 'magnetic') value += 4;
   if (piece.editionId === 'plastic') value += 2;
   if (piece.auraId === 'laminated') value += 4;
   if (piece.auraId === 'natural') value += 2;
+  if (piece.auraId === 'rainbow') value += 4;
   if (piece.headId === 'red') value += 5;
   return value;
 }
@@ -81,7 +84,7 @@ export function validateArmy(army: Army): { valid: true } | { valid: false; reas
   if (!army || !army.pieces || !army.lineup || !Array.isArray(army.reserveIds) || !Array.isArray(army.capturedIds) || !Array.isArray(army.destroyedIds) || !Array.isArray(army.soldIds) || !Number.isInteger(army.rosterCapacity) || army.rosterCapacity < 1 || !Number.isInteger(army.deployCapacity) || army.deployCapacity < 2 || !Number.isInteger(army.nextSerial) || army.nextSerial < 1) return { valid: false, reason: 'Army structure or capacity is invalid.' };
   const ids = Object.keys(army.pieces);
   if (ids.length !== new Set(ids).size || Object.entries(army.pieces).some(([id, piece]) => id !== piece.id)) return { valid: false, reason: 'Piece instance IDs must be unique and match their records.' };
-  if (Object.values(army.pieces).some((piece) => !piece || !['p','n','b','r','q','k'].includes(piece.type) || !['deployed','reserve','captured','destroyed','sold'].includes(piece.status) || !Array.isArray(piece.modifierIds) || piece.modifierIds.some((id) => typeof id !== 'string') || !['starter','market','clone','pack'].includes(piece.provenance) || !Number.isSafeInteger(piece.baseChips) || piece.baseChips < 0 || !Number.isFinite(piece.acquisitionPrice) || piece.acquisitionPrice < 0 || !Number.isFinite(piece.sellPrice) || piece.sellPrice < 0 || (piece.editionId !== undefined && !['tempered','glass','plastic'].includes(piece.editionId)) || (piece.auraId !== undefined && !['natural','laminated'].includes(piece.auraId)) || (piece.headId !== undefined && piece.headId !== 'red'))) return { valid: false, reason: 'Piece data contains an invalid type, state, modifier slot or price/value.' };
+  if (Object.values(army.pieces).some((piece) => !piece || !['p','n','b','r','q','k'].includes(piece.type) || !['deployed','reserve','captured','destroyed','sold'].includes(piece.status) || !Array.isArray(piece.modifierIds) || piece.modifierIds.some((id) => typeof id !== 'string') || !['starter','market','clone','pack'].includes(piece.provenance) || !Number.isSafeInteger(piece.baseChips) || piece.baseChips < 0 || !Number.isFinite(piece.acquisitionPrice) || piece.acquisitionPrice < 0 || !Number.isFinite(piece.sellPrice) || piece.sellPrice < 0 || (piece.editionId !== undefined && !['tempered','glass','plastic','ancient','magnetic'].includes(piece.editionId)) || (piece.auraId !== undefined && !['natural','laminated','rainbow'].includes(piece.auraId)) || (piece.headId !== undefined && piece.headId !== 'red'))) return { valid: false, reason: 'Piece data contains an invalid type, state, modifier slot or price/value.' };
   if (Object.entries(army.lineup).some(([square, id]) => !/^[a-h][123]$/.test(square) || typeof id !== 'string' || !id)) return { valid: false, reason: 'Lineup contains an invalid square or piece ID.' };
   if ([...army.reserveIds, ...army.capturedIds, ...army.destroyedIds, ...army.soldIds].some((id) => typeof id !== 'string' || !id)) return { valid: false, reason: 'Army state lists contain an invalid piece ID.' };
   if (army.reserveIds.length || Object.values(army.pieces).some((piece) => piece.status === 'reserve')) return { valid: false, reason: 'Reserve pieces are no longer supported; preserve the save and place every owned piece on the setup board.' };

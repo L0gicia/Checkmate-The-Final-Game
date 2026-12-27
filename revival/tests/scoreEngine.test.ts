@@ -272,6 +272,53 @@ describe('typed attributed scoring engine', () => {
       [{ id: 'petrosian:q', cardId: 'tigran-petrosian' }, { id: 'spassky:q', cardId: 'boris-spassky' }]);
     expect(queenCheck?.operations.filter((operation) => operation.sourceId === 'petrosian:q').map((operation) => operation.afterMultiplier - operation.beforeMultiplier)).toEqual([5]);
     expect(queenCheck?.operations.filter((operation) => operation.sourceId === 'spassky:q').map((operation) => operation.afterChips - operation.beforeChips)).toEqual([25]);
+
+    const kingId = Object.values(baseArmy.pieces).find((piece) => piece.type === 'k')!.id;
+    const rookId = Object.values(baseArmy.pieces).find((piece) => piece.type === 'r')!.id;
+    const kingDiscovered = scorePlayerCheck('7k/8/8/8/7K/8/8/7R w - - 0 1', { from: 'h4', to: 'g4' }, {}, 0, 0, baseArmy,
+      { h1: rookId, h4: kingId, h8: 'black:test:king' }, [{ id: 'petrosian:king', cardId: 'tigran-petrosian' }, { id: 'spassky:king', cardId: 'boris-spassky' }]);
+    expect(kingDiscovered?.category).toBe('Discovered Check');
+    expect(kingDiscovered?.operations.filter((operation) => operation.sourceId === 'petrosian:king').map((operation) => [operation.targetId, operation.afterMultiplier - operation.beforeMultiplier]).sort()).toEqual([[kingId, 5], [rookId, 5]].sort());
+    expect(kingDiscovered?.operations.filter((operation) => operation.sourceId === 'spassky:king').map((operation) => [operation.targetId, operation.afterChips - operation.beforeChips]).sort()).toEqual([[kingId, 25], [rookId, 25]].sort());
+
+    const castleFen = '5k2/8/8/8/8/8/8/4K2R w K - 0 1';
+    const castle = scorePlayerCheck(castleFen, { from: 'e1', to: 'g1' }, {}, 0, 0, baseArmy,
+      { e1: kingId, h1: rookId, f8: 'black:test:king' }, [{ id: 'petrosian:castle', cardId: 'tigran-petrosian' }, { id: 'spassky:castle', cardId: 'boris-spassky' }]);
+    expect(castle?.category).toBe('Castling Check');
+    expect(castle?.operations.filter((operation) => operation.sourceId === 'petrosian:castle').map((operation) => [operation.targetId, operation.afterMultiplier - operation.beforeMultiplier]).sort()).toEqual([[kingId, 5], [rookId, 5]].sort());
+    expect(castle?.operations.filter((operation) => operation.sourceId === 'spassky:castle').map((operation) => [operation.targetId, operation.afterChips - operation.beforeChips]).sort()).toEqual([[kingId, 25], [rookId, 25]].sort());
+  });
+
+  it('scores Ancient chips, Magnetic multiplier, Rainbow factor, and Double Stamp only on supported auras', () => {
+    const base = createInitialArmy();
+    const rook = Object.values(base.pieces).find((piece) => piece.type === 'r')!;
+    const king = Object.values(base.pieces).find((piece) => piece.type === 'k')!;
+    const boardIds = { a1: rook.id, h1: king.id, e8: 'black:test:king' };
+    const cards = [{ id: 'double-stamp:owned', cardId: 'double-stamp' as never }];
+    const ancientArmy = { ...base, pieces: { ...base.pieces, [rook.id]: { ...rook, editionId: 'ancient' as const } } };
+    const ancient = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, ancientArmy, boardIds)!;
+    expect(ancient.operations.find((operation) => operation.sourceId === `edition:${rook.id}`)).toMatchObject({ kind: 'multiply-chips' });
+    const ancientEdition = ancient.operations.find((operation) => operation.sourceId === `edition:${rook.id}`)!;
+    expect(ancientEdition.afterChips / ancientEdition.beforeChips).toBe(2);
+
+    const magneticArmy = { ...base, pieces: { ...base.pieces, [rook.id]: { ...rook, editionId: 'magnetic' as const } } };
+    const magnetic = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, magneticArmy, boardIds)!;
+    expect(magnetic.operations.find((operation) => operation.sourceId === `edition:${rook.id}`)).toMatchObject({ kind: 'add-multiplier', afterMultiplier: expect.any(Number) });
+    const magneticOp = magnetic.operations.find((operation) => operation.sourceId === `edition:${rook.id}`)!;
+    expect(magneticOp.afterMultiplier - magneticOp.beforeMultiplier).toBe(3);
+
+    const rainbowArmy = { ...base, pieces: { ...base.pieces, [rook.id]: { ...rook, auraId: 'rainbow' as const } } };
+    const rainbow = scorePlayerCheck('4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' }, {}, 0, 0, rainbowArmy, boardIds)!;
+    expect(rainbow.operations.find((operation) => operation.sourceId === `aura:${rook.id}`)).toMatchObject({ kind: 'multiply-multiplier' });
+    expect(rainbow.operations.find((operation) => operation.sourceId === `aura:${rook.id}`)?.afterMultiplier).toBeGreaterThan(0);
+
+    const knight = Object.values(base.pieces).find((piece) => piece.type === 'n')!;
+    const doubleArmy = { ...base, pieces: { ...base.pieces,
+      [rook.id]: { ...rook, auraId: 'rainbow' as const }, [knight.id]: { ...knight, auraId: 'natural' as const } } };
+    const double = scorePlayerCheck('8/8/8/4k3/8/4N3/8/4R2K w - - 0 1', { from: 'e3', to: 'c4' }, {}, 0, 0, doubleArmy,
+      { e1: rook.id, e3: knight.id, h1: king.id, e5: 'black:test:king' }, cards)!;
+    expect(double.tags).toContain('double');
+    expect(double.operations.filter((operation) => operation.sourceId === 'double-stamp:owned').map((operation) => [operation.targetId, operation.afterChips - operation.beforeChips, operation.afterMultiplier - operation.beforeMultiplier])).toEqual([[knight.id, 25, 0]]);
   });
 
   it('uses primary level for Deep Preparation and actual attackers for Flank Attack', () => {

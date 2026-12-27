@@ -18,7 +18,9 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'master-praggnanandhaa-r')).toMatchObject({ timing: expect.stringContaining('copies one enabled source/owner-eligible pure scoring effect'), risk: expect.stringContaining('Rarity: rare. Buy $10; sell exact instance for $5.') });
     expect(entries.find((entry) => entry.id === 'master-file-scholar')?.status).toBe('legacy-only');
     expect(entries.find((entry) => entry.id === 'master-magnus-carlsen')).toMatchObject({ name: 'Magnus Carlsen', status: 'unavailable', risk: expect.stringContaining('Buy $20; sell exact instance for $10.') });
-    for (const modifier of ['edition-tempered', 'edition-glass', 'edition-plastic', 'aura-natural', 'aura-laminated', 'head-purple', 'head-red']) expect(entries.some((entry) => entry.id === modifier)).toBe(true);
+    for (const modifier of ['edition-tempered', 'edition-glass', 'edition-plastic', 'edition-ancient', 'edition-magnetic', 'aura-natural', 'aura-laminated', 'aura-rainbow', 'head-purple', 'head-red']) expect(entries.some((entry) => entry.id === modifier)).toBe(true);
+    expect(entries.find((entry) => entry.id === 'edition-magnetic')).toMatchObject({ status: 'prototype', risk: expect.stringContaining('acquisition remains gated') });
+    expect(entries.find((entry) => entry.id === 'consumable-Chaturanga: The Wheat and Chessboard Problem')).toMatchObject({ name: 'Chaturanga: The Wheat and Chessboard Problem', risk: expect.stringContaining('Chaturanga Pack') });
   });
   it('describes current market consumables, voucher and pack from their authoritative registries', () => {
     for (const [name, definition] of Object.entries(CONSUMABLE_DEFINITIONS)) expect(entries.find((entry) => entry.name === name)?.effect).toContain(definition.effect);

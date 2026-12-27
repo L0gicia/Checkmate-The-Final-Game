@@ -20,7 +20,7 @@ export const CHESSVOLUTION_CARDS = [
 type ChessvolutionStudy = `Chessvolution: ${typeof CHESSVOLUTION_CARDS[number]['name']} Study`;
 type LegacyChessvolutionStudy = `Chessvolution: ${CheckCategory['name']} Study`;
 export type PackFamily = 'recruitment' | 'strategy' | 'chessvolution' | 'chaturanga' | 'cards-of-chess' | 'master-cards' | 'piece-pack';
-export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Pollution' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Chaturanga: The Copier' | 'Chaturanga: Spanish Royal Coffers' | 'Chaturanga: Swiss Gold Reserves' | 'Chaturanga: Sissa the Inventor' | 'Chaturanga: Time' | 'Cards of Chess: Cassia the God of Chess' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Deja Vu' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
+export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Pollution' | 'Chaturanga: The Wheat and Chessboard Problem' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Chaturanga: The Copier' | 'Chaturanga: Spanish Royal Coffers' | 'Chaturanga: Swiss Gold Reserves' | 'Chaturanga: Sissa the Inventor' | 'Chaturanga: Time' | 'Cards of Chess: Cassia the God of Chess' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Deja Vu' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
 export type PackSizeId = 'normal' | 'jumbo' | 'mega' | 'legacy';
 export interface MasterCardPackOffer { id: string; cardId: MasterCardId }
 export type PackPieceType = Exclude<PieceSymbol, 'k'>;
@@ -43,6 +43,7 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   'Chaturanga: Laminated Polish': { effect: 'Applies the Laminated aura (+10 additive multiplier) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty aura slot.', risk: 'Consumes the held card only after a valid target is selected; the aura stays on that piece ID.' },
   'Chaturanga: The Princess': { effect: 'Applies the Glass edition to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty edition slot.', risk: 'Source effect; the piece can permanently shatter on a safe scoring check.' },
   'Chaturanga: Pollution': { effect: 'Applies the Plastic edition (+15 chips per participating checker activation) to one eligible non-king piece instance.', timing: 'Use in prep, shop, or a valid White player turn.', target: 'One owned non-king piece with an empty edition slot.', risk: 'Pack-only source card; no standalone price. Consumed only after a valid target is selected.' },
+  'Chaturanga: The Wheat and Chessboard Problem': { effect: 'Applies the Ancient edition (×2 chips per participant activation with a 20% shatter roll) to one eligible non-king piece.', timing: 'Use in prep, shop, or a valid White player turn.', target: 'One owned non-king piece with an empty edition slot.', risk: 'Available through the Chaturanga pack; no standalone price is inferred. A successful safe shatter permanently destroys the piece after its current activation.' },
   'Chaturanga: The Copier': { effect: 'Creates one copy of the last successfully used eligible Chaturanga or Chessvolution card.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Last-used eligible family card; cannot copy itself.', risk: 'No effect if history is absent or held capacity cannot fit the copy.' },
   'Chaturanga: Spanish Royal Coffers': { effect: 'Adds the total sell value of held Master Cards to cash without selling them.', timing: 'Use in prep, shop, or a valid player turn.', target: 'All currently held Master Cards.', risk: 'Cash only; inventory is unchanged.' },
   'Chaturanga: Swiss Gold Reserves': { effect: 'Adds up to $15, limited by the cash currently held.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Current bankroll.', risk: 'Does not set the bankroll to $15.' },
@@ -65,7 +66,7 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   ...Object.fromEntries(CHECK_CATEGORIES.filter((category) => !CHESSVOLUTION_CARDS.some((card) => card.category === category.name)).map((category) => [`Chessvolution: ${category.name} Study`, { effect: `Legacy save alias: raises ${category.name} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category.name} level.`, risk: 'Retained only for saved inventory compatibility; not a current offer.' }])) as Record<LegacyChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
 };
 export interface MasterCardInstance { id: string; cardId: MasterCardId; progress?: MasterCardProgress }
-export interface GlassShatterMutation { eventId: string; pieceId: string; square: Square; startSquare: Square; ply: number }
+export interface GlassShatterMutation { eventId: string; pieceId: string; square: Square; startSquare: Square; ply: number; editionId?: 'glass' | 'ancient' }
 export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' }
   | { id: string; name: string; price: number; description: string; kind: 'piece-bonus'; piece: 'rook' | 'knight'; bonus: number; cardId?: MasterCardId }
@@ -219,7 +220,7 @@ export function eligiblePackConsumables(family: PackFamily): readonly Consumable
     'Chessvolution: Shatranj Study', 'Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study',
     'Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study',
   ];
-  if (family === 'chaturanga') return ['Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Copier', 'Chaturanga: Spanish Royal Coffers', 'Chaturanga: Swiss Gold Reserves', 'Chaturanga: Sissa the Inventor', 'Chaturanga: Time'];
+  if (family === 'chaturanga') return ['Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Wheat and Chessboard Problem', 'Chaturanga: The Copier', 'Chaturanga: Spanish Royal Coffers', 'Chaturanga: Swiss Gold Reserves', 'Chaturanga: Sissa the Inventor', 'Chaturanga: Time'];
   return ['Cards of Chess: Cassia the God of Chess', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse'];
 }
 export const PIECE_PACK_TYPES: readonly PackPieceType[] = ['p', 'n', 'b', 'r', 'q'];
@@ -300,6 +301,7 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
   'Cards of Chess: Cassia the God of Chess': catalogStatus('source-supported', 'eligible', 'Consumables.cs:54–89', null, 'unknown', null, 'unknown', 'source'),
   'Chaturanga: The Copier': catalogStatus('source-supported', 'eligible', 'Consumables.cs:54–89', null, 'unknown', null, 'unknown', 'source'),
   'Chaturanga: Pollution': catalogStatus('source-supported', 'eligible', 'Consumables.cs:178–179', 'Applies the already-supported Plastic edition; pack acquisition only.', 'unknown', null, 'unknown', 'source'),
+  'Chaturanga: The Wheat and Chessboard Problem': catalogStatus('source-supported', 'eligible', 'Consumables.cs:146–179', 'Applies Ancient to a nonking with an empty edition slot; Chaturanga pack acquisition only, no standalone price.', 'unknown', null, 'unknown', 'source'),
   'Chaturanga: Spanish Royal Coffers': catalogStatus('source-supported', 'eligible', 'Consumables.cs:54–89', null, 'unknown', null, 'unknown', 'source'),
   'Chaturanga: Swiss Gold Reserves': catalogStatus('source-supported', 'eligible', 'Consumables.cs:54–89', null, 'unknown', null, 'unknown', 'source'),
   'Chaturanga: Sissa the Inventor': catalogStatus('source-supported', 'eligible', 'Consumables.cs:54–89', null, 'unknown', null, 'unknown', 'source'),
@@ -394,7 +396,7 @@ export type PrimaryCategorySelector = (categories: readonly CheckCategory[]) => 
 export const highestUnupgradedBaseProduct: PrimaryCategorySelector = (categories) => [...categories].sort((a, b) => CHECK_CATEGORIES.indexOf(b) - CHECK_CATEGORIES.indexOf(a))[0];
 export const overlapPolicyDescription = 'Default, configurable policy: overlapping tags select the category with the highest level-1 (unupgraded) base chips × multiplier; only after selection does its purchased level apply. Cross Check is a tag; an en-passant Cross Check keeps both tags and En Passant wins the default product comparison.';
 
-export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean }[], whiteMoveNumber?: number, checkingMoveNumber?: number, preMoveCash?: number, preMoveConsumableCount?: number, previousCheckingWhiteMoveNumber?: number | null, whiteCheckHistoryComplete = false, checksLeft?: number, bossEncounter = false, encounterStartWhitePieceCount?: number, eventState?: { castledEarlier: boolean | null; promotedWhitePieceIds: readonly string[] | null; priorScoredCheckPieceType?: import('chess.js').PieceSymbol | null; houYifanSwitchCount?: number | null; ordinaryQuietWhiteMoves?: number | null; priorWhitePieceLosses?: number | null; undevelopedBlackPieceCount?: number | null }, laskerActivationContext?: { readonly seed: string; readonly transactionKey: string }): CheckScoreBreakdown | null {
+export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean; editionId?: 'glass' | 'ancient' }[], whiteMoveNumber?: number, checkingMoveNumber?: number, preMoveCash?: number, preMoveConsumableCount?: number, previousCheckingWhiteMoveNumber?: number | null, whiteCheckHistoryComplete = false, checksLeft?: number, bossEncounter = false, encounterStartWhitePieceCount?: number, eventState?: { castledEarlier: boolean | null; promotedWhitePieceIds: readonly string[] | null; priorScoredCheckPieceType?: import('chess.js').PieceSymbol | null; houYifanSwitchCount?: number | null; ordinaryQuietWhiteMoves?: number | null; priorWhitePieceLosses?: number | null; undevelopedBlackPieceCount?: number | null }, laskerActivationContext?: { readonly seed: string; readonly transactionKey: string }): CheckScoreBreakdown | null {
   const classified = classifyCheckMove(beforeFen, move);
   if (classified.status !== 'check') return null;
   const categories = classified.tags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoryForTag[tag])).filter((category): category is CheckCategory => !!category);
@@ -413,7 +415,7 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
     castlingRookSquare = `${classified.move.flags.includes('k') ? 'f' : 'd'}${rank}`;
     castlingRookId = boardIds?.[rookFrom] ?? boardIds?.[castlingRookSquare];
   }
-  const participantSquares = [...new Set([...classified.checkers, ...(classified.tags.includes('discovered') ? [move.to] : [])])];
+  const participantSquares = [...new Set([...classified.checkers, ...(classified.tags.includes('discovered') ? [move.to] : []), ...(classified.tags.includes('castling') ? [move.to, ...(castlingRookSquare ? [castlingRookSquare as Square] : [])] : [])])];
   const pieces = participantSquares.flatMap((square) => {
     const piece = after.get(square);
     if (!piece) return [];
@@ -425,7 +427,7 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
       ...(piece.type === 'r' && rookBonus > 0 ? [{ id: `run:rook-bonus:${target}`, label: 'Persistent Rook bonus', chips: rookBonus }] : []),
       ...(piece.type === 'n' && knightBonus > 0 ? [{ id: `run:knight-bonus:${target}`, label: 'Persistent Knight bonus', chips: knightBonus }] : []),
     ];
-    return [{ name: `${piece.type.toUpperCase()} on ${square}${pieceId ? ` · ${pieceId}` : ' (provisional)'}`, type: piece.type, chips, ...(extraChipBonuses.length ? { extraChipBonuses } : {}), ...(pieceId ? { pieceId, square } : {}), ...(instance?.editionId ?? instance?.modifierIds.includes('tempered') ? { editionId: (instance?.editionId ?? 'tempered') as 'tempered' } : {}), ...(instance?.auraId ? { auraId: instance.auraId } : {}), ...(instance?.headId ? { headId: instance.headId } : {}) }];
+    return [{ name: `${piece.type.toUpperCase()} on ${square}${pieceId ? ` · ${pieceId}` : ' (provisional)'}`, type: piece.type, chips, ...(extraChipBonuses.length ? { extraChipBonuses } : {}), ...(pieceId ? { pieceId, square } : {}), ...(instance?.editionId ?? instance?.modifierIds.includes('tempered') ? { editionId: (instance?.editionId ?? 'tempered') as import('./scoreEngine').PieceEditionId } : {}), ...(instance?.auraId ? { auraId: instance.auraId } : {}), ...(instance?.headId ? { headId: instance.headId } : {}) }];
   });
   const blackKingSquare = after.findPiece({ type: 'k', color: 'b' })[0];
   const boardPieces = (color: 'w' | 'b') => (['p', 'n', 'b', 'r', 'q', 'k'] as const).flatMap((type) => after.findPiece({ type, color }).map((square) => ({ square, type })));
@@ -471,7 +473,7 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
 }
 
 /** Score a legal check with only the currently revealed Boss's approved policy. */
-export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean }[], scoreBoardIds: Readonly<Record<string, string>> = run.boardIds): CheckScoreBreakdown | null {
+export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean; editionId?: 'glass' | 'ancient' }[], scoreBoardIds: Readonly<Record<string, string>> = run.boardIds): CheckScoreBreakdown | null {
   const boss = !run.bossModifiersSuppressed && run.encounterIndex % 3 === 2 ? run.boss : null;
   const definition = boss && bossById(boss.id);
   const selectCategory: PrimaryCategorySelector = (categories) => {
@@ -1109,6 +1111,13 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     const army = { ...run.army, pieces: { ...run.army.pieces, [pieceId!]: { ...piece, editionId: 'plastic' as const } } };
     return finish({ ...run, army, message: `Pollution applied the Plastic edition (+15 checker chips) to ${piece.id}.` });
   }
+  if (consumable === 'Chaturanga: The Wheat and Chessboard Problem') {
+    const pieceId = typeof targetPieceId === 'string' ? targetPieceId : undefined;
+    const piece = pieceId ? run.army.pieces[pieceId] : undefined;
+    if (!piece || piece.type === 'k' || ['destroyed', 'sold'].includes(piece.status) || piece.editionId || piece.modifierIds.includes('tempered')) return run;
+    const army = { ...run.army, pieces: { ...run.army.pieces, [pieceId!]: { ...piece, editionId: 'ancient' as const } } };
+    return finish({ ...run, army, message: `The Wheat and Chessboard Problem applied the Ancient edition to ${piece.id}.` });
+  }
   if (consumable === 'Cards of Chess: Sacrifice!') return run; // Preserve old held copies until Purple Head's source effect is implemented.
   if (consumable === 'Cards of Chess: Deja Vu') {
     const pieceId = typeof targetPieceId === 'string' ? targetPieceId : undefined;
@@ -1252,7 +1261,7 @@ export function packOfferBlockReason(run: AnteRun, offerInstanceId: string): str
   if (!cards.length) return 'This pack output type is unresolved; no charge or reveal was made.';
   const size = packSizeForSlot(slot);
   const reasons: string[] = [];
-  if (slot.family !== 'master-cards' && run.consumables.length + size.chooseCount > 2) reasons.push(`Held-consumable capacity is full (${run.consumables.length}/2); this proven pack output needs ${size.chooseCount} space.`);
+  if (slot.family !== 'master-cards' && slot.family !== 'piece-pack' && run.consumables.length + size.chooseCount > 2) reasons.push(`Held-consumable capacity is full (${run.consumables.length}/2); this proven pack output needs ${size.chooseCount} space.`);
   if (run.cash < slot.price) reasons.push(`Need $${slot.price}; you have $${run.cash}.`);
   return reasons.length ? reasons.join(' ') : null;
 }

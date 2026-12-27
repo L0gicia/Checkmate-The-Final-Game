@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import {
-  buyPack, choosePackConsumables, CONSUMABLE_DEFINITIONS, createAnteRun, eligiblePackConsumables,
+  buyPack, choosePackConsumables, CONSUMABLE_DEFINITIONS, createAnteRun, eligiblePackConsumables, catalogStatusFor,
   PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, useConsumable,
   type AnteRun, type Consumable,
 } from '../src/roguelike/anteRun';
@@ -115,11 +115,14 @@ describe('source-supported historical consumables', () => {
   });
 
   it('routes the new cards through existing family packs only, preserving pack size and choice rules', () => {
+    const wheat = 'Chaturanga: The Wheat and Chessboard Problem' as const;
     expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(cassette);
     expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(copier);
+    expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(wheat);
+    expect(catalogStatusFor(wheat)).toMatchObject({ status: 'eligible', provenance: 'source-supported', source: 'Consumables.cs:146–179' });
     expect(eligiblePackConsumables('cards-of-chess')).toContain(cassette);
-    expect([copier, sissa, coffers, gold, time].every((item) => eligiblePackConsumables('chaturanga').includes(item))).toBe(true);
-    for (const [family, candidate] of [['cards-of-chess', cassette], ['chaturanga', sissa]] as const) {
+    expect([copier, sissa, coffers, gold, time, wheat].every((item) => eligiblePackConsumables('chaturanga').includes(item))).toBe(true);
+    for (const [family, candidate] of [['cards-of-chess', cassette], ['chaturanga', sissa], ['chaturanga', wheat]] as const) {
       const normal = PACK_SIZE_DEFINITIONS.find((size) => size.id === 'normal')!;
       const makeShop = (seed: string) => {
         const slot = { id: `historical:${family}`, family, sizeId: normal.id, price: normal.price, status: 'sealed' as const, offers: [], choice: null, choices: [] };
@@ -141,12 +144,22 @@ describe('source-supported historical consumables', () => {
     }
   });
 
+  it('applies The Wheat and Chessboard Problem to an eligible owned piece through the normal consumable transaction', () => {
+    const wheat: Consumable = 'Chaturanga: The Wheat and Chessboard Problem';
+    const start = withHeld(createAnteRun('wheat-ancient-use', 'prep'), [wheat]);
+    const target = start.army.pieces['white:r:h1'];
+    const used = useConsumable(start, start.heldConsumableIds[0], target.id, false, 'wheat:apply');
+    expect(used.army.pieces[target.id].editionId).toBe('ancient');
+    expect(used.consumables).toEqual([]);
+    expect(useConsumable(used, start.heldConsumableIds[0], target.id, false, 'wheat:apply')).toBe(used);
+  });
+
   it('saves last-used history and keeps schema 20 and schema 19 storage keys as fallbacks', () => {
     const used = withHeld({ ...createAnteRun('save-last-used', 'prep'), lastUsedConsumable: 'Chaturanga: The Princess' }, []);
     const fresh = createSave(used, createGame(used.encounterStartFen));
-    expect(SAVE_VERSION).toBe(23);
-    expect(SAVE_KEY).toBe('checkmate.ante-run.v23');
-    expect(SAVE_FALLBACK_KEYS.slice(0, 4)).toEqual(['checkmate.ante-run.v22', 'checkmate.ante-run.v21', 'checkmate.ante-run.v20', 'checkmate.ante-run.v19']);
+    expect(SAVE_VERSION).toBe(24);
+    expect(SAVE_KEY).toBe('checkmate.ante-run.v24');
+    expect(SAVE_FALLBACK_KEYS.slice(0, 5)).toEqual(['checkmate.ante-run.v23', 'checkmate.ante-run.v22', 'checkmate.ante-run.v21', 'checkmate.ante-run.v20', 'checkmate.ante-run.v19']);
     const restored = readSave(serializeSave(fresh));
     expect(restored.kind).toBe('valid');
     if (restored.kind === 'valid') expect(restored.value.run.lastUsedConsumable).toBe('Chaturanga: The Princess');

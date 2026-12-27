@@ -4,6 +4,7 @@ import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
 import { beginEncounter, createAnteRun, scorePlayerCheckForRun } from '../src/roguelike/anteRun';
 import { initialBossState } from '../src/roguelike/bosses';
 import { seededValue } from '../src/roguelike/seeded';
+import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
 
 describe('single solo player move transaction', () => {
   it('commits a nonchecking move once and records no check score', () => {
@@ -125,6 +126,45 @@ describe('single solo player move transaction', () => {
     expect(result?.score?.category).toBe('Direct Check');
     expect(result?.run.lastScoredCheckPieceType).toBe('r');
     expect(result?.run.houYifanSwitchCount).toBe(0);
+  });
+
+  it('scores Ancient ×2 chips per activation, safety-cancels removal, persists shatters, and never pays Glass insurance', () => {
+    const shatterSeed = Array.from({ length: 1000 }, (_, index) => `ancient-shatter:${index}`).find((candidate) => seededValue(candidate, 'glass', 0) < 0.2)!;
+    const openFen = '8/7k/8/8/4b3/3B4/8/4K3 w - - 0 1';
+    const safeFen = '4r3/7k/8/8/4b3/3B4/8/4K3 w - - 0 1';
+    const makeRun = (seed: string, fen: string) => {
+      const base = createAnteRun(seed, 'playing');
+      const bishop = Object.values(base.army.pieces).find((piece) => piece.type === 'b')!;
+      const army = { ...base.army, pieces: { ...base.army.pieces, [bishop.id]: { ...bishop, editionId: 'ancient' as const } } };
+      return { ...base, encounterStartFen: fen, encounterStartBoardIds: { d3: bishop.id, e1: 'white:k:e1', e8: 'black:0:back:e8', e4: 'black:0:back:e4', h7: 'black:0:back:h7' },
+        boardIds: { d3: bishop.id, e1: 'white:k:e1', ...(fen === safeFen ? { e8: 'black:0:back:e8' } : {}), e4: 'black:0:back:e4', h7: 'black:0:back:h7' }, army,
+        masterCards: [{ id: 'ancient:insurance', cardId: 'shatter-insurance' as never }, { id: 'ancient:crown', cardId: 'shattered-crown' as never }] };
+    };
+
+    const game = createGame(openFen);
+    const destroyed = commitSoloPlayerMove(makeRun(shatterSeed, openFen), game, 'd3', 'e4', undefined, 'ancient:shatters');
+    expect(destroyed?.score?.operations.some((operation) => operation.sourceLabel === 'Ancient edition' && operation.kind === 'multiply-chips')).toBe(true);
+    expect(destroyed?.score?.glassActivations).toEqual([{ pieceId: 'white:b:c1', activationIndex: 1, shattered: true, editionId: 'ancient' }]);
+    expect(destroyed?.run.army.pieces['white:b:c1']).toMatchObject({ status: 'destroyed', editionId: 'ancient' });
+    expect(destroyed?.run.cash).toBe(3); // Captured black Bishop only; Ancient does not trigger Glass insurance.
+    expect(destroyed?.run.captureCashEarned).toBe(3);
+    expect(destroyed?.run.shatterInsurancePaidEncounterIndex).toBeNull();
+    expect(destroyed?.run.masterCards[1].progress).toEqual({ kind: 'shattered-crown', destroyedWhitePieceIds: ['white:b:c1'] });
+    expect(destroyed?.run.glassShatterMutations[0]).toMatchObject({ pieceId: 'white:b:c1', editionId: 'ancient' });
+    const saved = readSave(serializeSave(createSave(destroyed!.run, game)));
+    expect(saved.kind, saved.kind === 'invalid' ? saved.reason : '').toBe('valid');
+    if (saved.kind === 'valid') {
+      expect(saved.value.run.glassShatterMutations[0].editionId).toBe('ancient');
+      expect(restoreGame(saved.value).fen()).toBe(game.fen());
+    }
+
+    const safeGame = createGame(safeFen);
+    const cancelled = commitSoloPlayerMove(makeRun(shatterSeed, safeFen), safeGame, 'd3', 'e4', undefined, 'ancient:safety-cancel');
+    expect(cancelled?.run.army.pieces['white:b:c1']).toMatchObject({ status: 'deployed', editionId: 'ancient' });
+    expect(cancelled?.score?.glassActivations).toMatchObject([{ shattered: false, cancelledByKingSafety: true, editionId: 'ancient' }]);
+    expect(cancelled?.run.glassShatterMutations).toEqual([]);
+    expect(cancelled?.run.cash).toBe(3); // Captured black Bishop only; canceled Ancient roll pays no insurance.
+    expect(cancelled?.run.shatterInsurancePaidEncounterIndex).toBeNull();
   });
 
   it('applies checkmate and draw precedence through the same one-move transaction', () => {

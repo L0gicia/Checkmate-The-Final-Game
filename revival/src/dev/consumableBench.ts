@@ -5,7 +5,7 @@ export const BENCH_IMPLEMENTED: readonly Consumable[] = [
   'Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study', 'Chessvolution: Courier Chess Study',
   'Chessvolution: Shatranj Study', 'Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study',
   'Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study',
-  'Chaturanga: The Princess', 'Chaturanga: Pollution', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse',
+  'Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Wheat and Chessboard Problem', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse',
 ];
 
 export const BENCH_UNAVAILABLE: readonly { item: Consumable; status: string }[] = [
@@ -73,9 +73,9 @@ function renderPreviewBoard(run: AnteRun): HTMLElement {
       const symbol = document.createElement('span'); symbol.className = 'piece-glyph'; symbol.textContent = glyphs[piece.color + piece.type]; visual.append(symbol);
       const owned = pieceId ? run.army.pieces[pieceId] : undefined;
       const marks: Array<[string,string,string]> = [];
-      if (owned?.editionId) marks.push(['edition-marker', owned.editionId === 'tempered' ? 'T' : owned.editionId === 'glass' ? 'G' : 'P', `${owned.editionId} edition`]);
+      if (owned?.editionId) marks.push(['edition-marker', owned.editionId === 'tempered' ? 'T' : owned.editionId === 'glass' ? 'G' : owned.editionId === 'plastic' ? 'P' : owned.editionId === 'ancient' ? 'A' : 'M', `${owned.editionId} edition`]);
       if (owned?.headId) marks.push(['head-marker', 'R', `${owned.headId} Head`]);
-      if (owned?.auraId) marks.push(['aura-marker', owned.auraId === 'laminated' ? 'L' : 'N', `${owned.auraId} aura`]);
+      if (owned?.auraId) marks.push(['aura-marker', owned.auraId === 'laminated' ? 'L' : owned.auraId === 'rainbow' ? 'R' : 'N', `${owned.auraId} aura`]);
       for (const [kind, text, title] of marks) { const marker = document.createElement('span'); marker.className = `piece-marker ${kind}`; marker.textContent = text; marker.title = title; marker.setAttribute('aria-hidden', 'true'); visual.append(marker); }
       if (marks.length) cell.classList.add('has-piece-modifiers');
       cell.append(visual);
@@ -172,7 +172,7 @@ export function mountConsumableBench(host: HTMLElement): void {
     const trace = document.createElement('ol'); trace.className = 'dev-bench-trace'; trace.setAttribute('aria-label', 'Consumable action trace');
     for (const entry of controller.trace.slice(0, 12)) { const li = document.createElement('li'); li.textContent = entry; trace.append(li); }
     const preview = renderPreviewBoard(controller.run);
-    const previewLegend = document.createElement('p'); previewLegend.className = 'dev-bench-preview-legend'; previewLegend.textContent = 'Preview markers: T tempered · G glass · P plastic · R Red Head · L laminated aura · N natural aura. The board is display-only.';
+    const previewLegend = document.createElement('p'); previewLegend.className = 'dev-bench-preview-legend'; previewLegend.textContent = 'Preview markers: T tempered · G glass · P plastic · A ancient · M magnetic · R Red Head or Rainbow aura · L laminated aura · N natural aura. The board is display-only.';
     host.append(warning, controls, preview, previewLegend, status, inventory, trace);
   };
   render();

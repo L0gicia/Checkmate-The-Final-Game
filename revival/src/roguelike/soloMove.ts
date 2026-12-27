@@ -39,32 +39,34 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
       if (promotedPieceId) committedRun = { ...identityRun, promotedWhitePieceIds: [...new Set([...(identityRun.promotedWhitePieceIds ?? []), promotedPieceId])] };
     }
     if (initialScore) {
-      const glassIds = [...new Set(initialScore.pieceChips.map((piece) => piece.pieceId).filter((id): id is string => !!id && run.army.pieces[id]?.editionId === 'glass'))];
-      const activations: Array<{ pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean }> = [];
+      const glassIds = [...new Set(initialScore.pieceChips.map((piece) => piece.pieceId).filter((id): id is string => !!id && (run.army.pieces[id]?.editionId === 'glass' || run.army.pieces[id]?.editionId === 'ancient')))];
+      const activations: Array<{ pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean; editionId?: 'glass' | 'ancient' }> = [];
       const shatteredIds: string[] = [];
       const mutations = [...run.glassShatterMutations];
       for (const pieceId of glassIds) {
-        const activationCount = initialScore.operations.filter((op) => op.kind === 'multiply-multiplier' && (op.sourceId === `edition:${pieceId}` || op.sourceId.startsWith(`edition:${pieceId}:red-retrigger:`))).length;
+        const editionId = run.army.pieces[pieceId].editionId === 'ancient' ? 'ancient' : 'glass';
+        const editionOperationKind = editionId === 'ancient' ? 'multiply-chips' : 'multiply-multiplier';
+        const activationCount = initialScore.operations.filter((op) => op.kind === editionOperationKind && (op.sourceId === `edition:${pieceId}` || op.sourceId.startsWith(`edition:${pieceId}:red-retrigger:`))).length;
         for (let activationIndex = 0; activationIndex < activationCount; activationIndex++) {
           if (shatteredIds.includes(pieceId)) break;
           const draw = consumeSeed(run.seed, committedRun.randomCounters, 'glass');
           committedRun = { ...committedRun, randomCounters: draw.counters };
-          if (draw.value >= 0.2) { activations.push({ pieceId, activationIndex: activationIndex + 1, shattered: false }); continue; }
+          if (draw.value >= 0.2) { activations.push({ pieceId, activationIndex: activationIndex + 1, shattered: false, editionId }); continue; }
           const square = Object.entries(committedRun.boardIds).find(([, id]) => id === pieceId)?.[0] as Square | undefined;
           const kingId = Object.values(committedRun.army.pieces).find((piece) => piece.type === 'k' && piece.status === 'deployed')?.id;
           const kingSquare = kingId ? Object.entries(committedRun.boardIds).find(([, id]) => id === kingId)?.[0] as Square | undefined : undefined;
-          if (!square || !kingSquare) { activations.push({ pieceId, activationIndex: activationIndex + 1, shattered: false, cancelledByKingSafety: true }); continue; }
+          if (!square || !kingSquare) { activations.push({ pieceId, activationIndex: activationIndex + 1, shattered: false, cancelledByKingSafety: true, editionId }); continue; }
           const probe = new Chess(game.fen());
           probe.remove(square);
           if (probe.attackers(kingSquare, 'b').length) {
-            activations.push({ pieceId, activationIndex: activationIndex + 1, shattered: false, cancelledByKingSafety: true });
+            activations.push({ pieceId, activationIndex: activationIndex + 1, shattered: false, cancelledByKingSafety: true, editionId });
             continue;
           }
           const startSquare = Object.entries(committedRun.army.lineup).find(([, id]) => id === pieceId)?.[0] as Square | undefined;
-          if (!startSquare) { activations.push({ pieceId, activationIndex: activationIndex + 1, shattered: false, cancelledByKingSafety: true }); continue; }
+          if (!startSquare) { activations.push({ pieceId, activationIndex: activationIndex + 1, shattered: false, cancelledByKingSafety: true, editionId }); continue; }
           const ply = game.historyLength();
           const didRemove = game.removePiece(square);
-          if (!didRemove) throw new Error(`Could not remove safely shattered Glass piece ${pieceId} from the live board.`);
+          if (!didRemove) throw new Error(`Could not remove safely shattered ${editionId === 'ancient' ? 'Ancient' : 'Glass'} piece ${pieceId} from the live board.`);
           const pieces = { ...committedRun.army.pieces, [pieceId]: { ...committedRun.army.pieces[pieceId], status: 'destroyed' as const } };
           const army = { ...committedRun.army, pieces, destroyedIds: [...new Set([...committedRun.army.destroyedIds, pieceId])] };
           const boardIds = { ...committedRun.boardIds };
@@ -73,15 +75,16 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
           shatteredIds.push(pieceId);
           const lineup = { ...army.lineup }; delete lineup[startSquare];
           committedRun = { ...committedRun, army: { ...army, lineup } };
-          mutations.push({ eventId, pieceId, square, startSquare, ply });
-          activations.push({ pieceId, activationIndex: activationIndex + 1, shattered: true });
+          mutations.push({ eventId, pieceId, square, startSquare, ply, editionId });
+          activations.push({ pieceId, activationIndex: activationIndex + 1, shattered: true, editionId });
         }
       }
       committedRun = { ...committedRun, glassShatterMutations: mutations };
       committedRun = recordPermanentWhitePieceDestructions(committedRun, shatteredIds);
-      for (const pieceId of shatteredIds) committedRun = recordWhitePieceLoss(committedRun, pieceId, `${eventId}:glass:${pieceId}`);
+      for (const pieceId of shatteredIds) committedRun = recordWhitePieceLoss(committedRun, pieceId, `${eventId}:shatter:${pieceId}`);
       const insurance = committedRun.masterCards.find((card) => card.cardId === 'shatter-insurance' && card.id !== committedRun.boss?.disabledMasterCardId);
-      if (shatteredIds.length && insurance && committedRun.shatterInsurancePaidEncounterIndex !== committedRun.encounterIndex) {
+      const glassShatteredIds = shatteredIds.filter((pieceId) => run.army.pieces[pieceId]?.editionId === 'glass');
+      if (glassShatteredIds.length && insurance && committedRun.shatterInsurancePaidEncounterIndex !== committedRun.encounterIndex) {
         committedRun = { ...committedRun, cash: committedRun.cash + 3, shatterInsurancePaidEncounterIndex: committedRun.encounterIndex };
       }
       score = scorePlayerCheckForRun(run, beforeFen, { from: move.from, to: move.to, promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined }, activations, identityRun.boardIds);

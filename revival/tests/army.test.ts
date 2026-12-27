@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialArmy, validateArmy, buildEncounterPosition, benchPiece, deployPiece, legalDeploySquares, recruitTemperedRook, clonePiece, sellReservePiece, destroyReservePiece, activeBoardIds, applyMoveIdentity, recoverCapturedPieces, TEMPERED_ROOK, repositionDeployedPiece } from '../src/roguelike/army';
+import { createInitialArmy, validateArmy, buildEncounterPosition, benchPiece, deployPiece, legalDeploySquares, recruitTemperedRook, clonePiece, sellReservePiece, destroyReservePiece, activeBoardIds, applyMoveIdentity, recoverCapturedPieces, TEMPERED_ROOK, repositionDeployedPiece, currentPurchaseValue } from '../src/roguelike/army';
 import { scorePlayerCheck } from '../src/roguelike/anteRun';
 import { createAnteRun, beginEncounter, leaveShop, purchaseShopOffer } from '../src/roguelike/anteRun';
 import { createGame } from '../src/game';
@@ -20,6 +20,14 @@ describe('persistent individual army and chess identity', () => {
     expect(army.pieces['white:k:e1'].type).toBe('k');
     expect(army.rosterCapacity).toBe(24);
     expect(army.deployCapacity).toBe(24);
+  });
+
+  it('keeps source modifier value additions in owned-piece value calculations', () => {
+    const army = createInitialArmy();
+    const rook = army.pieces['white:r:a1'];
+    expect(currentPurchaseValue({ ...rook, editionId: 'ancient' })).toBe(8);
+    expect(currentPurchaseValue({ ...rook, editionId: 'magnetic' })).toBe(9);
+    expect(currentPurchaseValue({ ...rook, auraId: 'rainbow' })).toBe(9);
   });
 
   it('rejects duplicate identity, a missing king, and king removal without state change', () => {

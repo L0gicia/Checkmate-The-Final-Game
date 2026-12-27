@@ -16,6 +16,7 @@ type DevCommand =
   | { kind: 'level'; category: string; value: number }
   | { kind: 'give'; family: 'mc' | 'consumable'; id: string }
   | { kind: 'spawn'; sourceId: string; square: Square }
+  | { kind: 'modifier'; modifier: 'magnetic' | 'rainbow'; pieceId: string }
   | { kind: 'apply'; consumable: Consumable; pieceId: string };
 
 export interface DevCommandResult {
@@ -43,6 +44,8 @@ export function parseDevTestCommand(input: string): DevCommand | null {
   if (match) return { kind: 'give', family: 'consumable', id: match[2] };
   match = /^spawn ([A-Za-z0-9:-]{1,64}) ([a-h][123])$/.exec(text);
   if (match) return { kind: 'spawn', sourceId: match[1], square: match[2] as Square };
+  match = /^modifier (magnetic|rainbow) ([A-Za-z0-9:-]{1,64})$/.exec(text);
+  if (match) return { kind: 'modifier', modifier: match[1] as 'magnetic' | 'rainbow', pieceId: match[2] };
   match = /^apply "([^"\r\n]{1,80})" ([A-Za-z0-9:-]{1,64})$/.exec(text);
   if (match) return { kind: 'apply', consumable: match[1] as Consumable, pieceId: match[2] };
   return null;
@@ -58,7 +61,8 @@ export function devTestHelp(): string {
     'level "<exact category>" <1..99> (Capture Bonus is also valid)',
     'give mc <exact-id> | give consumable "<exact-id>"',
     'spawn <deployed non-king piece-id> <vacant a1-h3 square> (synthetic clone, prep only, no charge)',
-    'apply "Chaturanga: The Princess"|"Cards of Chess: Deja Vu" <exact deployed non-king piece-id> (synthetic no-charge use)',
+    'modifier magnetic|rainbow <deployed non-king piece-id> (synthetic dev-only modifier fixture, prep/shop only)',
+    'apply "Chaturanga: The Princess"|"Chaturanga: The Wheat and Chessboard Problem"|"Cards of Chess: Deja Vu" <exact deployed non-king piece-id> (synthetic no-charge use)',
     `Approved Master Card IDs: ${masters.join(', ') || 'none'}`,
     `Approved consumable IDs: ${consumables.map((id) => `"${id}"`).join(', ') || 'none'}`,
     'Commands change only this in-memory dev run. No normal player save is read or written.',
@@ -105,9 +109,18 @@ export function applyDevTestCommand(run: AnteRun, input: string): DevCommandResu
     const next: AnteRun = { ...run, army: cloned.army, encounterStartFen: position.fen, boardIds: position.boardIds, message: `DEVELOPMENT ONLY: synthetic clone ${cloned.piece.id} at ${command.square}; no charge or reserve created.` };
     return { run: next, resetBoard: true, output: `Synthetic dev clone ${cloned.piece.id} placed on ${command.square}; no cash charged.` };
   }
+  if (command.kind === 'modifier') {
+    if (run.phase !== 'prep' && run.phase !== 'shop') return rejected(run, 'synthetic modifier fixtures are available only during prep or shop.');
+    const piece = run.army.pieces[command.pieceId];
+    if (!piece || piece.type === 'k' || piece.status !== 'deployed' || !Object.values(run.army.lineup).includes(piece.id)) return rejected(run, 'target must be an exact deployed non-king piece ID on the setup board.');
+    if (command.modifier === 'magnetic' && (piece.editionId || piece.modifierIds.includes('tempered'))) return rejected(run, 'the Edition slot is already occupied.');
+    if (command.modifier === 'rainbow' && piece.auraId) return rejected(run, 'the Aura slot is already occupied.');
+    const updated = command.modifier === 'magnetic' ? { ...piece, editionId: 'magnetic' as const } : { ...piece, auraId: 'rainbow' as const };
+    return { run: { ...run, army: { ...run.army, pieces: { ...run.army.pieces, [piece.id]: updated } }, message: `Development-only ${command.modifier} modifier set on ${piece.id}.` }, resetBoard: false, output: `Dev-only ${command.modifier} modifier applied to ${piece.id}; no acquisition or charge occurred.` };
+  }
   if (command.kind === 'apply') {
-    const supported = command.consumable === 'Chaturanga: The Princess' || command.consumable === 'Cards of Chess: Deja Vu';
-    if (!supported || catalogStatusFor(command.consumable).status !== 'eligible') return rejected(run, 'only the source-eligible Glass and Red Head effects can be applied by this command.');
+    const supported = command.consumable === 'Chaturanga: The Princess' || command.consumable === 'Chaturanga: The Wheat and Chessboard Problem' || command.consumable === 'Cards of Chess: Deja Vu';
+    if (!supported || catalogStatusFor(command.consumable).status !== 'eligible') return rejected(run, 'only source-eligible Glass, Ancient, and Red Head effects can be applied by this command.');
     if (run.phase !== 'prep' && run.phase !== 'shop') return rejected(run, 'synthetic modifier application is available only during prep or shop.');
     if (run.consumables.length >= 2) return rejected(run, 'held-consumable capacity is full (2/2).');
     const target = run.army.pieces[command.pieceId];
