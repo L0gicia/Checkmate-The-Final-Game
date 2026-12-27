@@ -61,7 +61,7 @@ let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 const startupSearch = new URLSearchParams(location.search);
 const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consumable-bench');
 const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
-const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss'));
+const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss'));
 const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview);
 
 if (!normalSaveMayBeRead) saveAllowed = false;
@@ -420,7 +420,7 @@ async function requestEngineMove() {
     let lossRun = identityRun;
     let capturedWhitePieceId: string | undefined;
     if (move.flags.includes('c') || move.flags.includes('e')) { const capturedSquare = move.flags.includes('e') ? `${move.to[0]}${move.from[1]}` : move.to; const capturedId = run.boardIds[capturedSquare]; if (capturedId && identityRun.army.pieces[capturedId]) { capturedWhitePieceId = capturedId; lossRun = recordWhitePieceLoss(lossRun, capturedId, `${eventId}:capture:${capturedId}`); } }
-    const nextRun = recordEngineOutcome(lossRun, soloGame.outcome() === 'checkmate' ? 'checkmate' : soloGame.outcome() ? 'draw' : 'live', eventId, capturedWhitePieceId);
+    const nextRun = recordEngineOutcome(lossRun, soloGame.outcome() === 'checkmate' ? 'checkmate' : soloGame.outcome() ? 'draw' : 'live', eventId, capturedWhitePieceId, soloGame.fen());
     if (nextRun === identityRun) { soloGame.undo(); throw new Error('The engine reply was stale or already applied. Retry the local engine.'); }
     run = nextRun;
     engineMessage = `Stockfish replied ${move.san}. ${run.message}`;
@@ -1214,14 +1214,16 @@ try {
     devIdentityPreview = true;
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
-  } else if (import.meta.env.DEV && (search.has('dev-preview-viva-la-revolution-boss') || search.has('dev-preview-royal-coup-boss'))) {
+  } else if (import.meta.env.DEV && (search.has('dev-preview-viva-la-revolution-boss') || search.has('dev-preview-royal-coup-boss') || search.has('dev-preview-botez-gambit-boss'))) {
     devBossFixture = true;
-    const id = search.has('dev-preview-viva-la-revolution-boss') ? 'viva-la-revolution' as const : 'royal-coup' as const;
+    const id = search.has('dev-preview-viva-la-revolution-boss') ? 'viva-la-revolution' as const : search.has('dev-preview-royal-coup-boss') ? 'royal-coup' as const : 'botez-gambit' as const;
     const base = createAnteRun(`dev-preview:${id}`, 'prep');
     const position = buildEncounterPosition(base.army, 2, bossOpponentPieces(id, 2));
     if (!('reason' in position)) run = { ...base, encounterIndex: 2, ante: 1, match: MATCHES[2], goal: encounterAt(2).goal,
       encounterStartFen: position.fen, boardIds: position.boardIds, boss: initialBossState(id), bossOrdinal: 1,
-      message: `Development-only ${bossById(id)?.name} fixture. Start the actual match and score a legal check to verify selected-Boss piece-modifier suppression.` };
+      message: id === 'botez-gambit'
+        ? 'Development-only Botez Gambit fixture. The live board is checked after Black replies to White move 10; promoted Queens count.'
+        : `Development-only ${bossById(id)?.name} fixture. Start the actual match and score a legal check to verify selected-Boss piece-modifier suppression.` };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-boss')) {
     const hasStoredRun = [SAVE_KEY, ...SAVE_FALLBACK_KEYS].some((key) => localStorage.getItem(key) !== null);

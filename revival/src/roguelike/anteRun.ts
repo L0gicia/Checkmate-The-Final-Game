@@ -782,13 +782,25 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
   return { ...next, message: score ? `Check scored ${score.total}. Stockfish is replying.` : suppressed ? `${definition.name} suppressed this check; no points scored. Stockfish is replying.` : 'No check scored. Stockfish is replying.' };
 }
 
-export function recordEngineOutcome(run: AnteRun, outcome: EngineOutcome, eventId: string, capturedWhitePieceId?: string): AnteRun {
+export function recordEngineOutcome(run: AnteRun, outcome: EngineOutcome, eventId: string, capturedWhitePieceId?: string, postMoveFen?: string): AnteRun {
   if (run.phase !== 'playing' || run.turn !== 'engine' || !eventId || run.processedEventIds.includes(eventId)) return run;
   const captureRewardRun = capturedWhitePieceId ? grantPurpleHeadCapture(run, capturedWhitePieceId) : run;
   const next = withEvent({ ...captureRewardRun, turn: outcome === 'live' ? 'player' : 'done' }, eventId);
   if (outcome === 'checkmate') return { ...next, phase: 'lost', message: 'Stockfish checkmated you. Run lost; restart to try again.' };
   if (outcome === 'draw') return resolveDraw(next, eventId);
   if (next.score >= next.goal) return clearMatch(next, `Goal reached: ${next.score} / ${next.goal}. Match cleared!`);
+  const botezActive = next.match === 'Boss' && next.encounterIndex % 3 === 2 && !next.bossModifiersSuppressed && next.boss?.id === 'botez-gambit';
+  const completedWhiteMoves = next.moveAllowance - next.movesLeft;
+  if (botezActive && completedWhiteMoves >= 10) {
+    let queenRemains = true;
+    if (postMoveFen) {
+      try { queenRemains = new Chess(postMoveFen).board().flat().some((piece) => piece?.color === 'w' && piece.type === 'q'); }
+      catch { queenRemains = true; }
+    }
+    if (queenRemains) return { ...next, phase: 'lost', message: postMoveFen
+      ? 'Botez Gambit deadline: a White Queen remained after Black’s reply to White move 10. Run lost; restart to try again.'
+      : 'Botez Gambit deadline: the live board could not be verified after White move 10. Run lost; restart to try again.' };
+  }
   if (next.movesLeft <= 0 || next.checksLeft <= 0) return { ...next, phase: 'lost', message: `Allowance exhausted at ${next.score} / ${next.goal}. Run lost; restart to try again.` };
   return { ...next, message: `Your move · ${next.score} / ${next.goal} points · ${next.movesLeft} moves left.` };
 }

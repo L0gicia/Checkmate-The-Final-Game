@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { beginEncounter, continueCashOut, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheckForRun, sellMasterCard, type AnteRun } from '../src/roguelike/anteRun';
+import type { Square } from 'chess.js';
+import { applyRunMoveIdentity, beginEncounter, continueCashOut, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheckForRun, sellMasterCard, type AnteRun } from '../src/roguelike/anteRun';
 import { initialBossState } from '../src/roguelike/bosses';
 import { classifyCheckMove } from '../src/roguelike/classifyCheck';
 import { getEncounterEngineConfig } from '../src/engine/anteStrength';
 import { bossOpponentPieces, bossCheckAllowance, bossGoalForEncounter, bossMoveAllowance } from '../src/roguelike/bosses';
 import { createGame } from '../src/game';
-import { createSave, readSave, serializeSave } from '../src/roguelike/save';
+import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
+import { createSave, readSave, restoreGame, serializeSave } from '../src/roguelike/save';
 import { encounterAt } from '../src/roguelike/progression';
 
 const directFen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
@@ -22,7 +24,100 @@ function bossRun(id: Parameters<typeof initialBossState>[0], masterCards: AnteRu
   return { ...base, encounterIndex: 2, ante: 1, match: 'Boss', goal: 250, boss: initialBossState(id), masterCards };
 }
 
+function botezEngineRun(movesLeft: number): AnteRun {
+  return { ...bossRun('botez-gambit'), phase: 'playing', turn: 'engine', moveAllowance: 100, movesLeft };
+}
+
 describe('owner-confirmed scoring Boss policies', () => {
+  it('enforces Botez after Black replies to White move 10, from the live board', () => {
+    const noWhiteQueenFen = '4k3/8/8/8/8/8/8/4K3 b - - 0 10';
+    const whiteQueenFen = '4k3/8/8/8/8/8/8/Q3K3 b - - 0 10';
+    const twoWhiteQueensFen = '4k3/8/8/8/8/8/8/QQ2K3 b - - 0 10';
+    const reply = (run: AnteRun, fen: string, eventId: string) => {
+      const game = createGame(fen);
+      expect(game.move('e8', 'e7')).not.toBeNull();
+      return recordEngineOutcome(run, 'live', eventId, undefined, game.fen());
+    };
+
+    expect(reply(botezEngineRun(91), whiteQueenFen, 'botez:after-nine')).toMatchObject({ phase: 'playing', turn: 'player', movesLeft: 91 });
+    expect(reply(botezEngineRun(90), noWhiteQueenFen, 'botez:all-queens-gone')).toMatchObject({ phase: 'playing', turn: 'player' });
+    expect(reply(botezEngineRun(90), whiteQueenFen, 'botez:white-queen-remains')).toMatchObject({ phase: 'lost', message: expect.stringContaining('Botez Gambit') });
+    expect(reply(botezEngineRun(90), twoWhiteQueensFen, 'botez:both-queens-remain')).toMatchObject({ phase: 'lost', message: expect.stringContaining('Botez Gambit') });
+  });
+
+  it('counts a promoted Queen from the legal post-reply board', () => {
+    const fen = '1r5k/P7/8/8/8/8/8/4K3 w - - 0 10';
+    const pawnId = 'white:p:a2';
+    const ids = { e1: 'white:k:e1', a7: pawnId, b8: 'black:2:back:b8', h8: 'black:2:back:h8' };
+    const base = bossRun('botez-gambit');
+    const run = { ...base, phase: 'playing' as const, turn: 'player' as const, moveAllowance: 100, movesLeft: 91,
+      encounterStartFen: fen, encounterStartBoardIds: ids, boardIds: ids, blackMovedPieceIds: [] as string[] };
+    const game = createGame(fen);
+    const promoted = commitSoloPlayerMove(run, game, 'a7', 'a8', 'q', 'botez:promotion');
+    expect(promoted?.run).toMatchObject({ turn: 'engine', movesLeft: 90 });
+    expect(game.fen()).toContain('Q');
+    expect(game.move('b8', 'a8')?.san).toBe('Rxa8');
+    const identifiedReply = applyRunMoveIdentity({ ...promoted!.run, turn: 'engine' }, { from: 'b8', to: 'a8', color: 'b', flags: 'c' });
+    expect(identifiedReply).not.toBeNull();
+    const afterReply = recordEngineOutcome(identifiedReply!, 'live', 'botez:promoted-queen-captured', undefined, game.fen());
+    expect(game.fen()).not.toContain('Q');
+    expect(afterReply).toMatchObject({ phase: 'playing', turn: 'player' });
+
+    const stillPromoted = createGame(fen);
+    const promotedRun = commitSoloPlayerMove(run, stillPromoted, 'a7', 'a8', 'q', 'botez:promotion-remains')!;
+    expect(stillPromoted.move('h8', 'g7')).not.toBeNull();
+    const promotedReply = applyRunMoveIdentity({ ...promotedRun.run, turn: 'engine' }, { from: 'h8', to: 'g7', color: 'b', flags: '' });
+    expect(recordEngineOutcome(promotedReply!, 'live', 'botez:promoted-queen-remains', undefined, stillPromoted.fen())).toMatchObject({ phase: 'lost', message: expect.stringContaining('Botez Gambit') });
+  });
+
+  it('keeps the move-10 boundary in the ordinary save and evaluates after the restored Black reply', () => {
+    const prep = { ...createAnteRun('botez-boundary-save', 'prep'), encounterIndex: 2, ante: 1, match: 'Boss' as const,
+      goal: encounterAt(2).goal, boss: initialBossState('botez-gambit') };
+    let run = beginEncounter(prep);
+    const game = createGame(run.encounterStartFen);
+    const white = [['e2','e4'], ['g1','f3'], ['f1','b5'], ['b5','a4'], ['e1','g1'], ['f1','e1'], ['a4','b3'], ['c2','c3'], ['h2','h3']] as const;
+    const black = [['e7','e5'], ['b8','c6'], ['a7','a6'], ['g8','f6'], ['f8','e7'], ['b7','b5'], ['d7','d6'], ['e8','g8'], ['c6','b8']] as const;
+    for (let index = 0; index < white.length; index++) {
+      const [from, to] = white[index];
+      const actualWhite = commitSoloPlayerMove(run, game, from as Square, to as Square, undefined, `botez:legal-white:${index + 1}`);
+      expect(actualWhite, `legal White move ${index + 1}`).not.toBeNull();
+      run = actualWhite!.run;
+      const [blackFrom, blackTo] = black[index];
+      const actualBlack = game.move(blackFrom as Square, blackTo as Square);
+      expect(actualBlack, `legal Black reply ${index + 1}`).not.toBeNull();
+      const identified = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: actualBlack!.from, to: actualBlack!.to, color: 'b', flags: actualBlack!.flags });
+      expect(identified, `tracked Black reply ${index + 1}`).not.toBeNull();
+      run = recordEngineOutcome(identified!, 'live', `botez:legal-black:${index + 1}`, undefined, game.fen());
+    }
+    expect(run).toMatchObject({ movesLeft: 91, turn: 'player', phase: 'playing' });
+    const lastWhite = commitSoloPlayerMove(run, game, 'd2', 'd4', undefined, 'botez:legal-white:10');
+    expect(lastWhite?.run).toMatchObject({ movesLeft: 90, turn: 'engine', phase: 'playing', boss: { id: 'botez-gambit' } });
+    const restored = readSave(serializeSave(createSave(lastWhite!.run, game)));
+    expect(restored.kind, restored.kind === 'invalid' ? restored.reason : '').toBe('valid');
+    if (restored.kind !== 'valid') return;
+    expect(restored.value.run.movesLeft).toBe(90);
+    const loadedGame = restoreGame(restored.value);
+    const nextRun = restored.value.run;
+    const blackMove = loadedGame.move('b8', 'd7');
+    expect(blackMove).not.toBeNull();
+    const identified = applyRunMoveIdentity({ ...nextRun, turn: 'engine' }, { from: blackMove!.from, to: blackMove!.to, color: 'b', flags: blackMove!.flags });
+    expect(identified).not.toBeNull();
+    const afterDeadline = recordEngineOutcome(identified!, 'live', 'botez:reply-after-reload', undefined, loadedGame.fen());
+    expect(afterDeadline).toMatchObject({ phase: 'lost', message: expect.stringContaining('Botez Gambit') });
+  });
+
+  it('keeps Botez behind earlier terminal results and bypasses it for Carlsen', () => {
+    const noWhiteQueenFen = '4k3/8/8/8/8/8/8/4K3 b - - 0 10';
+    const due = botezEngineRun(90);
+    const queenStillPresent = '4k3/8/8/8/8/8/8/Q3K3 b - - 0 10';
+    expect(recordEngineOutcome(due, 'checkmate', 'botez:mate-first', undefined, queenStillPresent)).toMatchObject({ phase: 'lost', message: 'Stockfish checkmated you. Run lost; restart to try again.' });
+    expect(recordEngineOutcome(due, 'draw', 'botez:draw-first', undefined, queenStillPresent)).toMatchObject({ phase: 'cashout', cashOut: 0 });
+    expect(recordEngineOutcome({ ...due, score: due.goal }, 'live', 'botez:quota-first', undefined, queenStillPresent).phase).toBe('cashout');
+    expect(recordEngineOutcome(due, 'live', 'botez:missing-board')).toMatchObject({ phase: 'lost', message: expect.stringContaining('could not be verified') });
+    expect(recordEngineOutcome({ ...due, bossModifiersSuppressed: true, masterCards: [{ id: 'carlsen:active', cardId: 'magnus-carlsen' }] }, 'live', 'botez:carlsen-bypass', undefined, queenStillPresent)).toMatchObject({ phase: 'playing', turn: 'player' });
+    expect(recordEngineOutcome({ ...due, encounterIndex: 1, match: 'Your Enemy' }, 'live', 'botez:not-boss', undefined, queenStillPresent)).toMatchObject({ phase: 'playing', turn: 'player' });
+  });
+
   it('applies the selected modifier-suppression Boss only during play and lets Carlsen suppress it', () => {
     const base = bossRun('viva-la-revolution');
     const rookId = 'white:r:a1';

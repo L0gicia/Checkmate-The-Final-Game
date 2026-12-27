@@ -9,7 +9,7 @@ import { encounterAt } from '../src/roguelike/progression';
 
 describe('seeded boss registry and tactic counters', () => {
   it('uses a no-repeat regular Boss pool and the distinct Ante 8 Press pool', () => {
-    expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various', 'the-wise', 'the-one-check', 'viva-la-revolution', 'royal-coup']);
+    expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various', 'the-wise', 'the-one-check', 'viva-la-revolution', 'royal-coup', 'botez-gambit']);
     expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-press', 'the-cheater', 'the-force-of-the-jedi', 'the-ai']);
     const regular = Array.from({ length: REGULAR_BOSS_REGISTRY.length }, (_, ordinal) => bossForOrdinal('confirmed-boss-pools', ordinal));
     expect(regular.map((boss) => boss.id)).toContain('the-crusader');
@@ -54,6 +54,17 @@ describe('seeded boss registry and tactic counters', () => {
     expect(bossGoalForEncounter(23, 'the-ai')).toBe(375000);
     expect(bossGoalForEncounter(23, 'the-press')).toBe(750000);
     expect(bossGoalForEncounter(23, 'the-crusader')).toBe(250000);
+  });
+
+  it('registers Botez Gambit as an owner-approved regular Boss with its exact deadline', () => {
+    const definition = BOSS_REGISTRY.find((boss) => boss.id === 'botez-gambit');
+    expect(definition).toMatchObject({ name: 'Botez Gambit', ownerApproved: true, pool: 'regular' });
+    expect(definition?.description).toContain('White move 11');
+    expect(definition?.description).toContain('Promoted Queens');
+    expect(REGULAR_BOSS_REGISTRY).toContain(definition);
+    const cycle = Array.from({ length: REGULAR_BOSS_REGISTRY.length }, (_, ordinal) => bossForOrdinal('botez-regular-cycle', ordinal));
+    expect(cycle.map((boss) => boss.id)).toContain('botez-gambit');
+    expect(new Set(cycle.map((boss) => boss.id)).size).toBe(REGULAR_BOSS_REGISTRY.length);
   });
 
   it('starts a newly selected One-Check Boss with its quota and single check', () => {
