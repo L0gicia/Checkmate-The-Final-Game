@@ -791,7 +791,7 @@ export function recordEngineOutcome(run: AnteRun, outcome: EngineOutcome, eventI
   if (next.score >= next.goal) return clearMatch(next, `Goal reached: ${next.score} / ${next.goal}. Match cleared!`);
   const botezActive = next.match === 'Boss' && next.encounterIndex % 3 === 2 && !next.bossModifiersSuppressed && next.boss?.id === 'botez-gambit';
   const completedWhiteMoves = next.moveAllowance - next.movesLeft;
-  if (botezActive && completedWhiteMoves >= 10) {
+  if (botezActive && completedWhiteMoves === 10) {
     let queenRemains = true;
     if (postMoveFen) {
       try { queenRemains = new Chess(postMoveFen).board().flat().some((piece) => piece?.color === 'w' && piece.type === 'q'); }

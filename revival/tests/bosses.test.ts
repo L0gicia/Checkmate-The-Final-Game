@@ -61,6 +61,7 @@ describe('seeded boss registry and tactic counters', () => {
     expect(definition).toMatchObject({ name: 'Botez Gambit', ownerApproved: true, pool: 'regular' });
     expect(definition?.description).toContain('White move 11');
     expect(definition?.description).toContain('Promoted Queens');
+    expect(definition?.description).toContain('one-time deadline');
     expect(REGULAR_BOSS_REGISTRY).toContain(definition);
     const cycle = Array.from({ length: REGULAR_BOSS_REGISTRY.length }, (_, ordinal) => bossForOrdinal('botez-regular-cycle', ordinal));
     expect(cycle.map((boss) => boss.id)).toContain('botez-gambit');

@@ -70,6 +70,21 @@ describe('owner-confirmed scoring Boss policies', () => {
     expect(recordEngineOutcome(promotedReply!, 'live', 'botez:promoted-queen-remains', undefined, stillPromoted.fen())).toMatchObject({ phase: 'lost', message: expect.stringContaining('Botez Gambit') });
   });
 
+  it('does not impose a new Queen ban after the one-time move-10 deadline', () => {
+    const fen = '1r5k/P7/8/8/8/8/8/4K3 w - - 0 11';
+    const pawnId = 'white:p:a2';
+    const ids = { e1: 'white:k:e1', a7: pawnId, b8: 'black:2:back:b8', h8: 'black:2:back:h8' };
+    const base = bossRun('botez-gambit');
+    const run = { ...base, phase: 'playing' as const, turn: 'player' as const, moveAllowance: 100, movesLeft: 90,
+      encounterStartFen: fen, encounterStartBoardIds: ids, boardIds: ids, blackMovedPieceIds: [] as string[] };
+    const game = createGame(fen);
+    const promoted = commitSoloPlayerMove(run, game, 'a7', 'a8', 'q', 'botez:late-promotion');
+    expect(promoted?.run).toMatchObject({ turn: 'engine', movesLeft: 89 });
+    expect(game.move('h8', 'g7')).not.toBeNull();
+    const identifiedReply = applyRunMoveIdentity({ ...promoted!.run, turn: 'engine' }, { from: 'h8', to: 'g7', color: 'b', flags: '' });
+    expect(recordEngineOutcome(identifiedReply!, 'live', 'botez:reply-after-deadline', undefined, game.fen())).toMatchObject({ phase: 'playing', turn: 'player', movesLeft: 89 });
+  });
+
   it('keeps the move-10 boundary in the ordinary save and evaluates after the restored Black reply', () => {
     const prep = { ...createAnteRun('botez-boundary-save', 'prep'), encounterIndex: 2, ante: 1, match: 'Boss' as const,
       goal: encounterAt(2).goal, boss: initialBossState('botez-gambit') };
