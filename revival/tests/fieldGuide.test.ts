@@ -118,11 +118,11 @@ describe('Field Guide registry parity', () => {
     expect(entries.filter((item) => item.section === 'Bosses')).toEqual([]);
     expect(entries.some((item) => item.name.startsWith('Boss ·'))).toBe(false);
   });
-  it('documents only the enabled bounded Skip Tag cash subset and its timing', () => {
+  it('documents the bounded Skip Tag subset and its timing', () => {
     for (const [id, tag] of Object.entries(SKIP_TAG_DEFINITIONS)) {
       expect(entries.find((entry) => entry.id === `skip-tag-${id}`)).toMatchObject({ section: 'Skip Tags', name: tag.name, effect: tag.effect, status: 'live', timing: expect.stringContaining('ordinary encounter offer') });
     }
     expect(entries.find((entry) => entry.id === 'skip-tag-bounty')?.risk).toContain('no historical odds are claimed');
-    expect(entries.filter((entry) => entry.section === 'Skip Tags')).toHaveLength(3);
+    expect(entries.filter((entry) => entry.section === 'Skip Tags')).toHaveLength(5);
   });
 });

@@ -1,14 +1,15 @@
 import { Chess } from 'chess.js';
 import { createGame, pgnSanTokens, replayPgnWithMutations } from '../game';
-import { CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePiecePackTypes, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, MOVES_PER_ANTE, seededPackFamily, type AnteRun, type Consumable, type MasterCardPackOffer, type PiecePackOffer, type PiecePackSelection, type ProtectedPackSlot, type ShopOffer, createSkipTagOffers, isSkipTagId } from './anteRun';
+import { CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePiecePackTypes, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, MOVES_PER_ANTE, seededPackFamily, type AnteRun, type Consumable, type MasterCardPackOffer, type PiecePackOffer, type PiecePackSelection, type ProtectedPackSlot, type ShopOffer, createSkipTagOffers, isSkipTagCategory, isSkipTagId } from './anteRun';
 import { encounterAt } from './progression';
 import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, migrateReservePiecesToSetup, validateArmy, applyMoveIdentity, PIECE_BASE_CHIPS } from './army';
-import { BOSS_REGISTRY, bossCheckAllowance, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
+import { BOSS_REGISTRY, bossCheckAllowance, bossForOrdinal, bossForRunOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossPoolForOrdinal, initialBossState, type BossOrderOverride, type BossTactic } from './bosses';
 import { isMasterCardId } from './scoreEngine';
 import { isValidEncounterClock } from './clock';
 
-export const SAVE_VERSION = 29;
-export const SAVE_KEY = 'checkmate.ante-run.v29';
+export const SAVE_VERSION = 30;
+export const SAVE_KEY = 'checkmate.ante-run.v30';
+export const TWENTY_NINTH_SAVE_KEY = 'checkmate.ante-run.v29';
 export const TWENTY_EIGHTH_SAVE_KEY = 'checkmate.ante-run.v28';
 export const TWENTY_SEVENTH_SAVE_KEY = 'checkmate.ante-run.v27';
 export const TWENTY_SIXTH_SAVE_KEY = 'checkmate.ante-run.v26';
@@ -19,7 +20,7 @@ export const TWENTY_SECOND_SAVE_KEY = 'checkmate.ante-run.v22';
 export const TWENTY_FIRST_SAVE_KEY = 'checkmate.ante-run.v21';
 export const TWENTIETH_SAVE_KEY = 'checkmate.ante-run.v20';
 export const NINETEENTH_SAVE_KEY = 'checkmate.ante-run.v19';
-export const SAVE_FALLBACK_KEYS = [TWENTY_EIGHTH_SAVE_KEY, TWENTY_SEVENTH_SAVE_KEY, TWENTY_SIXTH_SAVE_KEY, TWENTY_FIFTH_SAVE_KEY, TWENTY_FOURTH_SAVE_KEY, TWENTY_THIRD_SAVE_KEY, TWENTY_SECOND_SAVE_KEY, TWENTY_FIRST_SAVE_KEY, TWENTIETH_SAVE_KEY, NINETEENTH_SAVE_KEY, 'checkmate.ante-run.v18', 'checkmate.ante-run.v17', 'checkmate.ante-run.v16', 'checkmate.ante-run.v15', 'checkmate.ante-run.v14', 'checkmate.ante-run.v13', 'checkmate.ante-run.v12', 'checkmate.ante-run.v11', 'checkmate.ante-run.v10', 'checkmate.ante-run.v9', 'checkmate.ante-run.v8', 'checkmate.ante-run.v7', 'checkmate.ante-run.v6', 'checkmate.ante-run.v5', 'checkmate.ante-run.v4', 'checkmate.ante-run.v3', 'checkmate.ante-run.v2', 'checkmate.ante-run.v1'] as const;
+export const SAVE_FALLBACK_KEYS = [TWENTY_NINTH_SAVE_KEY, TWENTY_EIGHTH_SAVE_KEY, TWENTY_SEVENTH_SAVE_KEY, TWENTY_SIXTH_SAVE_KEY, TWENTY_FIFTH_SAVE_KEY, TWENTY_FOURTH_SAVE_KEY, TWENTY_THIRD_SAVE_KEY, TWENTY_SECOND_SAVE_KEY, TWENTY_FIRST_SAVE_KEY, TWENTIETH_SAVE_KEY, NINETEENTH_SAVE_KEY, 'checkmate.ante-run.v18', 'checkmate.ante-run.v17', 'checkmate.ante-run.v16', 'checkmate.ante-run.v15', 'checkmate.ante-run.v14', 'checkmate.ante-run.v13', 'checkmate.ante-run.v12', 'checkmate.ante-run.v11', 'checkmate.ante-run.v10', 'checkmate.ante-run.v9', 'checkmate.ante-run.v8', 'checkmate.ante-run.v7', 'checkmate.ante-run.v6', 'checkmate.ante-run.v5', 'checkmate.ante-run.v4', 'checkmate.ante-run.v3', 'checkmate.ante-run.v2', 'checkmate.ante-run.v1'] as const;
 export const EIGHTEENTH_SAVE_KEY = 'checkmate.ante-run.v18';
 export const SEVENTEENTH_SAVE_KEY = 'checkmate.ante-run.v17';
 export const SIXTEENTH_SAVE_KEY = 'checkmate.ante-run.v16';
@@ -205,7 +206,9 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
   const run = structuredClone(input) as unknown as AnteRun;
   run.bossModifiersSuppressed = run.bossModifiersSuppressed === true;
   run.clock = run.clock === null || isValidEncounterClock(run.clock) ? run.clock : null;
-  run.skipTagOffers = Array.isArray(run.skipTagOffers) ? run.skipTagOffers as AnteRun['skipTagOffers'] : createSkipTagOffers(run.seed);
+  run.skipTagOfferVersion = run.skipTagOfferVersion === 2 ? 2 : 1;
+  run.skipTagOffers = Array.isArray(run.skipTagOffers) ? run.skipTagOffers as AnteRun['skipTagOffers'] : createSkipTagOffers(run.seed, 1);
+  run.bossOrderOverrides = Array.isArray(run.bossOrderOverrides) ? run.bossOrderOverrides as BossOrderOverride[] : [];
   run.skipTagReceipts = Array.isArray(run.skipTagReceipts) ? run.skipTagReceipts as AnteRun['skipTagReceipts'] : [];
   run.pendingSkipBountyOfferIds = Array.isArray(run.pendingSkipBountyOfferIds) ? run.pendingSkipBountyOfferIds as string[] : [];
   run.skippedEncounters = Number.isSafeInteger(run.skippedEncounters) && Number(run.skippedEncounters) >= 0 ? Number(run.skippedEncounters) : 0;
@@ -463,17 +466,49 @@ function deriveWhiteCheckHistory(pgn: string): { complete: boolean; whiteMoves: 
   }
 }
 
+function validBossOrderOverrides(run: AnteRun): boolean {
+  if (!Array.isArray(run.bossOrderOverrides)) return false;
+  const seenOrdinals = new Set<number>();
+  for (const entry of run.bossOrderOverrides) {
+    if (!entry || !Number.isInteger(entry.ordinal) || entry.ordinal < 0 || entry.ordinal > 7 || seenOrdinals.has(entry.ordinal)) return false;
+    const boss = BOSS_REGISTRY.find((candidate) => candidate.id === entry.bossId);
+    if (!boss || !bossPoolForOrdinal(entry.ordinal).some((candidate) => candidate.id === boss.id)) return false;
+    seenOrdinals.add(entry.ordinal);
+  }
+  const regular = Array.from({ length: 7 }, (_, ordinal) => bossForRunOrdinal(run.seed, ordinal, run.bossOrderOverrides).id);
+  return new Set(regular).size === regular.length;
+}
+
 function validSkipTagState(run: AnteRun): boolean {
-  const expected = createSkipTagOffers(run.seed);
-  if (!Array.isArray(run.skipTagOffers) || JSON.stringify(run.skipTagOffers) !== JSON.stringify(expected)) return false;
+  if (run.skipTagOfferVersion !== 1 && run.skipTagOfferVersion !== 2) return false;
+  const expected = createSkipTagOffers(run.seed, run.skipTagOfferVersion);
+  if (!Array.isArray(run.skipTagOffers) || run.skipTagOffers.length !== expected.length) return false;
+  const offers = new Map<string, AnteRun['skipTagOffers'][number]>();
+  for (let i = 0; i < expected.length; i++) {
+    const actual = run.skipTagOffers[i]; const baseline = expected[i];
+    if (!actual || actual.id !== baseline.id || actual.encounterIndex !== baseline.encounterIndex || actual.tagId !== baseline.tagId || !isSkipTagId(actual.tagId)) return false;
+    if (actual.category !== baseline.category || (actual.category !== undefined && !isSkipTagCategory(actual.category))) return false;
+    if (actual.tagId === 'change-opponent') {
+      const replacement = actual.replacementBossId && BOSS_REGISTRY.find((boss) => boss.id === actual.replacementBossId);
+      const expectedPool = encounterAt(actual.encounterIndex).ante === 8 ? 'final' : 'regular';
+      if (!replacement || (replacement.pool === 'final' ? 'final' : 'regular') !== expectedPool) return false;
+      if (actual.encounterIndex === run.encounterIndex && run.boss && replacement.id === run.boss.id) return false;
+    } else if (actual.replacementBossId !== undefined) return false;
+    offers.set(actual.id, actual);
+  }
+  if (!validBossOrderOverrides(run)) return false;
   if (!Array.isArray(run.skipTagReceipts) || run.skipTagReceipts.length > expected.length || !Array.isArray(run.pendingSkipBountyOfferIds) || new Set(run.pendingSkipBountyOfferIds).size !== run.pendingSkipBountyOfferIds.length || !Number.isSafeInteger(run.skippedEncounters) || run.skippedEncounters !== run.skipTagReceipts.length) return false;
-  const offers = new Map(expected.map((offer) => [offer.id, offer]));
   const receipts = new Map<string, AnteRun['skipTagReceipts'][number]>();
-  for (const receipt of run.skipTagReceipts) {
+  for (let i = 0; i < run.skipTagReceipts.length; i++) {
+    const receipt = run.skipTagReceipts[i];
     const offer = receipt && offers.get(receipt.offerId);
     if (!offer || receipts.has(receipt.offerId) || receipt.encounterIndex !== offer.encounterIndex || receipt.tagId !== offer.tagId || !isSkipTagId(receipt.tagId) || !Number.isSafeInteger(receipt.cashBefore) || receipt.cashBefore < 0 || !Number.isSafeInteger(receipt.cashDelta) || receipt.cashDelta < 0 || receipt.bountyEarned !== (receipt.tagId === 'bounty')) return false;
-    const expectedDelta = receipt.tagId === 'fast-track' ? 5 : receipt.tagId === 'treasury' ? Math.min(receipt.cashBefore, 40) : 0;
-    if (receipt.cashDelta !== expectedDelta) return false;
+    if (receipt.category !== offer.category || receipt.replacementBossId !== offer.replacementBossId) return false;
+    const validFastTrackDelta = run.skipTagOfferVersion === 1
+      ? receipt.cashDelta === 5 || receipt.cashDelta === 5 * (i + 1)
+      : receipt.cashDelta === 5 * (i + 1);
+    const expectedDelta = receipt.tagId === 'fast-track' ? validFastTrackDelta : receipt.tagId === 'treasury' ? receipt.cashDelta === Math.min(receipt.cashBefore, 40) : receipt.cashDelta === 0;
+    if (!expectedDelta) return false;
     receipts.set(receipt.offerId, receipt);
   }
   return run.pendingSkipBountyOfferIds.every((id) => receipts.get(id)?.tagId === 'bounty');
@@ -497,6 +532,7 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 11) { value = migrateVersionEleven(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 12) { value = migrateVersionTwelve(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 13) { value = migrateVersionThirteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 29) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 28) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 27) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 26) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
@@ -529,6 +565,7 @@ export function readSave(raw: string | null): SaveRead {
       run.bossOrdinal = Math.max(Number.isInteger(run.bossOrdinal) && run.bossOrdinal >= 0 ? run.bossOrdinal : 0, Math.floor(run.encounterIndex / 3) + 1);
     }
     const bossIds = new Set(BOSS_REGISTRY.map((boss) => boss.id));
+    if (run && !validSkipTagState(run)) return { kind: 'invalid', reason: 'Saved Skip Tag payload or Boss order is invalid; the saved copy was preserved.' };
     const bossValid = run?.boss === null || (!!run?.boss && bossIds.has(run.boss.id) && typeof run.boss.awarded === 'boolean' && (run.boss.stubbornCategory === null || typeof run.boss.stubbornCategory === 'string') && Array.isArray(run.boss.scoredCategories) && run.boss.scoredCategories.every((category) => typeof category === 'string') && (run.boss.disabledMasterCardId === null || typeof run.boss.disabledMasterCardId === 'string') && ['capture','castle','quiet'].every((key) => Number.isInteger(run.boss!.counters[key as BossTactic]) && run.boss!.counters[key as BossTactic] >= 0));
     if (!Number.isFinite(value.savedAt) || !run || typeof run !== 'object' || !(run.lastUsedConsumable === null || typeof run.lastUsedConsumable === 'string' && consumableIds.has(run.lastUsedConsumable) && (run.lastUsedConsumable.startsWith('Chaturanga: ') || run.lastUsedConsumable.startsWith('Chessvolution: ')) && run.lastUsedConsumable !== 'Chaturanga: The Copier') || typeof run.bossModifiersSuppressed !== 'boolean' || typeof run.cashOutCollected !== 'boolean' || !run.categoryPlayCounts || typeof run.categoryPlayCounts !== 'object' || Array.isArray(run.categoryPlayCounts) || Object.entries(run.categoryPlayCounts).some(([category, count]) => !category || !Number.isSafeInteger(count) || count < 0) || typeof run.categoryCountsComplete !== 'boolean' || !bossValid || !validSkipTagState(run) || !(run.clock === null || isValidEncounterClock(run.clock)) || (run.match === 'Boss' && run.encounterIndex % 3 === 2 && run.boss?.id === 'the-clock' && !run.bossModifiersSuppressed && run.phase === 'playing' && run.clock === null) || (run.clock !== null && (run.match !== 'Boss' || run.encounterIndex % 3 !== 2 || run.boss?.id !== 'the-clock' || run.bossModifiersSuppressed || (run.phase === 'playing' ? run.clock.activeSide !== (run.turn === 'player' ? 'white' : run.turn === 'engine' || run.turn === 'engine-error' ? 'black' : null) : run.clock.activeSide !== null))) || !validEditionShatterMutations(run) || !Array.isArray(run.glassShatterMutations) || new Set(run.glassShatterMutations.map((m) => m.pieceId)).size !== run.glassShatterMutations.length || run.glassShatterMutations.some((m) => !m || typeof m.eventId !== 'string' || !m.eventId || typeof m.pieceId !== 'string' || !m.pieceId || !/^[a-h][1-8]$/.test(m.square) || !/^[a-h][123]$/.test(m.startSquare) || !Number.isInteger(m.ply) || m.ply < 1 || !run.army?.destroyedIds.includes(m.pieceId) || (run.army.pieces[m.pieceId]?.editionId !== 'glass' && run.army.pieces[m.pieceId]?.editionId !== 'ancient')) || !Array.isArray(run.heldConsumableIds) || run.heldConsumableIds.length !== run.consumables.length || new Set(run.heldConsumableIds).size !== run.heldConsumableIds.length || !Number.isInteger(run.nextHeldConsumableSerial) || run.nextHeldConsumableSerial < 0 || !Number.isInteger(run.bossOrdinal) || run.bossOrdinal < 0 || !Number.isInteger(run.encounterIndex) || run.encounterIndex < 0 || run.encounterIndex >= 24 || !Number.isInteger(run.ante) || run.ante !== Math.floor(run.encounterIndex / 3) + 1 || !phases.has(run.phase) || !turns.has(run.turn) || !Number.isInteger(run.checksLeft) || run.checksLeft < 0 || run.checksLeft > 4 || !Number.isInteger(run.movesLeft) || run.movesLeft < 0 || !Number.isInteger(run.moveAllowance) || run.moveAllowance < 50 || run.moveAllowance > 100 || run.movesLeft > run.moveAllowance || !Number.isFinite(run.cash) || run.cash < 0 || !Number.isFinite(run.score) || run.score < 0 || !Array.isArray(run.processedEventIds) || run.processedEventIds.length > 128 || run.processedEventIds.some((id) => typeof id !== 'string') || !Array.isArray(run.masterCards) || run.masterCards.some((card) => !card || typeof card.id !== 'string' || !card.id || !isMasterCardId(card.cardId) || !validMasterCardProgress(card)) || new Set(run.masterCards.map((card) => card.id)).size !== run.masterCards.length || !Array.isArray(run.consumables) || run.consumables.some((card) => !consumableIds.has(card)) || !Array.isArray(run.heldConsumableIds) || run.heldConsumableIds.length !== run.consumables.length || new Set(run.heldConsumableIds).size !== run.heldConsumableIds.length || !Number.isInteger(run.nextHeldConsumableSerial) || run.nextHeldConsumableSerial < 0 || !validEditionShatterMutations(run) || !Array.isArray(run.glassShatterMutations) || new Set(run.glassShatterMutations.map((mutation) => mutation.pieceId)).size !== run.glassShatterMutations.length || run.glassShatterMutations.some((mutation) => !mutation || typeof mutation.eventId !== 'string' || !mutation.eventId || typeof mutation.pieceId !== 'string' || !mutation.pieceId || !/^[a-h][1-8]$/.test(mutation.square) || !/^[a-h][123]$/.test(mutation.startSquare) || !Number.isInteger(mutation.ply) || mutation.ply < 1 || !run.army?.destroyedIds.includes(mutation.pieceId) || (run.army.pieces[mutation.pieceId]?.editionId !== 'glass' && run.army.pieces[mutation.pieceId]?.editionId !== 'ancient')) || !run.seed || !run.randomCounters || Object.values(run.randomCounters).some((counter) => !Number.isInteger(counter) || (counter as number) < 0) || !run.levels || Object.values(run.levels).some((level) => !Number.isInteger(level) || (level as number) < 1) || typeof run.voucherRedeemed !== 'boolean' || typeof run.anteVoucherOfferId !== 'string' || typeof run.anteVoucherSold !== 'boolean' || typeof run.cashoutVoucherRedeemed !== 'boolean' || typeof run.cashoutVoucherPending !== 'boolean' || (run.cashoutVoucherPending && !run.cashoutVoucherRedeemed) || !run.packSlots || !Array.isArray(run.packSlots) || (run.packSlots.length !== 0 && run.packSlots.length !== 2) || run.packSlots.some((slot) => !validPackSlot(slot)) || !(run.activePackId === null || typeof run.activePackId === 'string') || !run.permanentPieceChipBonus || !Number.isFinite(run.permanentPieceChipBonus.rook) || run.permanentPieceChipBonus.rook < 0 || !Number.isFinite(run.permanentPieceChipBonus.knight) || run.permanentPieceChipBonus.knight < 0 || typeof run.packOfferId !== 'string' || typeof run.packOfferSold !== 'boolean' || !Array.isArray(run.packOffers) || run.packOffers.some((card) => !consumableIds.has(card)) || !Array.isArray(run.packMasterOffers) || run.packMasterOffers.some((offer) => !validMasterPackOffer(offer)) || new Set(run.packMasterOffers.map((offer) => offer.id)).size !== run.packMasterOffers.length || !Array.isArray(run.packPieceOffers) || run.packPieceOffers.some((offer) => !validPiecePackOffer(offer)) || new Set(run.packPieceOffers.map((offer) => offer.id)).size !== run.packPieceOffers.length || !Array.isArray(run.purchasedThisShop) || run.purchasedThisShop.some((id) => typeof id !== 'string') || !Array.isArray(run.offers) || run.offers.some((offer) => !validOffer(offer)) || typeof value.pgn !== 'string' || !goalValidForEncounter(run.goal, run.encounterIndex, run.boss?.id, run.bossModifiersSuppressed) || run.match !== encounterAt(run.encounterIndex).name || !run.army || !run.boardIds || typeof run.boardIds !== 'object' || Array.isArray(run.boardIds) || Object.entries(run.boardIds).some(([square, id]) => !/^[a-h][1-8]$/.test(square) || typeof id !== 'string' || !id) || new Set(Object.values(run.boardIds)).size !== Object.values(run.boardIds).length || typeof run.encounterStartFen !== 'string' || !(run.encounterStartBoardIds === null || !!run.encounterStartBoardIds && typeof run.encounterStartBoardIds === 'object' && !Array.isArray(run.encounterStartBoardIds) && Object.entries(run.encounterStartBoardIds).every(([square, id]) => /^[a-h][1-8]$/.test(square) && typeof id === 'string')) || !(run.blackMovedPieceIds === null || Array.isArray(run.blackMovedPieceIds) && run.blackMovedPieceIds.every((id) => typeof id === 'string' && id.startsWith('black:')))) return { kind: 'invalid', reason: 'Save data failed validation; the saved copy was preserved.' };
     if (!(run.captureCashEarned === null || (Number.isFinite(run.captureCashEarned) && run.captureCashEarned >= 0))) return { kind: 'invalid', reason: 'Saved capture cash ledger is invalid; the saved copy was preserved.' };

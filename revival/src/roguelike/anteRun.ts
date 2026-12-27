@@ -4,7 +4,7 @@ import { classifyCheckMove, type CheckTag } from './classifyCheck';
 import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, type MasterCardId, type MasterCardProgress } from './scoreEngine';
 import { consumeSeed, seededValue } from './seeded';
 import { completeEncounterClockMove, startEncounterClock, stopEncounterClock, settleEncounterClock, type EncounterClock } from './clock';
-import { advanceBoss, bossById, bossCheckAllowance, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossReward, initialBossState, type BossId, type BossState, type BossTactic } from './bosses';
+import { advanceBoss, bossById, bossCheckAllowance, bossForOrdinal, bossForRunOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossPoolForOrdinal, bossReward, initialBossState, type BossId, type BossOrderOverride, type BossState, type BossTactic } from './bosses';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
 import { addPackPiecesAt, benchPiece, buildEncounterPosition, clonePiece, clonePieceAt, clonePiecesAt, createInitialArmy, currentPurchaseValue, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, repositionDeployedPiece, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, PIECE_BASE_CHIPS, TEMPERED_ROOK, validateArmy } from './army';
 
@@ -89,36 +89,77 @@ function masterCardShopOffer(cardId: MasterCardId): ShopOffer {
 }
 const MASTER_CARD_SHOP_OFFERS: readonly ShopOffer[] = MASTER_CARD_IDS.map(masterCardShopOffer);
 
-export type SkipTagId = 'bounty' | 'fast-track' | 'treasury';
-export interface SkipTagOffer { readonly id: string; readonly encounterIndex: number; readonly tagId: SkipTagId }
-export interface SkipTagReceipt { readonly offerId: string; readonly encounterIndex: number; readonly tagId: SkipTagId; readonly cashBefore: number; readonly cashDelta: number; readonly bountyEarned: boolean }
+export type SkipTagId = 'bounty' | 'fast-track' | 'treasury' | 'check-scholar' | 'change-opponent';
+export const SKIP_TAG_VISIBLE_CATEGORIES = CHECK_CATEGORIES.filter((category) => category.name !== 'Doubly Disambiguated Bishop Capture Mate');
+export type SkipTagCategory = typeof SKIP_TAG_VISIBLE_CATEGORIES[number]['name'];
+export interface SkipTagOffer { readonly id: string; readonly encounterIndex: number; readonly tagId: SkipTagId; readonly category?: SkipTagCategory; readonly replacementBossId?: BossId }
+export interface SkipTagReceipt { readonly offerId: string; readonly encounterIndex: number; readonly tagId: SkipTagId; readonly cashBefore: number; readonly cashDelta: number; readonly bountyEarned: boolean; readonly category?: SkipTagCategory; readonly replacementBossId?: BossId }
 export const SKIP_TAG_DEFINITIONS: Readonly<Record<SkipTagId, { readonly name: string; readonly effect: string }>> = Object.freeze({
   bounty: { name: 'Bounty', effect: 'Earn $25 after this ante’s Boss is genuinely cleared.' },
   'fast-track': { name: 'Fast Track', effect: 'Gain $5 for each ordinary encounter you skip, including this one.' },
   treasury: { name: 'Treasury', effect: 'Double current cash, adding up to $40 on this skip.' },
+  'check-scholar': { name: 'Check Scholar', effect: 'Raise one visible check category by 3 levels.' },
+  'change-opponent': { name: 'Change of Opponent', effect: 'Replace this ante’s revealed Boss with another Boss from the same tier.' },
 });
-export function isSkipTagId(value: unknown): value is SkipTagId { return value === 'bounty' || value === 'fast-track' || value === 'treasury'; }
-export function createSkipTagOffers(seed: string): SkipTagOffer[] {
-  const tags: SkipTagId[] = ['bounty', 'fast-track', 'treasury'];
-  return Array.from({ length: CONFIGURED_ENCOUNTER_COUNT }, (_, encounterIndex) => encounterIndex)
+export function isSkipTagId(value: unknown): value is SkipTagId { return value === 'bounty' || value === 'fast-track' || value === 'treasury' || value === 'check-scholar' || value === 'change-opponent'; }
+export function isSkipTagCategory(value: unknown): value is SkipTagCategory { return SKIP_TAG_VISIBLE_CATEGORIES.some((category) => category.name === value); }
+function deterministicSkipOpponent(seed: string, ordinal: number, encounterIndex: number, currentBossId: BossId, overrides: readonly BossOrderOverride[], excluded: ReadonlySet<BossId> = new Set()): BossId | undefined {
+  const pool = bossPoolForOrdinal(ordinal);
+  const candidates: BossId[] = [];
+  if (ordinal === 7) {
+    for (const boss of pool) if (boss.id !== currentBossId && !excluded.has(boss.id)) candidates.push(boss.id);
+  } else {
+    const cycleStart = Math.floor(ordinal / pool.length) * pool.length;
+    const previous = new Set<BossId>();
+    for (let i = cycleStart; i < ordinal; i++) previous.add(bossForRunOrdinal(seed, i, overrides).id);
+    for (const boss of pool) if (boss.id !== currentBossId && !previous.has(boss.id) && !excluded.has(boss.id)) candidates.push(boss.id);
+  }
+  if (!candidates.length) return undefined;
+  return candidates[Math.min(candidates.length - 1, Math.floor(seededValue(seed, 'skip-opponent', encounterIndex) * candidates.length))];
+}
+export function createSkipTagOffers(seed: string, version: 1 | 2 = 1): SkipTagOffer[] {
+  const tags: readonly SkipTagId[] = version === 1 ? ['bounty', 'fast-track', 'treasury'] : ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent'];
+  const base = Array.from({ length: CONFIGURED_ENCOUNTER_COUNT }, (_, encounterIndex) => encounterIndex)
     .filter((encounterIndex) => encounterAt(encounterIndex).slot !== 2)
-    .map((encounterIndex) => {
+    .map((encounterIndex): SkipTagOffer => {
       const tagId = tags[Math.floor(seededValue(seed, 'skip-tag-offer', encounterIndex) * tags.length)];
-      return { id: `skip-tag:${seed}:${encounterIndex}`, encounterIndex, tagId };
+      const offer: SkipTagOffer = { id: `skip-tag:${seed}:${encounterIndex}`, encounterIndex, tagId };
+      if (tagId === 'check-scholar') {
+        const categoryIndex = Math.floor(seededValue(seed, 'skip-tag-category', encounterIndex) * SKIP_TAG_VISIBLE_CATEGORIES.length);
+        return { ...offer, category: SKIP_TAG_VISIBLE_CATEGORIES[categoryIndex].name };
+      }
+      return offer;
     });
+  if (version === 1) return base;
+  const assignedByAnte = new Map<number, Set<BossId>>();
+  return base.map((offer) => {
+    if (offer.tagId !== 'change-opponent') return offer;
+    const ante = encounterAt(offer.encounterIndex).ante;
+    const ordinal = ante - 1;
+    const current = bossForOrdinal(seed, ordinal).id;
+    const assigned = assignedByAnte.get(ante) ?? new Set<BossId>();
+    assignedByAnte.set(ante, assigned);
+    const replacementBossId = deterministicSkipOpponent(seed, ordinal, offer.encounterIndex, current, [], assigned);
+    if (replacementBossId) assigned.add(replacementBossId);
+    return replacementBossId ? { ...offer, replacementBossId } : offer;
+  });
 }
 export function skipTagOfferFor(run: Pick<AnteRun, 'skipTagOffers'>, encounterIndex: number): SkipTagOffer | null {
   return run.skipTagOffers.find((offer) => offer.encounterIndex === encounterIndex) ?? null;
 }
-export function skipTagRewardPreview(run: Pick<AnteRun, 'cash'>, offer: SkipTagOffer): string {
+export function skipTagRewardPreview(run: Pick<AnteRun, 'cash' | 'skippedEncounters'>, offer: SkipTagOffer): string {
   const definition = SKIP_TAG_DEFINITIONS[offer.tagId];
   if (offer.tagId === 'bounty') return `${definition.name}: $0 now; $25 after this ante’s Boss is genuinely cleared.`;
-  if (offer.tagId === 'fast-track') return `${definition.name}: +$5 now for this ordinary encounter skip.`;
-  return `${definition.name}: +$${Math.min(run.cash, 40)} now (up to $40 added).`;
+  if (offer.tagId === 'fast-track') return `${definition.name}: +$${5 * (run.skippedEncounters + 1)} now (${run.skippedEncounters + 1} skipped encounter${run.skippedEncounters ? 's' : ''} × $5).`;
+  if (offer.tagId === 'treasury') return `${definition.name}: +$${Math.min(run.cash, 40)} now (up to $40 added).`;
+  if (offer.tagId === 'check-scholar') return offer.category ? `${definition.name}: +3 levels to ${offer.category}.` : `${definition.name}: category reward unavailable.`;
+  const replacement = offer.replacementBossId ? bossById(offer.replacementBossId) : null;
+  return replacement ? `${definition.name}: replace the revealed Boss with ${replacement.name} (${replacement.pool === 'final' ? 'final' : 'regular'} tier).` : `${definition.name}: replacement Boss unavailable.`;
 }
 export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; pawnBrokerBonus: number; dividendBonus: number; bossBonus: number; goldEditionBonus: number; goldHeadBonus: number; skipTagBountyBonus: number; glitchedEditionCashEarned: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
 export interface AnteRun {
   clock: EncounterClock | null;
+  skipTagOfferVersion: 1 | 2;
   skipTagOffers: SkipTagOffer[];
   skipTagReceipts: SkipTagReceipt[];
   pendingSkipBountyOfferIds: string[];
@@ -202,6 +243,7 @@ export interface AnteRun {
   glassShatterMutations: GlassShatterMutation[];
   boss: BossState | null;
   bossOrdinal: number;
+  bossOrderOverrides: BossOrderOverride[];
   /** Frozen at Start match: current Boss-specific rules are bypassed for this encounter. */
   bossModifiersSuppressed: boolean;
   lastScore: CheckScoreBreakdown | null;
@@ -651,11 +693,55 @@ export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 
   const start = buildEncounterPosition(army, 0);
   if ('reason' in start) throw new Error(start.reason);
   const runSeed = seed ?? globalThis.crypto.randomUUID();
-  return { ante: 1, seed: runSeed, randomCounters: {}, clock: null, skipTagOffers: createSkipTagOffers(runSeed), skipTagReceipts: [], pendingSkipBountyOfferIds: [], skippedEncounters: 0, encounterIndex: 0, encounterStartFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
+  const created: AnteRun = { ante: 1, seed: runSeed, randomCounters: {}, clock: null, skipTagOfferVersion: 2, skipTagOffers: createSkipTagOffers(runSeed, 2), skipTagReceipts: [], pendingSkipBountyOfferIds: [], skippedEncounters: 0, encounterIndex: 0, encounterStartFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
     lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], lastUsedConsumable: null, heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
-    boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossModifiersSuppressed: false,
+    boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossOrderOverrides: [], bossModifiersSuppressed: false,
     message: 'Opening Match · Your Friend. Review the quota and opponent tier, then begin.' };
+  return refreshCurrentChangeOpponentOffer(created);
+}
+
+function refreshCurrentChangeOpponentOffer(run: AnteRun): AnteRun {
+  if (run.skipTagOfferVersion !== 2) return run;
+  const offerIndex = run.skipTagOffers.findIndex((offer) => offer.encounterIndex === run.encounterIndex && offer.tagId === 'change-opponent');
+  if (offerIndex < 0 || !run.boss) return run;
+  const ordinal = run.bossOrdinal - 1;
+  const replacementBossId = deterministicSkipOpponent(run.seed, ordinal, run.encounterIndex, run.boss.id, run.bossOrderOverrides);
+  if (!replacementBossId) return run;
+  const skipTagOffers = [...run.skipTagOffers];
+  skipTagOffers[offerIndex] = { ...skipTagOffers[offerIndex], replacementBossId };
+  return { ...run, skipTagOffers };
+}
+
+function replaceCurrentBossInOrder(run: AnteRun, replacementBossId: BossId): AnteRun | null {
+  const ordinal = run.bossOrdinal - 1;
+  const currentBossId = run.boss?.id;
+  if (!currentBossId || currentBossId === replacementBossId || !bossPoolForOrdinal(ordinal).some((boss) => boss.id === replacementBossId)) return null;
+  const overrides = [...run.bossOrderOverrides];
+  const put = (targetOrdinal: number, bossId: BossId) => {
+    const existing = overrides.findIndex((entry) => entry.ordinal === targetOrdinal);
+    if (existing < 0) overrides.push({ ordinal: targetOrdinal, bossId });
+    else overrides[existing] = { ordinal: targetOrdinal, bossId };
+  };
+  if (ordinal !== 7 && ordinal < 6) {
+    const cycleStart = Math.floor(ordinal / bossPoolForOrdinal(ordinal).length) * bossPoolForOrdinal(ordinal).length;
+    const prior = new Set<BossId>();
+    for (let i = cycleStart; i < ordinal; i++) prior.add(bossForRunOrdinal(run.seed, i, overrides).id);
+    if (prior.has(replacementBossId)) return null;
+    const futureOrdinal = Array.from({ length: 6 - ordinal }, (_, offset) => ordinal + offset + 1)
+      .find((candidateOrdinal) => bossForRunOrdinal(run.seed, candidateOrdinal, overrides).id === replacementBossId);
+    put(ordinal, replacementBossId);
+    if (futureOrdinal !== undefined) put(futureOrdinal, currentBossId);
+  } else {
+    if (ordinal !== 7) {
+      const cycleStart = Math.floor(ordinal / bossPoolForOrdinal(ordinal).length) * bossPoolForOrdinal(ordinal).length;
+      const prior = new Set<BossId>();
+      for (let i = cycleStart; i < ordinal; i++) prior.add(bossForRunOrdinal(run.seed, i, overrides).id);
+      if (prior.has(replacementBossId)) return null;
+    }
+    put(ordinal, replacementBossId);
+  }
+  return { ...run, boss: initialBossState(replacementBossId), bossOrderOverrides: overrides };
 }
 
 export function beginEncounter(run: AnteRun, atMs = Date.now()): AnteRun {
@@ -1100,7 +1186,7 @@ function piecePackOpponentAdditions(run: AnteRun) {
   const next = nextEncounter(run.encounterIndex);
   if (!next) return [];
   const startsNextAnte = next.ante !== run.ante;
-  const boss = startsNextAnte ? bossForOrdinal(run.seed, run.bossOrdinal) : run.boss;
+  const boss = startsNextAnte ? bossForRunOrdinal(run.seed, run.bossOrdinal, run.bossOrderOverrides) : run.boss;
   return bossOpponentPieces(boss?.id, next.index);
 }
 export function legalPiecePackSquares(run: AnteRun, pieceType: PackPieceType, otherPlacements: readonly { pieceType: PackPieceType; square: Square }[] = []): Square[] {
@@ -1464,16 +1550,17 @@ function advanceToNextEncounter(run: AnteRun): AnteRun {
   const recovery = recoverCapturedPieces(run.army);
   const startsNextAnte = next.ante !== run.ante;
   const bossOrdinal = run.bossOrdinal;
-  const boss = startsNextAnte ? initialBossState(bossForOrdinal(run.seed, bossOrdinal).id) : run.boss;
+  const boss = startsNextAnte ? initialBossState(bossForRunOrdinal(run.seed, bossOrdinal, run.bossOrderOverrides).id) : run.boss;
   const goal = bossGoalForEncounter(next.index, boss?.id);
   const moveAllowance = bossMoveAllowance(next.index, boss?.id);
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
-  return { ...run, boss, bossModifiersSuppressed: false, clock: null,
+  const advanced: AnteRun = { ...run, boss, bossModifiersSuppressed: false, clock: null,
     pendingSkipBountyOfferIds: startsNextAnte ? [] : run.pendingSkipBountyOfferIds,
     bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
     captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points · ${moveAllowance} White moves · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
+  return refreshCurrentChangeOpponentOffer(advanced);
 }
 
 export function leaveShop(run: AnteRun): AnteRun {
@@ -1489,9 +1576,13 @@ export function skipBlind(run: AnteRun, eventId = ''): AnteRun {
   if (run.skipTagReceipts.some((receipt) => receipt.offerId === offer.id)) return run;
   const transactionId = eventId || `skip:${offer.id}`;
   if (run.processedEventIds.includes(transactionId)) return run;
-  const cashDelta = offer.tagId === 'fast-track' ? 5 : offer.tagId === 'treasury' ? Math.min(run.cash, 40) : 0;
-  const receipt: SkipTagReceipt = { offerId: offer.id, encounterIndex: run.encounterIndex, tagId: offer.tagId, cashBefore: run.cash, cashDelta, bountyEarned: offer.tagId === 'bounty' };
-  const paid: AnteRun = withEvent({ ...run, cash: run.cash + cashDelta, skippedEncounters: run.skippedEncounters + 1,
+  if (offer.tagId === 'check-scholar' && !isSkipTagCategory(offer.category)) return { ...run, message: 'Check Scholar has no valid saved category; no state changed.' };
+  if (offer.tagId === 'change-opponent' && (!offer.replacementBossId || !replaceCurrentBossInOrder(run, offer.replacementBossId))) return { ...run, message: 'Change of Opponent has no valid same-tier replacement; no state changed.' };
+  const cashDelta = offer.tagId === 'fast-track' ? 5 * (run.skippedEncounters + 1) : offer.tagId === 'treasury' ? Math.min(run.cash, 40) : 0;
+  const receipt: SkipTagReceipt = { offerId: offer.id, encounterIndex: run.encounterIndex, tagId: offer.tagId, cashBefore: run.cash, cashDelta, bountyEarned: offer.tagId === 'bounty', ...(offer.category ? { category: offer.category } : {}), ...(offer.replacementBossId ? { replacementBossId: offer.replacementBossId } : {}) };
+  const opponentChanged = offer.tagId === 'change-opponent' && offer.replacementBossId ? replaceCurrentBossInOrder(run, offer.replacementBossId)! : run;
+  const scholarLevels = offer.tagId === 'check-scholar' && offer.category ? { ...run.levels, [offer.category]: (run.levels[offer.category] ?? 1) + 3 } : run.levels;
+  const paid: AnteRun = withEvent({ ...opponentChanged, levels: scholarLevels, cash: run.cash + cashDelta, skippedEncounters: run.skippedEncounters + 1,
     skipTagReceipts: [...run.skipTagReceipts, receipt],
     pendingSkipBountyOfferIds: offer.tagId === 'bounty' ? [...run.pendingSkipBountyOfferIds, offer.id] : run.pendingSkipBountyOfferIds,
   }, transactionId);

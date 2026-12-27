@@ -62,7 +62,8 @@ let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 const startupSearch = new URLSearchParams(location.search);
 const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consumable-bench');
 const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
-const devSkipTagPreview = import.meta.env.DEV && startupSearch.has('dev-preview-skip-tags');
+const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent'));
+const devSkipOpponentPreview = import.meta.env.DEV && startupSearch.has('dev-preview-change-opponent');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
 const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
 
@@ -1256,9 +1257,9 @@ try {
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && devSkipTagPreview) {
-    run = { ...createAnteRun('dev-skip-tag-preview', 'prep'), message: 'Development-only Skip Tag preview. Offers are deterministic and no player save is read or written.' };
+    run = { ...createAnteRun(devSkipOpponentPreview ? 'dev-skip-tag-9' : 'dev-skip-tag-0', 'prep'), message: 'Development-only Skip Tag preview. Offers are deterministic and no player save is read or written.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
-    history.replaceState(null, '', `${location.pathname}?dev-preview-skip-tags`);
+    history.replaceState(null, '', `${location.pathname}?${devSkipOpponentPreview ? 'dev-preview-change-opponent' : 'dev-preview-skip-tags'}`);
   } else if (import.meta.env.DEV && (search.has('dev-preview-viva-la-revolution-boss') || search.has('dev-preview-royal-coup-boss') || search.has('dev-preview-botez-gambit-boss') || search.has('dev-preview-the-clock-boss'))) {
     devBossFixture = true;
     const id = search.has('dev-preview-viva-la-revolution-boss') ? 'viva-la-revolution' as const : search.has('dev-preview-royal-coup-boss') ? 'royal-coup' as const : search.has('dev-preview-botez-gambit-boss') ? 'botez-gambit' as const : 'the-clock' as const;

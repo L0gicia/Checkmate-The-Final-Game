@@ -60,6 +60,8 @@ export function bossOpponentPieces(id: string | null | undefined, encounterIndex
 export const REGULAR_BOSS_REGISTRY = BOSS_REGISTRY.filter((boss) => (boss.sourceGrounded || boss.ownerApproved) && boss.pool !== 'final');
 export const FINAL_BOSS_REGISTRY = BOSS_REGISTRY.filter((boss) => (boss.sourceGrounded || boss.ownerApproved) && boss.pool === 'final');
 export const PLAYABLE_BOSS_REGISTRY = [...REGULAR_BOSS_REGISTRY, ...FINAL_BOSS_REGISTRY];
+export interface BossOrderOverride { readonly ordinal: number; readonly bossId: BossId }
+export function bossPoolForOrdinal(ordinal: number): readonly BossDefinition[] { return ordinal === 7 ? FINAL_BOSS_REGISTRY : REGULAR_BOSS_REGISTRY; }
 /** Seeded no-repeat cycles for regular Bosses; Ante 8 uses its separate approved final pool. */
 export function bossForOrdinal(seed: string, ordinal: number): BossDefinition {
   if (!Number.isInteger(ordinal) || ordinal < 0) throw new RangeError('Boss ordinal must be non-negative');
@@ -76,6 +78,11 @@ export function bossForOrdinal(seed: string, ordinal: number): BossDefinition {
     if (i === position) return selected;
   }
   return pool[0];
+}
+/** Applies saved within-tier swaps without changing the seeded no-repeat schedule. */
+export function bossForRunOrdinal(seed: string, ordinal: number, overrides: readonly BossOrderOverride[] = []): BossDefinition {
+  const override = overrides.find((entry) => entry.ordinal === ordinal);
+  return override ? bossById(override.bossId) ?? bossForOrdinal(seed, ordinal) : bossForOrdinal(seed, ordinal);
 }
 export function initialBossState(id: BossId): BossState { return { id, counters: { capture: 0, castle: 0, quiet: 0 }, awarded: false, stubbornCategory: null, scoredCategories: [], disabledMasterCardId: null }; }
 export function advanceBoss(state: BossState | null, tactic: BossTactic | null): BossState | null {

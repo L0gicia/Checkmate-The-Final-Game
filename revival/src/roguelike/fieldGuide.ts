@@ -85,7 +85,7 @@ export function buildFieldGuideEntries(): readonly FieldGuideEntry[] {
   }
   for (const [id, tag] of Object.entries(SKIP_TAG_DEFINITIONS)) entries.push({ id: `skip-tag-${id}`, section: 'Skip Tags', name: tag.name, effect: tag.effect,
     timing: 'Fixed per ordinary encounter offer from the run seed; previewed before a confirmed skip.', target: 'One ordinary encounter skip.',
-    risk: 'Boss encounters cannot be skipped. This is the bounded owner-approved Bounty/Fast Track/Treasury pool; no historical odds are claimed. Bounty pays only after the ante Boss is genuinely cleared.',
+    risk: 'Boss encounters cannot be skipped. New runs use the bounded owner-approved five-tag pool; schema 29 cash-tag offers are preserved unchanged and no historical odds are claimed. Boss cannot be skipped; Bounty pays only after the ante Boss is genuinely cleared. Check Scholar excludes the secret category and Capture Bonus. Change of Opponent changes only the currently revealed same-tier Boss while preserving the saved no-repeat order.',
     status: 'live', evidence: 'Owner-approved Skip Tag cash subset; deterministic offer is persisted for every ordinary encounter.' });
   const typeOdds = Object.entries(SHOP_TYPE_WEIGHTS).map(([name, weight]) => `${name} ${weight}%`).join(', ');
   const rarityOdds = Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join('; ');
