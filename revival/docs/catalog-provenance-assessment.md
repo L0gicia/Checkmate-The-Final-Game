@@ -441,6 +441,23 @@ This second seven-card Uncommon group is also an owner-reviewed proposal trial, 
 
 All seven are whole-check effects in held order, after per-piece/Red Head activations and before mate doubling. Multiplicative factors use the existing fixed-point ordered phase. Pawn Storm adds chips before its additive multiplier. Copies remain pure, score-only terminal effects applied at copier position. Acceptance coverage uses legal moves for open files and a pawn-occupied file, both full-diagonal and off-diagonal slider checks, a moved-King discovered check and a lower-rank exclusion, cash $4 versus above, Boss versus ordinary tiers, consumable counts 0/1/2, and Pawn Storm’s cap. Registry, shop, save/reload, Field Guide, dev console, and provenance are covered.
 
+## Owner-approved Uncommon modifier-synergy trial cohort
+
+This owner-reviewed Gemini proposal group is not historical. All eight cards use the original Uncommon $6/$3 buy/sale rule (`MasterCard.cs:31–50`), remain excluded from packs, and leave market odds and modifier implementations unchanged.
+
+| Stable ID / display name | Reviewed trial trigger | Acceptance boundary |
+|---|---|---|
+| `lacquer-master` / Lacquer Master | +2 additive multiplier per live White Laminated piece, capped at six pieces. | Counts each exact live White identity once from the post-move board before Glass shatter. |
+| `verdant-grove` / Verdant Grove | +10 chips per live White Natural piece, capped at eight pieces. | Uses the same exact live ID snapshot; captured, recovered, reserve, and absent pieces are excluded. |
+| `mod-collector` / Mod Collector | ×1.75 when at least five distinct live White piece IDs have any supported Edition, Aura, or Head. | Each piece counts once regardless of how many zones it has. If the mapping is incomplete or non-unique, this card no-ops. |
+| `glass-resonance` / Glass Resonance | +25 chips per actual Glass checker activation after Edition and Aura. | It adds no shatter roll. A surviving Red Head may cause the normal second activation. |
+| `crimson-echo` / Crimson Echo | +15 chips and +3 additive multiplier only on an actual Red Head retrigger. | No effect on primary activation; if primary Glass shatter prevents the retrigger, there is no Echo. |
+| `polymer-press` / Polymer Press (previously Polycarbonate Shield) | +5 additive multiplier per Plastic checker activation after Edition and Aura. | No cash effect. |
+| `pure-ivory` / Pure Ivory | +20 chips and +3 additive multiplier per participating activation with no Edition, Aura, or Head. | Legacy Tempered modifier IDs count as an Edition and make the activation ineligible. |
+| `layered-craft` / Layered Craft | ×1.25 per participating activation with at least two distinct modifier zones. | Edition, Aura, and Head are separate zones; a zone contributes only once even if legacy metadata repeats its marker. |
+
+Board-wide modifier counts require a complete one-to-one mapping from every post-move live White board square to a deployed Army piece ID. The move identity path moves IDs across castling, promotion, and capture; unavailable, duplicate, stale, reserve, or recovered IDs fail closed. Whole-check effects run once from the pre-shatter board snapshot after piece activations. Per-activation effects run after Edition and Aura in held Master Card order, and follow existing Glass and Red Head activation outcomes. Eligible copies resolve to the same phase and retain their attribution path. U35 and U43 remain deferred because once-per-move duplication and shatter-payment policies have not been approved. Acceptance tests cover exact counts and caps, identity-map gaps, legal castling/promotion/capture, Glass survival/shatter, Red Head activation, copy ordering, no-modifier and legacy-Tempered exclusions, registry/shop/save/reload, Field Guide, and dev-console grants.
+
 ## Common proposal roster coverage checkpoint C01–C60
 
 This checkpoint uses the exact reviewed candidate mapping. “Live” means present as the stated historical card or owner-approved Common trial; it does not claim final balance. Stateful cards outside this completed cohort remain unimplemented, and every reviewed trial stays excluded from packs.

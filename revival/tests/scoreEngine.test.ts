@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Chess, type Square } from 'chess.js';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { classifyCheckMove } from '../src/roguelike/classifyCheck';
 import { calculateCheckScore, MASTER_CARD_REGISTRY } from '../src/roguelike/scoreEngine';
@@ -7,6 +8,8 @@ import { createInitialArmy, PIECE_BASE_CHIPS } from '../src/roguelike/army';
 import { initialBossState } from '../src/roguelike/bosses';
 import { createGame } from '../src/game';
 import { commitSoloPlayerMove } from '../src/roguelike/soloMove';
+import { seededValue } from '../src/roguelike/seeded';
+import type { Army } from '../src/roguelike/army';
 
 const category = (name: string) => CHECK_CATEGORIES.find((item) => item.name === name)!;
 describe('typed attributed scoring engine', () => {
@@ -298,6 +301,126 @@ describe('typed attributed scoring engine', () => {
     expect(copyOrder.operations.filter((op) => op.kind === 'multiply-multiplier' && op.phase === 'whole-check').map((op) => [op.sourceId, op.beforeMultiplier, op.afterMultiplier])).toEqual([
       ['owned:copy->owned:hoarder', 1, 1.4], ['owned:hoarder', 1.4, 1.96], ['owned:roller', 1.96, 2.94],
     ]);
+  });
+
+  it('uses exact live White piece identities for whole-check modifier synergy across capture, castle and promotion', () => {
+    const makeRun = (seed: string, fen: string, modifiers: Record<string, { edition?: 'tempered' | 'glass' | 'plastic'; aura?: 'natural' | 'laminated'; head?: 'red' }>, cards: readonly { id: string; cardId: string }[]) => {
+      const chess = new Chess(fen);
+      const initial = createInitialArmy();
+      const pieces: Army['pieces'] = {};
+      const lineup: Army['lineup'] = {};
+      const boardIds: Record<string, string> = {};
+      for (let rank = 8; rank >= 1; rank--) for (let file = 0; file < 8; file++) {
+        const square = `${String.fromCharCode(97 + file)}${rank}` as Square;
+        const piece = chess.get(square);
+        if (!piece) continue;
+        if (piece.color === 'b') { boardIds[square] = `black:test:${square}`; continue; }
+        const id = `white:test:${square}`;
+        const base = Object.values(initial.pieces).find((candidate) => candidate.type === piece.type)!;
+        const modifier = modifiers[square] ?? {};
+        pieces[id] = { ...base, id, type: piece.type, status: 'deployed', modifierIds: modifier.edition === 'tempered' ? ['tempered'] : [],
+          ...(modifier.edition ? { editionId: modifier.edition } : {}), ...(modifier.aura ? { auraId: modifier.aura } : {}), ...(modifier.head ? { headId: modifier.head } : {}) };
+        lineup[square] = id; boardIds[square] = id;
+      }
+      return { ...createAnteRun(seed, 'playing'), phase: 'playing' as const, turn: 'player' as const, encounterStartFen: fen,
+        army: { ...initial, pieces, lineup, reserveIds: [], capturedIds: [], destroyedIds: [], soldIds: [] }, boardIds,
+        masterCards: cards as AnteRun['masterCards'] };
+    };
+    const commit = (seed: string, fen: string, from: string, to: string, promotion: 'q' | undefined, modifiers: Record<string, { edition?: 'tempered' | 'glass' | 'plastic'; aura?: 'natural' | 'laminated'; head?: 'red' }>, cards: readonly { id: string; cardId: string }[]) => {
+      const run = makeRun(seed, fen, modifiers, cards);
+      return commitSoloPlayerMove(run, createGame(fen), from as Square, to as Square, promotion, `modifier-cohort:${seed}`)!;
+    };
+
+    const boardFen = '4k3/8/8/8/8/PPP5/PPPP3B/R6K w - - 0 1';
+    const sevenLaminated = Object.fromEntries(['a2', 'b2', 'c2', 'd2', 'a3', 'b3', 'c3'].map((square) => [square, { aura: 'laminated' as const }]));
+    const lacquer = commit('lacquer-cap', boardFen, 'a1', 'e1', undefined, sevenLaminated, [{ id: 'lacquer:owned', cardId: 'lacquer-master' }]);
+    expect(lacquer.score?.operations.find((op) => op.sourceId === 'lacquer:owned' && op.kind === 'add-multiplier')).toMatchObject({ afterMultiplier: expect.any(Number) });
+    expect(lacquer.score?.operations.find((op) => op.sourceId === 'lacquer:owned' && op.kind === 'add-multiplier')!.afterMultiplier - lacquer.score!.operations.find((op) => op.sourceId === 'lacquer:owned' && op.kind === 'add-multiplier')!.beforeMultiplier).toBe(12);
+
+    const nineNatural = Object.fromEntries(['a2', 'b2', 'c2', 'd2', 'a3', 'b3', 'c3', 'a1', 'h2'].map((square) => [square, { aura: 'natural' as const }]));
+    const verdant = commit('verdant-cap', boardFen, 'a1', 'e1', undefined, nineNatural, [{ id: 'verdant:owned', cardId: 'verdant-grove' }]);
+    expect(verdant.score?.operations.find((op) => op.sourceId === 'verdant:owned' && op.kind === 'add-chips')).toMatchObject({ afterChips: expect.any(Number) });
+    expect(verdant.score?.operations.find((op) => op.sourceId === 'verdant:owned' && op.kind === 'add-chips')!.afterChips - verdant.score!.operations.find((op) => op.sourceId === 'verdant:owned' && op.kind === 'add-chips')!.beforeChips).toBe(80);
+
+    const fiveModified = { a2: { edition: 'tempered' as const, aura: 'laminated' as const, head: 'red' as const }, b2: { edition: 'glass' as const }, c2: { aura: 'natural' as const }, d2: { head: 'red' as const }, a3: { edition: 'plastic' as const } };
+    const collector = commit('collector-five', boardFen, 'a1', 'e1', undefined, fiveModified, [{ id: 'collector:owned', cardId: 'mod-collector' }]);
+    expect(collector.score?.operations.find((op) => op.sourceId === 'collector:owned' && op.kind === 'multiply-multiplier')).toMatchObject({ beforeMultiplier: expect.any(Number), afterMultiplier: expect.any(Number) });
+    const fourModified = { ...fiveModified }; delete fourModified.a3;
+    const belowThreshold = commit('collector-four', boardFen, 'a1', 'e1', undefined, fourModified, [{ id: 'collector:owned', cardId: 'mod-collector' }]);
+    expect(belowThreshold.score?.operations.some((op) => op.sourceId === 'collector:owned')).toBe(false);
+    const incomplete = makeRun('collector-incomplete', boardFen, fiveModified, [{ id: 'collector:owned', cardId: 'mod-collector' }]);
+    delete incomplete.boardIds.c3;
+    const incompleteScore = commitSoloPlayerMove(incomplete, createGame(boardFen), 'a1', 'e1', undefined, 'modifier-incomplete-map')!;
+    expect(incompleteScore.score?.operations.some((op) => op.sourceId === 'collector:owned')).toBe(false);
+
+    const promotionFen = 'k7/6P1/8/8/8/8/8/4K3 w - - 0 1';
+    const promotion = commit('modifier-promotion', promotionFen, 'g7', 'g8', 'q', { g7: { aura: 'natural' } }, [{ id: 'verdant:promoted', cardId: 'verdant-grove' }]);
+    expect(promotion.run.boardIds.g8).toBe('white:test:g7');
+    expect(promotion.score?.operations.find((op) => op.sourceId === 'verdant:promoted' && op.kind === 'add-chips')).toBeDefined();
+
+    const castleFen = '5k2/8/8/8/8/8/8/4K2R w K - 0 1';
+    const castle = commit('modifier-castle', castleFen, 'e1', 'g1', undefined, { h1: { aura: 'laminated' } }, [{ id: 'lacquer:castle', cardId: 'lacquer-master' }]);
+    expect(castle.run.boardIds.f1).toBe('white:test:h1');
+    expect(castle.score?.operations.find((op) => op.sourceId === 'lacquer:castle' && op.kind === 'add-multiplier')).toBeDefined();
+
+    const captureFen = '4k3/8/8/8/R3p3/8/8/7K w - - 0 1';
+    const capture = commit('modifier-capture', captureFen, 'a4', 'e4', undefined, { a4: { aura: 'laminated' } }, [{ id: 'lacquer:capture', cardId: 'lacquer-master' }]);
+    expect(capture.run.boardIds.e4).toBe('white:test:a4');
+    expect(capture.score?.operations.find((op) => op.sourceId === 'lacquer:capture' && op.kind === 'add-multiplier')).toBeDefined();
+  });
+
+  it('orders per-activation Uncommon modifier synergies after Edition/Aura and honors actual Red Head retriggers', () => {
+    const fen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
+    const makeRun = (seed: string, modifier: { edition?: 'tempered' | 'glass' | 'plastic'; aura?: 'natural' | 'laminated'; head?: 'red'; legacyTempered?: boolean } = { edition: 'glass', aura: 'natural', head: 'red' }, cards = [
+      { id: 'copy:glass', cardId: 'praggnanandhaa-r' as const },
+      { id: 'glass:source', cardId: 'glass-resonance' as never },
+      { id: 'echo:source', cardId: 'crimson-echo' as never },
+      { id: 'layered:source', cardId: 'layered-craft' as never },
+    ]) => {
+      const base = createAnteRun(seed, 'playing');
+      const id = 'white:r:a1';
+      const { legacyTempered = false, ...slots } = modifier;
+      const checker = { ...base.army.pieces[id], ...(slots.edition ? { editionId: slots.edition } : {}), ...(slots.aura ? { auraId: slots.aura } : {}), ...(slots.head ? { headId: slots.head } : {}),
+        modifierIds: legacyTempered ? ['tempered'] : modifier.edition ? [modifier.edition] : [] };
+      const kingId = 'white:k:h1';
+      const king = { ...base.army.pieces['white:k:e1'], id: kingId };
+      return { ...base, phase: 'playing' as const, turn: 'player' as const, masterCards: cards,
+        army: { ...base.army, pieces: { [id]: checker, [kingId]: king }, lineup: { a1: id, h1: kingId }, reserveIds: [], capturedIds: [], destroyedIds: [], soldIds: [] },
+        boardIds: { a1: id, h1: kingId, e8: 'black:test:e8' }, randomCounters: { glass: 0 } };
+    };
+    const seedFor = (predicate: (first: number, second: number) => boolean) => {
+      for (let i = 0; i < 10000; i++) { const seed = `modifier-glass:${i}`; if (predicate(seededValue(seed, 'glass', 0), seededValue(seed, 'glass', 1))) return seed; }
+      throw new Error('Could not find a deterministic Glass fixture seed.');
+    };
+    const survivingSeed = seedFor((first, second) => first >= 0.2 && second >= 0.2);
+    const survives = commitSoloPlayerMove(makeRun(survivingSeed), createGame(fen), 'a1', 'e1', undefined, 'modifier-red-survives')!;
+    expect(survives.run.army.pieces['white:r:a1'].status).toBe('deployed');
+    expect(survives.run.randomCounters.glass).toBe(2);
+    expect(survives.score?.operations.some((op) => op.sourceId === 'echo:source' && op.kind === 'add-multiplier')).toBe(false);
+    expect(survives.score?.operations.some((op) => op.sourceId === 'copy:glass->glass:source:red-retrigger:white:r:a1' && op.kind === 'add-chips')).toBe(true);
+    expect(survives.score?.operations.some((op) => op.sourceId === 'echo:source:red-retrigger:white:r:a1' && op.kind === 'add-multiplier' && op.afterMultiplier - op.beforeMultiplier === 3)).toBe(true);
+    const layered = survives.score?.operations.filter((op) => (op.sourceId === 'layered:source' || op.sourceId === 'layered:source:red-retrigger:white:r:a1') && op.kind === 'multiply-multiplier') ?? [];
+    expect(layered).toHaveLength(2);
+    for (const operation of layered) expect(operation.afterMultiplier / operation.beforeMultiplier).toBeCloseTo(1.25, 3);
+
+    const shatterSeed = seedFor((first) => first < 0.2);
+    const shatters = commitSoloPlayerMove(makeRun(shatterSeed), createGame(fen), 'a1', 'e1', undefined, 'modifier-red-shatters')!;
+    expect(shatters.run.army.pieces['white:r:a1'].status).toBe('destroyed');
+    expect(shatters.run.randomCounters.glass).toBe(1);
+    expect(shatters.score?.operations.some((op) => op.sourceId === 'echo:source')).toBe(false);
+    expect(shatters.score?.operations.some((op) => op.sourceId === 'echo:source:red-retrigger:white:r:a1')).toBe(false);
+
+    const plastic = commitSoloPlayerMove(makeRun('plastic-press', { edition: 'plastic' }, [{ id: 'plastic:owned', cardId: 'polymer-press' as never }]), createGame(fen), 'a1', 'e1', undefined, 'modifier-plastic')!;
+    expect(plastic.score?.operations.find((op) => op.sourceId === 'plastic:owned' && op.kind === 'add-multiplier')).toMatchObject({ afterMultiplier: expect.any(Number) });
+    expect(plastic.score?.operations.find((op) => op.sourceId === 'plastic:owned' && op.kind === 'add-multiplier')!.afterMultiplier - plastic.score!.operations.find((op) => op.sourceId === 'plastic:owned' && op.kind === 'add-multiplier')!.beforeMultiplier).toBe(5);
+
+    const ivory = commitSoloPlayerMove(makeRun('pure-ivory', {}, [{ id: 'ivory:owned', cardId: 'pure-ivory' as never }]), createGame(fen), 'a1', 'e1', undefined, 'modifier-ivory')!;
+    expect(ivory.score?.operations.filter((op) => op.sourceId === 'ivory:owned').map((op) => op.kind)).toEqual(['add-chips', 'add-multiplier']);
+    const legacyTempered = commitSoloPlayerMove(makeRun('pure-ivory-tempered', { legacyTempered: true }, [{ id: 'ivory:owned', cardId: 'pure-ivory' as never }]), createGame(fen), 'a1', 'e1', undefined, 'modifier-ivory-tempered')!;
+    expect(legacyTempered.score?.operations.some((op) => op.sourceId === 'ivory:owned')).toBe(false);
+
+    const twoZones = commitSoloPlayerMove(makeRun('layered-two-zones', { edition: 'tempered', aura: 'natural' }, [{ id: 'layered:owned', cardId: 'layered-craft' as never }]), createGame(fen), 'a1', 'e1', undefined, 'modifier-layered-two')!;
+    expect(twoZones.score?.operations.find((op) => op.sourceId === 'layered:owned' && op.kind === 'multiply-multiplier')?.afterMultiplier).toBeCloseTo((twoZones.score?.operations.find((op) => op.sourceId === 'layered:owned' && op.kind === 'multiply-multiplier')?.beforeMultiplier ?? 0) * 1.25);
   });
 
   it('copies whole-check effects once in their phase while preserving disabled slots and blocking cycles', () => {
