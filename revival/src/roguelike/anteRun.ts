@@ -20,7 +20,7 @@ export const CHESSVOLUTION_CARDS = [
 type ChessvolutionStudy = `Chessvolution: ${typeof CHESSVOLUTION_CARDS[number]['name']} Study`;
 type LegacyChessvolutionStudy = `Chessvolution: ${CheckCategory['name']} Study`;
 export type PackFamily = 'recruitment' | 'strategy' | 'chessvolution' | 'chaturanga' | 'cards-of-chess' | 'master-cards' | 'piece-pack';
-export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Pollution' | 'Chaturanga: The Wheat and Chessboard Problem' | 'Chaturanga: King Shirham' | 'Chaturanga: The Turk' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Chaturanga: The Copier' | 'Chaturanga: Spanish Royal Coffers' | 'Chaturanga: Swiss Gold Reserves' | 'Chaturanga: Sissa the Inventor' | 'Chaturanga: Time' | 'Cards of Chess: Cassia the God of Chess' | 'Cards of Chess: Gold' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Talent' | 'Cards of Chess: Deja Vu' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
+export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Pollution' | 'Chaturanga: The Prodigy' | 'Chaturanga: The Wheat and Chessboard Problem' | 'Chaturanga: King Shirham' | 'Chaturanga: The Turk' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Chaturanga: The Copier' | 'Chaturanga: Spanish Royal Coffers' | 'Chaturanga: Swiss Gold Reserves' | 'Chaturanga: Sissa the Inventor' | 'Chaturanga: Time' | 'Cards of Chess: Cassia the God of Chess' | 'Cards of Chess: Gold' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Talent' | 'Cards of Chess: Deja Vu' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
 export type PackSizeId = 'normal' | 'jumbo' | 'mega' | 'legacy';
 export interface MasterCardPackOffer { id: string; cardId: MasterCardId }
 export type PackPieceType = Exclude<PieceSymbol, 'k'>;
@@ -42,6 +42,7 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   'Chaturanga: Tempered Training': { effect: 'Applies the Tempered edition (+2 checker chips) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty edition slot.', risk: 'Consumes the held card only after a valid target is selected; the modifier stays on that piece ID.' },
   'Chaturanga: Laminated Polish': { effect: 'Applies the Laminated aura (+10 additive multiplier) to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty aura slot.', risk: 'Consumes the held card only after a valid target is selected; the aura stays on that piece ID.' },
   'Chaturanga: The Princess': { effect: 'Applies the Glass edition to one eligible non-king piece instance.', timing: 'Choose a target in the shop; applies to future checks.', target: 'One roster piece with an empty edition slot.', risk: 'Source effect; the piece can permanently shatter on a safe scoring check.' },
+  'Chaturanga: The Prodigy': { effect: 'Creates one random eligible implemented Master Card as a fresh owned instance.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Current eligible Master Pack output pool.', risk: 'The draw does not exclude owned cards or redraw; if its one result is already owned or capacity is full, the card and random state are unchanged.' },
   'Chaturanga: Pollution': { effect: 'Applies the Plastic edition (+15 chips per participating checker activation) to one eligible non-king piece instance.', timing: 'Use in prep, shop, or a valid White player turn.', target: 'One owned non-king piece with an empty edition slot.', risk: 'Pack-only source card; no standalone price. Consumed only after a valid target is selected.' },
   'Chaturanga: The Wheat and Chessboard Problem': { effect: 'Applies the Ancient edition (×2 chips per participant activation with a 20% shatter roll) to one eligible non-king piece.', timing: 'Use in prep, shop, or a valid White player turn.', target: 'One owned non-king piece with an empty edition slot.', risk: 'Available through the Chaturanga pack; no standalone price is inferred. A successful safe shatter permanently destroys the piece after its current activation.' },
   'Chaturanga: King Shirham': { effect: 'Applies the Gold edition to one eligible non-king piece; that surviving live piece earns $3 on a genuine encounter win.', timing: 'Use in prep, shop, or a valid White player turn.', target: 'One owned non-king piece with an empty edition slot.', risk: 'Source-mapped Chaturanga pack item only; no standalone offer or extra odds were added.' },
@@ -226,7 +227,7 @@ export function eligiblePackConsumables(family: PackFamily): readonly Consumable
     'Chessvolution: Shatranj Study', 'Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study',
     'Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study',
   ];
-  if (family === 'chaturanga') return ['Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Wheat and Chessboard Problem', 'Chaturanga: King Shirham', 'Chaturanga: The Turk', 'Chaturanga: The Copier', 'Chaturanga: Spanish Royal Coffers', 'Chaturanga: Swiss Gold Reserves', 'Chaturanga: Sissa the Inventor', 'Chaturanga: Time'];
+  if (family === 'chaturanga') return ['Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Prodigy', 'Chaturanga: The Wheat and Chessboard Problem', 'Chaturanga: King Shirham', 'Chaturanga: The Turk', 'Chaturanga: The Copier', 'Chaturanga: Spanish Royal Coffers', 'Chaturanga: Swiss Gold Reserves', 'Chaturanga: Sissa the Inventor', 'Chaturanga: Time'];
   return ['Cards of Chess: Cassia the God of Chess', 'Cards of Chess: Gold', 'Cards of Chess: Sacrifice!', 'Cards of Chess: Talent', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse'];
 }
 export const PIECE_PACK_TYPES: readonly PackPieceType[] = ['p', 'n', 'b', 'r', 'q'];
@@ -300,6 +301,7 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
   'Chessvolution: Makruk Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
   'Chessvolution: Sittuyin Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
   'Chaturanga: The Princess': catalogStatus('source-supported', 'eligible', 'Consumables.cs:140,173–174', null, 'unknown', null, 'unknown', 'source'),
+  'Chaturanga: The Prodigy': catalogStatus('source-supported', 'eligible', 'Consumables.cs:132,149–153', 'Existing Chaturanga family pack only; no standalone price is inferred.', 'unknown', null, 'unknown', 'source'),
   'Cards of Chess: Deja Vu': catalogStatus('source-supported', 'eligible', 'Consumables.cs:65,81–82', null, 'unknown', null, 'unknown', 'source'),
   'Cards of Chess: Greed': catalogStatus('source-supported', 'eligible', 'Consumables.cs:70,91–101', 'One $25 payment total', 'unknown', null, 'unknown', 'owner'),
   'Cards of Chess: Apocalypse': catalogStatus('source-supported', 'eligible', 'Consumables.cs:68,85–89 (source spelling “Apcoalypse”; approved name “Apocalypse”)', null, 'unknown', null, 'unknown', 'source'),
@@ -1113,6 +1115,18 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     const prepared = { ...run, consumables: run.consumables.filter((_, i) => i !== index), heldConsumableIds: run.consumables.map((_, i) => heldConsumableId(run, i)).filter((_, i) => i !== index) };
     const added = addHeldConsumable(prepared, last);
     return withEvent({ ...prepared, ...added, message: `The Copier created ${last}.` }, transactionId);
+  }
+  if (consumable === 'Chaturanga: The Prodigy') {
+    if (run.masterCards.length >= 5) return run;
+    const pool = eligibleMasterPackCards();
+    if (!pool.length) return run;
+    const draw = consumeSeed(run.seed, run.randomCounters, 'effects');
+    const cardId = pool[Math.min(pool.length - 1, Math.floor(draw.value * pool.length))];
+    if (run.masterCards.some((card) => card.cardId === cardId)) return run;
+    const id = `${run.seed}:prodigy:${run.encounterIndex}:${transactionId}:${cardId}`;
+    if (run.masterCards.some((card) => card.id === id)) return run;
+    const created: MasterCardInstance = { id, cardId };
+    return finish({ ...run, masterCards: [...run.masterCards, created], randomCounters: draw.counters, message: `The Prodigy created ${MASTER_CARD_REGISTRY[cardId].name} as a fresh Master Card instance.` });
   }
   if (consumable === 'Chaturanga: Sissa the Inventor' || consumable === 'Chaturanga: Time') {
     if (run.consumables.length - 1 + 2 > 2) return run;

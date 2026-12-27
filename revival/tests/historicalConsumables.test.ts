@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import {
-  buyPack, choosePackConsumables, CONSUMABLE_DEFINITIONS, createAnteRun, eligiblePackConsumables, catalogStatusFor,
+  buyPack, choosePackConsumables, CONSUMABLE_DEFINITIONS, createAnteRun, eligibleMasterPackCards, eligiblePackConsumables, catalogStatusFor,
   PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, useConsumable,
   type AnteRun, type Consumable,
 } from '../src/roguelike/anteRun';
@@ -12,6 +12,7 @@ import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
 
 const cassette: Consumable = 'Cards of Chess: Cassia the God of Chess';
 const copier: Consumable = 'Chaturanga: The Copier';
+const prodigy: Consumable = 'Chaturanga: The Prodigy';
 const sissa: Consumable = 'Chaturanga: Sissa the Inventor';
 const coffers: Consumable = 'Chaturanga: Spanish Royal Coffers';
 const gold: Consumable = 'Chaturanga: Swiss Gold Reserves';
@@ -27,6 +28,49 @@ function withHeld(run: AnteRun, cards: readonly Consumable[], serial = 0): AnteR
 }
 
 describe('source-supported historical consumables', () => {
+  it('The Prodigy draws exactly once from the actual eligible Master Pack pool and creates a fresh owned instance', () => {
+    const pool = eligibleMasterPackCards();
+    expect(pool.length).toBeGreaterThan(0);
+    expect(pool).not.toContain('magnus-carlsen');
+    const selected = pool.find((cardId) => cardId !== 'true-pawn')!;
+    const seed = Array.from({ length: 20000 }, (_, index) => `prodigy-success:${index}`).find((candidate) => pool[Math.floor(consumeSeed(candidate, {}, 'effects').value * pool.length)] === selected)!;
+    const start = withHeld({ ...createAnteRun(seed, 'prep'), masterCards: [{ id: 'owned:baseline', cardId: 'true-pawn' }] }, [prodigy]);
+    const draw = consumeSeed(seed, start.randomCounters, 'effects');
+    const used = useConsumable(start, start.heldConsumableIds[0], undefined, false, 'prodigy:success');
+    expect(used.masterCards).toHaveLength(2);
+    expect(used.masterCards[0]).toEqual(start.masterCards[0]);
+    expect(used.masterCards[1]).toMatchObject({ cardId: selected });
+    expect(used.masterCards[1].id).not.toBe(start.masterCards[0].id);
+    expect(used.masterCards[1].progress).toBeUndefined();
+    expect(used.randomCounters).toEqual(draw.counters);
+    expect(used.consumables).toEqual([]);
+    expect(used.lastUsedConsumable).toBe(prodigy);
+    expect(useConsumable(used, start.heldConsumableIds[0], undefined, false, 'prodigy:success')).toBe(used);
+
+    const saved = readSave(serializeSave(createSave(used, createGame(used.encounterStartFen))));
+    expect(saved.kind).toBe('valid');
+    if (saved.kind === 'valid') expect(saved.value.run.masterCards).toEqual(used.masterCards);
+  });
+
+  it('The Prodigy leaves the consumable, held inventory and RNG unchanged when its one draw cannot be acquired', () => {
+    const pool = eligibleMasterPackCards();
+    const duplicateId = pool[0];
+    const duplicateSeed = Array.from({ length: 20000 }, (_, index) => `prodigy-duplicate:${index}`).find((candidate) => pool[Math.floor(consumeSeed(candidate, {}, 'effects').value * pool.length)] === duplicateId)!;
+    const duplicateStart = withHeld({ ...createAnteRun(duplicateSeed, 'prep'), masterCards: [{ id: 'owned:duplicate', cardId: duplicateId }] }, [prodigy]);
+    expect(useConsumable(duplicateStart, duplicateStart.heldConsumableIds[0], undefined, false, 'prodigy:duplicate')).toBe(duplicateStart);
+
+    const fullSeed = `prodigy-full:${duplicateSeed}`;
+    const fullStart = withHeld({ ...createAnteRun(fullSeed, 'prep'), masterCards: pool.slice(0, 5).map((cardId, index) => ({ id: `owned:full:${index}`, cardId })) }, [prodigy]);
+    expect(useConsumable(fullStart, fullStart.heldConsumableIds[0], undefined, false, 'prodigy:full')).toBe(fullStart);
+  });
+
+  it('keeps The Prodigy in the existing Chaturanga pack family without adding a standalone market offer', () => {
+    expect(catalogStatusFor(prodigy)).toMatchObject({ status: 'eligible', provenance: 'source-supported', source: 'Consumables.cs:132,149–153' });
+    expect(eligiblePackConsumables('chaturanga')).toContain(prodigy);
+    expect(CONSUMABLE_DEFINITIONS[prodigy].effect).toContain('eligible implemented Master Card');
+    expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(prodigy);
+  });
+
   it('raises every one of the ten category levels and independent Capture Bonus once without Evolutionary Scholar growth', () => {
     expect(CHECK_CATEGORIES).toHaveLength(10);
     const levels = Object.fromEntries(CHECK_CATEGORIES.map((category, index) => [category.name, index + 1]));
@@ -126,8 +170,8 @@ describe('source-supported historical consumables', () => {
     expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(wheat);
     expect(catalogStatusFor(wheat)).toMatchObject({ status: 'eligible', provenance: 'source-supported', source: 'Consumables.cs:146–179' });
     expect(eligiblePackConsumables('cards-of-chess')).toContain(cassette);
-    expect([copier, sissa, coffers, gold, time, wheat].every((item) => eligiblePackConsumables('chaturanga').includes(item))).toBe(true);
-    for (const [family, candidate] of [['cards-of-chess', cassette], ['cards-of-chess', goldHeadCard], ['chaturanga', sissa], ['chaturanga', wheat], ['chaturanga', kingShirham], ['chaturanga', turk]] as const) {
+    expect([copier, prodigy, sissa, coffers, gold, time, wheat].every((item) => eligiblePackConsumables('chaturanga').includes(item))).toBe(true);
+    for (const [family, candidate] of [['cards-of-chess', cassette], ['cards-of-chess', goldHeadCard], ['chaturanga', prodigy], ['chaturanga', sissa], ['chaturanga', wheat], ['chaturanga', kingShirham], ['chaturanga', turk]] as const) {
       const normal = PACK_SIZE_DEFINITIONS.find((size) => size.id === 'normal')!;
       const makeShop = (seed: string) => {
         const slot = { id: `historical:${family}`, family, sizeId: normal.id, price: normal.price, status: 'sealed' as const, offers: [], choice: null, choices: [] };

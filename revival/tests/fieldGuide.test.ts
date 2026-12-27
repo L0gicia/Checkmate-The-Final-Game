@@ -57,6 +57,12 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.name === 'Chaturanga: Laminated Polish')?.effect).toContain('Laminated aura');
     expect(entries.find((entry) => entry.id === 'shop-odds')?.effect).toContain('hierarchical odds');
   });
+  it('shows The Prodigy as a Chaturanga pack draw from eligible implemented Master Cards', () => {
+    const prodigy = entries.find((entry) => entry.id === 'consumable-Chaturanga: The Prodigy');
+    expect(prodigy).toMatchObject({ status: 'live', evidence: 'Consumables.cs:132,149–153; eligible implemented Master Pack pool.' });
+    expect(prodigy?.risk).toContain('Available from Chaturanga Pack');
+    expect(prodigy?.risk).toContain('does not exclude owned cards or redraw');
+  });
   it('keeps Chessvolution upgrade names and source pack families distinct from revival labels', () => {
     // Original Consumables.cs:204–227 names these as Chessvolution cards, not former check-category names.
     const sourceAndOwnerUpgradeTargets = [

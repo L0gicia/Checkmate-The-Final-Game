@@ -70,8 +70,11 @@ export function buildFieldGuideEntries(): readonly FieldGuideEntry[] {
     const offer = SHOP_OFFERS.find((item) => item.kind === 'consumable' && item.consumable === name);
     const packFamilies = Object.entries(PACK_FAMILY_DEFINITIONS).filter(([family]) => eligiblePackConsumables(family as PackFamily).includes(name as Consumable)).map(([, pack]) => pack.name);
     const availability = offer ? `Regular market offer: $${offer.price}; held-card cap is two.` : packFamilies.length ? `Available from ${packFamilies.join(' / ')}; held-card cap is two.` : 'Not currently offered; held-card cap is two.';
-    const sourceHead = name === 'Cards of Chess: Sacrifice!' || name === 'Cards of Chess: Talent';
-    entries.push({ id: `consumable-${name}`, section: 'Consumables', name, effect: definition.effect, timing: definition.timing, target: definition.target, risk: `${availability} ${definition.risk}`, status: sourceHead ? 'live' : 'prototype', ...(sourceHead ? { evidence: name === 'Cards of Chess: Sacrifice!' ? 'Consumables.cs:64,77–78; Modifiers.cs:124–133.' : 'Consumables.cs:66,79–80; Modifiers.cs:138–143.' } : {}) });
+    const sourceImplemented = name === 'Cards of Chess: Sacrifice!' || name === 'Cards of Chess: Talent' || name === 'Chaturanga: The Prodigy';
+    const evidence = name === 'Cards of Chess: Sacrifice!' ? 'Consumables.cs:64,77–78; Modifiers.cs:124–133.'
+      : name === 'Cards of Chess: Talent' ? 'Consumables.cs:66,79–80; Modifiers.cs:138–143.'
+        : name === 'Chaturanga: The Prodigy' ? 'Consumables.cs:132,149–153; eligible implemented Master Pack pool.' : undefined;
+    entries.push({ id: `consumable-${name}`, section: 'Consumables', name, effect: definition.effect, timing: definition.timing, target: definition.target, risk: `${availability} ${definition.risk}`, status: sourceImplemented ? 'live' : 'prototype', ...(evidence ? { evidence } : {}) });
   }
   for (const voucher of VOUCHER_OFFERS) {
     entries.push({ id: voucher.id === 'savings-voucher' ? 'voucher-savings-mark' : `voucher-${voucher.id}`, section: 'Vouchers', name: voucher.name,
