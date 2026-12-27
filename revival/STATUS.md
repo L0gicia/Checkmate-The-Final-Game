@@ -1,5 +1,11 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Fairy piece movement capability checkpoint
+
+- Tested the 14 exact movement strings in the commented `Pieces.cs:315–427` fairy class declarations against the pinned package source archive (`b2e693ef1e111233ce3fb40685921708b3276ed`, SHA-256 `6fd0f6cbe78b3a245507c51b0fe99bb44a4ac354ea63ce2d9ae8855629cbee4d`). `npm run test:fairy-piece-capabilities` extracts and builds the source in a temporary directory and verifies positive/negative `go perft 1` legal moves, captures, and ray blockers. All 14 exact Betza movement strings are directly supported; no movement extension was needed.
+- `revival/docs/fairy-piece-capabilities.md` records exact source lines, tested geometry and limits. Viking/Mounted King royal status is unresolved because old role arguments are malformed/commented; Crusader/Cardinal share `C`, and Musketeer/Mounted King share `M`. These are not repaired or enabled. Piece Pack's browser integration exclusion remains until game legality, army, save and UI support exists.
+- This is source capability evidence only: no Piece Pack pool, Boss, browser runtime, piece identity, scoring, or gameplay behavior changed.
+
 ## Exact-package whitecheck source checkpoint
 
 - Ported the native asymmetric White-only check-count variant onto the exact pinned Fairy-Stockfish source archive without changing the historical native checkout or shipped WASM. The archive SHA-256 is `6fd0f6cbe78b3a245507c51b0fe99bb44a4ac354ea63ce2d9ae8855629cbee4d`; the GPL-3.0 patch is [fairy-stockfish-whitecheck-b2e693ef.patch](patches/fairy-stockfish-whitecheck-b2e693ef.patch), SHA-256 `4d719004a879b8cef37a3f75d451bf5aefeef587a7688299c9d762a6f63c48b2`. It registers a built-in UCI variant and does not require arbitrary external variant-file loading.

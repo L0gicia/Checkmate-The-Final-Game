@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:browser": "node scripts/browser-smoke.mjs",
     "test:asymmetric-package": "node scripts/test-asymmetric-check-package.mjs",
+    "test:fairy-piece-capabilities": "node scripts/test-fairy-piece-capabilities.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
