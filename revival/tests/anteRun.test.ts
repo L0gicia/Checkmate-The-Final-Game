@@ -56,7 +56,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     const card = { id: 'pawn-broker:owned', cardId: 'pawn-broker' as never };
     const skipSeed = Array.from({ length: 1000 }, (_, index) => `pawn-broker-win-${index}`).find((seed) => {
       const tag = createAnteRun(seed, 'prep').skipTagOffers[0].tagId;
-      return tag !== 'fast-track' && tag !== 'treasury' && tag !== 'masterclass' && tag !== 'reinforcements';
+      return !['fast-track', 'treasury', 'masterclass', 'reinforcements', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge'].includes(tag);
     })!;
     const holding = { ...createAnteRun(skipSeed), masterCards: [card], cash: 4 };
     const won = engineReply({ ...holding, score: holding.goal });
