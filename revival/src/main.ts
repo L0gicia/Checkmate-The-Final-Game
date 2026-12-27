@@ -404,7 +404,7 @@ async function requestEngineMove() {
   }
   const token = soloEpoch;
   const beforeFen = soloGame.fen();
-  const config = getEncounterEngineConfig(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined);
+  const config = getEncounterEngineConfig(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined, run.bossModifiersSuppressed);
   engineBusy = true;
   engineMessage = `${config.tierName} · ${opponentSettingLabel(config)} · thinking…`;
   update();
@@ -515,7 +515,7 @@ function renderSolo() {
   masterPanel.hidden = transitionVisible;
   leftRail.hidden = false;
   boardTurn.hidden = transitionVisible;
-  const config = getEncounterEngineConfig(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined);
+  const config = getEncounterEngineConfig(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined, run.bossModifiersSuppressed);
   const hud = document.querySelector<HTMLElement>('#run-hud')!;
   hud.hidden = false;
   document.querySelector<HTMLElement>('#engine-station-heading')!.textContent = config.tierName;
@@ -533,7 +533,7 @@ function renderSolo() {
   const meter = document.querySelector<HTMLProgressElement>('#run-progress-meter')!;
   meter.max = run.goal;
   meter.value = Math.min(run.score, run.goal);
-  document.querySelector<HTMLElement>('#run-check-text')!.textContent = `Checks remaining: ${run.checksLeft} of ${bossCheckAllowance(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined)}`;
+  document.querySelector<HTMLElement>('#run-check-text')!.textContent = `Checks remaining: ${run.checksLeft} of ${bossCheckAllowance(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined, run.bossModifiersSuppressed)}`;
   document.querySelector<HTMLElement>('#run-move-text')!.textContent = `White moves remaining: ${run.movesLeft} of ${run.moveAllowance}`;
   document.querySelector<HTMLElement>('#run-cash-text')!.textContent = `Cash: $${run.cash}${run.checkTaxEarned ? ` · Check Tax earned: $${run.checkTaxEarned}` : ''}${run.phase === 'cashout' && run.cashOutBreakdown ? ` · +$${run.cashOutBreakdown.total} pending` : ''}`;
   const liveStatus = document.querySelector<HTMLElement>('#run-live-status')!;
@@ -541,7 +541,7 @@ function renderSolo() {
     : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal} points); waiting for Stockfish’s reply.`
     : run.message;
   const boss = run.boss ? bossById(run.boss.id)! : null;
-  liveStatus.textContent = boss ? boss.sourceGrounded || boss.ownerApproved ? `${phaseMessage} ${boss.name}: ${boss.description}` : `${phaseMessage} Legacy saved Boss identity · ${boss.name}; its prototype effect is unresolved and not applied.` : phaseMessage;
+  liveStatus.textContent = boss ? run.bossModifiersSuppressed ? `${phaseMessage} ${boss.name} remains the revealed Boss; Magnus Carlsen suppresses its special modifiers for this committed encounter.` : boss.sourceGrounded || boss.ownerApproved ? `${phaseMessage} ${boss.name}: ${boss.description}` : `${phaseMessage} Legacy saved Boss identity · ${boss.name}; its prototype effect is unresolved and not applied.` : phaseMessage;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
     ? `${run.lastScore.primaryCategory} · tags ${run.lastScore.tags.join(', ')} · ${run.lastScore.chips} chips × ${run.lastScore.multiplier} multiplier = ${run.lastScore.points} points. ${run.lastScore.operations.map((op) => `${op.sequence}. ${op.sourceLabel}${op.targetId ? ` [${op.targetId}]` : ''}: ${op.note}`).join(' · ')}`
     : 'Make a legal checking move to score. Checkmate clears the match immediately.';
@@ -559,7 +559,7 @@ function renderMasterCards() {
   if (!cards.length) { const empty = document.createElement('p'); empty.className = 'master-card-empty'; empty.textContent = 'No Master Cards yet · find them in the market.'; list.append(empty); return; }
   for (const item of cards) {
     const card = document.createElement('article'); card.className = 'owned-master-card';
-    const disabledForBoss = run.boss?.id === 'the-cheater' && run.boss.disabledMasterCardId === item.owned.id;
+    const disabledForBoss = !run.bossModifiersSuppressed && run.boss?.id === 'the-cheater' && run.boss.disabledMasterCardId === item.owned.id;
     const title = document.createElement('h3'); title.textContent = `${item.name} · trigger ${item.triggerIndex + 1}${disabledForBoss ? ' · disabled until next check' : ''}`;
     const progress = item.owned.progress;
     const growth = progress?.kind === 'evolutionary-scholar' ? ` Current factor: ×${(1 + progress.chessvolutionUses * 0.12).toFixed(2)} (${progress.chessvolutionUses} Chessvolution uses).` : progress?.kind === 'checkmate-collector' ? ` Current factor: ×${(1 + progress.winningMates * 0.25).toFixed(2)} (${progress.winningMates} quota-clearing mates).` : progress?.kind === 'opening-book' ? ` Earned +${progress.growth} multiplier; last grew in encounter ${progress.lastEncounterIndex === null ? 'none' : progress.lastEncounterIndex + 1}.` : progress?.kind === 'shopkeepers-favor' ? ` Paid rerolls: $${progress.rerollCashSpent}; earned +${Math.min(20, Math.floor(progress.rerollCashSpent / 5))} multiplier.` : progress?.kind === 'shattered-crown' ? ` Permanent White destructions: ${progress.destroyedWhitePieceIds.length}; current factor ×${Math.min(2.8, 1 + progress.destroyedWhitePieceIds.length * 0.15).toFixed(2)}.` : progress?.kind === 'bounty-hunter-tally' ? ` Distinct Black non-Pawn captures: ${progress.capturedBlackPieceIds.length}; earned +${Math.min(125, progress.capturedBlackPieceIds.length * 5)} chips.` : progress?.kind === 'dagger-of-greater-good' ? ` Sacrificed ${progress.sacrificedCardIds.length} right-neighbor card(s), total sell value $${progress.sacrificedSellValue}; +${progress.sacrificedSellValue / 2} multiplier per participating checker.` : item.owned.cardId === 'castle-keep' ? run.castledThisEncounter === null ? ' Castle history unavailable for this saved encounter.' : run.castledThisEncounter ? ' A legal White castle has occurred this encounter.' : ' No legal White castle has occurred yet this encounter.' : item.owned.cardId === 'promotion-march' ? run.promotedWhitePieceIds === null ? ' Promotion history unavailable for this legacy save.' : ` ${run.promotedWhitePieceIds.length} promoted White piece identity/identities tracked this run.` : item.owned.cardId === 'shatter-insurance' && run.shatterInsurancePaidEncounterIndex === run.encounterIndex ? ' Insurance paid for this encounter.' : '';
@@ -1088,6 +1088,15 @@ try {
         boss: initialBossState('the-crusader'), bossOrdinal: 1, message: 'Development Boss fixture. The source-grounded Crusader setup adds four Black knights.' };
       soloGame = createGame(run.encounterStartFen); game = soloGame;
     }
+  } else if (import.meta.env.DEV && search.has('dev-preview-carlsen-boss')) {
+    devBossFixture = true;
+    const base = createAnteRun('dev-preview-carlsen-boss', 'prep');
+    const position = buildEncounterPosition(base.army, 2, bossOpponentPieces('the-one-check', 2));
+    if (!('reason' in position)) run = { ...base, encounterIndex: 2, ante: 1, match: MATCHES[2], goal: encounterAt(2).goal, checksLeft: 1,
+      encounterStartFen: position.fen, boardIds: position.boardIds, boss: initialBossState('the-one-check'), bossOrdinal: 1,
+      masterCards: [{ id: 'magnus-carlsen:dev', cardId: 'magnus-carlsen' }],
+      message: 'Development-only Carlsen fixture. Start the actual Boss match to verify one-check quota and allowance suppression, then reload to verify the committed suppression state.' };
+    soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-native-elo')) {
     devPreviewSeeded = true;
     saveNotice = '';

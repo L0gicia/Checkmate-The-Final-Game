@@ -7,6 +7,7 @@ import {
   seededPackFamily,
   offerRarity,
   purchaseShopOffer,
+  shopOfferBlockReason,
   scorePlayerCheck,
   SHOP_OFFERS,
   useConsumable,
@@ -15,6 +16,16 @@ import { MASTER_CARD_REGISTRY } from '../src/roguelike/scoreEngine';
 import { createInitialArmy, repositionDeployedPiece } from '../src/roguelike/army';
 
 describe('source and owner fidelity regressions', () => {
+  it('records the owner-approved Legendary roster without opening ordinary acquisition', () => {
+    const magnus = MASTER_CARD_REGISTRY['magnus-carlsen'];
+    expect(magnus).toMatchObject({ rarity: 'legendary', rarityValue: 3, price: 20, sellPrice: 10, status: 'blocked', copyEligible: false, packEligible: false, effect: { kind: 'boss-suppression' } });
+    for (const id of ['garry-kasparov', 'hikaru-nakamura', 'javokhir-sindarov', 'viswanathan-anand'] as const) {
+      expect(MASTER_CARD_REGISTRY[id]).toMatchObject({ rarity: 'legendary', price: 20, sellPrice: 10, status: 'blocked', effect: { kind: 'inactive' } });
+    }
+    expect(catalogStatusFor('magnus-carlsen').status).toBe('blocked');
+    expect(offerRarity(SHOP_OFFERS.find((offer) => offer.id === 'magnus-carlsen')!)).toBeNull();
+    expect(shopOfferBlockReason({ ...createAnteRun('legendary-gate', 'prep'), phase: 'shop', offers: [SHOP_OFFERS.find((offer) => offer.id === 'magnus-carlsen')!] }, 'magnus-carlsen')).toContain('blocked');
+  });
   it('keeps corrected source locations and owner decisions attached to exact catalog identities', () => {
     expect(CATALOG_PROVENANCE['knight-drill'].source).toContain('MasterCard.cs:31–50,75; effect 213–216');
     expect(CATALOG_PROVENANCE['rook-tempering'].source).toContain('MasterCard.cs:31–50,78; effect 225–228');
@@ -174,7 +185,7 @@ describe('source and owner fidelity regressions', () => {
       'mikhail-botvinnik', 'vladimir-kramnik', 'bobby-fischer',
       'tigran-petrosian', 'boris-spassky', 'emanuel-lasker', 'alexander-alekhine', 'hou-yifan', 'anatoly-karpov', 'wesley-so', 'paul-morphy', 'mikhail-tal', 'fabiano-caruana', 'alireza-firouzja',
     ].sort();
-    const fixedRuntimeOfferIds = [...approvedOfferIds, 'file-scholar', 'capture-focus', 'tempered-rook'].sort();
+    const fixedRuntimeOfferIds = [...approvedOfferIds, 'file-scholar', 'capture-focus', 'tempered-rook', 'magnus-carlsen', 'garry-kasparov', 'hikaru-nakamura', 'javokhir-sindarov', 'viswanathan-anand'].sort();
     expect(SHOP_OFFERS.map((offer) => offer.id).sort()).toEqual(fixedRuntimeOfferIds);
     expect(fixedRuntimeOfferIds.filter((id) => catalogStatusFor(id).status === 'eligible')).toEqual(approvedOfferIds);
     expect(PACK_FAMILY_DEFINITIONS.recruitment.reveals.flat()).toContain('Recruitment: Tempered Rook');

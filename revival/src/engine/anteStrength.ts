@@ -41,10 +41,11 @@ export function getAnteEngineConfig(encounter: number): NativeEncounterEngineCon
 /** Encounter index is zero-based. */
 export function getEncounterEngineConfig(encounterIndex: number): NativeEncounterEngineConfig;
 export function getEncounterEngineConfig(encounterIndex: number, bossId: string | null | undefined): EncounterEngineConfig;
-export function getEncounterEngineConfig(encounterIndex: number, bossId?: string | null): EncounterEngineConfig {
+export function getEncounterEngineConfig(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers?: boolean): EncounterEngineConfig;
+export function getEncounterEngineConfig(encounterIndex: number, bossId?: string | null, suppressBossModifiers = false): EncounterEngineConfig {
   if (!Number.isInteger(encounterIndex) || encounterIndex < 0) throw new RangeError(`Invalid encounter index ${encounterIndex}`);
   const ordinary = getAnteEngineConfig(encounterIndex + 1);
-  if (encounterIndex % 3 !== 2 || !bossId) return ordinary;
+  if (encounterIndex % 3 !== 2 || !bossId || suppressBossModifiers) return ordinary;
   const boss = bossById(bossId);
   if (boss?.engineMultiplier) {
     // Multiply the rounded, already-clamped ordinary Boss target.

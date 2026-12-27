@@ -17,6 +17,7 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'master-twin-strike')?.previousNames).toEqual(['Double Trouble']);
     expect(entries.find((entry) => entry.id === 'master-praggnanandhaa-r')).toMatchObject({ timing: expect.stringContaining('copies one enabled source/owner-eligible pure scoring effect'), risk: expect.stringContaining('Rarity: rare. Buy $10; sell exact instance for $5.') });
     expect(entries.find((entry) => entry.id === 'master-file-scholar')?.status).toBe('legacy-only');
+    expect(entries.find((entry) => entry.id === 'master-magnus-carlsen')).toMatchObject({ name: 'Magnus Carlsen', status: 'unavailable', risk: expect.stringContaining('Buy $20; sell exact instance for $10.') });
     for (const modifier of ['edition-tempered', 'edition-glass', 'edition-plastic', 'aura-natural', 'aura-laminated', 'head-purple', 'head-red']) expect(entries.some((entry) => entry.id === modifier)).toBe(true);
   });
   it('describes current market consumables, voucher and pack from their authoritative registries', () => {

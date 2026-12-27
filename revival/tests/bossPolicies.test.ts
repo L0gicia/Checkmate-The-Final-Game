@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheckForRun, type AnteRun } from '../src/roguelike/anteRun';
+import { beginEncounter, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheckForRun, type AnteRun } from '../src/roguelike/anteRun';
 import { initialBossState } from '../src/roguelike/bosses';
 import { classifyCheckMove } from '../src/roguelike/classifyCheck';
+import { getEncounterEngineConfig } from '../src/engine/anteStrength';
+import { bossOpponentPieces, bossCheckAllowance, bossGoalForEncounter, bossMoveAllowance } from '../src/roguelike/bosses';
+import { createGame } from '../src/game';
+import { createSave, readSave, serializeSave } from '../src/roguelike/save';
+import { encounterAt } from '../src/roguelike/progression';
 
 const directFen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
 const offCategoryFen = '4k3/8/8/8/8/8/4N3/4R2K w - - 0 1';
@@ -18,6 +23,72 @@ function bossRun(id: Parameters<typeof initialBossState>[0], masterCards: AnteRu
 }
 
 describe('owner-confirmed scoring Boss policies', () => {
+  it('commits Carlsen suppression at Boss start, bypasses all 11 active modifier paths, persists it, and leaves ordinary controls intact', () => {
+    const prepBase = createAnteRun('carlsen-suppression', 'prep');
+    const oneCheckBoss: AnteRun = { ...prepBase, encounterIndex: 2, ante: 1, match: 'Boss', goal: bossGoalForEncounter(2, 'the-one-check'),
+      checksLeft: 1, moveAllowance: 100, movesLeft: 100, boss: initialBossState('the-one-check'),
+      masterCards: [{ id: 'carlsen:held', cardId: 'magnus-carlsen' }] };
+    const notCommitted = beginEncounter({ ...oneCheckBoss, phase: 'playing' });
+    expect(notCommitted.bossModifiersSuppressed).toBe(false);
+    const started = beginEncounter(oneCheckBoss);
+    expect(started).toMatchObject({ phase: 'playing', bossModifiersSuppressed: true, boss: { id: 'the-one-check' }, goal: encounterAt(2).goal, checksLeft: 4, moveAllowance: 100, movesLeft: 100 });
+    expect(bossCheckAllowance(2, 'the-one-check', started.bossModifiersSuppressed)).toBe(4);
+    expect(bossMoveAllowance(2, 'the-fifty-move-rule', started.bossModifiersSuppressed)).toBe(100);
+    expect(bossGoalForEncounter(23, 'the-ai', started.bossModifiersSuppressed)).toBe(encounterAt(23).goal);
+    expect(bossGoalForEncounter(23, 'the-press', started.bossModifiersSuppressed)).toBe(encounterAt(23).goal);
+    expect(bossOpponentPieces('the-crusader', 2, started.bossModifiersSuppressed)).toEqual([]);
+    expect(bossOpponentPieces('the-inquisition', 2, started.bossModifiersSuppressed)).toEqual([]);
+    expect(getEncounterEngineConfig(2, 'the-wise', true)).toMatchObject({ mode: 'native-elo', approximateTargetElo: 600, targetElo: 600 });
+    expect(getEncounterEngineConfig(23, 'the-ai', true).mode).toBe('native-elo');
+    for (const bossId of ['the-crusader', 'the-inquisition'] as const) {
+      const base = { ...prepBase, encounterIndex: 2, ante: 1, match: 'Boss' as const, boss: initialBossState(bossId) };
+      const ordinarySetup = beginEncounter(base);
+      const carlsenSetup = beginEncounter({ ...base, masterCards: [{ id: 'carlsen:held', cardId: 'magnus-carlsen' }] });
+      expect(Object.values(ordinarySetup.boardIds).filter((id) => id.includes(':boss:'))).toHaveLength(4);
+      expect(Object.values(carlsenSetup.boardIds).some((id) => id.includes(':boss:'))).toBe(false);
+    }
+    const fiftyBase = { ...prepBase, encounterIndex: 2, ante: 1, match: 'Boss' as const, goal: bossGoalForEncounter(2, 'the-fifty-move-rule'), checksLeft: 4, moveAllowance: 50, movesLeft: 50, boss: initialBossState('the-fifty-move-rule') };
+    const fiftyNormal = beginEncounter(fiftyBase);
+    const fiftySuppressed = beginEncounter({ ...fiftyBase, masterCards: [{ id: 'carlsen:held', cardId: 'magnus-carlsen' }] });
+    expect(fiftyNormal.moveAllowance).toBe(50);
+    expect(fiftySuppressed.moveAllowance).toBe(100);
+    const normalReceipt = recordEngineOutcome({ ...fiftyNormal, turn: 'engine', score: fiftyNormal.goal }, 'live', 'carlsen:normal-receipt');
+    const suppressedReceipt = recordEngineOutcome({ ...fiftySuppressed, turn: 'engine', score: fiftySuppressed.goal }, 'live', 'carlsen:suppressed-receipt');
+    expect(suppressedReceipt.cashOutBreakdown).toEqual(normalReceipt.cashOutBreakdown);
+
+    const lockedStubborn = { ...bossRun('the-stubborn'), bossModifiersSuppressed: true, boss: { ...initialBossState('the-stubborn'), stubbornCategory: 'Direct Check' } };
+    expect(scorePlayerCheckForRun(lockedStubborn, offCategoryFen, offCategoryMove)).not.toBeNull();
+    const repeatedVarious = { ...bossRun('the-various'), bossModifiersSuppressed: true, boss: { ...initialBossState('the-various'), scoredCategories: ['Direct Check'] } };
+    expect(scorePlayerCheckForRun(repeatedVarious, directFen, directMove)).not.toBeNull();
+
+    const cheater = { ...bossRun('the-cheater', [{ id: 'mc:rook', cardId: 'rook-tempering' }]), bossModifiersSuppressed: true };
+    const cheaterScore = scorePlayerCheckForRun(cheater, directFen, directMove)!;
+    const afterCheater = recordPlayerMove(cheater, cheaterScore, 'live', 'carlsen:cheater', null, 0, true);
+    expect(afterCheater.boss?.disabledMasterCardId).toBeNull();
+    expect(afterCheater.randomCounters['boss-effect']).toBeUndefined();
+    const cards: AnteRun['masterCards'] = [{ id: 'mc:rook', cardId: 'rook-tempering' }, { id: 'mc:knight', cardId: 'knight-drill' }];
+    const force = { ...bossRun('the-force-of-the-jedi', cards), bossModifiersSuppressed: true };
+    expect(recordPlayerMove(force, scorePlayerCheckForRun(force, directFen, directMove)!, 'live', 'carlsen:force', null, 0, true).masterCards).toEqual(cards);
+
+    const ordinary = beginEncounter({ ...oneCheckBoss, masterCards: [] });
+    expect(ordinary.bossModifiersSuppressed).toBe(false);
+    expect(ordinary.checksLeft).toBe(1);
+    const nonBoss = beginEncounter({ ...createAnteRun('carlsen-non-boss', 'prep'), masterCards: [{ id: 'carlsen:held', cardId: 'magnus-carlsen' }] });
+    expect(nonBoss.bossModifiersSuppressed).toBe(false);
+    expect(getEncounterEngineConfig(2, 'the-wise')).toMatchObject({ approximateTargetElo: 900, targetElo: 900 });
+
+    const saved = createSave(started, createGame(started.encounterStartFen));
+    const restored = readSave(serializeSave(saved));
+    expect(restored.kind).toBe('valid');
+    if (restored.kind === 'valid') expect(restored.value.run).toMatchObject({ bossModifiersSuppressed: true, boss: { id: 'the-one-check' }, checksLeft: 4, moveAllowance: 100 });
+    const legacy = JSON.parse(serializeSave(saved)) as { schema: number; run: Record<string, unknown> };
+    legacy.schema = 19;
+    delete legacy.run.bossModifiersSuppressed;
+    const migrated = readSave(JSON.stringify(legacy));
+    expect(migrated.kind).toBe('valid');
+    if (migrated.kind === 'valid') expect(migrated.value.run.bossModifiersSuppressed).toBe(false);
+  });
+
   it('allows one legal checking move on One-Check and resolves quota before exhausted checks', () => {
     const start = { ...bossRun('the-one-check'), checksLeft: 1, goal: 999 };
     const score = scorePlayerCheckForRun(start, directFen, directMove);

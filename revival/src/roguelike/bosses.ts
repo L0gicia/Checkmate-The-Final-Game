@@ -46,8 +46,8 @@ export interface BossState {
   readonly disabledMasterCardId: string | null;
 }
 export function bossById(id: string | null | undefined): BossDefinition | null { return BOSS_REGISTRY.find((boss) => boss.id === id) ?? null; }
-export function bossOpponentPieces(id: string | null | undefined, encounterIndex: number): OpponentSetupPiece[] {
-  if (encounterIndex % 3 !== 2) return [];
+export function bossOpponentPieces(id: string | null | undefined, encounterIndex: number, suppressBossModifiers = false): OpponentSetupPiece[] {
+  if (suppressBossModifiers || encounterIndex % 3 !== 2) return [];
   const type = id === 'the-crusader' ? 'n' : id === 'the-inquisition' ? 'b' : null;
   if (!type) return [];
   return (['a6', 'b6', 'g6', 'h6'] as const).map((square) => ({ square, type, id: `black:${encounterIndex}:boss:${id}:${square}` }));
@@ -82,16 +82,17 @@ export function bossReward(state: BossState | null): number {
   return definition?.tactic && definition.required !== undefined && definition.cashBonus !== undefined && !state?.awarded && state!.counters[definition.tactic] >= definition.required ? definition.cashBonus : 0;
 }
 
-export function bossMoveAllowance(encounterIndex: number, bossId: string | null | undefined): number {
-  return encounterIndex % 3 === 2 && bossById(bossId)?.moveLimit ? bossById(bossId)!.moveLimit! : 100;
+export function bossMoveAllowance(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers = false): number {
+  return !suppressBossModifiers && encounterIndex % 3 === 2 && bossById(bossId)?.moveLimit ? bossById(bossId)!.moveLimit! : 100;
 }
 
-export function bossCheckAllowance(encounterIndex: number, bossId: string | null | undefined): number {
-  return encounterIndex % 3 === 2 && bossById(bossId)?.checkLimit ? bossById(bossId)!.checkLimit! : 4;
+export function bossCheckAllowance(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers = false): number {
+  return !suppressBossModifiers && encounterIndex % 3 === 2 && bossById(bossId)?.checkLimit ? bossById(bossId)!.checkLimit! : 4;
 }
 
-export function bossGoalForEncounter(encounterIndex: number, bossId: string | null | undefined): number {
+export function bossGoalForEncounter(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers = false): number {
   const encounter = encounterAt(encounterIndex);
+  if (suppressBossModifiers) return encounter.goal;
   const definition = bossById(bossId);
   const finalQuotaBoss = encounterIndex === 23 && definition?.pool === 'final' && definition.goalMultiplier !== undefined;
   const oneCheckBoss = encounterIndex % 3 === 2 && definition?.id === 'the-one-check';

@@ -9,6 +9,8 @@ import { getAnteEngineConfig } from '../src/engine/anteStrength';
 import { encounterAt } from '../src/roguelike/progression';
 import { rosterCount } from '../src/roguelike/army';
 import { getAnteVoucherOffer } from '../src/roguelike/anteRun';
+import { seededValue } from '../src/roguelike/seeded';
+import { MASTER_CARD_REGISTRY } from '../src/roguelike/scoreEngine';
 
 const directFen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
 const check = (levels: Readonly<Record<string, number>> = {}, rookBonus = 0, knightBonus = 0) => scorePlayerCheck(directFen, { from: 'a1', to: 'e1' }, levels, rookBonus, knightBonus)!;
@@ -17,6 +19,18 @@ const clearedSmall = (startingCash = 0, movesLeft = 40) => engineReply({ ...crea
 const shopAfterSmall = (startingCash = 0, movesLeft = 40) => continueCashOut(clearedSmall(startingCash, movesLeft));
 
 describe('Small → Big → Boss run and shop transactions', () => {
+  it('keeps Tal committed rolls stable across transport IDs, increments the selected category, and does not impose an unapproved level cap', () => {
+    const talId = 'tal:owned';
+    const category = check().category;
+    const seed = Array.from({ length: 5000 }, (_, index) => `tal-stable-${index}`).find((candidate) => seededValue(`${candidate}:0:1:${talId}`, 'effects', 0) < 0.25)!;
+    const start = { ...createAnteRun(seed), masterCards: [{ id: talId, cardId: 'mikhail-tal' as const }], levels: { [category]: 100 } };
+    const firstTransport = recordPlayerMove(start, check(), 'live', 'transport:attempt-one');
+    const retriedTransport = recordPlayerMove(start, check(), 'live', 'transport:attempt-two');
+    expect(firstTransport.levels[category]).toBe(101);
+    expect(retriedTransport.levels[category]).toBe(firstTransport.levels[category]);
+    expect(MASTER_CARD_REGISTRY['mikhail-tal'].copyEligible).toBe(false);
+  });
+
   it('uses the approved $1 per $5 held interest, capped at $5, without adding held cash twice', () => {
     const expected = new Map([[4, 0], [5, 1], [24, 4], [25, 5]]);
     for (const [cash, interest] of expected) {

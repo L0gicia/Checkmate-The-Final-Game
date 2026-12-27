@@ -272,6 +272,10 @@ Copiers resolve only to definitions explicitly marked `copyEligible` in the type
 
 The owner reviewed and approved these seven Gemini-proposed effects as a small Common trial cohort. They are product decisions, not historical source facts or a claim that the old Unity source implemented these effects. All are Common, cost $4, sell for $2, are offered through the typed `MASTER_CARD_REGISTRY`, and have Master Pack output disabled. Tempo retains Opening Move as a previous name; Twin Strike retains Double Trouble as a previous name.
 
+## Legendary roster and Carlsen suppression
+
+The source Legendary price rule is $20 to buy / $10 to sell (`MasterCard.cs:31–50`, `createLegendary`). The typed registry now records the five owner-approved identities in [legendary-master-card-index.md](legendary-master-card-index.md). Magnus Carlsen’s approved suppression effect commits only after a successful Boss `Start match`; the remaining four entries have no effect until their reviewed trigger/cap is established. All five remain blocked from ordinary offers and pack output. No odds or eligibility policy was inferred.
+
 | Card | Approved effect |
 |---|---|
 | Tempo (formerly Opening Move) | +3 additive multiplier once per scored check |

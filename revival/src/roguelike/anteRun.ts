@@ -139,6 +139,8 @@ export interface AnteRun {
   glassShatterMutations: GlassShatterMutation[];
   boss: BossState | null;
   bossOrdinal: number;
+  /** Frozen at Start match: current Boss-specific rules are bypassed for this encounter. */
+  bossModifiersSuppressed: boolean;
   lastScore: CheckScoreBreakdown | null;
   message: string;
 }
@@ -423,7 +425,7 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
 
 /** Score a legal check with only the currently revealed Boss's approved policy. */
 export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean }[], scoreBoardIds: Readonly<Record<string, string>> = run.boardIds): CheckScoreBreakdown | null {
-  const boss = run.encounterIndex % 3 === 2 ? run.boss : null;
+  const boss = !run.bossModifiersSuppressed && run.encounterIndex % 3 === 2 ? run.boss : null;
   const definition = boss && bossById(boss.id);
   const selectCategory: PrimaryCategorySelector = (categories) => {
     const selected = highestUnupgradedBaseProduct(categories);
@@ -437,7 +439,7 @@ export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { 
   const whiteMoveNumber = run.moveAllowance - run.movesLeft + 1;
   const currentWhiteMoveNumber = Number.isSafeInteger(whiteMoveNumber) && whiteMoveNumber >= 1 && whiteMoveNumber <= run.moveAllowance ? whiteMoveNumber : undefined;
   // Four opportunities are initialized per blind and every legal check spends one, even if suppressed.
-  const startingCheckAllowance = bossCheckAllowance(run.encounterIndex, run.boss?.id);
+  const startingCheckAllowance = bossCheckAllowance(run.encounterIndex, run.boss?.id, run.bossModifiersSuppressed);
   const checkingMoveNumber = startingCheckAllowance - run.checksLeft + 1;
   const currentCheckingMoveNumber = Number.isSafeInteger(checkingMoveNumber) && checkingMoveNumber >= 1 && checkingMoveNumber <= startingCheckAllowance ? checkingMoveNumber : undefined;
   let encounterStartWhitePieceCount: number | undefined;
@@ -555,15 +557,18 @@ export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 
   return { ante: 1, seed: runSeed, randomCounters: {}, encounterIndex: 0, encounterStartFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
     lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
-    boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1,
+    boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossModifiersSuppressed: false,
     message: 'Opening Match · Your Friend. Review the quota and opponent tier, then begin.' };
 }
 
 export function beginEncounter(run: AnteRun): AnteRun {
   if (run.phase !== 'prep') return run;
-  const position = buildEncounterPosition(run.army, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex));
+  const bossModifiersSuppressed = run.encounterIndex % 3 === 2 && !!run.boss && run.masterCards.some((card) => card.cardId === 'magnus-carlsen' && card.id !== run.boss?.disabledMasterCardId);
+  const position = buildEncounterPosition(run.army, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex, bossModifiersSuppressed));
   if ('reason' in position) return { ...run, message: position.reason };
-  let started: AnteRun = { ...run, encounterStartFen: position.fen, encounterStartBoardIds: position.boardIds, blackMovedPieceIds: [], boardIds: position.boardIds, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, phase: 'playing', turn: 'player', message: `${run.match} begins. Score checks within ${run.moveAllowance} White moves.` };
+  const moveAllowance = bossModifiersSuppressed ? bossMoveAllowance(run.encounterIndex, run.boss?.id, true) : run.moveAllowance;
+  const checksLeft = bossModifiersSuppressed ? bossCheckAllowance(run.encounterIndex, run.boss?.id, true) : run.checksLeft;
+  let started: AnteRun = { ...run, bossModifiersSuppressed, goal: bossModifiersSuppressed ? bossGoalForEncounter(run.encounterIndex, run.boss?.id, true) : run.goal, moveAllowance, movesLeft: bossModifiersSuppressed ? moveAllowance : run.movesLeft, checksLeft, encounterStartFen: position.fen, encounterStartBoardIds: position.boardIds, blackMovedPieceIds: [], boardIds: position.boardIds, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, phase: 'playing', turn: 'player', message: `${run.match} begins. Score checks within ${moveAllowance} White moves.` };
   if (run.encounterIndex % 3 === 2) {
     const daggerIndex = started.masterCards.findIndex((card) => card.cardId === 'dagger-of-greater-good' && card.id !== started.boss?.disabledMasterCardId);
     const neighbor = daggerIndex >= 0 ? started.masterCards[daggerIndex + 1] : undefined;
@@ -650,7 +655,7 @@ function resolveDraw(run: AnteRun, eventId: string): AnteRun {
 export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null, outcome: 'live' | 'checkmate' | 'draw', eventId: string, tactic: BossTactic | null = null, captureValue = 0, gaveCheck = !!score, capturedBlackPawn = false, commit: { movedPieceType?: import('chess.js').PieceSymbol; ordinaryQuietWhiteMove?: boolean } = {}): AnteRun {
   if (run.phase !== 'playing' || run.turn !== 'player' || run.movesLeft <= 0 || !eventId || run.processedEventIds.includes(eventId)) return run;
   let scoringRun = run;
-  const isBossEncounter = run.encounterIndex % 3 === 2;
+  const isBossEncounter = run.encounterIndex % 3 === 2 && !run.bossModifiersSuppressed;
   const definition = isBossEncounter && run.boss ? bossById(run.boss.id) : null;
   let boss = isBossEncounter ? advanceBoss(scoringRun.boss, gaveCheck && !score ? null : tactic) : scoringRun.boss;
   let randomCounters = scoringRun.randomCounters;
@@ -686,8 +691,8 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
   if (score && score.category !== 'Capture Bonus') {
     const whiteMoveNumber = scoringRun.moveAllowance - scoringRun.movesLeft + 1;
     for (const card of scoringRun.masterCards) if (card.cardId === 'mikhail-tal' && card.id !== scoringRun.boss?.disabledMasterCardId) {
-      const roll = seededValue(`${scoringRun.seed}:${scoringRun.encounterIndex}:${whiteMoveNumber}:${eventId}:${card.id}`, 'effects', 0);
-      if (roll < 0.25) next = { ...next, levels: { ...next.levels, [score.category]: Math.min(99, (next.levels[score.category] ?? 1) + 1) } };
+      const roll = seededValue(`${scoringRun.seed}:${scoringRun.encounterIndex}:${whiteMoveNumber}:${card.id}`, 'effects', 0);
+      if (roll < 0.25) next = { ...next, levels: { ...next.levels, [score.category]: (next.levels[score.category] ?? 1) + 1 } };
     }
   }
   let progressed = { ...next, boss: scoringRun.boss };
@@ -1118,7 +1123,7 @@ export function leaveShop(run: AnteRun): AnteRun {
   const moveAllowance = bossMoveAllowance(next.index, boss?.id);
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
-  return { ...run, boss, bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
+  return { ...run, boss, bossModifiersSuppressed: false, bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
     captureCashEarned: 0, captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points · ${moveAllowance} White moves · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }

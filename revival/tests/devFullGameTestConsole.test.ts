@@ -16,7 +16,7 @@ describe('development-only full-game test controls', () => {
     expect(parseDevTestCommand('set cash 20')).toEqual({ kind: 'set', field: 'cash', value: 20 });
     expect(parseDevTestCommand('give mc file-scholar')).toEqual({ kind: 'give', family: 'mc', id: 'file-scholar' });
     const run = createAnteRun('dev-console-reject', 'prep');
-    for (const input of ['eval("1+1")', 'set phase playing', 'give mc file-scholar', 'give consumable "Chaturanga: Laminated Polish"', 'set cash -1']) {
+    for (const input of ['eval("1+1")', 'set phase playing', 'give mc file-scholar', 'give mc magnus-carlsen', 'give consumable "Chaturanga: Laminated Polish"', 'set cash -1']) {
       const result = applyDevTestCommand(run, input);
       expect(result.run).toBe(run);
       expect(result.output).toContain('Rejected:');
