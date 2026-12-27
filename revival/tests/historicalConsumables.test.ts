@@ -249,9 +249,9 @@ describe('source-supported historical consumables', () => {
   it('saves last-used/head RNG history and preserves prior storage keys as fallbacks', () => {
     const used = withHeld({ ...createAnteRun('save-last-used', 'prep'), lastUsedConsumable: 'Chaturanga: The Princess' }, []);
     const fresh = createSave(used, createGame(used.encounterStartFen));
-    expect(SAVE_VERSION).toBe(30);
-    expect(SAVE_KEY).toBe('checkmate.ante-run.v30');
-    expect(SAVE_FALLBACK_KEYS.slice(0, 8)).toEqual(['checkmate.ante-run.v29', 'checkmate.ante-run.v28', 'checkmate.ante-run.v27', 'checkmate.ante-run.v26', 'checkmate.ante-run.v25', 'checkmate.ante-run.v24', 'checkmate.ante-run.v23', 'checkmate.ante-run.v22']);
+    expect(SAVE_VERSION).toBe(31);
+    expect(SAVE_KEY).toBe('checkmate.ante-run.v31');
+    expect(SAVE_FALLBACK_KEYS.slice(0, 8)).toEqual(['checkmate.ante-run.v30', 'checkmate.ante-run.v29', 'checkmate.ante-run.v28', 'checkmate.ante-run.v27', 'checkmate.ante-run.v26', 'checkmate.ante-run.v25', 'checkmate.ante-run.v24', 'checkmate.ante-run.v23']);
     const restored = readSave(serializeSave(fresh));
     expect(restored.kind).toBe('valid');
     if (restored.kind === 'valid') expect(restored.value.run.lastUsedConsumable).toBe('Chaturanga: The Princess');
@@ -267,7 +267,7 @@ describe('source-supported historical consumables', () => {
     const oldSchema = JSON.parse(serializeSave(createSave({ ...used, randomCounters: {} }, createGame(used.encounterStartFen)))) as { schema: number; run: Record<string, unknown> };
     oldSchema.schema = 26;
     const migratedHeadStreams = readSave(JSON.stringify(oldSchema));
-    expect(migratedHeadStreams).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 30, run: { randomCounters: {}, glitchedCashEarned: 0, glitchedCashEventIds: [] } } });
+    expect(migratedHeadStreams).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 31, run: { randomCounters: {}, glitchedCashEarned: 0, glitchedCashEventIds: [] } } });
   });
 
   it('documents exact source effects and labels the Chaturanga family price as its established revival trial', () => {

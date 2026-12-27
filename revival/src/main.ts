@@ -8,7 +8,7 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossCheckAllowance, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, purchaseShopOffer, shopOfferBlockReason, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, packOfferPrice, purchaseShopOffer, shopOfferBlockReason, shopOfferPrice, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
 import { settleEncounterClock } from './roguelike/clock';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
@@ -62,7 +62,9 @@ let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 const startupSearch = new URLSearchParams(location.search);
 const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consumable-bench');
 const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
-const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent'));
+const devSkipRoyalFavorPreview = import.meta.env.DEV && startupSearch.has('dev-preview-royal-favor');
+const devSkipFreshMarketPreview = import.meta.env.DEV && startupSearch.has('dev-preview-fresh-market');
+const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview);
 const devSkipOpponentPreview = import.meta.env.DEV && startupSearch.has('dev-preview-change-opponent');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
 const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
@@ -677,6 +679,11 @@ function renderEncounterSelection(screen: HTMLElement) {
   const intro = document.createElement('p'); intro.className = 'transition-lead';
   intro.textContent = 'Only the current encounter is available. Clear it to advance; then set up your pieces before starting the game.';
   screen.append(intro);
+  if (run.pendingRoyalFavorOfferIds.length || run.pendingFreshMarketOfferIds.length) {
+    const pending = document.createElement('p'); pending.className = 'skip-tag-pending-status';
+    pending.textContent = `Pending next-shop Skip Tag receipts · Royal Favor ${run.pendingRoyalFavorOfferIds.length} · Fresh Market ${run.pendingFreshMarketOfferIds.length}. Each family applies its stated effect once at the next actual shop; receipt IDs are retained.`;
+    screen.append(pending);
+  }
   if (import.meta.env.DEV && devSkipTagPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development-only Skip Tag fixture. The same preview and confirm reducer run here; no normal player save is read or written.'; screen.append(fixture); }
   if (run.message.startsWith('Skipped ')) { const result = document.createElement('p'); result.className = 'skip-tag-result'; result.setAttribute('role', 'status'); result.textContent = run.message; screen.append(result); }
   const grid = document.createElement('div'); grid.className = 'encounter-select-grid'; grid.setAttribute('aria-label', `Ante ${next.ante} encounters`);
@@ -1009,6 +1016,11 @@ function renderRunTransition(screen: HTMLElement) {
   if (import.meta.env.DEV && devRecruitFixture) { const recruit = run.army.pieces['piece:17']; const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = `Development recruit QA record · phase ${run.phase} · encounter ${run.encounterIndex} · cash $${run.cash} · piece:17 ${recruit?.status ?? 'missing'} · square ${Object.entries(run.army.lineup).find(([, id]) => id === 'piece:17')?.[0] ?? 'none'} · FEN ${run.encounterStartFen}`; screen.append(fixture); }
   const cash = document.createElement('p'); cash.className = 'market-cash'; cash.textContent = `Cash: $${run.cash}`; screen.append(cash);
   const subtitle = document.createElement('p'); subtitle.className = 'transition-lead'; subtitle.textContent = `${run.message} Reroll changes regular offers; pack offers keep their identity.`; screen.append(subtitle);
+  if (run.shopRoyalFavorOfferIds.length || run.shopFreshMarketOfferIds.length) {
+    const tags = document.createElement('p'); tags.className = 'skip-tag-shop-status';
+    tags.textContent = `Skip Tag receipts applied in this shop · Royal Favor ${run.shopRoyalFavorOfferIds.length} receipt(s) → one free initial-offer/sealed-pack window; Fresh Market ${run.shopFreshMarketOfferIds.length} receipt(s) → ${run.freshMarketRerollAvailable ? 'first ordinary reroll free' : 'first ordinary reroll effect consumed'}. Duplicate stacking is unresolved; each tag family applies its stated shop effect once.`;
+    screen.append(tags);
+  }
 
   const collection = document.createElement('section'); collection.className = 'market-collection'; collection.setAttribute('aria-label', 'Owned cards and held consumables');
   const cardsHeading = document.createElement('h3'); cardsHeading.textContent = `Owned Master Cards (${run.masterCards.length}/5)`; collection.append(cardsHeading);
@@ -1046,7 +1058,7 @@ function renderRunTransition(screen: HTMLElement) {
     const isSelected = selectedShopOfferId === offer.id;
     const card = document.createElement('article'); card.className = `market-card market-tile${isSelected ? ' selected' : ''}`;
     card.dataset.offerType = offerType(offer);
-    const price = document.createElement('div'); price.className = 'market-price'; price.textContent = `$${offer.price}`;
+    const price = document.createElement('div'); price.className = 'market-price'; price.textContent = `$${shopOfferPrice(run, offer.id)}`;
     const art = document.createElement('div'); art.className = 'market-card-art'; art.setAttribute('aria-hidden', 'true');
     art.textContent = offer.kind === 'recruit' ? '♜' : offer.kind === 'master-card' || offer.kind === 'piece-bonus' ? '✦' : offer.kind === 'consumable' && offer.consumable.startsWith('Chessvolution:') ? '♛' : '♞';
     const heading = document.createElement('h4'); heading.textContent = offer.name;
@@ -1089,7 +1101,7 @@ function renderRunTransition(screen: HTMLElement) {
   const typeWeightTotal = Object.values(SHOP_TYPE_WEIGHTS).reduce((sum, weight) => sum + weight, 0);
   const oddsText = document.createElement('p'); oddsText.textContent = `Type odds from source weights (${Object.entries(SHOP_TYPE_WEIGHTS).map(([type, weight]) => `${type} ${weight}/${typeWeightTotal} (${(weight * 100 / typeWeightTotal).toFixed(1)}%)`).join(' · ')}). Rarity weights are conditional by type: ${Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join(' · ')}. Empty buckets are removed and weights renormalized; later slots are conditional on earlier removals. Pack offers use separate availability.`;
   oddsNote.append(oddsSummary, oddsText);
-  const rerollCost = shopRerollCost(run);
+  const rerollCost = run.freshMarketRerollAvailable ? 0 : shopRerollCost(run);
   const actionStack = document.createElement('aside'); actionStack.className = 'market-action-stack'; actionStack.setAttribute('aria-label', 'Market actions');
   actionStack.append(transitionButton(`Reroll regular offers · $${rerollCost}`, 'shop-reroll', () => { run = rerollShop(run); update(); focusTransition('#shop-heading'); }, run.cash < rerollCost), oddsNote);
   const marketShelf = document.createElement('div'); marketShelf.className = 'market-shelf'; marketShelf.append(actionStack, regularShelf); screen.append(marketShelf);
@@ -1122,7 +1134,7 @@ function renderRunTransition(screen: HTMLElement) {
     }
     const isSelected = selectedPackId === slot.id;
     pack.className += ` market-tile${isSelected ? ' selected' : ''}`;
-    const price = document.createElement('div'); price.className = 'market-price'; price.textContent = `$${slot.price}`;
+    const price = document.createElement('div'); price.className = 'market-price'; price.textContent = `$${packOfferPrice(run, slot.id)}`;
     const packHeading = document.createElement('h3'); packHeading.textContent = `${packSize?.name ?? 'Legacy'} ${definition.name}`;
     const packDescription = document.createElement('p'); packDescription.textContent = `Choose ${packSize?.chooseCount ?? 1} of ${packSize?.offerCount ?? 2} revealed cards. ${definition.description} Pack identity stays stable through rerolls.`;
     const selectId = `select-pack-${slot.id}`;
@@ -1257,9 +1269,11 @@ try {
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && devSkipTagPreview) {
-    run = { ...createAnteRun(devSkipOpponentPreview ? 'dev-skip-tag-9' : 'dev-skip-tag-0', 'prep'), message: 'Development-only Skip Tag preview. Offers are deterministic and no player save is read or written.' };
+    const seed = devSkipOpponentPreview ? 'dev-skip-change-opponent-6' : devSkipRoyalFavorPreview ? 'dev-skip-royal-favor-1' : devSkipFreshMarketPreview ? 'dev-skip-fresh-market-3' : 'dev-skip-check-scholar-12';
+    run = { ...createAnteRun(seed, 'prep'), message: 'Development-only Skip Tag preview. Offers are deterministic and no player save is read or written.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
-    history.replaceState(null, '', `${location.pathname}?${devSkipOpponentPreview ? 'dev-preview-change-opponent' : 'dev-preview-skip-tags'}`);
+    const route = devSkipOpponentPreview ? 'dev-preview-change-opponent' : devSkipRoyalFavorPreview ? 'dev-preview-royal-favor' : devSkipFreshMarketPreview ? 'dev-preview-fresh-market' : 'dev-preview-skip-tags';
+    history.replaceState(null, '', `${location.pathname}?${route}`);
   } else if (import.meta.env.DEV && (search.has('dev-preview-viva-la-revolution-boss') || search.has('dev-preview-royal-coup-boss') || search.has('dev-preview-botez-gambit-boss') || search.has('dev-preview-the-clock-boss'))) {
     devBossFixture = true;
     const id = search.has('dev-preview-viva-la-revolution-boss') ? 'viva-la-revolution' as const : search.has('dev-preview-royal-coup-boss') ? 'royal-coup' as const : search.has('dev-preview-botez-gambit-boss') ? 'botez-gambit' as const : 'the-clock' as const;

@@ -123,6 +123,6 @@ describe('Field Guide registry parity', () => {
       expect(entries.find((entry) => entry.id === `skip-tag-${id}`)).toMatchObject({ section: 'Skip Tags', name: tag.name, effect: tag.effect, status: 'live', timing: expect.stringContaining('ordinary encounter offer') });
     }
     expect(entries.find((entry) => entry.id === 'skip-tag-bounty')?.risk).toContain('no historical odds are claimed');
-    expect(entries.filter((entry) => entry.section === 'Skip Tags')).toHaveLength(5);
+    expect(entries.filter((entry) => entry.section === 'Skip Tags')).toHaveLength(7);
   });
 });
