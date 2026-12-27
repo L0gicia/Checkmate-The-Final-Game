@@ -125,10 +125,12 @@ describe('Field Guide registry parity', () => {
       expect(entries.find((entry) => entry.id === `skip-tag-${id}`)).toMatchObject({ section: 'Skip Tags', name: tag.name, effect: tag.effect, status: tag.status === 'live' ? 'live' : 'planned', timing: expect.stringContaining('ordinary encounter offer') });
     }
     expect(entries.find((entry) => entry.id === 'skip-tag-bounty')?.risk).toContain('no historical odds are claimed');
-    expect(entries.filter((entry) => entry.section === 'Skip Tags')).toHaveLength(14);
-    expect(entries.find((entry) => entry.id === 'skip-tag-chaturanga-pack')).toMatchObject({ status: 'live', risk: expect.stringContaining('schema 29–34 offers are preserved unchanged') });
+    expect(entries.filter((entry) => entry.section === 'Skip Tags')).toHaveLength(15);
+    expect(entries.find((entry) => entry.id === 'skip-tag-chaturanga-pack')).toMatchObject({ status: 'live', risk: expect.stringContaining('schema 29–35 offers are preserved unchanged') });
     expect(entries.find((entry) => entry.id === 'skip-tag-rising-star')?.risk).toContain('existing next-shop slot');
     expect(entries.find((entry) => entry.id === 'skip-tag-grandmaster')?.risk).toContain('normal duplicate/capacity checks remain');
+    expect(entries.find((entry) => entry.id === 'skip-tag-enchanted-master')?.risk).toContain('first eligible unmodified ordinary Master Card offer');
+    expect(entries.find((entry) => entry.id === 'skip-tag-enchanted-master')?.risk).toContain('Multiple Enchanted Master receipts do not stack');
     expect(entries.find((entry) => entry.id === 'skip-tag-evolution-pack')?.status).toBe('live');
     expect(entries.find((entry) => entry.id === 'skip-tag-ancient-knowledge')?.status).toBe('live');
   });

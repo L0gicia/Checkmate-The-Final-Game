@@ -75,10 +75,10 @@ export interface MasterCardInstance { id: string; cardId: MasterCardId; progress
 export interface GlassShatterMutation { eventId: string; pieceId: string; square: Square; startSquare: Square; ply: number; editionId?: 'glass' | 'ancient' }
 export type ShopOffer =
   | { id: string; name: string; price: number; description: string; kind: 'category'; category: 'Direct Check' }
-  | { id: string; name: string; price: number; description: string; kind: 'piece-bonus'; piece: 'rook' | 'knight'; bonus: number; cardId?: MasterCardId }
+  | { id: string; name: string; price: number; description: string; kind: 'piece-bonus'; piece: 'rook' | 'knight'; bonus: number; cardId?: MasterCardId; auraId?: PieceAuraId; skipTagAuraRewardOfferId?: string }
   | { id: string; name: string; price: number; description: string; kind: 'consumable'; consumable: Consumable }
   | { id: string; name: string; price: number; description: string; kind: 'recruit'; definitionId: 'tempered-rook' }
-  | { id: string; name: string; price: number; description: string; kind: 'master-card'; cardId: MasterCardId; skipTagRewardOfferId?: string };
+  | { id: string; name: string; price: number; description: string; kind: 'master-card'; cardId: MasterCardId; skipTagRewardOfferId?: string; auraId?: PieceAuraId; skipTagAuraRewardOfferId?: string };
 
 function masterCardShopOffer(cardId: MasterCardId): ShopOffer {
   const definition = MASTER_CARD_REGISTRY[cardId];
@@ -89,11 +89,11 @@ function masterCardShopOffer(cardId: MasterCardId): ShopOffer {
 }
 const MASTER_CARD_SHOP_OFFERS: readonly ShopOffer[] = MASTER_CARD_IDS.map(masterCardShopOffer);
 
-export type SkipTagId = 'bounty' | 'fast-track' | 'treasury' | 'check-scholar' | 'change-opponent' | 'royal-favor' | 'fresh-market' | 'reinforcements' | 'chaturanga-pack' | 'evolution-pack' | 'masterclass' | 'ancient-knowledge' | 'rising-star' | 'grandmaster';
+export type SkipTagId = 'bounty' | 'fast-track' | 'treasury' | 'check-scholar' | 'change-opponent' | 'royal-favor' | 'fresh-market' | 'reinforcements' | 'chaturanga-pack' | 'evolution-pack' | 'masterclass' | 'ancient-knowledge' | 'rising-star' | 'grandmaster' | 'enchanted-master';
 export const SKIP_TAG_VISIBLE_CATEGORIES = CHECK_CATEGORIES.filter((category) => category.name !== 'Doubly Disambiguated Bishop Capture Mate');
 export type SkipTagCategory = typeof SKIP_TAG_VISIBLE_CATEGORIES[number]['name'];
 export interface SkipTagOffer { readonly id: string; readonly encounterIndex: number; readonly tagId: SkipTagId; readonly category?: SkipTagCategory; readonly replacementBossId?: BossId }
-export interface SkipTagReceipt { readonly offerId: string; readonly encounterIndex: number; readonly tagId: SkipTagId; readonly cashBefore: number; readonly cashDelta: number; readonly bountyEarned: boolean; readonly category?: SkipTagCategory; readonly replacementBossId?: BossId; readonly masterCardRewardId?: MasterCardId }
+export interface SkipTagReceipt { readonly offerId: string; readonly encounterIndex: number; readonly tagId: SkipTagId; readonly cashBefore: number; readonly cashDelta: number; readonly bountyEarned: boolean; readonly category?: SkipTagCategory; readonly replacementBossId?: BossId; readonly masterCardRewardId?: MasterCardId; readonly auraId?: PieceAuraId; readonly assignedShopOfferId?: string }
 export const SKIP_TAG_DEFINITIONS: Readonly<Record<SkipTagId, { readonly name: string; readonly effect: string; readonly status: 'live' | 'deferred' }>> = Object.freeze({
   bounty: { name: 'Bounty', effect: 'Earn $25 after this ante’s Boss is genuinely cleared.', status: 'live' },
   'fast-track': { name: 'Fast Track', effect: 'Gain $5 for each ordinary encounter you skip, including this one.', status: 'live' },
@@ -109,8 +109,9 @@ export const SKIP_TAG_DEFINITIONS: Readonly<Record<SkipTagId, { readonly name: s
   'ancient-knowledge': { name: 'Ancient Knowledge', effect: 'Open a free Normal Cards of Chess Pack immediately after skipping.', status: 'live' },
   'rising-star': { name: 'Rising Star', effect: 'Receive one free Uncommon Master Card in the next actual shop.', status: 'live' },
   grandmaster: { name: 'Grandmaster', effect: 'Receive one free Rare Master Card in the next actual shop.', status: 'live' },
+  'enchanted-master': { name: 'Enchanted Master', effect: 'The first eligible unmodified Master Card offer in the next actual shop is free and receives one seeded Natural, Laminated, or Rainbow Aura.', status: 'live' },
 });
-export function isSkipTagId(value: unknown): value is SkipTagId { return value === 'bounty' || value === 'fast-track' || value === 'treasury' || value === 'check-scholar' || value === 'change-opponent' || value === 'royal-favor' || value === 'fresh-market' || value === 'reinforcements' || value === 'chaturanga-pack' || value === 'evolution-pack' || value === 'masterclass' || value === 'ancient-knowledge' || value === 'rising-star' || value === 'grandmaster'; }
+export function isSkipTagId(value: unknown): value is SkipTagId { return value === 'bounty' || value === 'fast-track' || value === 'treasury' || value === 'check-scholar' || value === 'change-opponent' || value === 'royal-favor' || value === 'fresh-market' || value === 'reinforcements' || value === 'chaturanga-pack' || value === 'evolution-pack' || value === 'masterclass' || value === 'ancient-knowledge' || value === 'rising-star' || value === 'grandmaster' || value === 'enchanted-master'; }
 export function isSkipTagCategory(value: unknown): value is SkipTagCategory { return SKIP_TAG_VISIBLE_CATEGORIES.some((category) => category.name === value); }
 function deterministicSkipOpponent(seed: string, ordinal: number, encounterIndex: number, currentBossId: BossId, overrides: readonly BossOrderOverride[], excluded: ReadonlySet<BossId> = new Set()): BossId | undefined {
   const pool = bossPoolForOrdinal(ordinal);
@@ -126,9 +127,10 @@ function deterministicSkipOpponent(seed: string, ordinal: number, encounterIndex
   if (!candidates.length) return undefined;
   return candidates[Math.min(candidates.length - 1, Math.floor(seededValue(seed, 'skip-opponent', encounterIndex) * candidates.length))];
 }
-export function createSkipTagOffers(seed: string, version: 1 | 2 | 3 | 4 | 5 | 6 = 1): SkipTagOffer[] {
+export function createSkipTagOffers(seed: string, version: 1 | 2 | 3 | 4 | 5 | 6 | 7 = 1): SkipTagOffer[] {
   const v5: readonly SkipTagId[] = ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent', 'royal-favor', 'fresh-market', 'reinforcements', 'masterclass', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge'];
-  const tags: readonly SkipTagId[] = version === 1 ? ['bounty', 'fast-track', 'treasury'] : version === 2 ? ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent'] : version === 3 ? ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent', 'royal-favor', 'fresh-market'] : version === 4 ? ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent', 'royal-favor', 'fresh-market', 'reinforcements', 'masterclass'] : version === 5 ? v5 : [...v5, 'rising-star', 'grandmaster'];
+  const v6: readonly SkipTagId[] = [...v5, 'rising-star', 'grandmaster'];
+  const tags: readonly SkipTagId[] = version === 1 ? ['bounty', 'fast-track', 'treasury'] : version === 2 ? ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent'] : version === 3 ? ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent', 'royal-favor', 'fresh-market'] : version === 4 ? ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent', 'royal-favor', 'fresh-market', 'reinforcements', 'masterclass'] : version === 5 ? v5 : version === 6 ? v6 : [...v6, 'enchanted-master'];
   const base = Array.from({ length: CONFIGURED_ENCOUNTER_COUNT }, (_, encounterIndex) => encounterIndex)
     .filter((encounterIndex) => encounterAt(encounterIndex).slot !== 2)
     .map((encounterIndex): SkipTagOffer => {
@@ -163,6 +165,12 @@ export function skipTagMasterCardReward(seed: string, receiptId: string, tagId: 
   if (!eligible.length) return null;
   return eligible[Math.floor(seededValue(`${seed}:${receiptId}`, 'skip-tag-shop-reward', 0) * eligible.length)];
 }
+export function skipTagMasterAura(seed: string, receiptId: string): PieceAuraId {
+  const auras: readonly PieceAuraId[] = ['natural', 'laminated', 'rainbow'];
+  return auras[Math.floor(seededValue(`${seed}:${receiptId}`, 'skip-tag-aura', 0) * auras.length)];
+}
+type MasterShopOffer = Extract<ShopOffer, { kind: 'master-card' | 'piece-bonus' }>;
+function isMasterShopOffer(offer: ShopOffer): offer is MasterShopOffer { return (offer.kind === 'master-card' || offer.kind === 'piece-bonus') && !!offer.cardId; }
 function skipTagMasterCardShopOffer(run: Pick<AnteRun, 'seed' | 'skipTagReceipts'>, receiptId: string): ShopOffer | null {
   const receipt = run.skipTagReceipts.find((candidate) => candidate.offerId === receiptId);
   if (!receipt || (receipt.tagId !== 'rising-star' && receipt.tagId !== 'grandmaster') || !receipt.masterCardRewardId) return null;
@@ -172,6 +180,26 @@ function skipTagMasterCardShopOffer(run: Pick<AnteRun, 'seed' | 'skipTagReceipts
   if (!definition || definition.rarity !== expectedRarity || !definition.packEligible || definition.status !== 'eligible') return null;
   return { id: `${run.seed}:skip-master:${receipt.offerId}`, name: `${SKIP_TAG_DEFINITIONS[receipt.tagId].name} · Master Card · ${definition.name}`, price: 0,
     description: `${definition.description} Free Skip Tag reward. Normal ownership and capacity checks apply.`, kind: 'master-card', cardId, skipTagRewardOfferId: receipt.offerId };
+}
+function bindEnchantedMasterOffer(run: AnteRun, offers: readonly ShopOffer[]): { offers: ShopOffer[]; receipts: SkipTagReceipt[] } {
+  const pending = run.pendingEnchantedMasterOfferIds;
+  const clearedReceipts = run.skipTagReceipts.map((receipt) => pending.includes(receipt.offerId) ? { ...receipt, assignedShopOfferId: undefined } : receipt);
+  // Duplicate stacking has no approved rule. Keep every receipt pending and
+  // visible rather than consuming one or replacing another reward.
+  if (pending.length !== 1) return { offers: [...offers], receipts: clearedReceipts };
+  const receiptId = pending[0];
+  const receipt = clearedReceipts.find((candidate) => candidate.offerId === receiptId);
+  if (!receipt || receipt.tagId !== 'enchanted-master' || !receipt.auraId) return { offers: [...offers], receipts: clearedReceipts };
+  const index = offers.findIndex((offer) => isMasterShopOffer(offer) && !('skipTagRewardOfferId' in offer && offer.skipTagRewardOfferId) && !offer.skipTagAuraRewardOfferId && offer.auraId === undefined);
+  if (index < 0) return { offers: [...offers], receipts: clearedReceipts };
+  const source = offers[index];
+  if (!isMasterShopOffer(source)) return { offers: [...offers], receipts: clearedReceipts };
+  const auraName = receipt.auraId[0].toUpperCase() + receipt.auraId.slice(1);
+  const assigned: ShopOffer = { ...source, price: 0, auraId: receipt.auraId, skipTagAuraRewardOfferId: receiptId,
+    description: `${source.description} Enchanted Master: free with ${auraName} Aura.` };
+  const nextOffers = [...offers];
+  nextOffers[index] = assigned;
+  return { offers: nextOffers, receipts: clearedReceipts.map((candidate) => candidate.offerId === receiptId ? { ...candidate, assignedShopOfferId: assigned.id } : candidate) };
 }
 export function skipTagRewardPreview(run: Pick<AnteRun, 'cash' | 'skippedEncounters' | 'seed'>, offer: SkipTagOffer): string {
   const definition = SKIP_TAG_DEFINITIONS[offer.tagId];
@@ -197,13 +225,17 @@ export function skipTagRewardPreview(run: Pick<AnteRun, 'cash' | 'skippedEncount
     const cardId = skipTagMasterCardReward(run.seed, offer.id, offer.tagId);
     return cardId ? `${definition.name}: ${MASTER_CARD_REGISTRY[cardId].name}, a free ${offer.tagId === 'rising-star' ? 'Uncommon' : 'Rare'} Master Card in the next actual shop. It uses an existing offer slot; normal ownership and capacity checks still apply.` : `${definition.name}: no eligible ${offer.tagId === 'rising-star' ? 'Uncommon' : 'Rare'} Master Card is available; no reward can be claimed.`;
   }
+  if (offer.tagId === 'enchanted-master') {
+    const aura = skipTagMasterAura(run.seed, offer.id);
+    return `${definition.name}: the first eligible unmodified Master Card offer in the next actual shop is free and receives a seeded ${aura[0].toUpperCase() + aura.slice(1)} Aura. No card is selected until the normal shop offer is generated.`;
+  }
   const replacement = offer.replacementBossId ? bossById(offer.replacementBossId) : null;
   return replacement ? `${definition.name}: replace the revealed Boss with ${replacement.name} (${replacement.pool === 'final' ? 'final' : 'regular'} tier).` : `${definition.name}: replacement Boss unavailable.`;
 }
 export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; pawnBrokerBonus: number; dividendBonus: number; bossBonus: number; goldEditionBonus: number; goldHeadBonus: number; skipTagBountyBonus: number; glitchedEditionCashEarned: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
 export interface AnteRun {
   clock: EncounterClock | null;
-  skipTagOfferVersion: 1 | 2 | 3 | 4 | 5 | 6;
+  skipTagOfferVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   skipTagOffers: SkipTagOffer[];
   skipTagReceipts: SkipTagReceipt[];
   pendingSkipBountyOfferIds: string[];
@@ -212,6 +244,8 @@ export interface AnteRun {
   pendingSkipMasterCardOfferIds: string[];
   shopSkipMasterCardOfferIds: string[];
   consumedSkipMasterCardOfferIds: string[];
+  pendingEnchantedMasterOfferIds: string[];
+  consumedEnchantedMasterOfferIds: string[];
   /** Skip Tag IDs applied at the current shop; individual receipts remain in skipTagReceipts. */
   shopRoyalFavorOfferIds: string[];
   shopFreshMarketOfferIds: string[];
@@ -482,6 +516,14 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
 const UNKNOWN_CATALOG_STATUS = catalogStatus('unresolved', 'blocked', null, null, 'unknown', null, 'unknown', 'unknown');
 export function catalogStatusFor(id: string): CatalogProvenanceStatus { return CATALOG_PROVENANCE[id] ?? UNKNOWN_CATALOG_STATUS; }
 function catalogAllowsOffer(offer: ShopOffer, run?: AnteRun): boolean {
+  if ('skipTagAuraRewardOfferId' in offer && (offer.skipTagAuraRewardOfferId !== undefined || offer.auraId !== undefined)) {
+    if (!run || !offer.skipTagAuraRewardOfferId || !offer.auraId || offer.kind !== 'master-card' && offer.kind !== 'piece-bonus' || !offer.cardId) return false;
+    const receipt = run.skipTagReceipts.find((candidate) => candidate.offerId === offer.skipTagAuraRewardOfferId);
+    const base = MASTER_CARD_SHOP_OFFERS.find((candidate) => candidate.kind === offer.kind && candidate.cardId === offer.cardId);
+    const dynamicId = offer.id.startsWith(`${run.seed}:offer:${run.encounterIndex}:${run.rerolls}:`) && /^\d+:\d+$/.test(offer.id.slice(`${run.seed}:offer:${run.encounterIndex}:${run.rerolls}:`.length));
+    return !!receipt && receipt.tagId === 'enchanted-master' && receipt.auraId === offer.auraId && receipt.assignedShopOfferId === offer.id && run.pendingEnchantedMasterOfferIds.includes(receipt.offerId) && !!base &&
+      (offer.id === base.id || dynamicId) && offer.name === base.name && offer.description === `${base.description} Enchanted Master: free with ${offer.auraId[0].toUpperCase() + offer.auraId.slice(1)} Aura.` && offer.price === 0 && !('skipTagRewardOfferId' in offer && offer.skipTagRewardOfferId);
+  }
   if (offer.kind === 'master-card' && offer.skipTagRewardOfferId && run) {
     const expected = skipTagMasterCardShopOffer(run, offer.skipTagRewardOfferId);
     return !!expected && expected.kind === 'master-card' && run.shopSkipMasterCardOfferIds.includes(offer.skipTagRewardOfferId) && run.pendingSkipMasterCardOfferIds.includes(offer.skipTagRewardOfferId) &&
@@ -765,7 +807,7 @@ export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 
   const start = buildEncounterPosition(army, 0);
   if ('reason' in start) throw new Error(start.reason);
   const runSeed = seed ?? globalThis.crypto.randomUUID();
-  const created: AnteRun = { ante: 1, seed: runSeed, randomCounters: {}, clock: null, skipTagOfferVersion: 6, skipTagOffers: createSkipTagOffers(runSeed, 6), skipTagReceipts: [], pendingSkipBountyOfferIds: [], pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], pendingSkipMasterCardOfferIds: [], shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [], shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, paidRerollsThisShop: 0, packReturnPhase: null, skipPackRewardOfferId: null, skippedEncounters: 0, encounterIndex: 0, encounterStartFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
+  const created: AnteRun = { ante: 1, seed: runSeed, randomCounters: {}, clock: null, skipTagOfferVersion: 7, skipTagOffers: createSkipTagOffers(runSeed, 7), skipTagReceipts: [], pendingSkipBountyOfferIds: [], pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], pendingSkipMasterCardOfferIds: [], shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [], pendingEnchantedMasterOfferIds: [], consumedEnchantedMasterOfferIds: [], shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, paidRerollsThisShop: 0, packReturnPhase: null, skipPackRewardOfferId: null, skippedEncounters: 0, encounterIndex: 0, encounterStartFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
     lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], lastUsedConsumable: null, heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossOrderOverrides: [], bossModifiersSuppressed: false,
@@ -1131,11 +1173,13 @@ export function continueCashOut(run: AnteRun): AnteRun {
   const freshMarketIds = [...run.pendingFreshMarketOfferIds];
   const masterRewardIds = run.pendingSkipMasterCardOfferIds.slice(0, generated.offers.length);
   const masterRewardOffers = masterRewardIds.map((receiptId) => skipTagMasterCardShopOffer(run, receiptId));
-  const offers = generated.offers.map((offer, index) => masterRewardOffers[index] ?? offer);
+  const generatedWithMasterRewards = generated.offers.map((offer, index) => masterRewardOffers[index] ?? offer);
+  const enchanted = bindEnchantedMasterOffer(run, generatedWithMasterRewards);
+  const offers = enchanted.offers;
   const royalFavorActive = royalFavorIds.length > 0;
   return { ...run, phase: 'shop', cash, cashOutCollected: true, offers, randomCounters: generated.randomCounters, rerolls: 0,
     pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], shopRoyalFavorOfferIds: royalFavorIds, shopFreshMarketOfferIds: freshMarketIds,
-    shopSkipMasterCardOfferIds: masterRewardIds, shopInitialOfferIds: royalFavorActive ? offers.map((offer) => offer.id) : [],
+    shopSkipMasterCardOfferIds: masterRewardIds, skipTagReceipts: enchanted.receipts, shopInitialOfferIds: royalFavorActive ? offers.map((offer) => offer.id) : [],
     shopFreePackSlotIds: royalFavorActive ? run.packSlots.filter((slot) => slot.status === 'sealed').map((slot) => slot.id) : [],
     shopRoyalFavorApplicationCount: royalFavorActive ? 1 : 0, freshMarketRerollAvailable: freshMarketIds.length > 0, paidRerollsThisShop: 0,
     message: `${run.match} payout of $${run.cashOutBreakdown.total} collected. Shop is open with $${cash}.` };
@@ -1159,7 +1203,8 @@ export function rerollShop(run: AnteRun): AnteRun {
   const rerolls = run.rerolls + 1;
   const generated = offersForShop(run, rerolls);
   const discarded = run.shopSkipMasterCardOfferIds.filter((id) => run.pendingSkipMasterCardOfferIds.includes(id));
-  let paid: AnteRun = { ...run, cash: run.cash - cost, rerolls, offers: generated.offers, randomCounters: generated.randomCounters, purchasedThisShop: [], freshMarketRerollAvailable: false, paidRerollsThisShop: run.paidRerollsThisShop + (cost > 0 ? 1 : 0),
+  const enchanted = bindEnchantedMasterOffer(run, generated.offers);
+  let paid: AnteRun = { ...run, cash: run.cash - cost, rerolls, offers: enchanted.offers, skipTagReceipts: enchanted.receipts, randomCounters: generated.randomCounters, purchasedThisShop: [], freshMarketRerollAvailable: false, paidRerollsThisShop: run.paidRerollsThisShop + (cost > 0 ? 1 : 0),
     pendingSkipMasterCardOfferIds: run.pendingSkipMasterCardOfferIds.filter((id) => !discarded.includes(id)), shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [...run.consumedSkipMasterCardOfferIds, ...discarded.filter((id) => !run.consumedSkipMasterCardOfferIds.includes(id))], shopInitialOfferIds: [] };
   if (cost > 0) paid = updateOwnedCardProgress(paid, 'shopkeepers-favor', (progress) => ({ kind: 'shopkeepers-favor', rerollCashSpent: (progress?.kind === 'shopkeepers-favor' ? progress.rerollCashSpent : 0) + cost }));
   const updated = paid;
@@ -1668,23 +1713,31 @@ export function purchaseShopOffer(run: AnteRun, offerId: string, targetSquare?: 
   }
   if (offer.kind === 'master-card') {
     if (run.masterCards.length >= 5 || run.masterCards.some((card) => card.cardId === offer.cardId)) return { ...run, message: 'Master Card inventory is full or already owns that effect.' };
-    const card: MasterCardInstance = { id: `${offer.cardId}:${run.encounterIndex}:${offerId}`, cardId: offer.cardId };
+    const card: MasterCardInstance = { id: `${offer.cardId}:${run.encounterIndex}:${offerId}`, cardId: offer.cardId, ...(offer.auraId ? { auraId: offer.auraId } : {}) };
     const receiptId = offer.skipTagRewardOfferId;
+    const auraReceiptId = offer.skipTagAuraRewardOfferId;
     return { ...run, cash: run.cash - price, masterCards: [...run.masterCards, card], purchasedThisShop: [...run.purchasedThisShop, offerId],
       pendingSkipMasterCardOfferIds: receiptId ? run.pendingSkipMasterCardOfferIds.filter((id) => id !== receiptId) : run.pendingSkipMasterCardOfferIds,
+      pendingEnchantedMasterOfferIds: auraReceiptId ? run.pendingEnchantedMasterOfferIds.filter((id) => id !== auraReceiptId) : run.pendingEnchantedMasterOfferIds,
       shopSkipMasterCardOfferIds: run.shopSkipMasterCardOfferIds,
       consumedSkipMasterCardOfferIds: receiptId && !run.consumedSkipMasterCardOfferIds.includes(receiptId) ? [...run.consumedSkipMasterCardOfferIds, receiptId] : run.consumedSkipMasterCardOfferIds,
+      consumedEnchantedMasterOfferIds: auraReceiptId && !run.consumedEnchantedMasterOfferIds.includes(auraReceiptId) ? [...run.consumedEnchantedMasterOfferIds, auraReceiptId] : run.consumedEnchantedMasterOfferIds,
       message: `${offer.name} added to your ordered Master Card inventory for $${price}.` };
   }
   const cardId: MasterCardInstance['cardId'] = offer.cardId ?? (offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill');
   const definition = MASTER_CARD_REGISTRY[cardId];
-  return { ...run, cash: run.cash - price, masterCards: [...run.masterCards, { id: `${cardId}:${run.encounterIndex}`, cardId }], purchasedThisShop,
-    message: `${offer.name} purchased for $${price}. ${definition.description}` };
+  const auraReceiptId = offer.skipTagAuraRewardOfferId;
+  const instanceId = offer.auraId ? `${cardId}:${run.encounterIndex}:${offerId}` : `${cardId}:${run.encounterIndex}`;
+  return { ...run, cash: run.cash - price, masterCards: [...run.masterCards, { id: instanceId, cardId, ...(offer.auraId ? { auraId: offer.auraId } : {}) }], purchasedThisShop,
+    pendingEnchantedMasterOfferIds: auraReceiptId ? run.pendingEnchantedMasterOfferIds.filter((id) => id !== auraReceiptId) : run.pendingEnchantedMasterOfferIds,
+    consumedEnchantedMasterOfferIds: auraReceiptId && !run.consumedEnchantedMasterOfferIds.includes(auraReceiptId) ? [...run.consumedEnchantedMasterOfferIds, auraReceiptId] : run.consumedEnchantedMasterOfferIds,
+    message: `${offer.name} purchased for $${price}. ${definition.description}${offer.auraId ? ` Enchanted Master applied ${offer.auraId} Aura.` : ''}` };
 }
 
 function advanceToNextEncounter(run: AnteRun): AnteRun {
   const next = nextEncounter(run.encounterIndex);
-  if (!next) return { ...run, phase: 'won', shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, message: `Run complete! Final cash: $${run.cash}. You cleared all ${CONFIGURED_ENCOUNTER_COUNT} encounters.` };
+  const skipTagReceipts = run.skipTagReceipts.map((receipt) => run.pendingEnchantedMasterOfferIds.includes(receipt.offerId) ? { ...receipt, assignedShopOfferId: undefined } : receipt);
+  if (!next) return { ...run, skipTagReceipts, phase: 'won', shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, message: `Run complete! Final cash: $${run.cash}. You cleared all ${CONFIGURED_ENCOUNTER_COUNT} encounters.` };
   const recovery = recoverCapturedPieces(run.army);
   const startsNextAnte = next.ante !== run.ante;
   const bossOrdinal = run.bossOrdinal;
@@ -1693,7 +1746,7 @@ function advanceToNextEncounter(run: AnteRun): AnteRun {
   const moveAllowance = bossMoveAllowance(next.index, boss?.id);
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
-  const advanced: AnteRun = { ...run, boss, bossModifiersSuppressed: false, clock: null,
+  const advanced: AnteRun = { ...run, skipTagReceipts, boss, bossModifiersSuppressed: false, clock: null,
     packReturnPhase: null, skipPackRewardOfferId: null,
     shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopSkipMasterCardOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, paidRerollsThisShop: 0,
     pendingSkipBountyOfferIds: startsNextAnte ? [] : run.pendingSkipBountyOfferIds,
@@ -1723,7 +1776,8 @@ export function skipBlind(run: AnteRun, eventId = ''): AnteRun {
   const cashDelta = offer.tagId === 'fast-track' ? 5 * (run.skippedEncounters + 1) : offer.tagId === 'treasury' ? Math.min(run.cash, 40) : 0;
   const masterCardRewardId = offer.tagId === 'rising-star' || offer.tagId === 'grandmaster' ? skipTagMasterCardReward(run.seed, offer.id, offer.tagId) : null;
   if ((offer.tagId === 'rising-star' || offer.tagId === 'grandmaster') && !masterCardRewardId) return { ...run, message: 'No eligible Master Card exists for this reward; no skip or reward was consumed.' };
-  const receipt: SkipTagReceipt = { offerId: offer.id, encounterIndex: run.encounterIndex, tagId: offer.tagId, cashBefore: run.cash, cashDelta, bountyEarned: offer.tagId === 'bounty', ...(offer.category ? { category: offer.category } : {}), ...(offer.replacementBossId ? { replacementBossId: offer.replacementBossId } : {}), ...(masterCardRewardId ? { masterCardRewardId } : {}) };
+  const auraId = offer.tagId === 'enchanted-master' ? skipTagMasterAura(run.seed, offer.id) : undefined;
+  const receipt: SkipTagReceipt = { offerId: offer.id, encounterIndex: run.encounterIndex, tagId: offer.tagId, cashBefore: run.cash, cashDelta, bountyEarned: offer.tagId === 'bounty', ...(offer.category ? { category: offer.category } : {}), ...(offer.replacementBossId ? { replacementBossId: offer.replacementBossId } : {}), ...(masterCardRewardId ? { masterCardRewardId } : {}), ...(auraId ? { auraId } : {}) };
   const opponentChanged = offer.tagId === 'change-opponent' && offer.replacementBossId ? replaceCurrentBossInOrder(run, offer.replacementBossId)! : run;
   const scholarLevels = offer.tagId === 'check-scholar' && offer.category ? { ...run.levels, [offer.category]: (run.levels[offer.category] ?? 1) + 3 } : run.levels;
   const paid: AnteRun = withEvent({ ...opponentChanged, levels: scholarLevels, cash: run.cash + cashDelta, skippedEncounters: run.skippedEncounters + 1,
@@ -1732,6 +1786,7 @@ export function skipBlind(run: AnteRun, eventId = ''): AnteRun {
     pendingRoyalFavorOfferIds: offer.tagId === 'royal-favor' ? [...run.pendingRoyalFavorOfferIds, offer.id] : run.pendingRoyalFavorOfferIds,
     pendingFreshMarketOfferIds: offer.tagId === 'fresh-market' ? [...run.pendingFreshMarketOfferIds, offer.id] : run.pendingFreshMarketOfferIds,
     pendingSkipMasterCardOfferIds: masterCardRewardId ? [...run.pendingSkipMasterCardOfferIds, offer.id] : run.pendingSkipMasterCardOfferIds,
+    pendingEnchantedMasterOfferIds: auraId ? [...run.pendingEnchantedMasterOfferIds, offer.id] : run.pendingEnchantedMasterOfferIds,
   }, transactionId);
   const next = advanceToNextEncounter(paid);
   if (next.encounterIndex === run.encounterIndex) return { ...run, message: next.message };

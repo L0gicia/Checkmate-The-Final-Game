@@ -12,12 +12,13 @@ function awaitImportName(cardId: ReturnType<typeof skipTagMasterCardReward> exte
 function seedFor(tagId: SkipTagId, encounterIndex = 0): string {
   for (let i = 0; i < 10_000; i++) {
     const seed = `skip-tag-${encounterIndex}-${i}`;
-    const offers = createSkipTagOffers(seed, 6);
+    const offers = createSkipTagOffers(seed, 7);
     if (offers.find((offer) => offer.encounterIndex === encounterIndex)?.tagId === tagId &&
       bossForRunOrdinal(seed, 0).id !== 'the-clock' &&
       Array.from({ length: encounterIndex }, (_, index) => offers.find((offer) => offer.encounterIndex === index)?.tagId).every((prior) => !['masterclass', 'reinforcements', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge'].includes(prior ?? '')) &&
       !['masterclass', 'reinforcements', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge'].includes(offers.find((offer) => offer.encounterIndex === encounterIndex + 1)?.tagId ?? '') &&
       (offers.find((offer) => offer.encounterIndex === encounterIndex + 1)?.tagId !== 'fast-track') &&
+      (offers.find((offer) => offer.encounterIndex === encounterIndex + 1)?.tagId !== 'enchanted-master') &&
       (offers.find((offer) => offer.encounterIndex === encounterIndex + 1)?.tagId !== 'treasury')) return seed;
   }
   throw new Error(`No deterministic seed found for ${tagId}.`);
@@ -26,13 +27,13 @@ function seedFor(tagId: SkipTagId, encounterIndex = 0): string {
 function seedForSequence(expected: Partial<Record<number, SkipTagId>>): string {
   for (let i = 0; i < 100_000; i++) {
     const seed = `skip-tag-sequence-${i}`;
-    const offers = createSkipTagOffers(seed, 6);
+    const offers = createSkipTagOffers(seed, 7);
     const assignments = Object.entries(expected).map(([index, tagId]) => [Number(index), tagId] as const);
     const last = Math.max(...assignments.map(([index]) => index));
     const matches = assignments.every(([index, tagId]) => offers.find((offer) => offer.encounterIndex === index)?.tagId === tagId);
     const assignedTagIds = new Set(assignments.map(([, tagId]) => tagId));
     const interveningTagsAreSafe = last > 1 || Array.from({ length: last + 2 }, (_, index) => [index, offers.find((offer) => offer.encounterIndex === index)?.tagId] as const)
-      .every(([index, tagId]) => expected[index] === tagId || (!['masterclass', 'reinforcements', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge', 'fast-track', 'treasury'].includes(tagId ?? '') && (last !== 0 || !assignedTagIds.has(tagId))));
+      .every(([index, tagId]) => expected[index] === tagId || (!['masterclass', 'reinforcements', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge', 'enchanted-master', 'fast-track', 'treasury'].includes(tagId ?? '') && (last !== 0 || !assignedTagIds.has(tagId))));
     if (matches && interveningTagsAreSafe && bossForRunOrdinal(seed, 0).id !== 'the-clock') return seed;
   }
   throw new Error('No deterministic seed found for requested Skip Tag sequence.');
@@ -62,7 +63,7 @@ describe('owner-approved ordinary Skip Tags', () => {
   it('persists one deterministic, unfiltered tag for every ordinary encounter offer', () => {
     const first = createAnteRun('skip-tags-stable', 'prep');
     const reloaded = readSave(serializeSave(createSave(first, createGame(first.encounterStartFen))));
-    expect(first.skipTagOfferVersion).toBe(6);
+    expect(first.skipTagOfferVersion).toBe(7);
     expect(first.skipTagOffers).toHaveLength(16);
     expect(first.skipTagOffers.map((offer) => offer.encounterIndex)).not.toContain(2);
     expect(first.skipTagOffers).toEqual(createAnteRun('skip-tags-stable', 'prep').skipTagOffers);
@@ -77,6 +78,91 @@ describe('owner-approved ordinary Skip Tags', () => {
     expect(createSkipTagOffers('dev-skip-v5-chaturanga-pack-8', 5)[0].tagId).toBe('chaturanga-pack');
     expect(createSkipTagOffers('dev-skip-v5-evolution-pack-4', 5)[0].tagId).toBe('evolution-pack');
     expect(createSkipTagOffers('dev-skip-v5-ancient-knowledge-0', 5)[0].tagId).toBe('ancient-knowledge');
+  });
+
+  it('migrates schema 35 without changing its version-6 saved offer identities', () => {
+    const seed = 'skip-tag-v35-migration';
+    const current = createSave(createAnteRun(seed, 'prep'), createGame());
+    const legacy = { ...current, schema: 35, run: { ...current.run, skipTagOfferVersion: 6 as const, skipTagOffers: createSkipTagOffers(seed, 6) } };
+    delete (legacy.run as unknown as Record<string, unknown>).pendingEnchantedMasterOfferIds;
+    delete (legacy.run as unknown as Record<string, unknown>).consumedEnchantedMasterOfferIds;
+    const migrated = readSave(JSON.stringify(legacy));
+    expect(migrated, migrated.kind === 'invalid' ? migrated.reason : '').toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 6, skipTagOffers: legacy.run.skipTagOffers, pendingEnchantedMasterOfferIds: [], consumedEnchantedMasterOfferIds: [] } } });
+  });
+
+  it('binds Enchanted Master to the first ordinary eligible Master Card offer and preserves the Aura on reload and rejection', () => {
+    const seed = seedFor('enchanted-master');
+    const start = createAnteRun(seed, 'prep');
+    const skipped = skipBlind(start, 'enchanted-master-skip');
+    const receipt = skipped.skipTagReceipts[0];
+    expect(receipt).toMatchObject({ tagId: 'enchanted-master' });
+    expect(['natural', 'laminated', 'rainbow']).toContain(receipt.auraId);
+    expect(receipt.masterCardRewardId).toBeUndefined();
+    expect(receipt.assignedShopOfferId).toBeUndefined();
+    expect(skipped.pendingEnchantedMasterOfferIds).toEqual([receipt.offerId]);
+
+    const beforeBoss = skipBlind(skipped, 'enchanted-master-next-ordinary-skip');
+    const boss = beginEncounter({ ...beforeBoss, score: beforeBoss.goal }, 100);
+    const cleared = recordEngineOutcome({ ...boss, turn: 'engine' }, 'live', 'enchanted-master-boss-clear', undefined, undefined, 200);
+    const shop = continueCashOut(cleared);
+    const ordinaryShop = continueCashOut({ ...cleared, pendingEnchantedMasterOfferIds: [] });
+    const assigned = shop.offers.find((offer) => 'skipTagAuraRewardOfferId' in offer && offer.skipTagAuraRewardOfferId === receipt.offerId);
+    expect(assigned).toBeDefined();
+    if (!assigned) return;
+    const firstOrdinaryMaster = ordinaryShop.offers.find((offer) => (offer.kind === 'master-card' || offer.kind === 'piece-bonus') && !!offer.cardId && !('skipTagRewardOfferId' in offer && offer.skipTagRewardOfferId));
+    expect(assigned.id).toBe(firstOrdinaryMaster?.id);
+    expect(assigned.price).toBe(0);
+    expect('auraId' in assigned ? assigned.auraId : undefined).toBe(receipt.auraId);
+    expect(shop.skipTagReceipts[0].assignedShopOfferId).toBe(assigned.id);
+    const restored = readSave(serializeSave(createSave(shop, createGame(shop.encounterStartFen))));
+    expect(restored, restored.kind === 'invalid' ? restored.reason : '').toMatchObject({ kind: 'valid', value: { run: { pendingEnchantedMasterOfferIds: [receipt.offerId], skipTagReceipts: expect.arrayContaining([expect.objectContaining({ offerId: receipt.offerId, auraId: receipt.auraId, assignedShopOfferId: assigned.id })]) } } });
+    const rejected = { ...shop, masterCards: eligibleMasterPackCards().slice(0, 5).map((cardId, index) => ({ id: `enchanted-full:${index}`, cardId })) };
+    const blocked = purchaseShopOffer(rejected, assigned.id);
+    expect(blocked.cash).toBe(rejected.cash);
+    expect(blocked.pendingEnchantedMasterOfferIds).toEqual([receipt.offerId]);
+    expect(blocked.consumedEnchantedMasterOfferIds).toEqual([]);
+    const bought = purchaseShopOffer(shop, assigned.id);
+    expect(bought.cash).toBe(shop.cash);
+    expect(bought.masterCards.at(-1)).toMatchObject({ cardId: 'cardId' in assigned ? assigned.cardId : undefined, auraId: receipt.auraId });
+    expect(bought.pendingEnchantedMasterOfferIds).toEqual([]);
+    expect(bought.consumedEnchantedMasterOfferIds).toEqual([receipt.offerId]);
+    expect(purchaseShopOffer(bought, assigned.id).masterCards).toEqual(bought.masterCards);
+    const boughtSave = readSave(serializeSave(createSave(bought, createGame(bought.encounterStartFen))));
+    expect(boughtSave, boughtSave.kind === 'invalid' ? boughtSave.reason : '').toMatchObject({ kind: 'valid' });
+    const rerolled = rerollShop(shop);
+    expect(rerolled.pendingEnchantedMasterOfferIds).toEqual([receipt.offerId]);
+    expect(rerolled.skipTagReceipts.find((item) => item.offerId === receipt.offerId)?.auraId).toBe(receipt.auraId);
+    expect(rerolled.offers.filter((offer) => 'skipTagAuraRewardOfferId' in offer && offer.skipTagAuraRewardOfferId === receipt.offerId)).toHaveLength(rerolled.skipTagReceipts.find((item) => item.offerId === receipt.offerId)?.assignedShopOfferId ? 1 : 0);
+  });
+
+  it('keeps multiple Enchanted Master receipts pending without stacking or overwriting an offer', () => {
+    const start = createAnteRun(seedForSequence({ 0: 'enchanted-master', 1: 'enchanted-master' }), 'prep');
+    const once = skipBlind(start, 'enchanted-master-first');
+    const twice = skipBlind(once, 'enchanted-master-second');
+    expect(twice.pendingEnchantedMasterOfferIds).toHaveLength(2);
+    const boss = beginEncounter({ ...twice, score: twice.goal }, 100);
+    const shop = continueCashOut(recordEngineOutcome({ ...boss, turn: 'engine' }, 'live', 'enchanted-master-duplicate-boss', undefined, undefined, 200));
+    expect(shop.pendingEnchantedMasterOfferIds).toEqual(twice.pendingEnchantedMasterOfferIds);
+    expect(shop.offers.some((offer) => 'skipTagAuraRewardOfferId' in offer)).toBe(false);
+    expect(shop.skipTagReceipts.filter((receipt) => receipt.tagId === 'enchanted-master').every((receipt) => receipt.assignedShopOfferId === undefined)).toBe(true);
+    expect(readSave(serializeSave(createSave(shop, createGame(shop.encounterStartFen)))).kind).toBe('valid');
+  });
+
+  it('keeps one Enchanted Master receipt pending when the generated shop has no eligible ordinary Master Card', () => {
+    let found: { run: AnteRun; receiptId: string } | undefined;
+    for (let i = 0; i < 20_000 && !found; i++) {
+      const start = createAnteRun(`skip-tag-no-master-offer-${i}`, 'prep');
+      if (start.skipTagOffers[0].tagId !== 'enchanted-master') continue;
+      const skipped = skipBlind(start, `no-master-offer-skip-${i}`);
+      const shopReady: AnteRun = { ...skipped, phase: 'cashout', cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, skipTagBountyBonus: 0, glitchedEditionCashEarned: 0, prePayoutBankroll: skipped.cash, captureCashEarned: null, total: 0 } };
+      const shop = continueCashOut(shopReady);
+      if (!shop.offers.some((offer) => (offer.kind === 'master-card' || offer.kind === 'piece-bonus') && !!offer.cardId && !('skipTagRewardOfferId' in offer && offer.skipTagRewardOfferId))) found = { run: shop, receiptId: skipped.skipTagReceipts[0].offerId };
+    }
+    expect(found).toBeDefined();
+    if (!found) return;
+    expect(found.run.pendingEnchantedMasterOfferIds).toEqual([found.receiptId]);
+    expect(found.run.skipTagReceipts.find((receipt) => receipt.offerId === found!.receiptId)?.assignedShopOfferId).toBeUndefined();
+    expect(found.run.offers.some((offer) => 'skipTagAuraRewardOfferId' in offer)).toBe(false);
   });
 
   it('keeps Royal Favor pending until the next actual shop, then waives initial offers and sealed pack prices once', () => {
@@ -286,7 +372,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     delete (old.run as Record<string, unknown>).pendingSkipBountyOfferIds;
     delete (old.run as Record<string, unknown>).skippedEncounters;
     const migrated = readSave(JSON.stringify(old));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 35, run: { skipTagOfferVersion: 1, skippedEncounters: 0, skipTagReceipts: [], pendingSkipBountyOfferIds: [] } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 1, skippedEncounters: 0, skipTagReceipts: [], pendingSkipBountyOfferIds: [] } } });
     if (migrated.kind === 'valid') expect(migrated.value.run.skipTagOffers).toEqual(createSkipTagOffers('skip-tag-v28', 1));
   });
 
@@ -310,7 +396,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     const run = { ...createAnteRun(seed, 'prep'), skipTagOfferVersion: 1 as const, skipTagOffers: createSkipTagOffers(seed, 1) };
     const prior = { ...createSave(run, createGame(run.encounterStartFen)), schema: 29 } as unknown as Record<string, unknown>;
     const migrated = readSave(JSON.stringify(prior));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 35, run: { skipTagOfferVersion: 1, skipTagOffers: run.skipTagOffers } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 1, skipTagOffers: run.skipTagOffers } } });
   });
 
   it('migrates schema 30 shop state without changing existing v2 Skip Tag offers', () => {
@@ -323,7 +409,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     delete priorRun.shopRoyalFavorApplicationCount; delete priorRun.freshMarketRerollAvailable; delete priorRun.paidRerollsThisShop;
     const prior = { ...createSave(legacy, createGame(legacy.encounterStartFen)), schema: 30, run: priorRun } as unknown as Record<string, unknown>;
     const migrated = readSave(JSON.stringify(prior));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 35, run: { skipTagOfferVersion: 2, skipTagOffers: legacy.skipTagOffers, pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], paidRerollsThisShop: 0 } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 2, skipTagOffers: legacy.skipTagOffers, pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], paidRerollsThisShop: 0 } } });
   });
 
   it('preserves schema 31 v3 offers while defaulting only the new pack-return metadata', () => {
@@ -333,7 +419,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     delete (legacy.run as Partial<typeof legacy.run>).packReturnPhase;
     delete (legacy.run as Partial<typeof legacy.run>).skipPackRewardOfferId;
     const migrated = readSave(JSON.stringify(legacy));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 35, run: { skipTagOfferVersion: 3, skipTagOffers: createSkipTagOffers(seed, 3), packReturnPhase: null, skipPackRewardOfferId: null } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 3, skipTagOffers: createSkipTagOffers(seed, 3), packReturnPhase: null, skipPackRewardOfferId: null } } });
   });
 
   it('migrates schema 33 without changing its v5 Skip Tag offers and initializes new reward receipts empty', () => {
@@ -344,7 +430,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     delete (legacy.run as unknown as Record<string, unknown>).shopSkipMasterCardOfferIds;
     delete (legacy.run as unknown as Record<string, unknown>).consumedSkipMasterCardOfferIds;
     const restored = readSave(JSON.stringify(legacy));
-    expect(restored).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 35, run: { skipTagOfferVersion: 5, skipTagOffers: createSkipTagOffers(seed, 5), pendingSkipMasterCardOfferIds: [], shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [] } } });
+    expect(restored).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 5, skipTagOffers: createSkipTagOffers(seed, 5), pendingSkipMasterCardOfferIds: [], shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [] } } });
   });
 
   it('preserves schema 32 v4 offer identities and an already-open reward reveal', () => {
@@ -352,7 +438,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     const opened = skipBlind({ ...createAnteRun(seed, 'prep'), skipTagOfferVersion: 4, skipTagOffers: createSkipTagOffers(seed, 4) }, 'schema-32-masterclass');
     const saved = createSave(opened, createGame(opened.encounterStartFen));
     const migrated = readSave(JSON.stringify({ ...saved, schema: 32 }));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 35, run: { skipTagOfferVersion: 4, skipTagOffers: createSkipTagOffers(seed, 4), packReturnPhase: 'prep', skipPackRewardOfferId: opened.skipPackRewardOfferId, packSlots: opened.packSlots } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 4, skipTagOffers: createSkipTagOffers(seed, 4), packReturnPhase: 'prep', skipPackRewardOfferId: opened.skipPackRewardOfferId, packSlots: opened.packSlots } } });
   });
 
   it('keeps ordinary shop and sealed-pack prices unchanged for a prior v2 offer set', () => {
@@ -383,7 +469,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     expect(second.skipTagOffers).toEqual(legacy.skipTagOffers);
     const schema29 = { ...createSave(second, createGame(second.encounterStartFen)), schema: 29 };
     const migrated = readSave(JSON.stringify(schema29));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 35, run: { skipTagOfferVersion: 1, skipTagOffers: legacy.skipTagOffers, skipTagReceipts: [expect.anything(), expect.objectContaining({ cashDelta: 10 })] } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 1, skipTagOffers: legacy.skipTagOffers, skipTagReceipts: [expect.anything(), expect.objectContaining({ cashDelta: 10 })] } } });
   });
 
   it('scales each Fast Track payout by all prior skips, including skips using other tags', () => {
@@ -549,13 +635,14 @@ describe('owner-approved ordinary Skip Tags', () => {
         const offers = createSkipTagOffers(candidate, 6);
         const first = offers.find((offer) => offer.encounterIndex === 0)?.tagId;
         const second = offers.find((offer) => offer.encounterIndex === 1)?.tagId;
-        if (first === tagId && !['fast-track', 'treasury', 'reinforcements', 'masterclass', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge', 'rising-star', 'grandmaster'].includes(second ?? '') && bossForRunOrdinal(candidate, 0).id !== 'the-clock') return candidate;
+        if (first === tagId && !['fast-track', 'treasury', 'reinforcements', 'masterclass', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge', 'rising-star', 'grandmaster', 'enchanted-master'].includes(second ?? '') && bossForRunOrdinal(candidate, 0).id !== 'the-clock') return candidate;
       }
       throw new Error(`No seed for ${tagId}`);
     };
     for (const tagId of ['rising-star', 'grandmaster'] as const) {
       const seed = findSeed(tagId);
-      const start = createAnteRun(seed, 'prep');
+      const baseStart = createAnteRun(seed, 'prep');
+      const start = { ...baseStart, skipTagOfferVersion: 6 as const, skipTagOffers: createSkipTagOffers(seed, 6) };
       const offer = start.skipTagOffers[0];
       const rewardId = skipTagMasterCardReward(seed, offer.id, tagId);
       expect(rewardId).not.toBeNull();
@@ -588,7 +675,7 @@ describe('owner-approved ordinary Skip Tags', () => {
       expect(shop.randomCounters).toEqual(regularOnlyShop.randomCounters);
       expect(shop.offers.filter((candidate) => candidate.id !== cardOffer!.id)).toEqual(regularOnlyShop.offers.slice(1));
       const reloaded = readSave(serializeSave(createSave(shop, createGame(shop.encounterStartFen))));
-      expect(reloaded).toMatchObject({ kind: 'valid', value: { run: { shopSkipMasterCardOfferIds: [offer.id], pendingSkipMasterCardOfferIds: [offer.id] } } });
+      expect(reloaded, reloaded.kind === 'invalid' ? reloaded.reason : '').toMatchObject({ kind: 'valid', value: { run: { shopSkipMasterCardOfferIds: [offer.id], pendingSkipMasterCardOfferIds: [offer.id] } } });
       const restored = reloaded.kind === 'valid' ? reloaded.value.run : shop;
       const bought = purchaseShopOffer(restored, cardOffer!.id);
       expect(bought.masterCards.at(-1)?.cardId).toBe(committedRewardId);
@@ -601,7 +688,8 @@ describe('owner-approved ordinary Skip Tags', () => {
 
   it('keeps failed free-card purchases pending and warns before voluntary reroll discards only visible rewards', () => {
     const seed = (() => { for (let i = 0; i < 20_000; i++) { const candidate = `skip-master-full-${i}`; if (createSkipTagOffers(candidate, 6)[0].tagId === 'rising-star' && !['fast-track', 'treasury', 'reinforcements', 'masterclass', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge', 'rising-star', 'grandmaster'].includes(createSkipTagOffers(candidate, 6)[1].tagId)) return candidate; } throw new Error('No Rising Star seed'); })();
-    const start = createAnteRun(seed, 'prep');
+    const baseStart = createAnteRun(seed, 'prep');
+    const start = { ...baseStart, skipTagOfferVersion: 6 as const, skipTagOffers: createSkipTagOffers(seed, 6) };
     const skipped = skipBlind(start, 'full-master-skip');
     const cardId = skipTagMasterCardReward(seed, start.skipTagOffers[0].id, 'rising-star')!;
     const atBoss = skipBlind(skipped, 'full-master-second-skip');
@@ -628,10 +716,11 @@ describe('owner-approved ordinary Skip Tags', () => {
       const offers = createSkipTagOffers(candidate, 6);
       const tags = [0, 1, 3].map((index) => offers.find((offer) => offer.encounterIndex === index)?.tagId);
       const fifth = offers.find((offer) => offer.encounterIndex === 4)?.tagId;
-      if (tags.every((tag) => tag === 'rising-star' || tag === 'grandmaster') && !['reinforcements', 'masterclass', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge'].includes(fifth ?? '') && bossForRunOrdinal(candidate, 0).id !== 'the-clock') { seed = candidate; break; }
+      if (tags.every((tag) => tag === 'rising-star' || tag === 'grandmaster') && !['reinforcements', 'masterclass', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge', 'enchanted-master'].includes(fifth ?? '') && bossForRunOrdinal(candidate, 0).id !== 'the-clock') { seed = candidate; break; }
     }
     expect(seed).not.toBe('');
-    let run = createAnteRun(seed, 'prep');
+    const baseRun = createAnteRun(seed, 'prep');
+    let run: AnteRun = { ...baseRun, skipTagOfferVersion: 6, skipTagOffers: createSkipTagOffers(seed, 6) };
     const rewardIds = [0, 1, 3].map((index) => run.skipTagOffers.find((offer) => offer.encounterIndex === index)!.id);
     run = skipBlind(run, 'three-rewards-skip-0');
     run = skipBlind(run, 'three-rewards-skip-1');

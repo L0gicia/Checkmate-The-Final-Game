@@ -903,19 +903,16 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     }
   };
   const applyWholeCheckCard = (card: ScoreCardSource): void => {
-    if (card.disabled) return;
-    const resolved = resolveTerminalEffect(card);
-    // Piece-phase card abilities have a distinct repeated checker-activation
-    // cadence. Until their cross-phase Aura boundary is owner-specified, keep
-    // this new Master Card Aura path fail-closed for those held cards.
-    if (!resolved || masterCardPhase(resolved.definition.effect) !== 'whole-check') return;
+    if (card.disabled || !MASTER_CARD_REGISTRY[card.cardId]) return;
     const target = `check:${category.name}`;
     // Source Score.cs orders additive editions before the independent card ability
     // and multiplicative editions after it. Aura identity belongs to this held
-    // instance; copy descriptors never inherit a target card's separate Aura.
+    // instance, regardless of the held card's repeated piece ability or whether
+    // a copier has a target; copy descriptors never inherit a target's Aura.
     if (card.auraId === 'natural') add('whole-check', 'add-chips', `master-aura:${card.id}`, 'Natural Master Card Aura', target, PIECE_AURAS.natural.chips, 0, 'One Natural Aura on this active held Master Card');
     else if (card.auraId === 'laminated') add('whole-check', 'add-multiplier', `master-aura:${card.id}`, 'Laminated Master Card Aura', target, 0, PIECE_AURAS.laminated.multiplierBonus * MULT_SCALE, 'One Laminated Aura before this held card’s ability');
-    applyResolvedWholeCheckCard(card, resolved);
+    const resolved = resolveTerminalEffect(card);
+    if (resolved && masterCardPhase(resolved.definition.effect) === 'whole-check') applyResolvedWholeCheckCard(card, resolved);
     if (card.auraId === 'rainbow') add('whole-check', 'multiply-multiplier', `master-aura:${card.id}`, 'Rainbow Master Card Aura', target, 0, factor(PIECE_AURAS.rainbow.multiplier, 'Master Card Aura multiplier'), 'One Rainbow Aura after this held card’s ability');
   };
   for (const card of cards) applyWholeCheckCard(card);

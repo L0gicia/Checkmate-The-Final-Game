@@ -7,8 +7,9 @@ import { BOSS_REGISTRY, bossCheckAllowance, bossForOrdinal, bossForRunOrdinal, b
 import { MASTER_CARD_REGISTRY, isMasterCardId } from './scoreEngine';
 import { isValidEncounterClock } from './clock';
 
-export const SAVE_VERSION = 35;
-export const SAVE_KEY = 'checkmate.ante-run.v35';
+export const SAVE_VERSION = 36;
+export const SAVE_KEY = 'checkmate.ante-run.v36';
+export const THIRTY_FIFTH_SAVE_KEY = 'checkmate.ante-run.v35';
 export const THIRTY_FOURTH_SAVE_KEY = 'checkmate.ante-run.v34';
 export const THIRTY_THIRD_SAVE_KEY = 'checkmate.ante-run.v33';
 export const THIRTY_SECOND_SAVE_KEY = 'checkmate.ante-run.v32';
@@ -25,7 +26,7 @@ export const TWENTY_SECOND_SAVE_KEY = 'checkmate.ante-run.v22';
 export const TWENTY_FIRST_SAVE_KEY = 'checkmate.ante-run.v21';
 export const TWENTIETH_SAVE_KEY = 'checkmate.ante-run.v20';
 export const NINETEENTH_SAVE_KEY = 'checkmate.ante-run.v19';
-export const SAVE_FALLBACK_KEYS = [THIRTY_FOURTH_SAVE_KEY, THIRTY_THIRD_SAVE_KEY, THIRTY_SECOND_SAVE_KEY, THIRTY_FIRST_SAVE_KEY, THIRTIETH_SAVE_KEY, TWENTY_NINTH_SAVE_KEY, TWENTY_EIGHTH_SAVE_KEY, TWENTY_SEVENTH_SAVE_KEY, TWENTY_SIXTH_SAVE_KEY, TWENTY_FIFTH_SAVE_KEY, TWENTY_FOURTH_SAVE_KEY, TWENTY_THIRD_SAVE_KEY, TWENTY_SECOND_SAVE_KEY, TWENTY_FIRST_SAVE_KEY, TWENTIETH_SAVE_KEY, NINETEENTH_SAVE_KEY, 'checkmate.ante-run.v18', 'checkmate.ante-run.v17', 'checkmate.ante-run.v16', 'checkmate.ante-run.v15', 'checkmate.ante-run.v14', 'checkmate.ante-run.v13', 'checkmate.ante-run.v12', 'checkmate.ante-run.v11', 'checkmate.ante-run.v10', 'checkmate.ante-run.v9', 'checkmate.ante-run.v8', 'checkmate.ante-run.v7', 'checkmate.ante-run.v6', 'checkmate.ante-run.v5', 'checkmate.ante-run.v4', 'checkmate.ante-run.v3', 'checkmate.ante-run.v2', 'checkmate.ante-run.v1'] as const;
+export const SAVE_FALLBACK_KEYS = [THIRTY_FIFTH_SAVE_KEY, THIRTY_FOURTH_SAVE_KEY, THIRTY_THIRD_SAVE_KEY, THIRTY_SECOND_SAVE_KEY, THIRTY_FIRST_SAVE_KEY, THIRTIETH_SAVE_KEY, TWENTY_NINTH_SAVE_KEY, TWENTY_EIGHTH_SAVE_KEY, TWENTY_SEVENTH_SAVE_KEY, TWENTY_SIXTH_SAVE_KEY, TWENTY_FIFTH_SAVE_KEY, TWENTY_FOURTH_SAVE_KEY, TWENTY_THIRD_SAVE_KEY, TWENTY_SECOND_SAVE_KEY, TWENTY_FIRST_SAVE_KEY, TWENTIETH_SAVE_KEY, NINETEENTH_SAVE_KEY, 'checkmate.ante-run.v18', 'checkmate.ante-run.v17', 'checkmate.ante-run.v16', 'checkmate.ante-run.v15', 'checkmate.ante-run.v14', 'checkmate.ante-run.v13', 'checkmate.ante-run.v12', 'checkmate.ante-run.v11', 'checkmate.ante-run.v10', 'checkmate.ante-run.v9', 'checkmate.ante-run.v8', 'checkmate.ante-run.v7', 'checkmate.ante-run.v6', 'checkmate.ante-run.v5', 'checkmate.ante-run.v4', 'checkmate.ante-run.v3', 'checkmate.ante-run.v2', 'checkmate.ante-run.v1'] as const;
 export const EIGHTEENTH_SAVE_KEY = 'checkmate.ante-run.v18';
 export const SEVENTEENTH_SAVE_KEY = 'checkmate.ante-run.v17';
 export const SIXTEENTH_SAVE_KEY = 'checkmate.ante-run.v16';
@@ -94,9 +95,9 @@ function validOffer(value: unknown): value is ShopOffer {
   const offer = value as Partial<ShopOffer>;
   if (typeof offer.id !== 'string' || !offer.id || typeof offer.name !== 'string' || typeof offer.description !== 'string' || !Number.isFinite(offer.price) || (offer.price ?? -1) < 0) return false;
   if (offer.kind === 'category') return offer.category === 'Direct Check' || offer.category === 'Capture Check';
-  if (offer.kind === 'piece-bonus') return (offer.piece === 'rook' || offer.piece === 'knight') && Number.isFinite(offer.bonus) && (offer.bonus ?? -1) >= 0 && (offer.cardId === undefined || isMasterCardId(offer.cardId));
+  if (offer.kind === 'piece-bonus') return (offer.piece === 'rook' || offer.piece === 'knight') && Number.isFinite(offer.bonus) && (offer.bonus ?? -1) >= 0 && (offer.cardId === undefined || isMasterCardId(offer.cardId)) && (offer.auraId === undefined || offer.auraId === 'natural' || offer.auraId === 'laminated' || offer.auraId === 'rainbow') && (offer.skipTagAuraRewardOfferId === undefined || typeof offer.skipTagAuraRewardOfferId === 'string' && !!offer.skipTagAuraRewardOfferId);
   if (offer.kind === 'recruit') return offer.definitionId === 'tempered-rook';
-  if (offer.kind === 'master-card') return isMasterCardId(offer.cardId) && (offer.skipTagRewardOfferId === undefined || (typeof offer.skipTagRewardOfferId === 'string' && offer.skipTagRewardOfferId.length > 0));
+  if (offer.kind === 'master-card') return isMasterCardId(offer.cardId) && (offer.skipTagRewardOfferId === undefined || (typeof offer.skipTagRewardOfferId === 'string' && offer.skipTagRewardOfferId.length > 0)) && (offer.auraId === undefined || offer.auraId === 'natural' || offer.auraId === 'laminated' || offer.auraId === 'rainbow') && (offer.skipTagAuraRewardOfferId === undefined || typeof offer.skipTagAuraRewardOfferId === 'string' && !!offer.skipTagAuraRewardOfferId);
   return offer.kind === 'consumable' && consumableIds.has(offer.consumable as Consumable);
 }
 function validMasterPackOffer(value: unknown): value is MasterCardPackOffer {
@@ -214,7 +215,7 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
   const run = structuredClone(input) as unknown as AnteRun;
   run.bossModifiersSuppressed = run.bossModifiersSuppressed === true;
   run.clock = run.clock === null || isValidEncounterClock(run.clock) ? run.clock : null;
-  run.skipTagOfferVersion = run.skipTagOfferVersion === 6 ? 6 : run.skipTagOfferVersion === 5 ? 5 : run.skipTagOfferVersion === 4 ? 4 : run.skipTagOfferVersion === 3 ? 3 : run.skipTagOfferVersion === 2 ? 2 : 1;
+  run.skipTagOfferVersion = run.skipTagOfferVersion === 7 ? 7 : run.skipTagOfferVersion === 6 ? 6 : run.skipTagOfferVersion === 5 ? 5 : run.skipTagOfferVersion === 4 ? 4 : run.skipTagOfferVersion === 3 ? 3 : run.skipTagOfferVersion === 2 ? 2 : 1;
   run.skipTagOffers = Array.isArray(run.skipTagOffers) ? run.skipTagOffers as AnteRun['skipTagOffers'] : createSkipTagOffers(run.seed, 1);
   run.bossOrderOverrides = Array.isArray(run.bossOrderOverrides) ? run.bossOrderOverrides as BossOrderOverride[] : [];
   run.skipTagReceipts = Array.isArray(run.skipTagReceipts) ? run.skipTagReceipts as AnteRun['skipTagReceipts'] : [];
@@ -224,6 +225,8 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
   run.pendingSkipMasterCardOfferIds = Array.isArray(run.pendingSkipMasterCardOfferIds) ? run.pendingSkipMasterCardOfferIds as string[] : [];
   run.shopSkipMasterCardOfferIds = Array.isArray(run.shopSkipMasterCardOfferIds) ? run.shopSkipMasterCardOfferIds as string[] : [];
   run.consumedSkipMasterCardOfferIds = Array.isArray(run.consumedSkipMasterCardOfferIds) ? run.consumedSkipMasterCardOfferIds as string[] : [];
+  run.pendingEnchantedMasterOfferIds = Array.isArray(run.pendingEnchantedMasterOfferIds) ? run.pendingEnchantedMasterOfferIds as string[] : [];
+  run.consumedEnchantedMasterOfferIds = Array.isArray(run.consumedEnchantedMasterOfferIds) ? run.consumedEnchantedMasterOfferIds as string[] : [];
   run.shopRoyalFavorOfferIds = Array.isArray(run.shopRoyalFavorOfferIds) ? run.shopRoyalFavorOfferIds as string[] : [];
   run.shopFreshMarketOfferIds = Array.isArray(run.shopFreshMarketOfferIds) ? run.shopFreshMarketOfferIds as string[] : [];
   run.shopInitialOfferIds = Array.isArray(run.shopInitialOfferIds) ? run.shopInitialOfferIds as string[] : [];
@@ -502,7 +505,7 @@ function validBossOrderOverrides(run: AnteRun): boolean {
 }
 
 function validSkipTagState(run: AnteRun): boolean {
-  if (run.skipTagOfferVersion !== 1 && run.skipTagOfferVersion !== 2 && run.skipTagOfferVersion !== 3 && run.skipTagOfferVersion !== 4 && run.skipTagOfferVersion !== 5 && run.skipTagOfferVersion !== 6) return false;
+  if (run.skipTagOfferVersion !== 1 && run.skipTagOfferVersion !== 2 && run.skipTagOfferVersion !== 3 && run.skipTagOfferVersion !== 4 && run.skipTagOfferVersion !== 5 && run.skipTagOfferVersion !== 6 && run.skipTagOfferVersion !== 7) return false;
   const expected = createSkipTagOffers(run.seed, run.skipTagOfferVersion);
   if (!Array.isArray(run.skipTagOffers) || run.skipTagOffers.length !== expected.length) return false;
   const offers = new Map<string, AnteRun['skipTagOffers'][number]>();
@@ -528,6 +531,9 @@ function validSkipTagState(run: AnteRun): boolean {
     if (receipt.category !== offer.category || receipt.replacementBossId !== offer.replacementBossId) return false;
     const needsMasterReward = receipt.tagId === 'rising-star' || receipt.tagId === 'grandmaster';
     if (needsMasterReward !== (receipt.masterCardRewardId !== undefined)) return false;
+    const needsAura = receipt.tagId === 'enchanted-master';
+    if (needsAura !== (receipt.auraId !== undefined) || (!needsAura && receipt.assignedShopOfferId !== undefined) || (receipt.assignedShopOfferId !== undefined && (typeof receipt.assignedShopOfferId !== 'string' || !receipt.assignedShopOfferId))) return false;
+    if (receipt.auraId !== undefined && receipt.auraId !== 'natural' && receipt.auraId !== 'laminated' && receipt.auraId !== 'rainbow') return false;
     if (receipt.masterCardRewardId !== undefined) {
       if (!isMasterCardId(receipt.masterCardRewardId)) return false;
       const rewardDefinition = MASTER_CARD_REGISTRY[receipt.masterCardRewardId];
@@ -545,11 +551,31 @@ function validSkipTagState(run: AnteRun): boolean {
   const activeReceipts = (ids: readonly string[], tagId: 'royal-favor' | 'fresh-market') => new Set(ids).size === ids.length && ids.every((id) => receipts.get(id)?.tagId === tagId);
   const offerIds = new Set(run.offers.map((offer) => offer.id));
   const packIds = new Set(run.packSlots.map((slot) => slot.id));
-  if (!Array.isArray(run.pendingRoyalFavorOfferIds) || !Array.isArray(run.pendingFreshMarketOfferIds) || !Array.isArray(run.pendingSkipMasterCardOfferIds) || !Array.isArray(run.shopSkipMasterCardOfferIds) || !Array.isArray(run.consumedSkipMasterCardOfferIds) || !Array.isArray(run.shopRoyalFavorOfferIds) || !Array.isArray(run.shopFreshMarketOfferIds) || !Array.isArray(run.shopInitialOfferIds) || !Array.isArray(run.shopFreePackSlotIds)) return false;
+  if (!Array.isArray(run.pendingRoyalFavorOfferIds) || !Array.isArray(run.pendingFreshMarketOfferIds) || !Array.isArray(run.pendingSkipMasterCardOfferIds) || !Array.isArray(run.shopSkipMasterCardOfferIds) || !Array.isArray(run.consumedSkipMasterCardOfferIds) || !Array.isArray(run.pendingEnchantedMasterOfferIds) || !Array.isArray(run.consumedEnchantedMasterOfferIds) || !Array.isArray(run.shopRoyalFavorOfferIds) || !Array.isArray(run.shopFreshMarketOfferIds) || !Array.isArray(run.shopInitialOfferIds) || !Array.isArray(run.shopFreePackSlotIds)) return false;
   if (!validPending(run.pendingSkipBountyOfferIds, 'bounty') || !validPending(run.pendingRoyalFavorOfferIds, 'royal-favor') || !validPending(run.pendingFreshMarketOfferIds, 'fresh-market')) return false;
   const masterReceiptIds = new Set(run.skipTagReceipts.filter((receipt) => receipt.tagId === 'rising-star' || receipt.tagId === 'grandmaster').map((receipt) => receipt.offerId));
   const uniqueValidMasterIds = (ids: readonly string[]) => new Set(ids).size === ids.length && ids.every((id) => masterReceiptIds.has(id));
   if (!uniqueValidMasterIds(run.pendingSkipMasterCardOfferIds) || !uniqueValidMasterIds(run.shopSkipMasterCardOfferIds) || !uniqueValidMasterIds(run.consumedSkipMasterCardOfferIds) || run.pendingSkipMasterCardOfferIds.some((id) => run.consumedSkipMasterCardOfferIds.includes(id))) return false;
+  const enchantedReceiptIds = new Set(run.skipTagReceipts.filter((receipt) => receipt.tagId === 'enchanted-master').map((receipt) => receipt.offerId));
+  const uniqueValidEnchantedIds = (ids: readonly string[]) => new Set(ids).size === ids.length && ids.every((id) => enchantedReceiptIds.has(id));
+  if (!uniqueValidEnchantedIds(run.pendingEnchantedMasterOfferIds) || !uniqueValidEnchantedIds(run.consumedEnchantedMasterOfferIds) || run.pendingEnchantedMasterOfferIds.some((id) => run.consumedEnchantedMasterOfferIds.includes(id))) return false;
+  for (const receipt of run.skipTagReceipts.filter((candidate) => candidate.tagId === 'enchanted-master')) {
+    const isPending = run.pendingEnchantedMasterOfferIds.includes(receipt.offerId);
+    const visible = run.offers.find((offer) => offer.id === receipt.assignedShopOfferId && (offer.kind === 'master-card' || offer.kind === 'piece-bonus') && 'skipTagAuraRewardOfferId' in offer && offer.skipTagAuraRewardOfferId === receipt.offerId && offer.auraId === receipt.auraId);
+    if (isPending && run.phase === 'shop' && receipt.assignedShopOfferId !== undefined && !visible) return false;
+    if (isPending && run.phase !== 'shop' && receipt.assignedShopOfferId !== undefined) return false;
+  }
+  const visibleAuraOffers = run.offers.filter((offer) => (offer.kind === 'master-card' || offer.kind === 'piece-bonus') && 'skipTagAuraRewardOfferId' in offer && offer.skipTagAuraRewardOfferId !== undefined);
+  if (visibleAuraOffers.length > 1) return false;
+  for (const offer of visibleAuraOffers) {
+    if (offer.kind !== 'master-card' && offer.kind !== 'piece-bonus') return false;
+    const receipt = receipts.get(offer.skipTagAuraRewardOfferId!);
+    const definition = MASTER_CARD_REGISTRY[offer.cardId ?? (offer.kind === 'piece-bonus' ? offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill' : 'file-scholar')];
+    const auraName = offer.auraId ? offer.auraId[0].toUpperCase() + offer.auraId.slice(1) : '';
+    const pending = !!receipt && run.pendingEnchantedMasterOfferIds.includes(receipt.offerId);
+    const purchased = !!receipt && run.consumedEnchantedMasterOfferIds.includes(receipt.offerId) && run.purchasedThisShop.includes(offer.id);
+    if (!receipt || receipt.tagId !== 'enchanted-master' || (!pending && !purchased) || receipt.assignedShopOfferId !== offer.id || receipt.auraId !== offer.auraId || offer.price !== 0 || offer.name !== `Master Card · ${definition.name}` || offer.description !== `${definition.description} Enchanted Master: free with ${auraName} Aura.`) return false;
+  }
   const visibleMasterOffers = run.offers.filter((offer): offer is Extract<ShopOffer, { kind: 'master-card' }> => offer.kind === 'master-card' && !!offer.skipTagRewardOfferId);
   if (run.shopSkipMasterCardOfferIds.length > 2 || run.shopSkipMasterCardOfferIds.length !== visibleMasterOffers.length) return false;
   for (let i = 0; i < visibleMasterOffers.length; i++) {
@@ -604,7 +630,7 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 12) { value = migrateVersionTwelve(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 13) { value = migrateVersionThirteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 31) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
-    else if ((value as Record<string, unknown>).schema === 34 || (value as Record<string, unknown>).schema === 33 || (value as Record<string, unknown>).schema === 32) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 35 || (value as Record<string, unknown>).schema === 34 || (value as Record<string, unknown>).schema === 33 || (value as Record<string, unknown>).schema === 32) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 30) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 29) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 28) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }

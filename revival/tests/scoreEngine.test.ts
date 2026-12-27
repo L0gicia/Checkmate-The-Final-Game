@@ -56,13 +56,18 @@ describe('reviewed Rare cohort scoring', () => {
     expect(result.operations.some((operation) => operation.sourceId === 'master-aura:copy' && operation.kind === 'multiply-multiplier')).toBe(false);
   });
 
-  it('fails closed for a Master Card Aura attached to a repeated piece-phase ability', () => {
+  it('scores a held Aura once independently of repeated piece abilities and targetless copies', () => {
     const result = calculateCheckScore({
       category: category('Direct Check'), tags: ['direct'], level: 1,
-      pieces: [{ name: 'Knight', type: 'n', pieceId: 'knight-a', square: 'e4', chips: 3 }],
-      masterCards: [{ id: 'piece-card', cardId: 'knight-drill', auraId: 'natural' }],
+      pieces: [{ name: 'Knight', type: 'n', pieceId: 'knight-a', square: 'e4', chips: 3, headId: 'red' }],
+      masterCards: [
+        { id: 'piece-card', cardId: 'knight-drill', auraId: 'natural' },
+        { id: 'targetless-copy', cardId: 'praggnanandhaa-r', auraId: 'rainbow' },
+      ],
     });
-    expect(result.operations.some((operation) => operation.sourceId === 'master-aura:piece-card')).toBe(false);
+    expect(result.operations.filter((operation) => operation.sourceId === 'master-aura:piece-card')).toHaveLength(1);
+    expect(result.operations.filter((operation) => operation.sourceId === 'master-aura:targetless-copy')).toHaveLength(1);
+    expect(result.operations.some((operation) => operation.sourceId === 'targetless-copy')).toBe(false);
   });
 
   it('scores Nepomniachtchi from committed participant order, resets on R/Q/K, and exposes per-instance progress updates', () => {

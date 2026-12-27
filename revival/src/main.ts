@@ -71,7 +71,8 @@ const devSkipEvolutionPreview = import.meta.env.DEV && startupSearch.has('dev-pr
 const devSkipAncientKnowledgePreview = import.meta.env.DEV && startupSearch.has('dev-preview-ancient-knowledge');
 const devSkipRisingStarPreview = import.meta.env.DEV && startupSearch.has('dev-preview-rising-star');
 const devSkipGrandmasterPreview = import.meta.env.DEV && startupSearch.has('dev-preview-grandmaster');
-const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview || devSkipMasterclassPreview || devSkipReinforcementsPreview || devSkipChaturangaPreview || devSkipEvolutionPreview || devSkipAncientKnowledgePreview || devSkipRisingStarPreview || devSkipGrandmasterPreview);
+const devSkipEnchantedMasterPreview = import.meta.env.DEV && startupSearch.has('dev-preview-enchanted-master');
+const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview || devSkipMasterclassPreview || devSkipReinforcementsPreview || devSkipChaturangaPreview || devSkipEvolutionPreview || devSkipAncientKnowledgePreview || devSkipRisingStarPreview || devSkipGrandmasterPreview || devSkipEnchantedMasterPreview);
 const devSkipOpponentPreview = import.meta.env.DEV && startupSearch.has('dev-preview-change-opponent');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
 const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
@@ -692,9 +693,9 @@ function renderEncounterSelection(screen: HTMLElement) {
   const intro = document.createElement('p'); intro.className = 'transition-lead';
   intro.textContent = 'Only the current encounter is available. Clear it to advance; then set up your pieces before starting the game.';
   screen.append(intro);
-  if (run.pendingRoyalFavorOfferIds.length || run.pendingFreshMarketOfferIds.length || run.pendingSkipMasterCardOfferIds.length) {
+  if (run.pendingRoyalFavorOfferIds.length || run.pendingFreshMarketOfferIds.length || run.pendingSkipMasterCardOfferIds.length || run.pendingEnchantedMasterOfferIds.length) {
     const pending = document.createElement('p'); pending.className = 'skip-tag-pending-status';
-    pending.textContent = `Pending next-shop Skip Tag receipts · Royal Favor ${run.pendingRoyalFavorOfferIds.length} · Fresh Market ${run.pendingFreshMarketOfferIds.length} · free Master Cards ${run.pendingSkipMasterCardOfferIds.length}. Master Card rewards use existing shop slots; unshown rewards remain pending.`;
+    pending.textContent = `Pending next-shop Skip Tag receipts · Royal Favor ${run.pendingRoyalFavorOfferIds.length} · Fresh Market ${run.pendingFreshMarketOfferIds.length} · free Master Cards ${run.pendingSkipMasterCardOfferIds.length} · Enchanted Master Aura ${run.pendingEnchantedMasterOfferIds.length}. Enchanted Master waits for the first eligible ordinary Master Card offer; unresolved duplicate rewards stay pending.`;
     screen.append(pending);
   }
   if (import.meta.env.DEV && devSkipTagPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development-only Skip Tag fixture. The same preview and confirm reducer run here; no normal player save is read or written.'; screen.append(fixture); }
@@ -1047,6 +1048,18 @@ function renderRunTransition(screen: HTMLElement) {
     status.textContent = `Free Master Card Skip Tag reward(s) in existing offer slots: ${rewards.join(', ')}. Buy is explicit; normal duplicate and 5-card capacity checks apply. Reroll discards visible unpurchased rewards permanently; rewards beyond the two shop slots stay pending.`;
     screen.append(status);
   }
+  const enchantedPending = run.pendingEnchantedMasterOfferIds.map((id) => run.skipTagReceipts.find((receipt) => receipt.offerId === id)).filter((receipt) => receipt?.tagId === 'enchanted-master');
+  if (enchantedPending.length) {
+    const status = document.createElement('p'); status.className = 'skip-tag-shop-status';
+    const assigned = enchantedPending.find((receipt) => receipt?.assignedShopOfferId);
+    if (assigned) {
+      const offer = run.offers.find((candidate) => candidate.id === assigned!.assignedShopOfferId);
+      status.textContent = `Enchanted Master · ${assigned!.auraId} Aura is attached to ${offer?.name ?? 'the saved Master Card offer'} at $0. Select and explicitly Buy it; normal duplicate and 5-card capacity checks apply.`;
+    } else status.textContent = enchantedPending.length > 1
+      ? `Enchanted Master · ${enchantedPending.length} Aura receipts stay pending. Duplicate stacking is unresolved, so no offer is overwritten.`
+      : 'Enchanted Master · its saved Aura stays pending because no eligible unmodified ordinary Master Card offer is available in this shop.';
+    screen.append(status);
+  }
 
   const collection = document.createElement('section'); collection.className = 'market-collection'; collection.setAttribute('aria-label', 'Owned cards and held consumables');
   const cardsHeading = document.createElement('h3'); cardsHeading.textContent = `Owned Master Cards (${run.masterCards.length}/5)`; collection.append(cardsHeading);
@@ -1296,12 +1309,12 @@ try {
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && devSkipTagPreview) {
-    const newRewardTag = devSkipRisingStarPreview ? 'rising-star' : devSkipGrandmasterPreview ? 'grandmaster' : null;
-    const seed = newRewardTag ? Array.from({ length: 20_000 }, (_, index) => `dev-skip-v6-${newRewardTag}-${index}`).find((candidate) => createSkipTagOffers(candidate, 6)[0]?.tagId === newRewardTag) ?? `dev-skip-v6-${newRewardTag}-fallback`
+    const newRewardTag = devSkipRisingStarPreview ? 'rising-star' : devSkipGrandmasterPreview ? 'grandmaster' : devSkipEnchantedMasterPreview ? 'enchanted-master' : null;
+    const seed = newRewardTag ? Array.from({ length: 20_000 }, (_, index) => `dev-skip-v7-${newRewardTag}-${index}`).find((candidate) => createSkipTagOffers(candidate, 7)[0]?.tagId === newRewardTag) ?? `dev-skip-v7-${newRewardTag}-fallback`
       : devSkipOpponentPreview ? 'dev-skip-v5-change-opponent-10' : devSkipRoyalFavorPreview ? 'dev-skip-v5-royal-favor-74' : devSkipFreshMarketPreview ? 'dev-skip-v5-fresh-market-6' : devSkipMasterclassPreview ? 'dev-skip-v5-masterclass-25' : devSkipReinforcementsPreview ? 'dev-skip-v5-reinforcements-10' : devSkipChaturangaPreview ? 'dev-skip-v5-chaturanga-pack-8' : devSkipEvolutionPreview ? 'dev-skip-v5-evolution-pack-4' : devSkipAncientKnowledgePreview ? 'dev-skip-v5-ancient-knowledge-0' : 'dev-skip-v5-check-scholar-5';
     run = { ...createAnteRun(seed, 'prep'), message: 'Development-only Skip Tag preview. Offers are deterministic and no player save is read or written.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
-    const route = devSkipOpponentPreview ? 'dev-preview-change-opponent' : devSkipRoyalFavorPreview ? 'dev-preview-royal-favor' : devSkipFreshMarketPreview ? 'dev-preview-fresh-market' : devSkipMasterclassPreview ? 'dev-preview-masterclass' : devSkipReinforcementsPreview ? 'dev-preview-reinforcements' : devSkipChaturangaPreview ? 'dev-preview-chaturanga-pack' : devSkipEvolutionPreview ? 'dev-preview-evolution-pack' : devSkipAncientKnowledgePreview ? 'dev-preview-ancient-knowledge' : devSkipRisingStarPreview ? 'dev-preview-rising-star' : devSkipGrandmasterPreview ? 'dev-preview-grandmaster' : 'dev-preview-skip-tags';
+    const route = devSkipOpponentPreview ? 'dev-preview-change-opponent' : devSkipRoyalFavorPreview ? 'dev-preview-royal-favor' : devSkipFreshMarketPreview ? 'dev-preview-fresh-market' : devSkipMasterclassPreview ? 'dev-preview-masterclass' : devSkipReinforcementsPreview ? 'dev-preview-reinforcements' : devSkipChaturangaPreview ? 'dev-preview-chaturanga-pack' : devSkipEvolutionPreview ? 'dev-preview-evolution-pack' : devSkipAncientKnowledgePreview ? 'dev-preview-ancient-knowledge' : devSkipRisingStarPreview ? 'dev-preview-rising-star' : devSkipGrandmasterPreview ? 'dev-preview-grandmaster' : devSkipEnchantedMasterPreview ? 'dev-preview-enchanted-master' : 'dev-preview-skip-tags';
     history.replaceState(null, '', `${location.pathname}?${route}`);
   } else if (import.meta.env.DEV && (search.has('dev-preview-viva-la-revolution-boss') || search.has('dev-preview-royal-coup-boss') || search.has('dev-preview-botez-gambit-boss') || search.has('dev-preview-the-clock-boss'))) {
     devBossFixture = true;
