@@ -1,9 +1,9 @@
 import { CHECK_CATEGORIES } from './checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from './army';
 import { MASTER_CARD_DEFINITIONS, MASTER_CARD_REGISTRY, PIECE_EDITIONS, PIECE_AURAS, PIECE_HEADS } from './scoreEngine';
-import { CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, eligiblePiecePackTypes, PACK_FAMILY_DEFINITIONS, PACK_OFFER, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFERS, type Consumable, type PackFamily } from './anteRun';
+import { CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, eligiblePiecePackTypes, PACK_FAMILY_DEFINITIONS, PACK_OFFER, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, SKIP_TAG_DEFINITIONS, VOUCHER_OFFERS, type Consumable, type PackFamily } from './anteRun';
 
-export type GuideSection = 'Pieces' | 'Check scoring' | 'Modifiers' | 'Master Cards' | 'Consumables' | 'Vouchers' | 'Packs' | 'Bosses' | 'Shop' | 'Legacy / planned';
+export type GuideSection = 'Pieces' | 'Check scoring' | 'Modifiers' | 'Master Cards' | 'Consumables' | 'Vouchers' | 'Skip Tags' | 'Packs' | 'Bosses' | 'Shop' | 'Legacy / planned';
 export type GuideStatus = 'live' | 'prototype' | 'wired, not offered' | 'planned' | 'legacy-only' | 'unavailable';
 export interface FieldGuideEntry {
   id: string; section: GuideSection; name: string; effect: string; timing: string; target: string; risk: string;
@@ -83,6 +83,10 @@ export function buildFieldGuideEntries(): readonly FieldGuideEntry[] {
       timing: 'Unavailable for new generation, purchase, or grant. Legacy saved flags are preserved without applying an effect.',
       target: 'Unresolved.', risk: 'Prior effects already applied to old saves cannot be reconstructed from available state.', status: 'prototype' });
   }
+  for (const [id, tag] of Object.entries(SKIP_TAG_DEFINITIONS)) entries.push({ id: `skip-tag-${id}`, section: 'Skip Tags', name: tag.name, effect: tag.effect,
+    timing: 'Fixed per ordinary encounter offer from the run seed; previewed before a confirmed skip.', target: 'One ordinary encounter skip.',
+    risk: 'Boss encounters cannot be skipped. This is the bounded owner-approved Bounty/Fast Track/Treasury pool; no historical odds are claimed. Bounty pays only after the ante Boss is genuinely cleared.',
+    status: 'live', evidence: 'Owner-approved Skip Tag cash subset; deterministic offer is persisted for every ordinary encounter.' });
   const typeOdds = Object.entries(SHOP_TYPE_WEIGHTS).map(([name, weight]) => `${name} ${weight}%`).join(', ');
   const rarityOdds = Object.entries(SHOP_RARITY_WEIGHTS).map(([type, weights]) => `${type}: common ${weights.common}%, uncommon ${weights.uncommon}%, rare ${weights.rare}%`).join('; ');
   entries.push({ id: 'shop-odds', section: 'Shop', name: 'Regular market offer odds', effect: `Provisional hierarchical odds. First choose type (${typeOdds}); then rarity conditional on type (${rarityOdds}); then uniform among eligible offers in that bucket. Item chance = type chance × conditional rarity chance ÷ eligible bucket size.`, timing: 'Each regular slot; no replacement within a generated shop.', target: 'Eligible regular offers only; protected packs and vouchers are excluded.', risk: 'Empty buckets are removed and remaining weights renormalized at each level. Later slots are conditional on earlier offers being removed. Provisional weights.', status: 'prototype' });

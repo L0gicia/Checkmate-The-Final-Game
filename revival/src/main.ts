@@ -8,7 +8,7 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossCheckAllowance, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, purchaseShopOffer, shopOfferBlockReason, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, purchaseShopOffer, shopOfferBlockReason, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
 import { settleEncounterClock } from './roguelike/clock';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
@@ -62,8 +62,9 @@ let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 const startupSearch = new URLSearchParams(location.search);
 const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consumable-bench');
 const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
+const devSkipTagPreview = import.meta.env.DEV && startupSearch.has('dev-preview-skip-tags');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
-const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview);
+const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
 
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
@@ -675,6 +676,8 @@ function renderEncounterSelection(screen: HTMLElement) {
   const intro = document.createElement('p'); intro.className = 'transition-lead';
   intro.textContent = 'Only the current encounter is available. Clear it to advance; then set up your pieces before starting the game.';
   screen.append(intro);
+  if (import.meta.env.DEV && devSkipTagPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development-only Skip Tag fixture. The same preview and confirm reducer run here; no normal player save is read or written.'; screen.append(fixture); }
+  if (run.message.startsWith('Skipped ')) { const result = document.createElement('p'); result.className = 'skip-tag-result'; result.setAttribute('role', 'status'); result.textContent = run.message; screen.append(result); }
   const grid = document.createElement('div'); grid.className = 'encounter-select-grid'; grid.setAttribute('aria-label', `Ante ${next.ante} encounters`);
   for (const cardInfo of encounterSelectionCards(run.encounterIndex, run.goal, run.boss?.id)) {
     const { encounter, status, savedGoalDiffers } = cardInfo;
@@ -693,9 +696,30 @@ function renderEncounterSelection(screen: HTMLElement) {
     if (status === 'current') {
       const select = transitionButton('Select · set up pieces', 'select-encounter', () => { prepView = 'setup'; prepSelectedId = null; prepInspectText = ''; update(); focusTransition('#transition-title'); });
       card.append(select);
-      const skipNote = document.createElement('p'); skipNote.className = 'encounter-card-lock';
-      skipNote.textContent = encounter.slot === 2 ? 'Boss encounters cannot be skipped.' : 'Skip awaits a source-backed reward that can be previewed before selection.';
-      card.append(skipNote);
+      if (encounter.slot === 2) {
+        const skipNote = document.createElement('p'); skipNote.className = 'encounter-card-lock'; skipNote.textContent = 'Boss encounters cannot be skipped.'; card.append(skipNote);
+      } else {
+        const offer = skipTagOfferFor(run, encounter.index);
+        if (offer) {
+          const tag = document.createElement('section'); tag.className = 'skip-tag-preview'; tag.setAttribute('aria-label', 'Skip Tag offer');
+          const name = document.createElement('h4'); name.textContent = `Skip Tag · ${SKIP_TAG_DEFINITIONS[offer.tagId].name}`;
+          const effect = document.createElement('p'); effect.textContent = SKIP_TAG_DEFINITIONS[offer.tagId].effect;
+          const reward = document.createElement('p'); reward.className = 'skip-tag-reward'; reward.textContent = skipTagRewardPreview(run, offer);
+          tag.append(name, effect, reward);
+          if (status === 'current') {
+            const confirm = transitionButton(`Confirm skip · ${SKIP_TAG_DEFINITIONS[offer.tagId].name}`, `confirm-skip-${encounter.index}`, () => {
+              const previousIndex = run.encounterIndex;
+              run = skipBlind(run, `skip:${offer.id}`);
+              if (run.encounterIndex !== previousIndex) { soloGame = createGame(run.encounterStartFen); game = soloGame; prepView = 'selection'; prepSelectedId = null; prepInspectText = ''; }
+              update(); focusTransition('#transition-title');
+            });
+            tag.append(confirm);
+          } else {
+            const locked = document.createElement('p'); locked.className = 'encounter-card-lock'; locked.textContent = 'This tag is fixed for that ordinary encounter and appears when it becomes current.'; tag.append(locked);
+          }
+          card.append(tag);
+        }
+      }
     } else if (status === 'upcoming') {
       const locked = document.createElement('p'); locked.className = 'encounter-card-lock'; locked.textContent = 'Available after the current encounter.'; card.append(locked);
     }
@@ -763,6 +787,7 @@ function renderRunTransition(screen: HTMLElement) {
       ...(total.dividendBonus ? [['Dividend · qualifying match win' as string, `+$${total.dividendBonus}`] as [string, string]] : []),
       ...(total.goldEditionBonus ? [['Gold Edition · live White pieces' as string, `+$${total.goldEditionBonus}`] as [string, string]] : []),
       ...(total.goldHeadBonus ? [['Gold Head · live White pieces' as string, `+$${total.goldHeadBonus}`] as [string, string]] : []),
+      ...(total.skipTagBountyBonus ? [['Bounty Skip Tag · Boss genuinely cleared' as string, `+$${total.skipTagBountyBonus}`] as [string, string]] : []),
       ...(run.boss && !bossById(run.boss.id)?.sourceGrounded && !bossById(run.boss.id)?.ownerApproved ? [[`Boss reward · ${bossById(run.boss.id)?.name ?? 'Boss'}`, total.bossBonus ? `+$${total.bossBonus}` : '+$0 · target not met'] as [string, string]] : []),
       ['Total to collect', `$${total.total}`],
     ];
@@ -1230,6 +1255,10 @@ try {
     devIdentityPreview = true;
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
+  } else if (import.meta.env.DEV && devSkipTagPreview) {
+    run = { ...createAnteRun('dev-skip-tag-preview', 'prep'), message: 'Development-only Skip Tag preview. Offers are deterministic and no player save is read or written.' };
+    soloGame = createGame(run.encounterStartFen); game = soloGame;
+    history.replaceState(null, '', `${location.pathname}?dev-preview-skip-tags`);
   } else if (import.meta.env.DEV && (search.has('dev-preview-viva-la-revolution-boss') || search.has('dev-preview-royal-coup-boss') || search.has('dev-preview-botez-gambit-boss') || search.has('dev-preview-the-clock-boss'))) {
     devBossFixture = true;
     const id = search.has('dev-preview-viva-la-revolution-boss') ? 'viva-la-revolution' as const : search.has('dev-preview-royal-coup-boss') ? 'royal-coup' as const : search.has('dev-preview-botez-gambit-boss') ? 'botez-gambit' as const : 'the-clock' as const;

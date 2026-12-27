@@ -89,9 +89,40 @@ function masterCardShopOffer(cardId: MasterCardId): ShopOffer {
 }
 const MASTER_CARD_SHOP_OFFERS: readonly ShopOffer[] = MASTER_CARD_IDS.map(masterCardShopOffer);
 
-export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; pawnBrokerBonus: number; dividendBonus: number; bossBonus: number; goldEditionBonus: number; goldHeadBonus: number; glitchedEditionCashEarned: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
+export type SkipTagId = 'bounty' | 'fast-track' | 'treasury';
+export interface SkipTagOffer { readonly id: string; readonly encounterIndex: number; readonly tagId: SkipTagId }
+export interface SkipTagReceipt { readonly offerId: string; readonly encounterIndex: number; readonly tagId: SkipTagId; readonly cashBefore: number; readonly cashDelta: number; readonly bountyEarned: boolean }
+export const SKIP_TAG_DEFINITIONS: Readonly<Record<SkipTagId, { readonly name: string; readonly effect: string }>> = Object.freeze({
+  bounty: { name: 'Bounty', effect: 'Earn $25 after this ante’s Boss is genuinely cleared.' },
+  'fast-track': { name: 'Fast Track', effect: 'Gain $5 for each ordinary encounter you skip, including this one.' },
+  treasury: { name: 'Treasury', effect: 'Double current cash, adding up to $40 on this skip.' },
+});
+export function isSkipTagId(value: unknown): value is SkipTagId { return value === 'bounty' || value === 'fast-track' || value === 'treasury'; }
+export function createSkipTagOffers(seed: string): SkipTagOffer[] {
+  const tags: SkipTagId[] = ['bounty', 'fast-track', 'treasury'];
+  return Array.from({ length: CONFIGURED_ENCOUNTER_COUNT }, (_, encounterIndex) => encounterIndex)
+    .filter((encounterIndex) => encounterAt(encounterIndex).slot !== 2)
+    .map((encounterIndex) => {
+      const tagId = tags[Math.floor(seededValue(seed, 'skip-tag-offer', encounterIndex) * tags.length)];
+      return { id: `skip-tag:${seed}:${encounterIndex}`, encounterIndex, tagId };
+    });
+}
+export function skipTagOfferFor(run: Pick<AnteRun, 'skipTagOffers'>, encounterIndex: number): SkipTagOffer | null {
+  return run.skipTagOffers.find((offer) => offer.encounterIndex === encounterIndex) ?? null;
+}
+export function skipTagRewardPreview(run: Pick<AnteRun, 'cash'>, offer: SkipTagOffer): string {
+  const definition = SKIP_TAG_DEFINITIONS[offer.tagId];
+  if (offer.tagId === 'bounty') return `${definition.name}: $0 now; $25 after this ante’s Boss is genuinely cleared.`;
+  if (offer.tagId === 'fast-track') return `${definition.name}: +$5 now for this ordinary encounter skip.`;
+  return `${definition.name}: +$${Math.min(run.cash, 40)} now (up to $40 added).`;
+}
+export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; pawnBrokerBonus: number; dividendBonus: number; bossBonus: number; goldEditionBonus: number; goldHeadBonus: number; skipTagBountyBonus: number; glitchedEditionCashEarned: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
 export interface AnteRun {
   clock: EncounterClock | null;
+  skipTagOffers: SkipTagOffer[];
+  skipTagReceipts: SkipTagReceipt[];
+  pendingSkipBountyOfferIds: string[];
+  skippedEncounters: number;
   ante: number;
   seed: string;
   randomCounters: import('./seeded').RandomCounters;
@@ -620,7 +651,7 @@ export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 
   const start = buildEncounterPosition(army, 0);
   if ('reason' in start) throw new Error(start.reason);
   const runSeed = seed ?? globalThis.crypto.randomUUID();
-  return { ante: 1, seed: runSeed, randomCounters: {}, clock: null, encounterIndex: 0, encounterStartFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
+  return { ante: 1, seed: runSeed, randomCounters: {}, clock: null, skipTagOffers: createSkipTagOffers(runSeed), skipTagReceipts: [], pendingSkipBountyOfferIds: [], skippedEncounters: 0, encounterIndex: 0, encounterStartFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
     lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], lastUsedConsumable: null, heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossModifiersSuppressed: false,
@@ -721,8 +752,8 @@ function withEvent(run: AnteRun, eventId: string): AnteRun { return { ...run, pr
 function resolveDraw(run: AnteRun, eventId: string): AnteRun {
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
   const packed = withPackAliases(run, packs.slots, null);
-  const drawResult = { ...packed, clock: run.clock ? stopEncounterClock(run.clock) : null, randomCounters: packs.randomCounters, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
-    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, glitchedEditionCashEarned: run.glitchedCashEarned, prePayoutBankroll: run.cash, captureCashEarned: run.captureCashEarned, total: 0 }, cashOutCollected: false,
+  const drawResult = { ...packed, pendingSkipBountyOfferIds: run.encounterIndex % 3 === 2 ? [] : run.pendingSkipBountyOfferIds, clock: run.clock ? stopEncounterClock(run.clock) : null, randomCounters: packs.randomCounters, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
+    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, skipTagBountyBonus: 0, glitchedEditionCashEarned: run.glitchedCashEarned, prePayoutBankroll: run.cash, captureCashEarned: run.captureCashEarned, total: 0 }, cashOutCollected: false,
     offers: [], rerolls: 0, purchasedThisShop: [] };
   const next = run.processedEventIds.includes(eventId) ? drawResult : withEvent(drawResult, eventId);
   return { ...next, message: 'Draw. Capture cash is retained; no match-end reward is paid.' };
@@ -839,7 +870,8 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
   const liveWhitePieces = [...new Set(Object.values(run.boardIds))].map((id) => run.army.pieces[id]).filter((piece) => piece?.status === 'deployed');
   const goldEditionBonus = liveWhitePieces.filter((piece) => piece.editionId === 'gold').length * 3;
   const goldHeadBonus = liveWhitePieces.filter((piece) => piece.headId === 'gold').length * 3;
-  return { base, unusedMoves, interest, cashoutVoucherBonus, pawnBrokerBonus, dividendBonus, bossBonus, goldEditionBonus, goldHeadBonus, glitchedEditionCashEarned: run.glitchedCashEarned, prePayoutBankroll, captureCashEarned: run.captureCashEarned, total: base + unusedMoves + interest + cashoutVoucherBonus + pawnBrokerBonus + dividendBonus + bossBonus + goldEditionBonus + goldHeadBonus };
+  const skipTagBountyBonus = run.match === 'Boss' && run.encounterIndex % 3 === 2 ? run.pendingSkipBountyOfferIds.length * 25 : 0;
+  return { base, unusedMoves, interest, cashoutVoucherBonus, pawnBrokerBonus, dividendBonus, bossBonus, goldEditionBonus, goldHeadBonus, skipTagBountyBonus, glitchedEditionCashEarned: run.glitchedCashEarned, prePayoutBankroll, captureCashEarned: run.captureCashEarned, total: base + unusedMoves + interest + cashoutVoucherBonus + pawnBrokerBonus + dividendBonus + bossBonus + goldEditionBonus + goldHeadBonus + skipTagBountyBonus };
 }
 function hasActiveMasterCard(run: AnteRun, cardId: MasterCardId): boolean {
   const card = run.masterCards.find((instance) => instance.cardId === cardId);
@@ -929,7 +961,7 @@ function clearMatch(run: AnteRun, message: string): AnteRun {
   const cashOutBreakdown = calculateCashOut(rewardedRun);
   const packs = freshPackSlots(rewardedRun.seed, rewardedRun.encounterIndex, rewardedRun.randomCounters);
   const rewardNote = headRewards.cards.length ? ` Blue Head added ${headRewards.cards.join(' and ')} before cashout.` : '';
-  return { ...withPackAliases(rewardedRun, packs.slots, null), clock: rewardedRun.clock ? stopEncounterClock(rewardedRun.clock) : null, phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, cashOutBreakdown, cashOut: cashOutBreakdown.total, cashOutCollected: false, purchasedThisShop: [], offers: [], rerolls: 0,
+  return { ...withPackAliases(rewardedRun, packs.slots, null), pendingSkipBountyOfferIds: rewardedRun.encounterIndex % 3 === 2 ? [] : rewardedRun.pendingSkipBountyOfferIds, clock: rewardedRun.clock ? stopEncounterClock(rewardedRun.clock) : null, phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, cashOutBreakdown, cashOut: cashOutBreakdown.total, cashOutCollected: false, purchasedThisShop: [], offers: [], rerolls: 0,
     boss: run.encounterIndex % 3 === 2 && run.boss ? { ...run.boss, awarded: cashOutBreakdown.bossBonus > 0 } : run.boss,
     message: `${message}${rewardNote} Cash-out is ready; continue to collect $${cashOutBreakdown.total}.` };
 }
@@ -1426,8 +1458,7 @@ export function purchaseShopOffer(run: AnteRun, offerId: string, targetSquare?: 
     message: `${offer.name} purchased for $${offer.price}. ${definition.description}` };
 }
 
-export function leaveShop(run: AnteRun): AnteRun {
-  if (run.phase !== 'shop') return run;
+function advanceToNextEncounter(run: AnteRun): AnteRun {
   const next = nextEncounter(run.encounterIndex);
   if (!next) return { ...run, phase: 'won', message: `Run complete! Final cash: $${run.cash}. You cleared all ${CONFIGURED_ENCOUNTER_COUNT} encounters.` };
   const recovery = recoverCapturedPieces(run.army);
@@ -1438,14 +1469,33 @@ export function leaveShop(run: AnteRun): AnteRun {
   const moveAllowance = bossMoveAllowance(next.index, boss?.id);
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
-  return { ...run, boss, bossModifiersSuppressed: false, bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
+  return { ...run, boss, bossModifiersSuppressed: false, clock: null,
+    pendingSkipBountyOfferIds: startsNextAnte ? [] : run.pendingSkipBountyOfferIds,
+    bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
     captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points · ${moveAllowance} White moves · ${next.tier} ladder. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
 }
 
-/** Skip is intentionally unavailable until its source-grounded, previewable reward is restored. */
+export function leaveShop(run: AnteRun): AnteRun {
+  if (run.phase !== 'shop') return run;
+  return advanceToNextEncounter(run);
+}
+
 export function skipBlind(run: AnteRun, eventId = ''): AnteRun {
-  void eventId;
   if (run.phase !== 'prep') return run;
-  return { ...run, message: run.match === 'Boss' ? 'Boss encounters cannot be skipped.' : 'Skip is unavailable until its exact reward can be previewed; no cash or run state changed.' };
+  const offer = skipTagOfferFor(run, run.encounterIndex);
+  if (run.match === 'Boss' || encounterAt(run.encounterIndex).slot === 2) return { ...run, message: 'Boss encounters cannot be skipped.' };
+  if (!offer) return { ...run, message: 'This ordinary encounter has no valid saved Skip Tag offer; no state changed.' };
+  if (run.skipTagReceipts.some((receipt) => receipt.offerId === offer.id)) return run;
+  const transactionId = eventId || `skip:${offer.id}`;
+  if (run.processedEventIds.includes(transactionId)) return run;
+  const cashDelta = offer.tagId === 'fast-track' ? 5 : offer.tagId === 'treasury' ? Math.min(run.cash, 40) : 0;
+  const receipt: SkipTagReceipt = { offerId: offer.id, encounterIndex: run.encounterIndex, tagId: offer.tagId, cashBefore: run.cash, cashDelta, bountyEarned: offer.tagId === 'bounty' };
+  const paid: AnteRun = withEvent({ ...run, cash: run.cash + cashDelta, skippedEncounters: run.skippedEncounters + 1,
+    skipTagReceipts: [...run.skipTagReceipts, receipt],
+    pendingSkipBountyOfferIds: offer.tagId === 'bounty' ? [...run.pendingSkipBountyOfferIds, offer.id] : run.pendingSkipBountyOfferIds,
+  }, transactionId);
+  const next = advanceToNextEncounter(paid);
+  if (next.encounterIndex === run.encounterIndex) return { ...run, message: next.message };
+  return { ...next, message: `Skipped ${run.match} · ${SKIP_TAG_DEFINITIONS[offer.tagId].name}: ${skipTagRewardPreview(run, offer)} ${next.message}` };
 }

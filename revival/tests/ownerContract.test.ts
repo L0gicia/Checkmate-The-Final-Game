@@ -200,24 +200,22 @@ describe('approved scoring contract', () => {
     }
   });
 
-  it('keeps skip unavailable until its reward can be previewed without inventing cash or advancing RNG', () => {
+  it('commits a previewed ordinary Skip Tag once and rejects Boss skips', () => {
     const skip = (anteRunModule as unknown as { skipBlind?: (run: ReturnType<typeof createAnteRun>, eventId: string) => ReturnType<typeof createAnteRun> }).skipBlind;
     expect(skip).toBeTypeOf('function');
     if (!skip) return;
-    const ordinary = { ...createAnteRun('skip-ordinary', 'prep'), encounterIndex: 0 };
-    const blocked = skip(ordinary, 'skip-small-once');
-    expect(blocked.encounterIndex).toBe(ordinary.encounterIndex);
-    expect(blocked.phase).toBe('prep');
-    expect(blocked.cash).toBe(ordinary.cash);
-    expect(blocked.randomCounters).toEqual(ordinary.randomCounters);
-    expect(blocked.message).toContain('exact reward can be previewed');
-    expect(skip(blocked, 'skip-small-once').cash).toBe(ordinary.cash);
+    const ordinary = createAnteRun('skip-ordinary', 'prep');
+    const offer = ordinary.skipTagOffers.find((item) => item.encounterIndex === ordinary.encounterIndex)!;
+    const advanced = skip(ordinary, `skip:${offer.id}`);
+    expect(advanced).toMatchObject({ encounterIndex: 1, phase: 'prep', skippedEncounters: 1, skipTagReceipts: [expect.objectContaining({ offerId: offer.id, tagId: offer.tagId })] });
+    expect(skip(advanced, `skip:${offer.id}`)).toBe(advanced);
     const boss = { ...ordinary, encounterIndex: 2, match: 'Boss' as const };
     const rejected = skip(boss, 'skip-boss-once');
     expect(rejected.encounterIndex).toBe(2);
     expect(rejected.phase).toBe('prep');
     expect(rejected.cash).toBe(boss.cash);
     expect(rejected.cashOut).toBe(boss.cashOut);
+    expect(rejected.message).toContain('Boss encounters cannot be skipped');
   });
 
   it('preserves intentional Red Head retrigger and multiple checker contributions exactly once each', () => {
@@ -469,7 +467,7 @@ describe('approved lineup and Glass contract', () => {
     const move = game.move({ from: 'h8', to: 'h1' });
     const capture = applyMoveIdentity(glassArmy, activeBoardIds(glassArmy, 0), move!);
     const cashout = { ...createAnteRun('glass-choice-block', 'prep'), phase: 'cashout' as const, army: capture!.army,
-      cashOutBreakdown: { base: 5, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, glitchedEditionCashEarned: 0, prePayoutBankroll: 0, captureCashEarned: 0, total: 5 } };
+      cashOutBreakdown: { base: 5, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, skipTagBountyBonus: 0, glitchedEditionCashEarned: 0, prePayoutBankroll: 0, captureCashEarned: 0, total: 5 } };
     expect(cashout.cash).toBe(0);
     expect(cashout.army.capturedIds).toContain(id);
     const continued = continueCashOut(cashout);

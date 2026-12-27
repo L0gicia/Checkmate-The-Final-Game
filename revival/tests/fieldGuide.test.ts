@@ -3,7 +3,7 @@ import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from '../src/roguelike/army';
 import { MASTER_CARD_DEFINITIONS } from '../src/roguelike/scoreEngine';
-import { CHESSVOLUTION_CARDS, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
+import { CHESSVOLUTION_CARDS, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, SKIP_TAG_DEFINITIONS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
 
 describe('Field Guide registry parity', () => {
   const entries = buildFieldGuideEntries();
@@ -117,5 +117,12 @@ describe('Field Guide registry parity', () => {
   it('does not reveal unselected Boss identities in the generic Field Guide catalogue', () => {
     expect(entries.filter((item) => item.section === 'Bosses')).toEqual([]);
     expect(entries.some((item) => item.name.startsWith('Boss ·'))).toBe(false);
+  });
+  it('documents only the enabled bounded Skip Tag cash subset and its timing', () => {
+    for (const [id, tag] of Object.entries(SKIP_TAG_DEFINITIONS)) {
+      expect(entries.find((entry) => entry.id === `skip-tag-${id}`)).toMatchObject({ section: 'Skip Tags', name: tag.name, effect: tag.effect, status: 'live', timing: expect.stringContaining('ordinary encounter offer') });
+    }
+    expect(entries.find((entry) => entry.id === 'skip-tag-bounty')?.risk).toContain('no historical odds are claimed');
+    expect(entries.filter((entry) => entry.section === 'Skip Tags')).toHaveLength(3);
   });
 });
