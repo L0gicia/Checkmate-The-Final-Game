@@ -20,7 +20,7 @@ export const CHESSVOLUTION_CARDS = [
 type ChessvolutionStudy = `Chessvolution: ${typeof CHESSVOLUTION_CARDS[number]['name']} Study`;
 type LegacyChessvolutionStudy = `Chessvolution: ${CheckCategory['name']} Study`;
 export type PackFamily = 'recruitment' | 'strategy' | 'chessvolution' | 'chaturanga' | 'cards-of-chess' | 'master-cards' | 'piece-pack';
-export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Pollution' | 'Chaturanga: The Wheat and Chessboard Problem' | 'Chaturanga: King Shirham' | 'Chaturanga: The Turk' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Chaturanga: The Copier' | 'Chaturanga: Spanish Royal Coffers' | 'Chaturanga: Swiss Gold Reserves' | 'Chaturanga: Sissa the Inventor' | 'Chaturanga: Time' | 'Cards of Chess: Cassia the God of Chess' | 'Cards of Chess: Gold' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Deja Vu' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
+export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Pollution' | 'Chaturanga: The Wheat and Chessboard Problem' | 'Chaturanga: King Shirham' | 'Chaturanga: The Turk' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Chaturanga: The Copier' | 'Chaturanga: Spanish Royal Coffers' | 'Chaturanga: Swiss Gold Reserves' | 'Chaturanga: Sissa the Inventor' | 'Chaturanga: Time' | 'Cards of Chess: Cassia the God of Chess' | 'Cards of Chess: Gold' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Talent' | 'Cards of Chess: Deja Vu' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
 export type PackSizeId = 'normal' | 'jumbo' | 'mega' | 'legacy';
 export interface MasterCardPackOffer { id: string; cardId: MasterCardId }
 export type PackPieceType = Exclude<PieceSymbol, 'k'>;
@@ -53,7 +53,8 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   'Chaturanga: Sissa the Inventor': { effect: 'Creates two randomly selected eligible Chaturanga cards, with replacement.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Current Chaturanga family pack pool.', risk: 'Requires space for both results; otherwise no card or random state is consumed.' },
   'Chaturanga: Time': { effect: 'Creates two randomly selected eligible visible Chessvolution cards, with replacement.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Current Chessvolution family pack pool.', risk: 'Requires space for both results; otherwise no card or random state is consumed.' },
   'Cards of Chess: Cassia the God of Chess': { effect: 'Raises all ten check-category levels and the independent Capture Bonus level by one.', timing: 'Use in prep or shop.', target: 'All defined category levels plus Capture Bonus.', risk: 'Does not change hidden-category offer policy or count as a Chessvolution use.' },
-  'Cards of Chess: Sacrifice!': { effect: 'Historical mapping: applies the Purple Head to one eligible non-king piece instance.', timing: 'Unavailable until the Purple Head capture effect is implemented.', target: 'One owned non-king piece without a Head.', risk: 'Kept only for legacy held-save compatibility; not newly offered or usable because its capture-time random Chaturanga effect is unresolved.' },
+  'Cards of Chess: Sacrifice!': { effect: 'Applies the Purple Head to one eligible non-king piece; on that piece’s actual capture by Black, creates one random eligible Chaturanga card.', timing: 'Use in prep or shop; reward is committed with the actual Black capture event.', target: 'One owned non-king piece with an empty Head slot.', risk: 'Existing Chaturanga pool only; full consumable capacity skips the reward without advancing its random stream.' },
+  'Cards of Chess: Talent': { effect: 'Applies the Blue Head to one eligible non-king piece; each surviving live White Blue Head creates one random eligible visible Chessvolution card on a genuine encounter win.', timing: 'Use in prep or shop; rewards are committed before cashout and appear in the next shop.', target: 'One owned non-king piece with an empty Head slot.', risk: 'No draw, skip, or loss reward; held-consumable capacity is respected and full capacity skips the random draw.' },
   'Cards of Chess: Deja Vu': { effect: 'Applies the Red Head to one eligible non-king piece instance.', timing: 'Choose a target in the shop.', target: 'One owned non-king piece without a Head.', risk: 'Source-named Cards of Chess effect; adds the implemented Red Head scoring effect.' },
   'Cards of Chess: Greed': { effect: 'Permanently destroys three randomly selected eligible non-king pieces and pays $25 total.', timing: 'Use during prep or shop.', target: 'Three active owned non-king pieces.', risk: 'Irreversible. Source loop payout was corrected by owner to one $25 payment total.' },
   'Cards of Chess: Sacrifice Pair': { effect: 'Permanently destroys two distinct reserve non-king pieces and pays $10.', timing: 'In shop, after explicit confirmation.', target: 'Exactly two distinct eligible reserve pieces.', risk: 'Destructive and irreversible; no charge/reward/card consumption unless every target is eligible and confirmed. Provisional payout.' },
@@ -211,7 +212,7 @@ export const PACK_FAMILY_DEFINITIONS: Readonly<Record<PackFamily, { name: string
   strategy: { name: 'Strategy Pack', price: 6, description: 'Choose one Master Card effect to add to inventory.', reveals: [['Strategy: File Scholar', 'Strategy: Capture Focus'], ['Strategy: Rook Tempering', 'Strategy: Knight Drill']] },
   chessvolution: { name: 'Evolution Pack', price: 5, description: 'Choose one source-named category-level study.', reveals: [['Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study'], ['Chessvolution: Courier Chess Study', 'Chessvolution: Shatranj Study'], ['Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study'], ['Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study']] },
   chaturanga: { name: PACK_OFFER.name, price: PACK_OFFER.price, description: 'Offers eligible source-named Chaturanga cards. $4 is the established revival family price; no standalone price is asserted for historical cards.', reveals: [['Chaturanga: The Princess', 'Chaturanga: The Princess']] },
-  'cards-of-chess': { name: 'The Cards of Chess', price: 7, description: 'Offers supported Cards of Chess effects; unsupported Purple Head cards remain unavailable.', reveals: [['Cards of Chess: Deja Vu', 'Cards of Chess: Greed'], ['Cards of Chess: Apocalypse', 'Cards of Chess: Deja Vu']] },
+  'cards-of-chess': { name: 'The Cards of Chess', price: 7, description: 'Offers eligible source-named Cards of Chess effects, including Purple and Blue Head modifiers.', reveals: [['Cards of Chess: Sacrifice!', 'Cards of Chess: Talent'], ['Cards of Chess: Gold', 'Cards of Chess: Deja Vu'], ['Cards of Chess: Apocalypse', 'Cards of Chess: Greed']] },
   'master-cards': { name: 'Master Pack', price: 4, description: 'Reveals uniformly from eligible implemented Master Cards, with replacement. Owned and repeated cards remain possible; inventory checks run when selecting.', reveals: [] },
   'piece-pack': { name: 'Piece Pack', price: 4, description: 'Reveals ordinary Pawn, Knight, Bishop, Rook, or Queen pieces uniformly with replacement. Selected pieces are placed directly on legal vacant setup squares; no reserve or piece price is created.', reveals: [] },
 };
@@ -224,7 +225,7 @@ export function eligiblePackConsumables(family: PackFamily): readonly Consumable
     'Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study',
   ];
   if (family === 'chaturanga') return ['Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Wheat and Chessboard Problem', 'Chaturanga: King Shirham', 'Chaturanga: The Turk', 'Chaturanga: The Copier', 'Chaturanga: Spanish Royal Coffers', 'Chaturanga: Swiss Gold Reserves', 'Chaturanga: Sissa the Inventor', 'Chaturanga: Time'];
-  return ['Cards of Chess: Cassia the God of Chess', 'Cards of Chess: Gold', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse'];
+  return ['Cards of Chess: Cassia the God of Chess', 'Cards of Chess: Gold', 'Cards of Chess: Sacrifice!', 'Cards of Chess: Talent', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse'];
 }
 export const PIECE_PACK_TYPES: readonly PackPieceType[] = ['p', 'n', 'b', 'r', 'q'];
 export function eligiblePiecePackTypes(): readonly PackPieceType[] { return PIECE_PACK_TYPES; }
@@ -317,7 +318,8 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
   'Chaturanga: Knight Drill': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
   'Chaturanga: Tempered Training': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
   'Chaturanga: Laminated Polish': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
-  'Cards of Chess: Sacrifice!': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:140', null, 'unknown', null, 'unknown', 'unknown'),
+  'Cards of Chess: Sacrifice!': catalogStatus('source-supported', 'eligible', 'Consumables.cs:64,77–78; Modifiers.cs:124–133', 'Purple Head creates a random eligible Chaturanga card on actual Black capture, subject to capacity.', 'unknown', null, 'unknown', 'source'),
+  'Cards of Chess: Talent': catalogStatus('source-supported', 'eligible', 'Consumables.cs:66,79–80; Modifiers.cs:138–143', 'Blue Head creates one random visible Chessvolution card per surviving live White head on genuine win.', 'unknown', null, 'unknown', 'source'),
   'Cards of Chess: Sacrifice Pair': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:173', null, 'unknown', null, 'unknown', 'unknown'),
   'Cards of Chess: Sacrifice Trio': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:173', null, 'unknown', null, 'unknown', 'unknown'),
   'Recruitment: Tempered Rook': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
@@ -766,9 +768,10 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
   return { ...next, message: score ? `Check scored ${score.total}. Stockfish is replying.` : suppressed ? `${definition.name} suppressed this check; no points scored. Stockfish is replying.` : 'No check scored. Stockfish is replying.' };
 }
 
-export function recordEngineOutcome(run: AnteRun, outcome: EngineOutcome, eventId: string): AnteRun {
+export function recordEngineOutcome(run: AnteRun, outcome: EngineOutcome, eventId: string, capturedWhitePieceId?: string): AnteRun {
   if (run.phase !== 'playing' || run.turn !== 'engine' || !eventId || run.processedEventIds.includes(eventId)) return run;
-  const next = withEvent({ ...run, turn: outcome === 'live' ? 'player' : 'done' }, eventId);
+  const captureRewardRun = capturedWhitePieceId ? grantPurpleHeadCapture(run, capturedWhitePieceId) : run;
+  const next = withEvent({ ...captureRewardRun, turn: outcome === 'live' ? 'player' : 'done' }, eventId);
   if (outcome === 'checkmate') return { ...next, phase: 'lost', message: 'Stockfish checkmated you. Run lost; restart to try again.' };
   if (outcome === 'draw') return resolveDraw(next, eventId);
   if (next.score >= next.goal) return clearMatch(next, `Goal reached: ${next.score} / ${next.goal}. Match cleared!`);
@@ -837,6 +840,34 @@ export function recordBlackNonPawnCapture(run: AnteRun, encounterPieceId: string
   }
   return next;
 }
+function grantPurpleHeadCapture(run: AnteRun, pieceId: string): AnteRun {
+  const piece = run.army.pieces[pieceId];
+  if (!piece || piece.type === 'k' || piece.status !== 'captured' || piece.headId !== 'purple' || run.consumables.length >= 2) return run;
+  const pool = eligiblePackConsumables('chaturanga');
+  if (!pool.length || pool.some((card) => catalogStatusFor(card).status !== 'eligible')) return run;
+  const draw = consumeSeed(run.seed, run.randomCounters, 'head-capture');
+  const card = pool[Math.min(pool.length - 1, Math.floor(draw.value * pool.length))];
+  return { ...run, ...addHeldConsumable(run, card), randomCounters: draw.counters };
+}
+function grantBlueHeadRewards(run: AnteRun): { run: AnteRun; cards: readonly Consumable[] } {
+  const headIds = [...new Set(Object.values(run.boardIds))]
+    .map((id) => run.army.pieces[id])
+    .filter((piece) => piece?.status === 'deployed' && piece.headId === 'blue')
+    .map((piece) => piece.id)
+    .sort((a, b) => a.localeCompare(b));
+  const pool = eligiblePackConsumables('chessvolution');
+  if (!pool.length || pool.some((card) => catalogStatusFor(card).status !== 'eligible')) return { run, cards: [] };
+  let next = run;
+  const cards: Consumable[] = [];
+  for (const _pieceId of headIds) {
+    if (next.consumables.length >= 2) continue;
+    const draw = consumeSeed(next.seed, next.randomCounters, 'head-win');
+    const card = pool[Math.min(pool.length - 1, Math.floor(draw.value * pool.length))];
+    next = { ...next, ...addHeldConsumable(next, card), randomCounters: draw.counters };
+    cards.push(card);
+  }
+  return { run: next, cards };
+}
 function recordEvolutionUse(run: AnteRun): AnteRun {
   return updateOwnedCardProgress(run, 'evolutionary-scholar', (progress) => {
     const uses = progress?.kind === 'evolutionary-scholar' ? progress.chessvolutionUses : 0;
@@ -852,11 +883,14 @@ function recordOpeningBookGrowth(run: AnteRun, whiteMoveNumber: number): AnteRun
   });
 }
 function clearMatch(run: AnteRun, message: string): AnteRun {
-  const cashOutBreakdown = calculateCashOut(run);
-  const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
-  return { ...withPackAliases(run, packs.slots, null), phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, cashOutBreakdown, cashOut: cashOutBreakdown.total, cashOutCollected: false, purchasedThisShop: [], offers: [], rerolls: 0,
+  const headRewards = grantBlueHeadRewards(run);
+  const rewardedRun = headRewards.run;
+  const cashOutBreakdown = calculateCashOut(rewardedRun);
+  const packs = freshPackSlots(rewardedRun.seed, rewardedRun.encounterIndex, rewardedRun.randomCounters);
+  const rewardNote = headRewards.cards.length ? ` Blue Head added ${headRewards.cards.join(' and ')} before cashout.` : '';
+  return { ...withPackAliases(rewardedRun, packs.slots, null), phase: 'cashout', turn: 'done', randomCounters: packs.randomCounters, cashOutBreakdown, cashOut: cashOutBreakdown.total, cashOutCollected: false, purchasedThisShop: [], offers: [], rerolls: 0,
     boss: run.encounterIndex % 3 === 2 && run.boss ? { ...run.boss, awarded: cashOutBreakdown.bossBonus > 0 } : run.boss,
-    message: `${message} Cash-out is ready; continue to collect $${cashOutBreakdown.total}.` };
+    message: `${message}${rewardNote} Cash-out is ready; continue to collect $${cashOutBreakdown.total}.` };
 }
 export function continueCashOut(run: AnteRun): AnteRun {
   if (run.phase !== 'cashout' || !run.cashOutBreakdown) return run;
@@ -1136,7 +1170,15 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     const army = { ...run.army, pieces: { ...run.army.pieces, [pieceId!]: { ...piece, editionId: 'ancient' as const } } };
     return finish({ ...run, army, message: `The Wheat and Chessboard Problem applied the Ancient edition to ${piece.id}.` });
   }
-  if (consumable === 'Cards of Chess: Sacrifice!') return run; // Preserve old held copies until Purple Head's source effect is implemented.
+  if (consumable === 'Cards of Chess: Sacrifice!' || consumable === 'Cards of Chess: Talent') {
+    const pieceId = typeof targetPieceId === 'string' ? targetPieceId : undefined;
+    const piece = pieceId ? run.army.pieces[pieceId] : undefined;
+    if (!piece || piece.type === 'k' || ['destroyed', 'sold'].includes(piece.status) || piece.headId) return run;
+    const headId = consumable === 'Cards of Chess: Sacrifice!' ? 'purple' as const : 'blue' as const;
+    const army = { ...run.army, pieces: { ...run.army.pieces, [pieceId!]: { ...piece, headId } } };
+    const effect = headId === 'purple' ? 'creates one random eligible Chaturanga card if Black captures it' : 'creates one random visible Chessvolution card for that surviving live piece on a genuine win';
+    return finish({ ...run, army, message: `${consumable} applied the ${headId === 'purple' ? 'Purple' : 'Blue'} Head to ${piece.id}; it ${effect}.` });
+  }
   if (consumable === 'Cards of Chess: Deja Vu') {
     const pieceId = typeof targetPieceId === 'string' ? targetPieceId : undefined;
     const piece = pieceId ? run.army.pieces[pieceId] : undefined;

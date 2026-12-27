@@ -6,15 +6,16 @@ import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createIni
 import { BOSS_REGISTRY, bossCheckAllowance, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
 import { isMasterCardId } from './scoreEngine';
 
-export const SAVE_VERSION = 25;
-export const SAVE_KEY = 'checkmate.ante-run.v25';
+export const SAVE_VERSION = 26;
+export const SAVE_KEY = 'checkmate.ante-run.v26';
+export const TWENTY_FIFTH_SAVE_KEY = 'checkmate.ante-run.v25';
 export const TWENTY_FOURTH_SAVE_KEY = 'checkmate.ante-run.v24';
 export const TWENTY_THIRD_SAVE_KEY = 'checkmate.ante-run.v23';
 export const TWENTY_SECOND_SAVE_KEY = 'checkmate.ante-run.v22';
 export const TWENTY_FIRST_SAVE_KEY = 'checkmate.ante-run.v21';
 export const TWENTIETH_SAVE_KEY = 'checkmate.ante-run.v20';
 export const NINETEENTH_SAVE_KEY = 'checkmate.ante-run.v19';
-export const SAVE_FALLBACK_KEYS = [TWENTY_FOURTH_SAVE_KEY, TWENTY_THIRD_SAVE_KEY, TWENTY_SECOND_SAVE_KEY, TWENTY_FIRST_SAVE_KEY, TWENTIETH_SAVE_KEY, NINETEENTH_SAVE_KEY, 'checkmate.ante-run.v18', 'checkmate.ante-run.v17', 'checkmate.ante-run.v16', 'checkmate.ante-run.v15', 'checkmate.ante-run.v14', 'checkmate.ante-run.v13', 'checkmate.ante-run.v12', 'checkmate.ante-run.v11', 'checkmate.ante-run.v10', 'checkmate.ante-run.v9', 'checkmate.ante-run.v8', 'checkmate.ante-run.v7', 'checkmate.ante-run.v6', 'checkmate.ante-run.v5', 'checkmate.ante-run.v4', 'checkmate.ante-run.v3', 'checkmate.ante-run.v2', 'checkmate.ante-run.v1'] as const;
+export const SAVE_FALLBACK_KEYS = [TWENTY_FIFTH_SAVE_KEY, TWENTY_FOURTH_SAVE_KEY, TWENTY_THIRD_SAVE_KEY, TWENTY_SECOND_SAVE_KEY, TWENTY_FIRST_SAVE_KEY, TWENTIETH_SAVE_KEY, NINETEENTH_SAVE_KEY, 'checkmate.ante-run.v18', 'checkmate.ante-run.v17', 'checkmate.ante-run.v16', 'checkmate.ante-run.v15', 'checkmate.ante-run.v14', 'checkmate.ante-run.v13', 'checkmate.ante-run.v12', 'checkmate.ante-run.v11', 'checkmate.ante-run.v10', 'checkmate.ante-run.v9', 'checkmate.ante-run.v8', 'checkmate.ante-run.v7', 'checkmate.ante-run.v6', 'checkmate.ante-run.v5', 'checkmate.ante-run.v4', 'checkmate.ante-run.v3', 'checkmate.ante-run.v2', 'checkmate.ante-run.v1'] as const;
 export const EIGHTEENTH_SAVE_KEY = 'checkmate.ante-run.v18';
 export const SEVENTEENTH_SAVE_KEY = 'checkmate.ante-run.v17';
 export const SIXTEENTH_SAVE_KEY = 'checkmate.ante-run.v16';
@@ -466,6 +467,7 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 11) { value = migrateVersionEleven(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 12) { value = migrateVersionTwelve(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 13) { value = migrateVersionThirteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 25) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 24) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 23) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 22) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }

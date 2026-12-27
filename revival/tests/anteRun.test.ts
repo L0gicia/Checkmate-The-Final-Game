@@ -251,15 +251,23 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(shopAfterSmall(20).offers).toHaveLength(2);
   });
 
-  it('keeps source mapping documented but excludes the unresolved Purple effect from offers and use', () => {
+  it('offers the source-mapped Purple and Blue Head cards and applies them only to valid empty Head slots', () => {
     expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: The Princess')).toBe(true);
     expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Apocalypse');
-    expect(eligiblePackConsumables('cards-of-chess')).not.toContain('Cards of Chess: Sacrifice!');
+    expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Sacrifice!');
+    expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Talent');
     expect(eligiblePackConsumables('cards-of-chess')).toContain('Cards of Chess: Deja Vu');
     const base = { ...createAnteRun('source-card'), phase: 'shop' as const, consumables: ['Cards of Chess: Sacrifice!'] as Consumable[] };
     const purple = useConsumable(base, 0, 'white:n:b1');
-    expect(purple.army.pieces['white:n:b1'].headId).toBeUndefined();
-    expect(purple.consumables).toEqual(['Cards of Chess: Sacrifice!']);
+    expect(purple.army.pieces['white:n:b1'].headId).toBe('purple');
+    expect(purple.consumables).toEqual([]);
+    const blue = useConsumable({ ...base, consumables: ['Cards of Chess: Talent'] }, 0, 'white:n:b1');
+    expect(blue.army.pieces['white:n:b1'].headId).toBe('blue');
+    const occupied = useConsumable({ ...base, army: { ...base.army, pieces: { ...base.army.pieces, 'white:n:b1': { ...base.army.pieces['white:n:b1'], headId: 'gold' } } } }, 0, 'white:n:b1');
+    expect(occupied.army.pieces['white:n:b1'].headId).toBe('gold');
+    expect(occupied.consumables).toEqual(['Cards of Chess: Sacrifice!']);
+    const king = useConsumable(base, 0, 'white:k:e1');
+    expect(king.consumables).toEqual(['Cards of Chess: Sacrifice!']);
     const deja = { ...base, consumables: ['Cards of Chess: Deja Vu'] as Consumable[] };
     const red = useConsumable(deja, 0, 'white:n:b1');
     expect(red.army.pieces['white:n:b1'].headId).toBe('red');
@@ -709,5 +717,58 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(draw.cashOutBreakdown).toMatchObject({ goldEditionBonus: 0, goldHeadBonus: 0, total: 0 });
     const loss = recordEngineOutcome({ ...ready, score: 0 }, 'checkmate', 'gold-cashout:loss');
     expect(loss).toMatchObject({ phase: 'lost', cashOutBreakdown: null });
+  });
+
+  it('awards Purple Head only on an actual Black capture and respects consumable capacity', () => {
+    const base = createAnteRun('purple-head-capture');
+    const rook = base.army.pieces['white:r:h1'];
+    const captured = { ...base, turn: 'engine' as const, army: { ...base.army, pieces: { ...base.army.pieces, [rook.id]: { ...rook, status: 'captured' as const, headId: 'purple' as const } } } };
+    const pool = eligiblePackConsumables('chaturanga');
+    const expected = pool[Math.floor(seededValue(base.seed, 'head-capture', 0) * pool.length)];
+    const oneSlot = { ...captured, consumables: ['Chaturanga: The Princess' as Consumable], heldConsumableIds: ['old:held'], nextHeldConsumableSerial: 9 };
+    const rewarded = recordEngineOutcome(oneSlot, 'live', 'purple-head:captured', rook.id);
+    expect(rewarded.consumables).toEqual(['Chaturanga: The Princess', expected]);
+    expect(rewarded.heldConsumableIds).toEqual(['old:held', `${base.seed}:held:9`]);
+    expect(rewarded.randomCounters['head-capture']).toBe(1);
+    expect(recordEngineOutcome({ ...rewarded, turn: 'engine' }, 'live', 'purple-head:captured', rook.id).consumables).toEqual(rewarded.consumables);
+
+    const full = { ...captured, consumables: ['Chaturanga: The Princess' as Consumable, 'Chaturanga: Pollution' as Consumable], heldConsumableIds: ['held:1', 'held:2'] };
+    const noSpace = recordEngineOutcome(full, 'live', 'purple-head:full', rook.id);
+    expect(noSpace.consumables).toEqual(full.consumables);
+    expect(noSpace.randomCounters['head-capture']).toBeUndefined();
+    const ordinaryMove = recordEngineOutcome({ ...base, turn: 'engine' }, 'live', 'purple-head:no-capture');
+    expect(ordinaryMove.consumables).toEqual([]);
+  });
+
+  it('awards one Blue Head card per surviving live White head in stable order on genuine wins only', () => {
+    const base = createAnteRun('blue-head-win');
+    const rook = base.army.pieces['white:r:a1'];
+    const knight = base.army.pieces['white:n:b1'];
+    const army = { ...base.army, pieces: { ...base.army.pieces,
+      [rook.id]: { ...rook, headId: 'blue' as const }, [knight.id]: { ...knight, headId: 'blue' as const },
+    } };
+    const run = { ...base, turn: 'engine' as const, score: base.goal, army };
+    const pool = eligiblePackConsumables('chessvolution');
+    const expected = [0, 1].map((counter) => pool[Math.floor(seededValue(base.seed, 'head-win', counter) * pool.length)]);
+    const won = recordEngineOutcome(run, 'live', 'blue-head:win');
+    expect(won.phase).toBe('cashout');
+    expect(won.consumables).toEqual(expected);
+    expect(won.heldConsumableIds).toEqual([`${base.seed}:held:0`, `${base.seed}:held:1`]);
+    expect(won.randomCounters['head-win']).toBe(2);
+    expect(continueCashOut(won).consumables).toEqual(expected);
+
+    const oneSlot = recordEngineOutcome({ ...run, consumables: ['Chaturanga: The Princess' as Consumable], heldConsumableIds: ['existing'] }, 'live', 'blue-head:one-slot');
+    expect(oneSlot.consumables).toHaveLength(2);
+    expect(oneSlot.randomCounters['head-win']).toBe(1);
+    const full = recordEngineOutcome({ ...run, consumables: ['Chaturanga: The Princess' as Consumable, 'Chaturanga: Pollution' as Consumable], heldConsumableIds: ['existing:1', 'existing:2'] }, 'live', 'blue-head:full');
+    expect(full.consumables).toHaveLength(2);
+    expect(full.randomCounters['head-win']).toBeUndefined();
+    const draw = recordEngineOutcome({ ...run, score: 0 }, 'draw', 'blue-head:draw');
+    expect(draw.consumables).toEqual([]);
+    expect(draw.randomCounters['head-win']).toBeUndefined();
+    const loss = recordEngineOutcome({ ...run, score: 0 }, 'checkmate', 'blue-head:loss');
+    expect(loss.consumables).toEqual([]);
+    expect(loss.randomCounters['head-win']).toBeUndefined();
+    expect(skipBlind({ ...run, phase: 'prep', turn: 'done' })).toMatchObject({ consumables: [] });
   });
 });

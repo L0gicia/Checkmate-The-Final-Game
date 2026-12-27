@@ -19,6 +19,22 @@ describe('single solo player move transaction', () => {
     expect(game.history()).toEqual(['e4']);
   });
 
+  it('applies Metal exactly once on a committed legal check after the Red Head activation', () => {
+    const fen = '4k3/8/8/8/8/8/3R4/4K3 w - - 0 1';
+    const game = createGame(fen);
+    const base = createAnteRun('metal-committed-move');
+    const rookId = 'white:r:a1';
+    const kingId = 'white:k:e1';
+    const source = { ...base, boardIds: { d2: rookId, e1: kingId, e8: 'black:0:back:e8' },
+      army: { ...base.army, pieces: { ...base.army.pieces, [rookId]: { ...base.army.pieces[rookId], editionId: 'metal' as never, headId: 'red' as const } } } };
+    const result = commitSoloPlayerMove(source, game, 'd2', 'e2', undefined, 'metal:committed-check');
+    expect(result?.score?.category).toBe('Direct Check');
+    const metal = result?.score?.operations.filter((operation) => operation.phase === 'in-hand' && operation.targetId === rookId) ?? [];
+    expect(metal).toHaveLength(1);
+    expect(metal[0].afterMultiplier / metal[0].beforeMultiplier).toBe(2);
+    expect(result?.score?.operations.some((operation) => operation.sourceId.includes('red-retrigger'))).toBe(true);
+  });
+
   it('scores a direct checking move and a capture check exactly once', () => {
     const direct = createGame('4k3/8/8/8/8/8/8/R6K w - - 0 1');
     const directRun = { ...createAnteRun(), boardIds: { a1: 'white:r:a1', h1: 'white:k:h1' } };

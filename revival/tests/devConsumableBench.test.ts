@@ -10,7 +10,7 @@ function held(item: Consumable): AnteRun {
 function targetFor(item: Consumable): string | readonly string[] | undefined {
   if (item === 'Cards of Chess: Apocalypse') return ['white:r:a1', 'a3', 'b3'];
   if (item === 'Recruitment: Tempered Rook') return 'a3';
-  if (['Chaturanga: Tempered Training', 'Chaturanga: Laminated Polish', 'Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Wheat and Chessboard Problem', 'Chaturanga: King Shirham', 'Chaturanga: The Turk', 'Cards of Chess: Deja Vu', 'Cards of Chess: Gold'].includes(item)) return 'white:r:a1';
+  if (['Chaturanga: Tempered Training', 'Chaturanga: Laminated Polish', 'Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Wheat and Chessboard Problem', 'Chaturanga: King Shirham', 'Chaturanga: The Turk', 'Cards of Chess: Deja Vu', 'Cards of Chess: Gold', 'Cards of Chess: Sacrifice!', 'Cards of Chess: Talent'].includes(item)) return 'white:r:a1';
   return undefined;
 }
 
@@ -37,6 +37,8 @@ function expectExactOutcome(item: Consumable, before: AnteRun, after: AnteRun): 
   if (item === 'Chaturanga: King Shirham') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ editionId: 'gold', type: 'r', status: 'deployed' });
   if (item === 'Chaturanga: The Turk') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ editionId: 'metal', type: 'r', status: 'deployed' });
   if (item === 'Cards of Chess: Deja Vu') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ headId: 'red', type: 'r', status: 'deployed' });
+  if (item === 'Cards of Chess: Sacrifice!') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ headId: 'purple', type: 'r', status: 'deployed' });
+  if (item === 'Cards of Chess: Talent') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ headId: 'blue', type: 'r', status: 'deployed' });
   if (item === 'Cards of Chess: Gold') expect(after.army.pieces['white:r:a1'], item).toMatchObject({ headId: 'gold', type: 'r', status: 'deployed' });
   if (item === 'Cards of Chess: Greed') {
     const destroyed = after.army.destroyedIds.filter((id) => !before.army.destroyedIds.includes(id)).sort();
@@ -75,7 +77,7 @@ function expectExactOutcome(item: Consumable, before: AnteRun, after: AnteRun): 
 
 describe('development consumable bench', () => {
   it('covers each currently reducer-backed consumable with a real committed use', () => {
-    expect(BENCH_IMPLEMENTED.length).toBe(17);
+    expect(BENCH_IMPLEMENTED.length).toBe(19);
     for (const [index, item] of BENCH_IMPLEMENTED.entries()) {
       const before = held(item);
       const target = targetFor(item);
@@ -91,7 +93,7 @@ describe('development consumable bench', () => {
 
   it('lists legacy or unresolved inventory distinctly from working cards', () => {
     expect(BENCH_UNAVAILABLE.map(({ item }) => item)).toEqual(expect.arrayContaining([
-      'Chaturanga: Capture Study', 'Cards of Chess: Sacrifice!', 'Cards of Chess: Sacrifice Pair',
+      'Chaturanga: Capture Study', 'Cards of Chess: Sacrifice Pair',
       'Cards of Chess: Sacrifice Trio', 'Recruitment: Reserve Knight',
     ]));
   });

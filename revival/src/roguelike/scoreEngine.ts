@@ -5,7 +5,7 @@ import { seededValue } from './seeded';
 
 export type PieceEditionId = 'tempered' | 'glass' | 'plastic' | 'ancient' | 'magnetic' | 'metal' | 'gold';
 export type PieceAuraId = 'natural' | 'laminated' | 'rainbow';
-export type PieceHeadId = 'purple' | 'red' | 'gold';
+export type PieceHeadId = 'purple' | 'red' | 'blue' | 'gold';
 export type MasterCardRarity = 'common' | 'uncommon' | 'rare' | 'legendary' | 'unresolved';
 export type MasterCardPiece = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
 export type MasterCardProgress =
@@ -181,7 +181,7 @@ export const PIECE_AURAS = {
   laminated: { label: 'Laminated', multiplierBonus: 10 },
   rainbow: { label: 'Rainbow', multiplier: 1.5 },
 } as const;
-export const PIECE_HEADS = { purple: { label: 'Purple Head', onCapture: true }, red: { label: 'Red Head', repeat: true }, gold: { label: 'Gold Head', winCashBonus: 3 } } as const;
+export const PIECE_HEADS = { purple: { label: 'Purple Head', onCapture: true, randomFamily: 'chaturanga' }, red: { label: 'Red Head', repeat: true }, blue: { label: 'Blue Head', onWin: true, randomFamily: 'chessvolution' }, gold: { label: 'Gold Head', winCashBonus: 3 } } as const;
 
 /** Source/owner checked Master Card authority. Pack output stays disabled until a typed Master Pack is approved. */
 export const MASTER_CARD_REGISTRY = Object.freeze({

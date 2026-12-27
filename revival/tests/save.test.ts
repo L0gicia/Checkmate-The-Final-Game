@@ -610,6 +610,56 @@ describe('versioned local run persistence', () => {
     expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: SAVE_VERSION, run: { cashOutBreakdown: { goldEditionBonus: 0, goldHeadBonus: 0 } } } });
   });
 
+  it('records Purple Head from a legal Black capture once and persists the reward transaction', () => {
+    const game = createGame();
+    const initial = createAnteRun('purple-head-legal-capture');
+    const pawnId = 'white:p:e2';
+    let run: AnteRun = { ...initial, army: { ...initial.army, pieces: { ...initial.army.pieces, [pawnId]: { ...initial.army.pieces[pawnId], headId: 'purple' } } } };
+    const firstWhite = commitSoloPlayerMove(run, game, 'e2', 'e4', undefined, 'purple:white-e4')!;
+    run = firstWhite.run;
+    const blackMove = (from: string, to: string, eventId: string) => {
+      const move = game.move(from as Square, to as Square)!;
+      const capturedId = move.flags.includes('c') || move.flags.includes('e') ? run.boardIds[move.flags.includes('e') ? `${move.to[0]}${move.from[1]}` : move.to] : undefined;
+      const identified = applyRunMoveIdentity({ ...run, turn: 'engine' }, { from: move.from, to: move.to, color: 'b', flags: move.flags });
+      expect(identified).not.toBeNull();
+      run = recordEngineOutcome(identified!, 'live', eventId, capturedId as string | undefined);
+    };
+    blackMove('d7', 'd5', 'purple:black-d5');
+    expect(run.consumables).toEqual([]); // A legal noncapture does not trigger Purple Head.
+    const whiteCapture = commitSoloPlayerMove(run, game, 'e4', 'd5', undefined, 'purple:white-exd5')!;
+    run = whiteCapture.run;
+    expect(run.consumables).toEqual([]); // White capturing a Black piece does not trigger it.
+    blackMove('d8', 'd5', 'purple:black-qxd5');
+    const pool = eligiblePackConsumables('chaturanga');
+    const expected = pool[Math.floor(seededValue(run.seed, 'head-capture', 0) * pool.length)];
+    expect(run.consumables).toEqual([expected]);
+    expect(run.heldConsumableIds).toEqual([`${run.seed}:held:0`]);
+    expect(run.randomCounters['head-capture']).toBe(1);
+    const restored = roundTrip(run, game);
+    expect(restored.run.consumables).toEqual([expected]);
+    expect(restored.run.randomCounters['head-capture']).toBe(1);
+    const duplicate = recordEngineOutcome({ ...restored.run, turn: 'engine' }, 'live', 'purple:black-qxd5', pawnId);
+    expect(duplicate.consumables).toEqual([expected]);
+    expect(duplicate.randomCounters['head-capture']).toBe(1);
+  });
+
+  it('persists Blue Head win rewards and the dedicated RNG counter across reload', () => {
+    const base = createAnteRun('blue-head-save');
+    const piece = base.army.pieces['white:r:a1'];
+    const won = recordEngineOutcome({ ...base, turn: 'engine', score: base.goal,
+      army: { ...base.army, pieces: { ...base.army.pieces, [piece.id]: { ...piece, headId: 'blue' as const } } },
+    }, 'live', 'blue-head-save:win');
+    const saved = readSave(serializeSave(createSave(won, createGame(won.encounterStartFen))));
+    expect(saved.kind).toBe('valid');
+    if (saved.kind !== 'valid') return;
+    expect(saved.value.run.consumables).toEqual(won.consumables);
+    expect(saved.value.run.heldConsumableIds).toEqual(won.heldConsumableIds);
+    expect(saved.value.run.randomCounters['head-win']).toBe(1);
+    const replay = recordEngineOutcome({ ...saved.value.run, turn: 'engine' }, 'live', 'blue-head-save:win');
+    expect(replay.consumables).toEqual(won.consumables);
+    expect(replay.randomCounters['head-win']).toBe(1);
+  });
+
   it('migrates schema 13 check-gap history only from matching actual PGN moves', () => {
     const game = createGame();
     let run = createAnteRun('schema-thirteen-gap-history');

@@ -118,6 +118,10 @@ describe('development-only full-game test controls', () => {
     expect(goldEdition.run.army.pieces['white:r:a1'].editionId).toBe('gold');
     const goldHead = applyDevTestCommand(base, 'apply "Cards of Chess: Gold" white:r:a1');
     expect(goldHead.run.army.pieces['white:r:a1'].headId).toBe('gold');
+    const purpleHead = applyDevTestCommand(base, 'apply "Cards of Chess: Sacrifice!" white:n:b1');
+    expect(purpleHead.run.army.pieces['white:n:b1'].headId).toBe('purple');
+    const blueHead = applyDevTestCommand(base, 'apply "Cards of Chess: Talent" white:n:b1');
+    expect(blueHead.run.army.pieces['white:n:b1'].headId).toBe('blue');
     const magnetic = applyDevTestCommand(base, 'modifier magnetic white:r:a1');
     expect(magnetic.run.army.pieces['white:r:a1'].editionId).toBe('magnetic');
     expect(magnetic.output).toContain('no acquisition or charge');

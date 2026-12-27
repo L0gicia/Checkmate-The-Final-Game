@@ -62,7 +62,7 @@ export function devTestHelp(): string {
     'give mc <exact-id> | give consumable "<exact-id>"',
     'spawn <deployed non-king piece-id> <vacant a1-h3 square> (synthetic clone, prep only, no charge)',
     'modifier magnetic|rainbow <deployed non-king piece-id> (synthetic dev-only modifier fixture, prep/shop only)',
-    'apply "Chaturanga: The Princess"|"Chaturanga: The Wheat and Chessboard Problem"|"Chaturanga: King Shirham"|"Chaturanga: The Turk"|"Cards of Chess: Deja Vu"|"Cards of Chess: Gold" <exact deployed non-king piece-id> (synthetic no-charge use)',
+    'apply "Chaturanga: The Princess"|"Chaturanga: The Wheat and Chessboard Problem"|"Chaturanga: King Shirham"|"Chaturanga: The Turk"|"Cards of Chess: Deja Vu"|"Cards of Chess: Gold"|"Cards of Chess: Sacrifice!"|"Cards of Chess: Talent" <exact deployed non-king piece-id> (synthetic no-charge use)',
     `Approved Master Card IDs: ${masters.join(', ') || 'none'}`,
     `Approved consumable IDs: ${consumables.map((id) => `"${id}"`).join(', ') || 'none'}`,
     'Commands change only this in-memory dev run. No normal player save is read or written.',
@@ -119,8 +119,8 @@ export function applyDevTestCommand(run: AnteRun, input: string): DevCommandResu
     return { run: { ...run, army: { ...run.army, pieces: { ...run.army.pieces, [piece.id]: updated } }, message: `Development-only ${command.modifier} modifier set on ${piece.id}.` }, resetBoard: false, output: `Dev-only ${command.modifier} modifier applied to ${piece.id}; no acquisition or charge occurred.` };
   }
   if (command.kind === 'apply') {
-    const supported = command.consumable === 'Chaturanga: The Princess' || command.consumable === 'Chaturanga: The Wheat and Chessboard Problem' || command.consumable === 'Chaturanga: King Shirham' || command.consumable === 'Chaturanga: The Turk' || command.consumable === 'Cards of Chess: Deja Vu' || command.consumable === 'Cards of Chess: Gold';
-    if (!supported || catalogStatusFor(command.consumable).status !== 'eligible') return rejected(run, 'only source-eligible Glass, Ancient, Gold, Metal, and Red Head effects can be applied by this command.');
+    const supported = command.consumable === 'Chaturanga: The Princess' || command.consumable === 'Chaturanga: The Wheat and Chessboard Problem' || command.consumable === 'Chaturanga: King Shirham' || command.consumable === 'Chaturanga: The Turk' || command.consumable === 'Cards of Chess: Deja Vu' || command.consumable === 'Cards of Chess: Gold' || command.consumable === 'Cards of Chess: Sacrifice!' || command.consumable === 'Cards of Chess: Talent';
+    if (!supported || catalogStatusFor(command.consumable).status !== 'eligible') return rejected(run, 'only source-eligible Glass, Ancient, Gold, Metal, Red, Purple, and Blue Head effects can be applied by this command.');
     if (run.phase !== 'prep' && run.phase !== 'shop') return rejected(run, 'synthetic modifier application is available only during prep or shop.');
     if (run.consumables.length >= 2) return rejected(run, 'held-consumable capacity is full (2/2).');
     const target = run.army.pieces[command.pieceId];

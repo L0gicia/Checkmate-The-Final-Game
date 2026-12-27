@@ -19,6 +19,8 @@ const time: Consumable = 'Chaturanga: Time';
 const kingShirham: Consumable = 'Chaturanga: King Shirham' as Consumable;
 const turk: Consumable = 'Chaturanga: The Turk' as Consumable;
 const goldHeadCard: Consumable = 'Cards of Chess: Gold' as Consumable;
+const purpleHeadCard: Consumable = 'Cards of Chess: Sacrifice!' as Consumable;
+const blueHeadCard: Consumable = 'Cards of Chess: Talent' as Consumable;
 
 function withHeld(run: AnteRun, cards: readonly Consumable[], serial = 0): AnteRun {
   return { ...run, consumables: [...cards], heldConsumableIds: cards.map((_, index) => `${run.seed}:held:${index}`), nextHeldConsumableSerial: cards.length + serial };
@@ -171,6 +173,25 @@ describe('source-supported historical consumables', () => {
     expect(goldHeadResult.army.pieces[rook.id].headId).toBe('gold');
   });
 
+  it('applies Purple and Blue Heads through eligible Cards of Chess pack targets only', () => {
+    expect(eligiblePackConsumables('cards-of-chess')).toEqual(expect.arrayContaining([purpleHeadCard, blueHeadCard]));
+    expect(catalogStatusFor(purpleHeadCard)).toMatchObject({ status: 'eligible', provenance: 'source-supported' });
+    expect(catalogStatusFor(blueHeadCard)).toMatchObject({ status: 'eligible', provenance: 'source-supported' });
+    expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toEqual(expect.arrayContaining([purpleHeadCard, blueHeadCard]));
+    const start = createAnteRun('heads-pack-only', 'prep');
+    const rookId = 'white:r:h1';
+    for (const [card, headId] of [[purpleHeadCard, 'purple'], [blueHeadCard, 'blue']] as const) {
+      const held = withHeld(start, [card]);
+      const used = useConsumable(held, held.heldConsumableIds[0], rookId, false, `head-use:${headId}`);
+      expect(used.army.pieces[rookId].headId).toBe(headId);
+      expect(used.consumables).toEqual([]);
+    }
+    const kingHeld = withHeld(start, [purpleHeadCard]);
+    expect(useConsumable(kingHeld, kingHeld.heldConsumableIds[0], 'white:k:e1', false, 'head-use:king')).toBe(kingHeld);
+    const occupied = withHeld({ ...start, army: { ...start.army, pieces: { ...start.army.pieces, [rookId]: { ...start.army.pieces[rookId], headId: 'red' } } } }, [blueHeadCard]);
+    expect(useConsumable(occupied, occupied.heldConsumableIds[0], rookId, false, 'head-use:occupied')).toBe(occupied);
+  });
+
   it('applies The Wheat and Chessboard Problem to an eligible owned piece through the normal consumable transaction', () => {
     const wheat: Consumable = 'Chaturanga: The Wheat and Chessboard Problem';
     const start = withHeld(createAnteRun('wheat-ancient-use', 'prep'), [wheat]);
@@ -181,12 +202,12 @@ describe('source-supported historical consumables', () => {
     expect(useConsumable(used, start.heldConsumableIds[0], target.id, false, 'wheat:apply')).toBe(used);
   });
 
-  it('saves last-used history and keeps schema 20 and schema 19 storage keys as fallbacks', () => {
+  it('saves last-used/head RNG history and preserves prior storage keys as fallbacks', () => {
     const used = withHeld({ ...createAnteRun('save-last-used', 'prep'), lastUsedConsumable: 'Chaturanga: The Princess' }, []);
     const fresh = createSave(used, createGame(used.encounterStartFen));
-    expect(SAVE_VERSION).toBe(25);
-    expect(SAVE_KEY).toBe('checkmate.ante-run.v25');
-    expect(SAVE_FALLBACK_KEYS.slice(0, 6)).toEqual(['checkmate.ante-run.v24', 'checkmate.ante-run.v23', 'checkmate.ante-run.v22', 'checkmate.ante-run.v21', 'checkmate.ante-run.v20', 'checkmate.ante-run.v19']);
+    expect(SAVE_VERSION).toBe(26);
+    expect(SAVE_KEY).toBe('checkmate.ante-run.v26');
+    expect(SAVE_FALLBACK_KEYS.slice(0, 7)).toEqual(['checkmate.ante-run.v25', 'checkmate.ante-run.v24', 'checkmate.ante-run.v23', 'checkmate.ante-run.v22', 'checkmate.ante-run.v21', 'checkmate.ante-run.v20', 'checkmate.ante-run.v19']);
     const restored = readSave(serializeSave(fresh));
     expect(restored.kind).toBe('valid');
     if (restored.kind === 'valid') expect(restored.value.run.lastUsedConsumable).toBe('Chaturanga: The Princess');
@@ -199,6 +220,10 @@ describe('source-supported historical consumables', () => {
     const migrated = readSave(JSON.stringify(legacy));
     expect(migrated.kind).toBe('valid');
     if (migrated.kind === 'valid') expect(migrated.value.run.lastUsedConsumable).toBeNull();
+    const oldSchema = JSON.parse(serializeSave(createSave({ ...used, randomCounters: {} }, createGame(used.encounterStartFen)))) as { schema: number; run: Record<string, unknown> };
+    oldSchema.schema = 25;
+    const migratedHeadStreams = readSave(JSON.stringify(oldSchema));
+    expect(migratedHeadStreams).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 26, run: { randomCounters: {} } } });
   });
 
   it('documents exact source effects and labels the Chaturanga family price as its established revival trial', () => {
