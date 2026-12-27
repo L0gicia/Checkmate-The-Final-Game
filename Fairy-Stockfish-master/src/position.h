@@ -204,6 +204,8 @@ public:
   bool flag_move() const;
   bool flag_reached(Color c) const;
   bool check_counting() const;
+  bool check_counting_white_only() const;
+  bool check_counting_for(Color c) const;
   int connect_n() const;
   PieceSet connect_piece_types() const;
   bool connect_horizontal() const;
@@ -1032,6 +1034,16 @@ inline bool Position::flag_reached(Color c) const {
 inline bool Position::check_counting() const {
   assert(var != nullptr);
   return var->checkCounting;
+}
+
+inline bool Position::check_counting_white_only() const {
+  assert(var != nullptr);
+  return var->checkCountingWhiteOnly;
+}
+
+inline bool Position::check_counting_for(Color c) const {
+  assert(var != nullptr);
+  return var->checkCounting && (!var->checkCountingWhiteOnly || c == WHITE);
 }
 
 inline int Position::connect_n() const {

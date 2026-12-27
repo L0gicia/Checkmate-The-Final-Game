@@ -467,13 +467,15 @@ Position& Position::set(const Variant* v, const string& fenStr, bool isChess960,
       {
           st->checksRemaining[WHITE] = CheckCount(std::max(token - '0', 0));
           ss >> token >> token;
-          st->checksRemaining[BLACK] = CheckCount(std::max(token - '0', 0));
+          st->checksRemaining[BLACK] = check_counting_white_only()
+              ? CHECKS_0
+              : CheckCount(std::max(token - '0', 0));
       }
       else
       {
           // If check count is not provided, assume that the next check wins
           st->checksRemaining[WHITE] = CheckCount(1);
-          st->checksRemaining[BLACK] = CheckCount(1);
+          st->checksRemaining[BLACK] = check_counting_white_only() ? CHECKS_0 : CheckCount(1);
           ss.putback(token);
       }
   }
@@ -1582,7 +1584,7 @@ void Position::do_move(Move m, StateInfo& newSt, bool givesCheck) {
   assert(captured == NO_PIECE || color_of(captured) == (type_of(m) != CASTLING ? them : us));
   assert(type_of(captured) != KING);
 
-  if (check_counting() && givesCheck)
+  if (check_counting() && givesCheck && (!check_counting_white_only() || us == WHITE))
       k ^= Zobrist::checks[us][st->checksRemaining[us]] ^ Zobrist::checks[us][--(st->checksRemaining[us])];
 
   if (type_of(m) == CASTLING)
@@ -2439,7 +2441,8 @@ bool Position::see_ge(Move m, Value threshold) const {
   Square from = from_sq(m), to = to_sq(m);
 
   // nCheck
-  if (check_counting() && color_of(moved_piece(m)) == sideToMove && gives_check(m))
+  if (check_counting() && color_of(moved_piece(m)) == sideToMove && gives_check(m)
+      && (!check_counting_white_only() || sideToMove == WHITE))
       return true;
 
   // Atomic explosion SEE
@@ -2799,7 +2802,10 @@ bool Position::is_immediate_game_end(Value& result, int ply) const {
   }
 
   // nCheck
-  if (check_counting() && checks_remaining(~sideToMove) == 0)
+  if (check_counting()
+      && (check_counting_white_only()
+            ? sideToMove == BLACK && checks_remaining(WHITE) == 0
+            : checks_remaining(~sideToMove) == 0))
   {
       result = mated_in(ply);
       return true;

@@ -688,7 +688,7 @@ namespace {
 
     // Analyse the safe enemy's checks which are possible on next move
     safe  = ~pos.pieces(Them);
-    if (!pos.check_counting() || pos.checks_remaining(Them) > 1)
+    if (!pos.check_counting_for(Them) || pos.checks_remaining(Them) > 1)
     safe &= ~attackedBy[Us][ALL_PIECES] | (weak & attackedBy2[Them]);
 
     b1 = attacks_bb<ROOK  >(ksq, pos.pieces() ^ pos.pieces(Us, QUEEN));
@@ -772,7 +772,7 @@ namespace {
         }
     }
 
-    if (pos.check_counting())
+    if (pos.check_counting_for(Them))
         kingDanger += kingDanger * 7 / (3 + pos.checks_remaining(Them));
 
     Square s = file_of(ksq) == FILE_A ? ksq + EAST : file_of(ksq) == pos.max_file() ? ksq + WEST : ksq;
@@ -790,14 +790,14 @@ namespace {
     kingDanger +=        kingAttackersCount[Them] * kingAttackersWeight[Them]
                  +       kingAttackersCountInHand[Them] * kingAttackersWeight[Them]
                  +       kingAttackersCount[Them] * kingAttackersWeightInHand[Them]
-                 + 183 * popcount(kingRing[Us] & (weak | ~pos.board_bb(Us, KING))) * (1 + pos.captures_to_hand() + pos.check_counting())
-                 + 148 * popcount(unsafeChecks) * (1 + pos.check_counting())
+                 + 183 * popcount(kingRing[Us] & (weak | ~pos.board_bb(Us, KING))) * (1 + pos.captures_to_hand() + pos.check_counting_for(Them))
+                 + 148 * popcount(unsafeChecks) * (1 + pos.check_counting_for(Them))
                  +  98 * popcount(pos.blockers_for_king(Us))
-                 +  69 * kingAttacksCount[Them] * (2 + 8 * pos.check_counting() + pos.captures_to_hand()) / 2
+                 +  69 * kingAttacksCount[Them] * (2 + 8 * pos.check_counting_for(Them) + pos.captures_to_hand()) / 2
                  +   3 * kingFlankAttack * kingFlankAttack / 8
                  +       mg_value(mobility[Them] - mobility[Us]) * int(!pos.captures_to_hand())
                  - 873 * !(pos.major_pieces(Them) || pos.captures_to_hand())
-                       * 2 / (2 + 2 * pos.check_counting() + 2 * pos.two_boards() + 2 * pos.makpong()
+                       * 2 / (2 + 2 * pos.check_counting_for(Them) + 2 * pos.two_boards() + 2 * pos.makpong()
                                 + (pos.king_type() != KING) * (pos.diagonal_lines() ? 1 : 2))
                  - 100 * bool(attackedBy[Us][KNIGHT] & attackedBy[Us][KING])
                  -   6 * mg_value(score) / 8
@@ -813,9 +813,9 @@ namespace {
         score -= PawnlessFlank;
 
     // Penalty if king flank is under attack, potentially moving toward the king
-    score -= FlankAttacks * kingFlankAttack * (1 + 5 * pos.captures_to_hand() + pos.check_counting());
+    score -= FlankAttacks * kingFlankAttack * (1 + 5 * pos.captures_to_hand() + pos.check_counting_for(Them));
 
-    if (pos.check_counting())
+    if (pos.check_counting_for(Them))
         score += make_score(0, mg_value(score) * 2 / (2 + pos.checks_remaining(Them)));
 
     if (pos.king_type() == WAZIR)
@@ -1228,7 +1228,7 @@ namespace {
     }
 
     // nCheck
-    if (pos.check_counting())
+    if (pos.check_counting_for(Us))
     {
         int remainingChecks = pos.checks_remaining(Us);
         assert(remainingChecks > 0);
@@ -1628,8 +1628,14 @@ Value Eval::evaluate(const Position& pos) {
          if (pos.check_counting())
          {
              Color us = pos.side_to_move();
-             nnue +=  6 * scale / (5 * pos.checks_remaining( us))
-                    - 6 * scale / (5 * pos.checks_remaining(~us));
+             if (pos.check_counting_white_only())
+             {
+                 int whiteCheckTerm = 6 * scale / (5 * std::max<int>(pos.checks_remaining(WHITE), 1));
+                 nnue += us == WHITE ? whiteCheckTerm : -whiteCheckTerm;
+             }
+             else
+                 nnue +=  6 * scale / (5 * pos.checks_remaining( us))
+                        - 6 * scale / (5 * pos.checks_remaining(~us));
          }
 
          return nnue;

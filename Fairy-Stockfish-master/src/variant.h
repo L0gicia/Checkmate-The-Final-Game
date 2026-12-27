@@ -149,6 +149,8 @@ struct Variant {
   bool flagMove = false;
   bool flagPieceSafe = false;
   bool checkCounting = false;
+  // Count checking moves by White only; Black checks use orthodox rules.
+  bool checkCountingWhiteOnly = false;
   int connectN = 0;
   PieceSet connectPieceTypes = ~NO_PIECE_SET;
   bool connectHorizontal = true;

@@ -28,7 +28,7 @@ Observed at the current artifact:
 
 The last row is the disqualifying behavior. The existing built-in variant is not a safe substitute, even with a different initial FEN counter.
 
-## Native source seam and implementation plan
+## Native source implementation
 
 The exact pinned source archive is Fairy-Stockfish commit `b2e693ef1e111233ce3fb40685921708b3276ed`.
 
@@ -37,6 +37,14 @@ The exact pinned source archive is Fairy-Stockfish commit `b2e693ef1e111233ce3fb
 - `src/evaluate.cpp:691, 776, 818–819, 1231–1233, 1628–1632` consumes both side counters in king-safety and check-count evaluation. A one-sided rule must not leave Black's score pretending that Black can win by checks, or feed a false finite count into these terms.
 - The app transport's command allowlist in `revival/src/engine/iframeUciTransport.ts` and `revival/public/engine-host.html` rejects `setoption name UCI_Variant`; its current FEN command grammar also excludes extended `+` counters and UCI move suffixes. The browser game and save replay are orthodox chess.js positions.
 
-A native implementation should add an explicit one-sided check-count variant property and register a separate UCI variant. Keep the existing `3check` untouched. For the new property, count only White checking moves, end the game only when Black is to move after White has exhausted the saved White counter, and never end on a Black checking move. Define and round-trip an explicit FEN counter representation; don't encode asymmetry as a large artificial Black allowance. Update evaluator terms for the uncounted Black side. Keep orthodox checkmate, stalemate, repetition, and 50-move adjudication unchanged and preserve the existing variant behavior.
+The separate `whitecheck` source variant now adds `checkCountingWhiteOnly` without altering built-in `3check`. It counts only White checks, terminates after White's nth check when Black is to move, and leaves Black's checking moves outside the win counter. Its explicit FEN uses `n+0`; a supplied Black counter is canonicalized to zero rather than retained as an artificial allowance. The check-count evaluator uses only White's live counter, and Black-side king-safety features do not pretend Black checks can win by count. Black can still checkmate White through ordinary chess rules.
 
-Before any app activation, source-level tests should exercise the same legal FEN sequences for `n=1`, `n=2`, and `n=4`; verify White's nth check wins, Black can give repeated checks without decrementing a win counter, and ordinary Black checkmate, stalemate, repetition, and 50-move outcomes remain orthodox. Then the native build must be pinned/provenanced and the app bridge, chess.js legality, move replay, and save migration must round-trip the one-sided counter. This probe is a feasibility checkpoint, not completion of that larger engine integration.
+Run the reproducible native build and UCI contract tests from `revival/`:
+
+```sh
+node scripts/test-asymmetric-check-native.mjs
+```
+
+This builds the exact pinned source tree with the existing native Makefile/toolchain and loads the source `variants.ini` through Fairy-Stockfish's `FAIRY_STOCKFISH_VARIANT_PATH`. Tests cover White `n=1`, first and final `n=2`, first `n=4`, repeated legal Black checks, FEN canonicalization, both ordinary checkmate directions, stalemate, orthodox chess, and unchanged symmetric built-in `3check`. The browser JS/WASM package and app bridge remain untouched. The native build uses the pinned source's `nnue=no` / no-embedded-NNUE configuration; no external network or training was used. The NNUE-specific evaluator branch compiles but is not runtime exercised without an NNUE file.
+
+Before app activation, the browser bridge, chess.js legality, shared move replay, and save migration still need an explicit variant/counter path and their own integration acceptance. This milestone is source/native only.
