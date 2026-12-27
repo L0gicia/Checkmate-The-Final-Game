@@ -124,6 +124,8 @@ describe('Field Guide registry parity', () => {
     }
     expect(entries.find((entry) => entry.id === 'skip-tag-bounty')?.risk).toContain('no historical odds are claimed');
     expect(entries.filter((entry) => entry.section === 'Skip Tags')).toHaveLength(12);
-    expect(entries.find((entry) => entry.id === 'skip-tag-chaturanga-pack')?.status).toBe('planned');
+    expect(entries.find((entry) => entry.id === 'skip-tag-chaturanga-pack')).toMatchObject({ status: 'live', risk: expect.stringContaining('schema 29–33 offers are preserved unchanged') });
+    expect(entries.find((entry) => entry.id === 'skip-tag-evolution-pack')?.status).toBe('live');
+    expect(entries.find((entry) => entry.id === 'skip-tag-ancient-knowledge')?.status).toBe('live');
   });
 });

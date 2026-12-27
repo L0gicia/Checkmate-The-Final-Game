@@ -66,7 +66,10 @@ const devSkipRoyalFavorPreview = import.meta.env.DEV && startupSearch.has('dev-p
 const devSkipFreshMarketPreview = import.meta.env.DEV && startupSearch.has('dev-preview-fresh-market');
 const devSkipMasterclassPreview = import.meta.env.DEV && startupSearch.has('dev-preview-masterclass');
 const devSkipReinforcementsPreview = import.meta.env.DEV && startupSearch.has('dev-preview-reinforcements');
-const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview || devSkipMasterclassPreview || devSkipReinforcementsPreview);
+const devSkipChaturangaPreview = import.meta.env.DEV && startupSearch.has('dev-preview-chaturanga-pack');
+const devSkipEvolutionPreview = import.meta.env.DEV && startupSearch.has('dev-preview-evolution-pack');
+const devSkipAncientKnowledgePreview = import.meta.env.DEV && startupSearch.has('dev-preview-ancient-knowledge');
+const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview || devSkipMasterclassPreview || devSkipReinforcementsPreview || devSkipChaturangaPreview || devSkipEvolutionPreview || devSkipAncientKnowledgePreview);
 const devSkipOpponentPreview = import.meta.env.DEV && startupSearch.has('dev-preview-change-opponent');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
 const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
@@ -1274,10 +1277,10 @@ try {
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && devSkipTagPreview) {
-    const seed = devSkipOpponentPreview ? 'dev-skip-v4-change-opponent-6' : devSkipRoyalFavorPreview ? 'dev-skip-v4-royal-favor-7' : devSkipFreshMarketPreview ? 'dev-skip-v4-fresh-market-3' : devSkipMasterclassPreview ? 'dev-skip-v4-masterclass-3' : devSkipReinforcementsPreview ? 'dev-skip-v4-reinforcements-0' : 'dev-skip-v4-check-scholar-6';
+    const seed = devSkipOpponentPreview ? 'dev-skip-v5-change-opponent-10' : devSkipRoyalFavorPreview ? 'dev-skip-v5-royal-favor-74' : devSkipFreshMarketPreview ? 'dev-skip-v5-fresh-market-6' : devSkipMasterclassPreview ? 'dev-skip-v5-masterclass-25' : devSkipReinforcementsPreview ? 'dev-skip-v5-reinforcements-10' : devSkipChaturangaPreview ? 'dev-skip-v5-chaturanga-pack-8' : devSkipEvolutionPreview ? 'dev-skip-v5-evolution-pack-4' : devSkipAncientKnowledgePreview ? 'dev-skip-v5-ancient-knowledge-0' : 'dev-skip-v5-check-scholar-5';
     run = { ...createAnteRun(seed, 'prep'), message: 'Development-only Skip Tag preview. Offers are deterministic and no player save is read or written.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
-    const route = devSkipOpponentPreview ? 'dev-preview-change-opponent' : devSkipRoyalFavorPreview ? 'dev-preview-royal-favor' : devSkipFreshMarketPreview ? 'dev-preview-fresh-market' : devSkipMasterclassPreview ? 'dev-preview-masterclass' : devSkipReinforcementsPreview ? 'dev-preview-reinforcements' : 'dev-preview-skip-tags';
+    const route = devSkipOpponentPreview ? 'dev-preview-change-opponent' : devSkipRoyalFavorPreview ? 'dev-preview-royal-favor' : devSkipFreshMarketPreview ? 'dev-preview-fresh-market' : devSkipMasterclassPreview ? 'dev-preview-masterclass' : devSkipReinforcementsPreview ? 'dev-preview-reinforcements' : devSkipChaturangaPreview ? 'dev-preview-chaturanga-pack' : devSkipEvolutionPreview ? 'dev-preview-evolution-pack' : devSkipAncientKnowledgePreview ? 'dev-preview-ancient-knowledge' : 'dev-preview-skip-tags';
     history.replaceState(null, '', `${location.pathname}?${route}`);
   } else if (import.meta.env.DEV && (search.has('dev-preview-viva-la-revolution-boss') || search.has('dev-preview-royal-coup-boss') || search.has('dev-preview-botez-gambit-boss') || search.has('dev-preview-the-clock-boss'))) {
     devBossFixture = true;
