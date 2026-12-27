@@ -64,7 +64,7 @@ function masterCardShopOffer(cardId: MasterCardId): ShopOffer {
 }
 const MASTER_CARD_SHOP_OFFERS: readonly ShopOffer[] = MASTER_CARD_IDS.map(masterCardShopOffer);
 
-export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; pawnBrokerBonus: number; bossBonus: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
+export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; pawnBrokerBonus: number; dividendBonus: number; bossBonus: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
 export interface AnteRun {
   ante: number;
   seed: string;
@@ -537,7 +537,21 @@ export function beginEncounter(run: AnteRun): AnteRun {
   if (run.phase !== 'prep') return run;
   const position = buildEncounterPosition(run.army, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex));
   if ('reason' in position) return { ...run, message: position.reason };
-  return { ...run, encounterStartFen: position.fen, boardIds: position.boardIds, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, phase: 'playing', turn: 'player', message: `${run.match} begins. Score checks within ${run.moveAllowance} White moves.` };
+  let started: AnteRun = { ...run, encounterStartFen: position.fen, boardIds: position.boardIds, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, phase: 'playing', turn: 'player', message: `${run.match} begins. Score checks within ${run.moveAllowance} White moves.` };
+  if (run.encounterIndex % 3 === 2) {
+    const daggerIndex = started.masterCards.findIndex((card) => card.cardId === 'dagger-of-greater-good' && card.id !== started.boss?.disabledMasterCardId);
+    const neighbor = daggerIndex >= 0 ? started.masterCards[daggerIndex + 1] : undefined;
+    if (neighbor) {
+      const prior = started.masterCards[daggerIndex].progress;
+      const sacrificedCardIds = prior?.kind === 'dagger-of-greater-good' ? [...prior.sacrificedCardIds] : [];
+      if (!sacrificedCardIds.includes(neighbor.id)) {
+        const value = prior?.kind === 'dagger-of-greater-good' ? prior.sacrificedSellValue : 0;
+        const masterCards = started.masterCards.filter((card) => card.id !== neighbor.id).map((card) => card.id === started.masterCards[daggerIndex].id ? { ...card, progress: { kind: 'dagger-of-greater-good' as const, sacrificedCardIds: [...sacrificedCardIds, neighbor.id], sacrificedSellValue: value + MASTER_CARD_REGISTRY[neighbor.cardId].sellPrice } } : card);
+        started = { ...started, masterCards };
+      }
+    }
+  }
+  return started;
 }
 
 export function applyRunMoveIdentity(run: AnteRun, move: MoveIdentityInput): AnteRun | null {
@@ -581,7 +595,7 @@ export function sellRunPiece(run: AnteRun, id: string): AnteRun {
 export function destroyRunPiece(run: AnteRun, id: string): AnteRun {
   if (run.phase !== 'prep') return run;
   const result = destroyReservePiece(run.army, id);
-  return 'error' in result ? run : { ...run, army: result.army, message: `${id} permanently destroyed. This cannot be recovered.` };
+  return 'error' in result ? run : { ...recordPermanentWhitePieceDestructions({ ...run, army: result.army }, [id]), message: `${id} permanently destroyed. This cannot be recovered.` };
 }
 export function cloneRunPiece(run: AnteRun, id: string): AnteRun {
   void id;
@@ -601,7 +615,7 @@ function resolveDraw(run: AnteRun, eventId: string): AnteRun {
   const packs = freshPackSlots(run.seed, run.encounterIndex, run.randomCounters);
   const packed = withPackAliases(run, packs.slots, null);
   const drawResult = { ...packed, randomCounters: packs.randomCounters, phase: 'cashout' as const, turn: 'done' as const, cashOut: 0,
-    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, bossBonus: 0, prePayoutBankroll: run.cash, captureCashEarned: run.captureCashEarned, total: 0 }, cashOutCollected: false,
+    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, prePayoutBankroll: run.cash, captureCashEarned: run.captureCashEarned, total: 0 }, cashOutCollected: false,
     offers: [], rerolls: 0, purchasedThisShop: [] };
   const next = run.processedEventIds.includes(eventId) ? drawResult : withEvent(drawResult, eventId);
   return { ...next, message: 'Draw. Capture cash is retained; no match-end reward is paid.' };
@@ -682,8 +696,9 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
   const interest = Math.min(INTEREST_CAP, Math.floor(prePayoutBankroll / INTEREST_CASH_STEP));
   const cashoutVoucherBonus = 0; // Legacy prototype flags are retained, but their unsupported effect is not applied.
   const pawnBrokerBonus = hasActiveMasterCard(run, 'pawn-broker') ? 2 : 0;
+  const dividendBonus = prePayoutBankroll >= 25 && hasActiveMasterCard(run, 'dividend') ? 2 : 0;
   const bossBonus = run.encounterIndex % 3 === 2 && bossById(run.boss?.id)?.sourceGrounded ? bossReward(run.boss) : 0;
-  return { base, unusedMoves, interest, cashoutVoucherBonus, pawnBrokerBonus, bossBonus, prePayoutBankroll, captureCashEarned: run.captureCashEarned, total: base + unusedMoves + interest + cashoutVoucherBonus + pawnBrokerBonus + bossBonus };
+  return { base, unusedMoves, interest, cashoutVoucherBonus, pawnBrokerBonus, dividendBonus, bossBonus, prePayoutBankroll, captureCashEarned: run.captureCashEarned, total: base + unusedMoves + interest + cashoutVoucherBonus + pawnBrokerBonus + dividendBonus + bossBonus };
 }
 function hasActiveMasterCard(run: AnteRun, cardId: MasterCardId): boolean {
   const card = run.masterCards.find((instance) => instance.cardId === cardId);
@@ -699,6 +714,27 @@ function updateOwnedCardProgress(run: AnteRun, cardId: MasterCardId, update: (pr
     return { ...card, progress };
   });
   return changed ? { ...run, masterCards } : run;
+}
+export function recordPermanentWhitePieceDestructions(run: AnteRun, pieceIds: readonly string[]): AnteRun {
+  if (!pieceIds.length) return run;
+  let next = run;
+  for (const card of run.masterCards) {
+    if (card.cardId !== 'shattered-crown' || card.id === run.boss?.disabledMasterCardId) continue;
+    const previous = card.progress?.kind === 'shattered-crown' ? card.progress.destroyedWhitePieceIds : [];
+    const ids = [...new Set([...previous, ...pieceIds.filter((id) => id && run.army.pieces[id]?.type !== 'k')])];
+    if (ids.length !== previous.length) next = { ...next, masterCards: next.masterCards.map((item) => item.id === card.id ? { ...item, progress: { kind: 'shattered-crown', destroyedWhitePieceIds: ids } } : item) };
+  }
+  return next;
+}
+export function recordBlackNonPawnCapture(run: AnteRun, encounterPieceId: string): AnteRun {
+  if (!encounterPieceId) return run;
+  let next = run;
+  for (const card of run.masterCards) {
+    if (card.cardId !== 'bounty-hunter-tally' || card.id === run.boss?.disabledMasterCardId) continue;
+    const previous = card.progress?.kind === 'bounty-hunter-tally' ? card.progress.capturedBlackPieceIds : [];
+    if (!previous.includes(encounterPieceId)) next = { ...next, masterCards: next.masterCards.map((item) => item.id === card.id ? { ...item, progress: { kind: 'bounty-hunter-tally', capturedBlackPieceIds: [...previous, encounterPieceId].slice(-25) } } : item) };
+  }
+  return next;
 }
 function recordEvolutionUse(run: AnteRun): AnteRun {
   return updateOwnedCardProgress(run, 'evolutionary-scholar', (progress) => {
@@ -871,7 +907,8 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     const position = buildEncounterPosition(army, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex));
     if ('reason' in position || !validateArmy(army).valid) return run;
     const prepared = { ...run, army, cash: run.cash + 25, randomCounters, encounterStartFen: position.fen, boardIds: position.boardIds };
-    return finish({ ...prepared, message: `Greed destroyed three non-kings (${chosen.map((piece) => piece.id).join(', ')}) and paid $25 total.` });
+    const withGrowth = recordPermanentWhitePieceDestructions(prepared, chosen.map((piece) => piece.id));
+    return finish({ ...withGrowth, message: `Greed destroyed three non-kings (${chosen.map((piece) => piece.id).join(', ')}) and paid $25 total.` });
   }
   if (consumable === 'Cards of Chess: Sacrifice Pair') {
     return { ...run, message: 'Sacrifice Pair is unavailable because reserve pieces are not part of the approved army rules. The card was kept.' };

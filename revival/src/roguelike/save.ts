@@ -6,8 +6,9 @@ import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createIni
 import { BOSS_REGISTRY, bossCheckAllowance, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, initialBossState, type BossTactic } from './bosses';
 import { isMasterCardId } from './scoreEngine';
 
-export const SAVE_VERSION = 15;
-export const SAVE_KEY = 'checkmate.ante-run.v15';
+export const SAVE_VERSION = 16;
+export const SAVE_KEY = 'checkmate.ante-run.v16';
+export const FIFTEENTH_SAVE_KEY = 'checkmate.ante-run.v15';
 export const FOURTEENTH_SAVE_KEY = 'checkmate.ante-run.v14';
 export const THIRTEENTH_SAVE_KEY = 'checkmate.ante-run.v13';
 export const TWELFTH_SAVE_KEY = 'checkmate.ante-run.v12';
@@ -37,6 +38,9 @@ function validMasterCardProgress(card: AnteRun['masterCards'][number]): boolean 
   if (card.cardId === 'checkmate-collector') return progress.kind === 'checkmate-collector' && Number.isSafeInteger(progress.winningMates) && progress.winningMates >= 0 && progress.winningMates <= 7;
   if (card.cardId === 'opening-book') return progress.kind === 'opening-book' && Number.isSafeInteger(progress.growth) && progress.growth >= 0 && progress.growth <= 16 && (progress.lastEncounterIndex === null || (Number.isSafeInteger(progress.lastEncounterIndex) && progress.lastEncounterIndex >= 0 && progress.lastEncounterIndex < 24));
   if (card.cardId === 'shopkeepers-favor') return progress.kind === 'shopkeepers-favor' && Number.isSafeInteger(progress.rerollCashSpent) && progress.rerollCashSpent >= 0;
+  if (card.cardId === 'shattered-crown') return progress.kind === 'shattered-crown' && Array.isArray(progress.destroyedWhitePieceIds) && progress.destroyedWhitePieceIds.length <= 128 && progress.destroyedWhitePieceIds.every((id) => typeof id === 'string' && !!id) && new Set(progress.destroyedWhitePieceIds).size === progress.destroyedWhitePieceIds.length;
+  if (card.cardId === 'bounty-hunter-tally') return progress.kind === 'bounty-hunter-tally' && Array.isArray(progress.capturedBlackPieceIds) && progress.capturedBlackPieceIds.length <= 25 && progress.capturedBlackPieceIds.every((id) => typeof id === 'string' && !!id) && new Set(progress.capturedBlackPieceIds).size === progress.capturedBlackPieceIds.length;
+  if (card.cardId === 'dagger-of-greater-good') return progress.kind === 'dagger-of-greater-good' && Array.isArray(progress.sacrificedCardIds) && progress.sacrificedCardIds.every((id) => typeof id === 'string' && !!id) && new Set(progress.sacrificedCardIds).size === progress.sacrificedCardIds.length && Number.isSafeInteger(progress.sacrificedSellValue) && progress.sacrificedSellValue >= 0;
   return false;
 }
 function previousQuotaForEncounter(index: number): number {
@@ -188,6 +192,7 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
   if (run.phase === 'cashout' && run.cashOutBreakdown && run.cashOutBreakdown.bossBonus === undefined) run.cashOutBreakdown.bossBonus = 0;
   if (run.phase === 'cashout' && run.cashOutBreakdown && run.cashOutBreakdown.captureCashEarned === undefined) run.cashOutBreakdown.captureCashEarned = null;
   if (run.phase === 'cashout' && run.cashOutBreakdown && run.cashOutBreakdown.pawnBrokerBonus === undefined) run.cashOutBreakdown.pawnBrokerBonus = 0;
+  if (run.phase === 'cashout' && run.cashOutBreakdown && run.cashOutBreakdown.dividendBonus === undefined) run.cashOutBreakdown.dividendBonus = 0;
   if (!Number.isInteger(run.bossOrdinal) || run.bossOrdinal < 0) run.bossOrdinal = 0;
   if (!['won', 'lost'].includes(run.phase)) run.bossOrdinal = Math.max(run.bossOrdinal, Math.floor(run.encounterIndex / 3) + 1);
   if (!run.boss || typeof run.boss !== 'object') run.boss = !['won', 'lost'].includes(run.phase) ? initialBossState(bossForOrdinal(run.seed, Math.floor(run.encounterIndex / 3)).id) : null;
@@ -225,6 +230,10 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
 function migrateVersionFourteen(value: Record<string, unknown>): SavedRun {
   if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
   return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn, pgnStartFen: inferPgnStartFen(value.pgn) };
+}
+function migrateVersionFifteen(value: Record<string, unknown>): SavedRun {
+  if (!value.run || typeof value.run !== 'object' || typeof value.pgn !== 'string') throw new Error('The prior run payload is incomplete.');
+  return { schema: SAVE_VERSION, savedAt: Number.isFinite(value.savedAt) ? Number(value.savedAt) : Date.now(), run: migrateRunData(value.run as Record<string, unknown>, value.pgn), pgn: value.pgn, pgnStartFen: typeof value.pgnStartFen === 'string' ? value.pgnStartFen : inferPgnStartFen(value.pgn) };
 }
 
 function migrateVersionTwo(value: Record<string, unknown>): SavedRun {
@@ -367,6 +376,7 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 11) { value = migrateVersionEleven(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 12) { value = migrateVersionTwelve(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 13) { value = migrateVersionThirteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 15) { value = migrateVersionFifteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 14) { value = migrateVersionFourteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     if (typeof value.pgnStartFen !== 'string' && typeof value.pgn === 'string') value.pgnStartFen = inferPgnStartFen(value.pgn);
     if (value.schema !== SAVE_VERSION) return { kind: 'invalid', reason: `Save version ${String(value.schema)} is unsupported; the saved copy was preserved.` };
@@ -417,7 +427,7 @@ export function readSave(raw: string | null): SaveRead {
       } else if (run.activePackId !== null || openSlots.length !== 0 || run.packOffers.length !== 0) return { kind: 'invalid', reason: 'Saved pack is open in the wrong phase; the saved copy was preserved.' };
     } else if (['cashout', 'shop', 'pack', 'won'].includes(run.phase)) return { kind: 'invalid', reason: 'Saved protected pack slots are missing; the saved copy was preserved.' };
     if (run.phase === 'shop' && (run.offers.length !== 2 || new Set(run.offers.map((offer) => offer.id)).size !== 2 || run.purchasedThisShop.some((id) => !run.offers.some((offer) => offer.id === id)))) return { kind: 'invalid', reason: 'Saved shop offers or purchase identities are incomplete; the saved copy was preserved.' };
-    if (run.phase === 'cashout' && (!run.cashOutBreakdown || !Number.isFinite(run.cashOutBreakdown.total) || run.cashOutBreakdown.total !== run.cashOut || run.cashOutBreakdown.base < 0 || run.cashOutBreakdown.unusedMoves < 0 || run.cashOutBreakdown.interest < 0 || ![0, 3].includes(run.cashOutBreakdown.cashoutVoucherBonus) || ![0, 2].includes(run.cashOutBreakdown.pawnBrokerBonus) || ![0, 2].includes(run.cashOutBreakdown.bossBonus) || run.cashOutBreakdown.total !== run.cashOutBreakdown.base + run.cashOutBreakdown.unusedMoves + run.cashOutBreakdown.interest + run.cashOutBreakdown.cashoutVoucherBonus + run.cashOutBreakdown.pawnBrokerBonus + run.cashOutBreakdown.bossBonus)) return { kind: 'invalid', reason: 'Saved payout transaction is incomplete; the saved copy was preserved.' };
+    if (run.phase === 'cashout' && (!run.cashOutBreakdown || !Number.isFinite(run.cashOutBreakdown.total) || run.cashOutBreakdown.total !== run.cashOut || run.cashOutBreakdown.base < 0 || run.cashOutBreakdown.unusedMoves < 0 || run.cashOutBreakdown.interest < 0 || ![0, 3].includes(run.cashOutBreakdown.cashoutVoucherBonus) || ![0, 2].includes(run.cashOutBreakdown.pawnBrokerBonus) || ![0, 2].includes(run.cashOutBreakdown.dividendBonus) || ![0, 2].includes(run.cashOutBreakdown.bossBonus) || run.cashOutBreakdown.total !== run.cashOutBreakdown.base + run.cashOutBreakdown.unusedMoves + run.cashOutBreakdown.interest + run.cashOutBreakdown.cashoutVoucherBonus + run.cashOutBreakdown.pawnBrokerBonus + run.cashOutBreakdown.dividendBonus + run.cashOutBreakdown.bossBonus)) return { kind: 'invalid', reason: 'Saved payout transaction is incomplete; the saved copy was preserved.' };
     return { kind: 'valid', value: value as SavedRun, ...(migrated ? { migrated: true } : {}) };
   } catch { return { kind: 'invalid', reason: 'Save could not be parsed as a legal game; the saved copy was preserved.' }; }
 }

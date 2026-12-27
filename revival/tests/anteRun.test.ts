@@ -253,7 +253,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
   });
 
   it('Greed destroys exactly three seeded active non-kings and pays the approved $25 once', () => {
-    const base = { ...createAnteRun('owner-greed', 'prep'), phase: 'shop' as const, cash: 4, consumables: ['Cards of Chess: Greed'] as Consumable[] };
+    const base = { ...createAnteRun('owner-greed', 'prep'), phase: 'shop' as const, cash: 4, consumables: ['Cards of Chess: Greed'] as Consumable[], masterCards: [{ id: 'crown:owned', cardId: 'shattered-crown' as never }] };
     const greed = useConsumable(base, 0, undefined, false, 'greed:ante1:use1');
     const destroyed = greed.army.destroyedIds.filter((id) => base.army.pieces[id]?.status !== 'destroyed');
     expect(destroyed).toHaveLength(3);
@@ -261,6 +261,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(greed.cash).toBe(29);
     expect(greed.consumables).toEqual([]);
     expect(greed.randomCounters.effects).toBe(3);
+    expect(greed.masterCards[0].progress).toMatchObject({ kind: 'shattered-crown', destroyedWhitePieceIds: destroyed });
     expect(useConsumable(greed, 0, undefined, false, 'greed:ante1:use1')).toBe(greed);
     const tooFew = { ...base, army: { ...base.army, lineup: { a1: 'white:k:e1' }, pieces: { 'white:k:e1': base.army.pieces['white:k:e1'] } } };
     expect(useConsumable(tooFew, 0, undefined, false, 'greed:too-few')).toBe(tooFew);
@@ -626,5 +627,24 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(engineReply(quotaMove, 'draw').phase).toBe('cashout');
     expect(recordPlayerMove(run, null, 'checkmate', 'player:mate').phase).toBe('lost');
     expect(recordPlayerMove(run, null, 'draw', 'player:draw').phase).toBe('cashout');
+  });
+
+  it('applies Dividend only to a qualifying genuine win and performs the Dagger Boss-select sacrifice once', () => {
+    const card = (id: string, cardId: string) => ({ id, cardId: cardId as never });
+    const base = { ...beginEncounter(createAnteRun('dividend-25', 'prep')), cash: 25, masterCards: [card('dividend:1', 'dividend')] };
+    const win = recordEngineOutcome({ ...base, turn: 'engine', score: base.goal }, 'live', 'dividend:win');
+    expect(win.cashOutBreakdown).toMatchObject({ prePayoutBankroll: 25, dividendBonus: 2 });
+    const below = recordEngineOutcome({ ...base, cash: 24, turn: 'engine', score: base.goal, processedEventIds: [] }, 'live', 'dividend:below');
+    expect(below.cashOutBreakdown?.dividendBonus).toBe(0);
+    const draw = recordEngineOutcome({ ...base, turn: 'engine' }, 'draw', 'dividend:draw');
+    expect(draw.cashOutBreakdown?.dividendBonus).toBe(0);
+
+    const boss = { ...createAnteRun('dagger-boss', 'prep'), encounterIndex: 2, match: 'Boss' as const,
+      masterCards: [card('dagger:1', 'dagger-of-greater-good'), card('pawn:1', 'true-pawn')] };
+    const selected = beginEncounter(boss);
+    expect(selected.masterCards.map((item) => item.cardId)).toEqual(['dagger-of-greater-good']);
+    expect(selected.masterCards[0].progress).toMatchObject({ kind: 'dagger-of-greater-good', sacrificedCardIds: ['pawn:1'], sacrificedSellValue: 2 });
+    expect(beginEncounter(selected)).toBe(selected);
+    expect(selected.cash).toBe(boss.cash);
   });
 });

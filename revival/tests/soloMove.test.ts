@@ -65,6 +65,16 @@ describe('single solo player move transaction', () => {
     expect(noRebate?.run).toMatchObject({ cash: 5, captureCashEarned: 5, captureRebateEarned: 0 });
   });
 
+  it('records one encounter-scoped bounty for an actual Black non-Pawn capture', () => {
+    const game = createGame('4k3/8/8/8/8/8/8/R1n4K w - - 0 1');
+    const source = { ...createAnteRun('bounty-capture'), boardIds: { a1: 'white:r:a1', c1: 'black:0:back:c1', h1: 'white:k:h1', e8: 'black:0:back:e8' },
+      masterCards: [{ id: 'bounty:owned', cardId: 'bounty-hunter-tally' as never }] };
+    const result = commitSoloPlayerMove(source, game, 'a1', 'c1', undefined, 'bounty:white-takes-knight');
+    expect(result?.move.captured).toBe('n');
+    expect(result?.run.masterCards[0].progress).toEqual({ kind: 'bounty-hunter-tally', capturedBlackPieceIds: ['0:black:0:back:c1'] });
+    expect(result?.score).toBeNull();
+  });
+
   it('applies checkmate and draw precedence through the same one-move transaction', () => {
     const mate = createGame('7k/7p/5KQ1/8/8/8/8/8 w - - 0 1');
     const source = createAnteRun();

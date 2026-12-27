@@ -12,7 +12,7 @@ import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFIN
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { encounterSelectionCards } from './roguelike/encounterSelection';
-import { readSave, createSave, serializeSave, restoreGame, SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY } from './roguelike/save';
+import { readSave, createSave, serializeSave, restoreGame, SAVE_KEY, FIFTEENTH_SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY } from './roguelike/save';
 import { buildEncounterPosition, currentPurchaseValue, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
 import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
@@ -65,7 +65,7 @@ const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGame
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
   const currentRaw = localStorage.getItem(SAVE_KEY);
-  const stored = readSave(currentRaw ?? localStorage.getItem(FOURTEENTH_SAVE_KEY) ?? localStorage.getItem(THIRTEENTH_SAVE_KEY) ?? localStorage.getItem(TWELFTH_SAVE_KEY) ?? localStorage.getItem(ELEVENTH_SAVE_KEY) ?? localStorage.getItem(TENTH_SAVE_KEY) ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(SEVENTH_SAVE_KEY) ?? localStorage.getItem(EIGHTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
+  const stored = readSave(currentRaw ?? localStorage.getItem(FIFTEENTH_SAVE_KEY) ?? localStorage.getItem(FOURTEENTH_SAVE_KEY) ?? localStorage.getItem(THIRTEENTH_SAVE_KEY) ?? localStorage.getItem(TWELFTH_SAVE_KEY) ?? localStorage.getItem(ELEVENTH_SAVE_KEY) ?? localStorage.getItem(TENTH_SAVE_KEY) ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(SEVENTH_SAVE_KEY) ?? localStorage.getItem(EIGHTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
   if (stored.kind === 'valid') { run = stored.value.run; soloGame = restoreGame(stored.value); game = soloGame; if (import.meta.env.DEV && run.seed === 'qa-inquisition-terminal-8') { devLivePlayFixture = true; devInquisitionTerminalFixture = true; } if (import.meta.env.DEV && run.seed === 'qa-gate3-recruit') devRecruitFixture = true; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
@@ -560,7 +560,7 @@ function renderMasterCards() {
     const disabledForBoss = run.boss?.id === 'the-cheater' && run.boss.disabledMasterCardId === item.owned.id;
     const title = document.createElement('h3'); title.textContent = `${item.name} · trigger ${item.triggerIndex + 1}${disabledForBoss ? ' · disabled until next check' : ''}`;
     const progress = item.owned.progress;
-    const growth = progress?.kind === 'evolutionary-scholar' ? ` Current factor: ×${(1 + progress.chessvolutionUses * 0.12).toFixed(2)} (${progress.chessvolutionUses} Chessvolution uses).` : progress?.kind === 'checkmate-collector' ? ` Current factor: ×${(1 + progress.winningMates * 0.25).toFixed(2)} (${progress.winningMates} quota-clearing mates).` : progress?.kind === 'opening-book' ? ` Earned +${progress.growth} multiplier; last grew in encounter ${progress.lastEncounterIndex === null ? 'none' : progress.lastEncounterIndex + 1}.` : progress?.kind === 'shopkeepers-favor' ? ` Paid rerolls: $${progress.rerollCashSpent}; earned +${Math.min(20, Math.floor(progress.rerollCashSpent / 5))} multiplier.` : '';
+    const growth = progress?.kind === 'evolutionary-scholar' ? ` Current factor: ×${(1 + progress.chessvolutionUses * 0.12).toFixed(2)} (${progress.chessvolutionUses} Chessvolution uses).` : progress?.kind === 'checkmate-collector' ? ` Current factor: ×${(1 + progress.winningMates * 0.25).toFixed(2)} (${progress.winningMates} quota-clearing mates).` : progress?.kind === 'opening-book' ? ` Earned +${progress.growth} multiplier; last grew in encounter ${progress.lastEncounterIndex === null ? 'none' : progress.lastEncounterIndex + 1}.` : progress?.kind === 'shopkeepers-favor' ? ` Paid rerolls: $${progress.rerollCashSpent}; earned +${Math.min(20, Math.floor(progress.rerollCashSpent / 5))} multiplier.` : progress?.kind === 'shattered-crown' ? ` Permanent White destructions: ${progress.destroyedWhitePieceIds.length}; current factor ×${Math.min(2.8, 1 + progress.destroyedWhitePieceIds.length * 0.15).toFixed(2)}.` : progress?.kind === 'bounty-hunter-tally' ? ` Distinct Black non-Pawn captures: ${progress.capturedBlackPieceIds.length}; earned +${Math.min(125, progress.capturedBlackPieceIds.length * 5)} chips.` : progress?.kind === 'dagger-of-greater-good' ? ` Sacrificed ${progress.sacrificedCardIds.length} right-neighbor card(s), total sell value $${progress.sacrificedSellValue}; +${progress.sacrificedSellValue / 2} multiplier per participating checker.` : '';
     const effect = document.createElement('p'); effect.textContent = `${item.effect}${growth}${disabledForBoss ? ' The Cheater has disabled this card until the next check.' : ''}`;
     const controls = document.createElement('div'); controls.className = 'master-card-order';
     for (const [direction, label] of [[-1, 'Move earlier in trigger order'], [1, 'Move later in trigger order']] as const) {
@@ -739,6 +739,7 @@ function renderRunTransition(screen: HTMLElement) {
       [`Interest on pre-payout held cash ($${total.prePayoutBankroll}; $1 per full $${INTEREST_CASH_STEP}, capped at $${INTEREST_CAP})`, `+$${total.interest}`],
       ...(total.cashoutVoucherBonus ? [['Match Purse · one-use voucher' as string, `+$${total.cashoutVoucherBonus}`] as [string, string]] : []),
       ...(total.pawnBrokerBonus ? [['Purse · encounter win' as string, `+$${total.pawnBrokerBonus}`] as [string, string]] : []),
+      ...(total.dividendBonus ? [['Dividend · qualifying match win' as string, `+$${total.dividendBonus}`] as [string, string]] : []),
       ...(run.boss && !bossById(run.boss.id)?.sourceGrounded && !bossById(run.boss.id)?.ownerApproved ? [[`Boss reward · ${bossById(run.boss.id)?.name ?? 'Boss'}`, total.bossBonus ? `+$${total.bossBonus}` : '+$0 · target not met'] as [string, string]] : []),
       ['Total to collect', `$${total.total}`],
     ];
@@ -1076,7 +1077,7 @@ try {
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-boss')) {
-    const hasStoredRun = [SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, FIFTEENTH_SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossFixture = true;
       const base = createAnteRun('dev-preview-boss', 'prep');
@@ -1123,7 +1124,7 @@ try {
     practiceGame = createGame(mirrored ? 'k7/8/8/8/8/8/8/6RK w - - 0 1' : '7k/8/8/8/8/8/8/KR6 w - - 0 1');
     game = practiceGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-pack-reload')) {
-    const hasStoredRun = [SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, FIFTEENTH_SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devPreviewSeeded = true;
       devPersistentPackFixture = true;
@@ -1135,7 +1136,7 @@ try {
     run = createAnteRun('dev-preview-cashout');
     run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:engine-reply');
   } else if (import.meta.env.DEV && search.has('dev-preview-boss-cashout')) {
-    const hasStoredRun = [SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, FIFTEENTH_SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossCashoutFixture = true;
       const base = createAnteRun('dev-preview-boss-cashout', 'prep');

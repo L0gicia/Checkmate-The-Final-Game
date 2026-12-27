@@ -532,3 +532,10 @@ This owner-reviewed Gemini group uses the established Uncommon $6 purchase / $3 
 | U20 `shopkeepers-favor` / Shopkeeper’s Favor | Starts +0; +1 for each completed $5 cumulatively paid on rerolls while owned, capped at +20. | Stores exact paid reroll cash including remainder; rejected/free rerolls and ordinary purchases do not count. |
 
 Acceptance tests exercise actual consumable, committed score, quota-clearing mate, paid reroll, disabled-instance and copy-scoring paths, plus exact save/reload and schema-14 migration with no fabricated prior growth. Registry, shop purchase, Field Guide, developer console, and provenance are included. Existing market odds, pack policy, and inventory capacity remain unchanged.
+# Owner-reviewed Uncommon growth and cashout checkpoint
+
+This checkpoint adds three owner-reviewed Gemini proposal trials at the existing source-backed Uncommon price of $6/$3: Shattered Crown (+0.15× per distinct White piece permanently destroyed, capped at ×2.8), Bounty Hunter’s Tally (+5 chips per distinct Black non-Pawn captured by White, capped at +125), and Dividend (+$2 on a genuine win when pre-reward cash is at least $25). Captures and sales do not count as White destruction; actual Glass destruction and Greed’s three distinct IDs do. Capture identities are scoped to the encounter and board piece ID. Growth is saved per held instance and affects later checks only. Dividend is a separate cashout receipt line and does not copy.
+
+The Dagger of the Greater Good is source-supported from `MasterCard.cs` and `Score.cs`: at Boss encounter start it removes only the immediate right held card without sale proceeds, then adds half that card’s sell value to each checker activation. Fractional values are retained by the existing fixed-point multiplier scorer. It is not copy-eligible and does nothing when disabled or without a right neighbor.
+
+Save schema 16 persists the new per-instance growth and sacrifice state and migrates schema 15 payout records with a zero Dividend line. These are trial rules and implementation provenance; this entry does not assert final balance.

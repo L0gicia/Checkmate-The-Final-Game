@@ -17,6 +17,16 @@ function roundTrip(run: AnteRun, game = createGame()) {
 }
 
 describe('versioned local run persistence', () => {
+  it('round trips reviewed growth and Dagger sacrifice state on the owning card instances', () => {
+    const run = { ...createAnteRun('uncommon-growth-save', 'prep'), masterCards: [
+      { id: 'crown:owned', cardId: 'shattered-crown' as const, progress: { kind: 'shattered-crown' as const, destroyedWhitePieceIds: ['white:r:a1'] } },
+      { id: 'bounty:owned', cardId: 'bounty-hunter-tally' as const, progress: { kind: 'bounty-hunter-tally' as const, capturedBlackPieceIds: ['0:black:0:back:c6'] } },
+      { id: 'dagger:owned', cardId: 'dagger-of-greater-good' as const, progress: { kind: 'dagger-of-greater-good' as const, sacrificedCardIds: ['neighbor:owned'], sacrificedSellValue: 3 } },
+    ] };
+    const restored = readSave(serializeSave(createSave(run, createGame(run.encounterStartFen))));
+    expect(restored.kind, restored.kind === 'invalid' ? restored.reason : '').toBe('valid');
+    if (restored.kind === 'valid') expect(restored.value.run.masterCards).toEqual(run.masterCards);
+  });
   it('round-trips per-instance growth and migrates schema 14 with zero inferred progress', () => {
     const run = { ...createAnteRun('growth-card-save', 'prep'), masterCards: [
       { id: 'evolutionary-scholar:owned', cardId: 'evolutionary-scholar' as const, progress: { kind: 'evolutionary-scholar' as const, chessvolutionUses: 4 } },

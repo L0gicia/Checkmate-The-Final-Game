@@ -25,6 +25,13 @@ describe('typed attributed scoring engine', () => {
     expect(mate.operations.find((operation) => operation.sourceLabel === 'Checkmate Collector')).toMatchObject({ kind: 'multiply-multiplier', note: expect.stringContaining('×2.75') });
     const favor = calculateCheckScore({ ...base, masterCards: [{ id: 'favor:source', cardId: 'shopkeepers-favor', progress: { kind: 'shopkeepers-favor', rerollCashSpent: 104 } }] });
     expect(favor.operations.find((operation) => operation.sourceLabel === 'Shopkeeper’s Favor')).toMatchObject({ kind: 'add-multiplier', note: expect.stringContaining('+20 multiplier') });
+    const crown = calculateCheckScore({ ...base, masterCards: [{ id: 'crown:source', cardId: 'shattered-crown', progress: { kind: 'shattered-crown', destroyedWhitePieceIds: ['white:r:a1', 'white:n:b1'] } }] });
+    expect(crown.operations.find((operation) => operation.sourceLabel === 'Shattered Crown')).toMatchObject({ kind: 'multiply-multiplier', note: expect.stringContaining('×1.3') });
+    const bounty = calculateCheckScore({ ...base, masterCards: [{ id: 'bounty:source', cardId: 'bounty-hunter-tally', progress: { kind: 'bounty-hunter-tally', capturedBlackPieceIds: ['0:black:n:c6', '0:black:r:d6'] } }] });
+    expect(bounty.operations.find((operation) => operation.sourceLabel === 'Bounty Hunter’s Tally')).toMatchObject({ kind: 'add-chips', afterChips: 15 });
+    const daggerRun = { ...createAnteRun('dagger-score'), boardIds: { a1: 'white:r:a1', h1: 'white:k:h1' }, masterCards: [{ id: 'dagger:owned', cardId: 'dagger-of-greater-good' as const, progress: { kind: 'dagger-of-greater-good' as const, sacrificedCardIds: ['neighbor:owned'], sacrificedSellValue: 3 } }] };
+    const daggerScore = scorePlayerCheckForRun(daggerRun, '4k3/8/8/8/8/8/8/R6K w - - 0 1', { from: 'a1', to: 'e1' });
+    expect(daggerScore?.operations.find((operation) => operation.sourceId === 'dagger:owned')).toMatchObject({ phase: 'master-card', kind: 'add-multiplier', note: expect.stringContaining('half applies to this checker activation') });
   });
 
   it('selects the highest unupgraded category product and keeps secondary tags separate', () => {
