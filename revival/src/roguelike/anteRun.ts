@@ -184,9 +184,9 @@ function skipTagMasterCardShopOffer(run: Pick<AnteRun, 'seed' | 'skipTagReceipts
 function bindEnchantedMasterOffer(run: AnteRun, offers: readonly ShopOffer[]): { offers: ShopOffer[]; receipts: SkipTagReceipt[] } {
   const pending = run.pendingEnchantedMasterOfferIds;
   const clearedReceipts = run.skipTagReceipts.map((receipt) => pending.includes(receipt.offerId) ? { ...receipt, assignedShopOfferId: undefined } : receipt);
-  // Duplicate stacking has no approved rule. Keep every receipt pending and
-  // visible rather than consuming one or replacing another reward.
-  if (pending.length !== 1) return { offers: [...offers], receipts: clearedReceipts };
+  // Process one FIFO receipt per shop generation. Later receipts remain
+  // pending until a new generation after the oldest receipt is claimed.
+  if (!pending.length) return { offers: [...offers], receipts: clearedReceipts };
   const receiptId = pending[0];
   const receipt = clearedReceipts.find((candidate) => candidate.offerId === receiptId);
   if (!receipt || receipt.tagId !== 'enchanted-master' || !receipt.auraId) return { offers: [...offers], receipts: clearedReceipts };

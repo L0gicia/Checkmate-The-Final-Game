@@ -130,7 +130,7 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'skip-tag-rising-star')?.risk).toContain('existing next-shop slot');
     expect(entries.find((entry) => entry.id === 'skip-tag-grandmaster')?.risk).toContain('normal duplicate/capacity checks remain');
     expect(entries.find((entry) => entry.id === 'skip-tag-enchanted-master')?.risk).toContain('first eligible unmodified ordinary Master Card offer');
-    expect(entries.find((entry) => entry.id === 'skip-tag-enchanted-master')?.risk).toContain('Multiple Enchanted Master receipts do not stack');
+    expect(entries.find((entry) => entry.id === 'skip-tag-enchanted-master')?.risk).toContain('later receipts wait until the oldest is claimed and a subsequent shop is generated');
     expect(entries.find((entry) => entry.id === 'skip-tag-evolution-pack')?.status).toBe('live');
     expect(entries.find((entry) => entry.id === 'skip-tag-ancient-knowledge')?.status).toBe('live');
   });

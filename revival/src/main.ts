@@ -695,7 +695,7 @@ function renderEncounterSelection(screen: HTMLElement) {
   screen.append(intro);
   if (run.pendingRoyalFavorOfferIds.length || run.pendingFreshMarketOfferIds.length || run.pendingSkipMasterCardOfferIds.length || run.pendingEnchantedMasterOfferIds.length) {
     const pending = document.createElement('p'); pending.className = 'skip-tag-pending-status';
-    pending.textContent = `Pending next-shop Skip Tag receipts · Royal Favor ${run.pendingRoyalFavorOfferIds.length} · Fresh Market ${run.pendingFreshMarketOfferIds.length} · free Master Cards ${run.pendingSkipMasterCardOfferIds.length} · Enchanted Master Aura ${run.pendingEnchantedMasterOfferIds.length}. Enchanted Master waits for the first eligible ordinary Master Card offer; unresolved duplicate rewards stay pending.`;
+    pending.textContent = `Pending next-shop Skip Tag receipts · Royal Favor ${run.pendingRoyalFavorOfferIds.length} · Fresh Market ${run.pendingFreshMarketOfferIds.length} · free Master Cards ${run.pendingSkipMasterCardOfferIds.length} · Enchanted Master Aura ${run.pendingEnchantedMasterOfferIds.length}. Enchanted Master binds the oldest Aura receipt to one eligible ordinary Master Card offer per generated shop; later receipts wait for a later shop after the oldest is claimed.`;
     screen.append(pending);
   }
   if (import.meta.env.DEV && devSkipTagPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development-only Skip Tag fixture. The same preview and confirm reducer run here; no normal player save is read or written.'; screen.append(fixture); }
@@ -1056,7 +1056,7 @@ function renderRunTransition(screen: HTMLElement) {
       const offer = run.offers.find((candidate) => candidate.id === assigned!.assignedShopOfferId);
       status.textContent = `Enchanted Master · ${assigned!.auraId} Aura is attached to ${offer?.name ?? 'the saved Master Card offer'} at $0. Select and explicitly Buy it; normal duplicate and 5-card capacity checks apply.`;
     } else status.textContent = enchantedPending.length > 1
-      ? `Enchanted Master · ${enchantedPending.length} Aura receipts stay pending. Duplicate stacking is unresolved, so no offer is overwritten.`
+      ? `Enchanted Master · ${enchantedPending.length} Aura receipts stay pending because no eligible unmodified ordinary Master Card offer is available in this shop.`
       : 'Enchanted Master · its saved Aura stays pending because no eligible unmodified ordinary Master Card offer is available in this shop.';
     screen.append(status);
   }

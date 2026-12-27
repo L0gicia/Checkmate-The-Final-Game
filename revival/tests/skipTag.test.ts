@@ -135,17 +135,62 @@ describe('owner-approved ordinary Skip Tags', () => {
     expect(rerolled.offers.filter((offer) => 'skipTagAuraRewardOfferId' in offer && offer.skipTagAuraRewardOfferId === receipt.offerId)).toHaveLength(rerolled.skipTagReceipts.find((item) => item.offerId === receipt.offerId)?.assignedShopOfferId ? 1 : 0);
   });
 
-  it('keeps multiple Enchanted Master receipts pending without stacking or overwriting an offer', () => {
-    const start = createAnteRun(seedForSequence({ 0: 'enchanted-master', 1: 'enchanted-master' }), 'prep');
-    const once = skipBlind(start, 'enchanted-master-first');
-    const twice = skipBlind(once, 'enchanted-master-second');
-    expect(twice.pendingEnchantedMasterOfferIds).toHaveLength(2);
-    const boss = beginEncounter({ ...twice, score: twice.goal }, 100);
-    const shop = continueCashOut(recordEngineOutcome({ ...boss, turn: 'engine' }, 'live', 'enchanted-master-duplicate-boss', undefined, undefined, 200));
-    expect(shop.pendingEnchantedMasterOfferIds).toEqual(twice.pendingEnchantedMasterOfferIds);
-    expect(shop.offers.some((offer) => 'skipTagAuraRewardOfferId' in offer)).toBe(false);
-    expect(shop.skipTagReceipts.filter((receipt) => receipt.tagId === 'enchanted-master').every((receipt) => receipt.assignedShopOfferId === undefined)).toBe(true);
-    expect(readSave(serializeSave(createSave(shop, createGame(shop.encounterStartFen)))).kind).toBe('valid');
+  it('queues two Enchanted Master receipts through failure, reload and reroll, then claims each in order', () => {
+    let scenario: { shop: AnteRun; firstId: string; secondId: string; rerollOneId: string; rerollTwoId: string } | undefined;
+    const auraOfferFor = (run: AnteRun, receiptId: string) => run.offers.find((offer) => 'skipTagAuraRewardOfferId' in offer && offer.skipTagAuraRewardOfferId === receiptId);
+    for (let i = 0; i < 30_000 && !scenario; i++) {
+      const seed = `double-enchanted-queue-${i}`;
+      const tagOffers = createSkipTagOffers(seed, 7);
+      if (tagOffers.find((offer) => offer.encounterIndex === 0)?.tagId !== 'enchanted-master' || tagOffers.find((offer) => offer.encounterIndex === 1)?.tagId !== 'enchanted-master') continue;
+      const start = { ...createAnteRun(seed, 'prep'), cash: 40 };
+      const firstSkip = skipBlind(start, `${seed}:first-skip`);
+      const secondSkip = skipBlind(firstSkip, `${seed}:second-skip`);
+      const [firstId, secondId] = secondSkip.pendingEnchantedMasterOfferIds;
+      const boss = beginEncounter({ ...secondSkip, score: secondSkip.goal }, 100);
+      const shop = continueCashOut(recordEngineOutcome({ ...boss, turn: 'engine' }, 'live', `${seed}:boss-clear`, undefined, undefined, 200));
+      const initialReward = auraOfferFor(shop, firstId);
+      if (!initialReward) continue;
+      const full = { ...shop, masterCards: eligibleMasterPackCards().slice(0, 5).map((cardId, index) => ({ id: `${seed}:full:${index}`, cardId })) };
+      const rejected = purchaseShopOffer(full, initialReward.id);
+      if (rejected.cash !== full.cash || rejected.pendingEnchantedMasterOfferIds.length !== 2) continue;
+      const rerollOne = rerollShop(rejected);
+      const rerollOneReward = auraOfferFor(rerollOne, firstId);
+      if (!rerollOneReward) continue;
+      const firstClaim = purchaseShopOffer({ ...rerollOne, masterCards: [] }, rerollOneReward.id);
+      if (firstClaim.pendingEnchantedMasterOfferIds.join(',') !== secondId) continue;
+      const rerollTwo = rerollShop(firstClaim);
+      const rerollTwoReward = auraOfferFor(rerollTwo, secondId);
+      if (!rerollTwoReward || !('cardId' in rerollOneReward) || !('cardId' in rerollTwoReward) || rerollOneReward.cardId === rerollTwoReward.cardId) continue;
+      scenario = { shop, firstId, secondId, rerollOneId: rerollOneReward.id, rerollTwoId: rerollTwoReward.id };
+    }
+    expect(scenario).toBeDefined();
+    if (!scenario) return;
+    const { shop, firstId, secondId, rerollOneId, rerollTwoId } = scenario;
+    expect(shop.pendingEnchantedMasterOfferIds).toEqual([firstId, secondId]);
+    const assigned = auraOfferFor(shop, firstId);
+    expect(assigned).toBeDefined();
+    if (!assigned) return;
+    expect(auraOfferFor(shop, secondId)).toBeUndefined();
+    const full = { ...shop, masterCards: eligibleMasterPackCards().slice(0, 5).map((cardId, index) => ({ id: `queue-full:${index}`, cardId })) };
+    const rejected = purchaseShopOffer(full, assigned.id);
+    expect(rejected.pendingEnchantedMasterOfferIds).toEqual([firstId, secondId]);
+    const failedReload = readSave(serializeSave(createSave(rejected, createGame(rejected.encounterStartFen))));
+    expect(failedReload, failedReload.kind === 'invalid' ? failedReload.reason : '').toMatchObject({ kind: 'valid', value: { run: { pendingEnchantedMasterOfferIds: [firstId, secondId] } } });
+    const rerolled = rerollShop(rejected);
+    expect(auraOfferFor(rerolled, firstId)?.id).toBe(rerollOneId);
+    expect(auraOfferFor(rerolled, secondId)).toBeUndefined();
+    const firstBuy = purchaseShopOffer({ ...rerolled, masterCards: [] }, rerollOneId);
+    expect(firstBuy.pendingEnchantedMasterOfferIds).toEqual([secondId]);
+    expect(firstBuy.consumedEnchantedMasterOfferIds).toEqual([firstId]);
+    const secondShop = rerollShop(firstBuy);
+    expect(auraOfferFor(secondShop, secondId)?.id).toBe(rerollTwoId);
+    const secondReload = readSave(serializeSave(createSave(secondShop, createGame(secondShop.encounterStartFen))));
+    expect(secondReload).toMatchObject({ kind: 'valid', value: { run: { pendingEnchantedMasterOfferIds: [secondId], skipTagReceipts: expect.arrayContaining([expect.objectContaining({ offerId: secondId, assignedShopOfferId: rerollTwoId })]) } } });
+    const secondBuy = purchaseShopOffer(secondReload.kind === 'valid' ? secondReload.value.run : secondShop, rerollTwoId);
+    expect(secondBuy.pendingEnchantedMasterOfferIds).toEqual([]);
+    expect(secondBuy.consumedEnchantedMasterOfferIds).toEqual([firstId, secondId]);
+    expect(secondBuy.masterCards).toHaveLength(2);
+    expect(secondBuy.masterCards.every((card) => card.auraId === 'natural' || card.auraId === 'laminated' || card.auraId === 'rainbow')).toBe(true);
   });
 
   it('keeps one Enchanted Master receipt pending when the generated shop has no eligible ordinary Master Card', () => {
