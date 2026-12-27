@@ -12,7 +12,7 @@ import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFIN
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
 import { encounterSelectionCards } from './roguelike/encounterSelection';
-import { readSave, createSave, serializeSave, restoreGame, SAVE_KEY, EIGHTEENTH_SAVE_KEY, SEVENTEENTH_SAVE_KEY, SIXTEENTH_SAVE_KEY, FIFTEENTH_SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, LEGACY_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY } from './roguelike/save';
+import { readStoredSave, createSave, serializeSave, restoreGame, SAVE_KEY, SAVE_FALLBACK_KEYS } from './roguelike/save';
 import { buildEncounterPosition, currentPurchaseValue, legalDeploySquares, rosterCount } from './roguelike/army';
 import { recruitTemperedRook } from './roguelike/army';
 import { MASTER_CARD_DEFINITIONS, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS } from './roguelike/scoreEngine';
@@ -64,8 +64,7 @@ const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGame
 
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
-  const currentRaw = localStorage.getItem(SAVE_KEY);
-  const stored = readSave(currentRaw ?? localStorage.getItem(EIGHTEENTH_SAVE_KEY) ?? localStorage.getItem(SEVENTEENTH_SAVE_KEY) ?? localStorage.getItem(SIXTEENTH_SAVE_KEY) ?? localStorage.getItem(FIFTEENTH_SAVE_KEY) ?? localStorage.getItem(FOURTEENTH_SAVE_KEY) ?? localStorage.getItem(THIRTEENTH_SAVE_KEY) ?? localStorage.getItem(TWELFTH_SAVE_KEY) ?? localStorage.getItem(ELEVENTH_SAVE_KEY) ?? localStorage.getItem(TENTH_SAVE_KEY) ?? localStorage.getItem(PREVIOUS_SAVE_KEY) ?? localStorage.getItem(OLDER_SAVE_KEY) ?? localStorage.getItem(THIRD_SAVE_KEY) ?? localStorage.getItem(FOURTH_SAVE_KEY) ?? localStorage.getItem(FIFTH_SAVE_KEY) ?? localStorage.getItem(SIXTH_SAVE_KEY) ?? localStorage.getItem(SEVENTH_SAVE_KEY) ?? localStorage.getItem(EIGHTH_SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY));
+  const stored = readStoredSave((key) => localStorage.getItem(key));
   if (stored.kind === 'valid') { run = stored.value.run; soloGame = restoreGame(stored.value); game = soloGame; if (import.meta.env.DEV && run.seed === 'qa-inquisition-terminal-8') { devLivePlayFixture = true; devInquisitionTerminalFixture = true; } if (import.meta.env.DEV && run.seed === 'qa-gate3-recruit') devRecruitFixture = true; saveNotice = `${stored.migrated ? 'Recovered prior save with standard piece IDs. ' : 'Continued saved run · '}Ante ${run.ante}, ${run.match}.`; }
   else if (stored.kind === 'invalid') { saveAllowed = false; saveInvalid = true; saveNotice = `${stored.reason} Starting a new run would replace it only after you choose Restart run.`; }
 } catch { saveAllowed = false; saveNotice = 'Saved run could not be read. The browser copy was left untouched.'; }
@@ -1079,7 +1078,7 @@ try {
     run = { ...createAnteRun('dev-prep-identity', 'prep'), cash: 20, message: 'Development persistence fixture: verify the h1 rook instance through reserve, redeploy and reload.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-boss')) {
-    const hasStoredRun = [SAVE_KEY, EIGHTEENTH_SAVE_KEY, SEVENTEENTH_SAVE_KEY, SIXTEENTH_SAVE_KEY, FIFTEENTH_SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, ...SAVE_FALLBACK_KEYS].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossFixture = true;
       const base = createAnteRun('dev-preview-boss', 'prep');
@@ -1135,7 +1134,7 @@ try {
     practiceGame = createGame(mirrored ? 'k7/8/8/8/8/8/8/6RK w - - 0 1' : '7k/8/8/8/8/8/8/KR6 w - - 0 1');
     game = practiceGame;
   } else if (import.meta.env.DEV && search.has('dev-preview-pack-reload')) {
-    const hasStoredRun = [SAVE_KEY, EIGHTEENTH_SAVE_KEY, SEVENTEENTH_SAVE_KEY, SIXTEENTH_SAVE_KEY, FIFTEENTH_SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, ...SAVE_FALLBACK_KEYS].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devPreviewSeeded = true;
       devPersistentPackFixture = true;
@@ -1147,7 +1146,7 @@ try {
     run = createAnteRun('dev-preview-cashout');
     run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:engine-reply');
   } else if (import.meta.env.DEV && search.has('dev-preview-boss-cashout')) {
-    const hasStoredRun = [SAVE_KEY, EIGHTEENTH_SAVE_KEY, SEVENTEENTH_SAVE_KEY, SIXTEENTH_SAVE_KEY, FIFTEENTH_SAVE_KEY, FOURTEENTH_SAVE_KEY, THIRTEENTH_SAVE_KEY, TWELFTH_SAVE_KEY, ELEVENTH_SAVE_KEY, TENTH_SAVE_KEY, PREVIOUS_SAVE_KEY, OLDER_SAVE_KEY, THIRD_SAVE_KEY, FOURTH_SAVE_KEY, FIFTH_SAVE_KEY, SIXTH_SAVE_KEY, SEVENTH_SAVE_KEY, EIGHTH_SAVE_KEY, LEGACY_SAVE_KEY].some((key) => localStorage.getItem(key) !== null);
+    const hasStoredRun = [SAVE_KEY, ...SAVE_FALLBACK_KEYS].some((key) => localStorage.getItem(key) !== null);
     if (!hasStoredRun) {
       devBossCashoutFixture = true;
       const base = createAnteRun('dev-preview-boss-cashout', 'prep');

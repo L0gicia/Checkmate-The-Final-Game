@@ -75,6 +75,11 @@ describe('development-only full-game test controls', () => {
     const used = useConsumable(held, 0);
     expect(used.levels['Direct Check']).toBe(2);
     expect(used.consumables).toEqual([]);
+    for (const item of ['Cards of Chess: Cassia the God of Chess', 'Chaturanga: The Copier', 'Chaturanga: Spanish Royal Coffers', 'Chaturanga: Swiss Gold Reserves', 'Chaturanga: Sissa the Inventor', 'Chaturanga: Time']) {
+      const granted = applyDevTestCommand(base, `give consumable "${item}"`);
+      expect(granted.run.consumables).toEqual([item]);
+      expect(granted.output).toContain(`added "${item}"`);
+    }
   });
 
   it('places only legal synthetic non-king clones with fresh IDs and no charge', () => {

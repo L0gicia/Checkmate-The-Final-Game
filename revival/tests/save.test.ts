@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Chess, type Square } from 'chess.js';
 import { createGame } from '../src/game';
-import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, PACK_FAMILY_DEFINITIONS, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, deployRunPiece, getAnteVoucherOffer, leaveShop, purchaseRecruitAt, purchaseShopOffer, recordEngineOutcome, repositionRunPiece, SHOP_OFFERS, useConsumable, type AnteRun, type Consumable } from '../src/roguelike/anteRun';
+import { applyRunMoveIdentity, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, CASHOUT_VOUCHER_OFFER, eligiblePackConsumables, PACK_FAMILY_DEFINITIONS, choosePackConsumable, choosePackConsumables, continueCashOut, createAnteRun, deployRunPiece, getAnteVoucherOffer, leaveShop, purchaseRecruitAt, purchaseShopOffer, recordEngineOutcome, repositionRunPiece, SHOP_OFFERS, useConsumable, type AnteRun, type Consumable } from '../src/roguelike/anteRun';
 import { armyAtEncounterStart, buildEncounterPosition, recruitTemperedRook } from '../src/roguelike/army';
 import { encounterAt } from '../src/roguelike/progression';
 import { createSave, readSave, restoreGame, serializeSave, SAVE_VERSION } from '../src/roguelike/save';
@@ -276,7 +276,7 @@ describe('versioned local run persistence', () => {
     const selected = choosePackConsumables(opened, packSlot.id, opened.packOffers.slice(0, count));
     expect(selected).toMatchObject({ phase: 'shop', packSlots: expect.arrayContaining([expect.objectContaining({ id: packSlot.id, status: 'sold' })]) });
     expect(selected.consumables).toHaveLength(count);
-    expect(selected.consumables.every((item) => item === 'Chaturanga: The Princess')).toBe(true);
+    expect(selected.consumables.every((item) => eligiblePackConsumables('chaturanga').includes(item))).toBe(true);
     const next = leaveShop(selected);
     expect(next).toMatchObject({ phase: 'prep', encounterIndex: 3, ante: 2, match: 'Your Friend', turn: 'done' });
     expect(roundTrip(next, createGame(next.encounterStartFen)).run.encounterIndex).toBe(3);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beginEncounter, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheckForRun, type AnteRun } from '../src/roguelike/anteRun';
+import { beginEncounter, continueCashOut, createAnteRun, recordEngineOutcome, recordPlayerMove, scorePlayerCheckForRun, sellMasterCard, type AnteRun } from '../src/roguelike/anteRun';
 import { initialBossState } from '../src/roguelike/bosses';
 import { classifyCheckMove } from '../src/roguelike/classifyCheck';
 import { getEncounterEngineConfig } from '../src/engine/anteStrength';
@@ -87,6 +87,14 @@ describe('owner-confirmed scoring Boss policies', () => {
     const migrated = readSave(JSON.stringify(legacy));
     expect(migrated.kind).toBe('valid');
     if (migrated.kind === 'valid') expect(migrated.value.run.bossModifiersSuppressed).toBe(false);
+
+    const cleared = recordEngineOutcome({ ...started, turn: 'engine', score: started.goal }, 'live', 'carlsen:completed-boss');
+    const shop = continueCashOut(cleared);
+    const sold = sellMasterCard(shop, 'carlsen:held');
+    expect(sold).toMatchObject({ phase: 'shop', bossModifiersSuppressed: true, masterCards: [] });
+    const afterSale = readSave(serializeSave(createSave(sold, createGame(sold.encounterStartFen))));
+    expect(afterSale.kind).toBe('valid');
+    if (afterSale.kind === 'valid') expect(afterSale.value.run).toMatchObject({ phase: 'shop', bossModifiersSuppressed: true, masterCards: [] });
   });
 
   it('allows one legal checking move on One-Check and resolves quota before exhausted checks', () => {

@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
+import {
+  buyPack, choosePackConsumables, CONSUMABLE_DEFINITIONS, createAnteRun, eligiblePackConsumables,
+  PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, useConsumable,
+  type AnteRun, type Consumable,
+} from '../src/roguelike/anteRun';
+import { consumeSeed } from '../src/roguelike/seeded';
+import { createGame } from '../src/game';
+import { createSave, readSave, readStoredSave, SAVE_FALLBACK_KEYS, SAVE_KEY, SAVE_VERSION, serializeSave, TWENTIETH_SAVE_KEY } from '../src/roguelike/save';
+import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
+
+const cassette: Consumable = 'Cards of Chess: Cassia the God of Chess';
+const copier: Consumable = 'Chaturanga: The Copier';
+const sissa: Consumable = 'Chaturanga: Sissa the Inventor';
+const coffers: Consumable = 'Chaturanga: Spanish Royal Coffers';
+const gold: Consumable = 'Chaturanga: Swiss Gold Reserves';
+const time: Consumable = 'Chaturanga: Time';
+
+function withHeld(run: AnteRun, cards: readonly Consumable[], serial = 0): AnteRun {
+  return { ...run, consumables: [...cards], heldConsumableIds: cards.map((_, index) => `${run.seed}:held:${index}`), nextHeldConsumableSerial: cards.length + serial };
+}
+
+describe('source-supported historical consumables', () => {
+  it('raises every one of the ten category levels and independent Capture Bonus once without Evolutionary Scholar growth', () => {
+    expect(CHECK_CATEGORIES).toHaveLength(10);
+    const levels = Object.fromEntries(CHECK_CATEGORIES.map((category, index) => [category.name, index + 1]));
+    levels['Capture Bonus'] = 4;
+    const start = withHeld({ ...createAnteRun('cassia-levels', 'prep'), levels,
+      masterCards: [{ id: 'evo:owned', cardId: 'evolutionary-scholar' }] }, [cassette]);
+    const used = useConsumable(start, start.heldConsumableIds[0], undefined, false, 'cassia:one');
+    for (const category of CHECK_CATEGORIES) expect(used.levels[category.name]).toBe(levels[category.name] + 1);
+    expect(used.levels['Capture Bonus']).toBe(5);
+    expect(used.masterCards[0].progress).toBeUndefined();
+    expect(used.lastUsedConsumable).toBeNull();
+    expect(useConsumable(used, start.heldConsumableIds[0], undefined, false, 'cassia:one')).toBe(used);
+  });
+
+  it('pays Spanish Royal Coffers from held Master Card sell value without selling or changing the cards', () => {
+    const cards = [{ id: 'common:one', cardId: 'true-pawn' as const }, { id: 'rare:one', cardId: 'praggnanandhaa-r' as const }];
+    const start = withHeld({ ...createAnteRun('royal-coffers', 'prep'), cash: 3, masterCards: cards }, [coffers]);
+    const used = useConsumable(start, start.heldConsumableIds[0], undefined, false, 'coffers:one');
+    expect(used.cash).toBe(3 + 2 + 5);
+    expect(used.masterCards).toEqual(cards);
+    expect(used.consumables).toEqual([]);
+  });
+
+  it('adds min($15, current cash) for Swiss Gold Reserves, without replacing bankroll', () => {
+    const low = withHeld({ ...createAnteRun('swiss-low', 'prep'), cash: 5 }, [gold]);
+    const high = withHeld({ ...createAnteRun('swiss-high', 'prep'), cash: 23 }, [gold]);
+    expect(useConsumable(low, low.heldConsumableIds[0], undefined, false, 'swiss:low').cash).toBe(10);
+    expect(useConsumable(high, high.heldConsumableIds[0], undefined, false, 'swiss:high').cash).toBe(38);
+  });
+
+  it('copies the last successfully consumed eligible Chaturanga or Chessvolution card and leaves Copier out of that history', () => {
+    const source = withHeld(createAnteRun('last-used-copy', 'prep'), ['Chessvolution: Chaturanji Study']);
+    const consumed = useConsumable(source, source.heldConsumableIds[0], undefined, false, 'last-used:source');
+    expect(consumed.lastUsedConsumable).toBe('Chessvolution: Chaturanji Study');
+    const holdingCopier = withHeld({ ...consumed, consumables: ['Chaturanga: The Copier', 'Chaturanga: The Princess'], heldConsumableIds: ['copier:held', 'princess:held'] }, [copier, 'Chaturanga: The Princess']);
+    const copied = useConsumable(holdingCopier, holdingCopier.heldConsumableIds[0], undefined, false, 'last-used:copy');
+    expect(copied.message).toContain('The Copier created');
+    expect(copied.consumables).toEqual(['Chaturanga: The Princess', 'Chessvolution: Chaturanji Study']);
+    expect(new Set(copied.heldConsumableIds).size).toBe(2);
+    expect(copied.heldConsumableIds).toContain('last-used-copy:held:2');
+    expect(copied.lastUsedConsumable).toBe('Chessvolution: Chaturanji Study');
+    expect(useConsumable(copied, holdingCopier.heldConsumableIds[0], undefined, false, 'last-used:copy')).toBe(copied);
+  });
+
+  it('keeps Copier and RNG unchanged when last-used history is absent, invalid, or itself', () => {
+    for (const lastUsedConsumable of [null, 'Cards of Chess: Greed', copier] as const) {
+      const start = withHeld({ ...createAnteRun(`copier-reject:${String(lastUsedConsumable)}`, 'prep'), lastUsedConsumable,
+        randomCounters: { effects: 7 } }, [copier]);
+      const rejected = useConsumable(start, start.heldConsumableIds[0], undefined, false, 'copier:reject');
+      expect(rejected.consumables).toEqual([copier]);
+      expect(rejected.heldConsumableIds).toEqual(start.heldConsumableIds);
+      expect(rejected.randomCounters).toEqual({ effects: 7 });
+      expect(rejected.processedEventIds).toEqual(start.processedEventIds);
+    }
+  });
+
+  it('draws two eligible Chaturanga or Chessvolution outputs uniformly with replacement and commits exactly two unique held IDs', () => {
+    for (const [card, family, drawFamily] of [[sissa, 'chaturanga', 'chaturanga'], [time, 'chaturanga', 'chessvolution']] as const) {
+      expect(eligiblePackConsumables(family)).toContain(card);
+      const eligible = eligiblePackConsumables(drawFamily);
+      const seed = Array.from({ length: 20000 }, (_, index) => `random-consumable:${family}:${index}`).find((candidate) => {
+        const first = consumeSeed(candidate, {}, 'effects');
+        const second = consumeSeed(candidate, first.counters, 'effects');
+        return Math.floor(first.value * eligible.length) === Math.floor(second.value * eligible.length);
+      })!;
+      const start = withHeld(createAnteRun(seed, 'prep'), [card]);
+      let randomCounters = start.randomCounters;
+      const expected: Consumable[] = [];
+      for (let drawIndex = 0; drawIndex < 2; drawIndex++) {
+        const draw = consumeSeed(seed, randomCounters, 'effects');
+        randomCounters = draw.counters;
+        expected.push(eligible[Math.floor(draw.value * eligible.length)]);
+      }
+      const used = useConsumable(start, start.heldConsumableIds[0], undefined, false, `create-two:${family}`);
+      expect(used.consumables).toEqual(expected);
+      expect(used.randomCounters).toEqual(randomCounters);
+      expect(used.heldConsumableIds).toHaveLength(2);
+      expect(new Set(used.heldConsumableIds).size).toBe(2);
+      expect(used.nextHeldConsumableSerial).toBe(3);
+      expect(useConsumable(used, start.heldConsumableIds[0], undefined, false, `create-two:${family}`)).toBe(used);
+    }
+  });
+
+  it('rejects both-output use before consuming the item or advancing RNG when inventory would overflow', () => {
+    const start = withHeld({ ...createAnteRun('two-card-capacity', 'prep'), randomCounters: { effects: 9 } }, [sissa, copier]);
+    const rejected = useConsumable(start, start.heldConsumableIds[0], undefined, false, 'two-card:blocked');
+    expect(rejected.consumables).toEqual(start.consumables);
+    expect(rejected.heldConsumableIds).toEqual(start.heldConsumableIds);
+    expect(rejected.randomCounters).toEqual(start.randomCounters);
+    expect(rejected.processedEventIds).toEqual(start.processedEventIds);
+  });
+
+  it('routes the new cards through existing family packs only, preserving pack size and choice rules', () => {
+    expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(cassette);
+    expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(copier);
+    expect(eligiblePackConsumables('cards-of-chess')).toContain(cassette);
+    expect([copier, sissa, coffers, gold, time].every((item) => eligiblePackConsumables('chaturanga').includes(item))).toBe(true);
+    for (const [family, candidate] of [['cards-of-chess', cassette], ['chaturanga', sissa]] as const) {
+      const normal = PACK_SIZE_DEFINITIONS.find((size) => size.id === 'normal')!;
+      const makeShop = (seed: string) => {
+        const slot = { id: `historical:${family}`, family, sizeId: normal.id, price: normal.price, status: 'sealed' as const, offers: [], choice: null, choices: [] };
+        return { ...createAnteRun(seed, 'prep'), phase: 'shop' as const, cash: 20, packSlots: [slot] };
+      };
+      const result = Array.from({ length: 1000 }, (_, index) => {
+        const shop = makeShop(`pack:${family}:${candidate}:${index}`);
+        return { shop, opened: buyPack(shop, shop.packSlots[0].id) };
+      }).find(({ opened }) => opened.packSlots[0].offers.includes(candidate));
+      expect(result).toBeDefined();
+      const { shop, opened } = result!;
+      const slot = shop.packSlots[0];
+      expect(opened.cash).toBe(shop.cash - normal.price);
+      expect(opened.packSlots[0].offers).toHaveLength(normal.offerCount);
+      expect(opened.packSlots[0].offers.every((item) => eligiblePackConsumables(family).includes(item))).toBe(true);
+      const claimed = choosePackConsumables(opened, slot.id, [candidate]);
+      expect(claimed.consumables).toEqual([candidate]);
+      expect(claimed.heldConsumableIds).toEqual([`${shop.seed}:held:0`]);
+    }
+  });
+
+  it('saves last-used history and keeps schema 20 and schema 19 storage keys as fallbacks', () => {
+    const used = withHeld({ ...createAnteRun('save-last-used', 'prep'), lastUsedConsumable: 'Chaturanga: The Princess' }, []);
+    const fresh = createSave(used, createGame(used.encounterStartFen));
+    expect(SAVE_VERSION).toBe(21);
+    expect(SAVE_KEY).toBe('checkmate.ante-run.v21');
+    expect(SAVE_FALLBACK_KEYS.slice(0, 2)).toEqual(['checkmate.ante-run.v20', 'checkmate.ante-run.v19']);
+    const restored = readSave(serializeSave(fresh));
+    expect(restored.kind).toBe('valid');
+    if (restored.kind === 'valid') expect(restored.value.run.lastUsedConsumable).toBe('Chaturanga: The Princess');
+    const fallback = readStoredSave((key) => key === TWENTIETH_SAVE_KEY ? JSON.stringify({ ...fresh, schema: 20, run: { ...fresh.run, lastUsedConsumable: undefined } }) : null);
+    expect(fallback.kind).toBe('valid');
+    if (fallback.kind === 'valid') expect(fallback.value.run.lastUsedConsumable).toBeNull();
+    const legacy = JSON.parse(serializeSave(fresh)) as { schema: number; run: Record<string, unknown> };
+    legacy.schema = 20;
+    delete legacy.run.lastUsedConsumable;
+    const migrated = readSave(JSON.stringify(legacy));
+    expect(migrated.kind).toBe('valid');
+    if (migrated.kind === 'valid') expect(migrated.value.run.lastUsedConsumable).toBeNull();
+  });
+
+  it('documents exact source effects and labels the Chaturanga family price as its established revival trial', () => {
+    for (const item of [cassette, copier, sissa, coffers, gold, time]) expect(CONSUMABLE_DEFINITIONS[item]).toBeDefined();
+    expect(PACK_FAMILY_DEFINITIONS.chaturanga.price).toBe(4);
+    const guide = buildFieldGuideEntries();
+    for (const item of [cassette, copier, sissa, coffers, gold, time]) {
+      const entry = guide.find((row) => row.name === item);
+      expect(entry?.risk).toContain('Available from');
+    }
+    expect(guide.find((row) => row.section === 'Packs' && row.name === PACK_FAMILY_DEFINITIONS.chaturanga.name)?.effect).toContain('established revival family price');
+  });
+});

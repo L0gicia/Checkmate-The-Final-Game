@@ -34,7 +34,7 @@ describe('Field Guide registry parity', () => {
       expect(entry?.timing).toContain('Unavailable');
       expect(entry?.effect).toContain('cost');
     }
-    expect(entries.find((entry) => entry.id === 'pack-chaturanga')?.effect).toBe(PACK_OFFER.description);
+    expect(entries.find((entry) => entry.id === 'pack-chaturanga')?.effect).toBe(`${PACK_FAMILY_DEFINITIONS.chaturanga.description} ${PACK_OFFER.description}`);
     for (const [family, pack] of Object.entries(PACK_FAMILY_DEFINITIONS)) {
       const entry = entries.find((item) => item.id === `pack-${family}`);
       expect(entry?.risk).toContain('Costs by size: Normal $4, Jumbo $6, Mega $8');

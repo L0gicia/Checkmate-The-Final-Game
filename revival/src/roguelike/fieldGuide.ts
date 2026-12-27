@@ -1,7 +1,7 @@
 import { CHECK_CATEGORIES } from './checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from './army';
 import { MASTER_CARD_DEFINITIONS, PIECE_EDITIONS, PIECE_AURAS, PIECE_HEADS } from './scoreEngine';
-import { CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFERS, type Consumable } from './anteRun';
+import { CONSUMABLE_DEFINITIONS, eligiblePackConsumables, PACK_FAMILY_DEFINITIONS, PACK_OFFER, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFERS, type Consumable, type PackFamily } from './anteRun';
 
 export type GuideSection = 'Pieces' | 'Check scoring' | 'Modifiers' | 'Master Cards' | 'Consumables' | 'Vouchers' | 'Packs' | 'Bosses' | 'Shop' | 'Legacy / planned';
 export type GuideStatus = 'live' | 'prototype' | 'wired, not offered' | 'planned' | 'legacy-only' | 'unavailable';
@@ -68,7 +68,7 @@ export function buildFieldGuideEntries(): readonly FieldGuideEntry[] {
     status: def.status === 'eligible' ? 'live' : def.rarity === 'legendary' ? 'unavailable' : 'legacy-only', ...('previousNames' in def ? { previousNames: def.previousNames } : {}), evidence: def.source ?? undefined });
   for (const [name, definition] of Object.entries(CONSUMABLE_DEFINITIONS)) {
     const offer = SHOP_OFFERS.find((item) => item.kind === 'consumable' && item.consumable === name);
-    const packFamilies = Object.entries(PACK_FAMILY_DEFINITIONS).filter(([, pack]) => pack.reveals.some((pair) => pair.includes(name as Consumable))).map(([, pack]) => pack.name);
+    const packFamilies = Object.entries(PACK_FAMILY_DEFINITIONS).filter(([family]) => eligiblePackConsumables(family as PackFamily).includes(name as Consumable)).map(([, pack]) => pack.name);
     const availability = offer ? `Regular market offer: $${offer.price}; held-card cap is two.` : packFamilies.length ? `Available from ${packFamilies.join(' / ')}; held-card cap is two.` : 'Not currently offered; held-card cap is two.';
     entries.push({ id: `consumable-${name}`, section: 'Consumables', name, effect: definition.effect, timing: definition.timing, target: definition.target, risk: `${availability} ${definition.risk}`, status: 'prototype' });
   }
@@ -83,9 +83,9 @@ export function buildFieldGuideEntries(): readonly FieldGuideEntry[] {
   entries.push({ id: 'shop-odds', section: 'Shop', name: 'Regular market offer odds', effect: `Provisional hierarchical odds. First choose type (${typeOdds}); then rarity conditional on type (${rarityOdds}); then uniform among eligible offers in that bucket. Item chance = type chance × conditional rarity chance ÷ eligible bucket size.`, timing: 'Each regular slot; no replacement within a generated shop.', target: 'Eligible regular offers only; protected packs and vouchers are excluded.', risk: 'Empty buckets are removed and remaining weights renormalized at each level. Later slots are conditional on earlier offers being removed. Provisional weights.', status: 'prototype' });
   for (const [family, pack] of Object.entries(PACK_FAMILY_DEFINITIONS)) {
     const prefix = family === 'cards-of-chess' ? 'Cards of Chess:' : `${family[0].toUpperCase()}${family.slice(1)}:`;
-    const contents = (Object.keys(CONSUMABLE_DEFINITIONS) as Consumable[]).filter((item) => item.startsWith(prefix) && item !== 'Recruitment: Reserve Knight' && item !== 'Cards of Chess: Sacrifice Pair' && item !== 'Cards of Chess: Sacrifice Trio').join(', ');
+    const contents = eligiblePackConsumables(family as PackFamily).join(', ') || (Object.keys(CONSUMABLE_DEFINITIONS) as Consumable[]).filter((item) => item.startsWith(prefix) && item !== 'Recruitment: Reserve Knight' && item !== 'Cards of Chess: Sacrifice Pair' && item !== 'Cards of Chess: Sacrifice Trio').join(', ');
     const prototypeSubstitution = family === 'recruitment' || family === 'strategy';
-    const effect = family === 'chaturanga' ? PACK_OFFER.description : prototypeSubstitution
+    const effect = family === 'chaturanga' ? `${pack.description} ${PACK_OFFER.description}` : prototypeSubstitution
       ? `${pack.description} Revival prototype substitution; not an original pack family.`
       : pack.description;
     entries.push({ id: `pack-${family}`, section: 'Packs', name: pack.name, effect, timing: 'Protected seeded slot; pack size independently chooses 3 or 5 real offers and allows 1 or 2 picks.',
