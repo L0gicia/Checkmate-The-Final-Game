@@ -156,6 +156,35 @@ describe('typed attributed scoring engine', () => {
     ]);
   });
 
+  it('scores the Rare board trials from the actual legal post-move board once per check', () => {
+    const cards = [
+      { id: 'owned:botvinnik', cardId: 'mikhail-botvinnik' as const },
+      { id: 'owned:kramnik', cardId: 'vladimir-kramnik' as const },
+      { id: 'owned:fischer', cardId: 'bobby-fischer' as const },
+    ];
+    const check = scorePlayerCheck('4k3/8/3P4/8/8/1B6/R7/4B2K w - - 0 1', { from: 'a2', to: 'e2' }, {}, 0, 0, undefined, undefined, cards);
+    expect(check?.category).toBe('Direct Check');
+    expect(check?.operations.filter((operation) => operation.phase === 'whole-check').map((operation) => [operation.sourceId, operation.kind, operation.afterChips - operation.beforeChips, operation.afterMultiplier - operation.beforeMultiplier])).toEqual([
+      ['owned:botvinnik', 'add-chips', 10, 0],
+      ['owned:botvinnik', 'add-multiplier', 0, 1],
+      ['owned:kramnik', 'multiply-multiplier', 0, 2],
+      ['owned:fischer', 'multiply-multiplier', 0, 2],
+    ]);
+    const queenStillLive = scorePlayerCheck('q3k3/8/3P4/8/8/1B6/R7/4B2K w - - 0 1', { from: 'a2', to: 'e2' }, {}, 0, 0, undefined, undefined, cards);
+    expect(queenStillLive?.operations.some((operation) => operation.sourceId === 'owned:kramnik')).toBeFalsy();
+    const pawnCap = scorePlayerCheck('4k3/8/3PP3/3PP2N/8/8/8/K7 w - - 0 1', { from: 'h5', to: 'f6' }, {}, 0, 0, undefined, undefined, [cards[0]]);
+    expect(pawnCap?.operations.filter((operation) => operation.sourceId === 'owned:botvinnik').map((operation) => [operation.kind, operation.afterChips - operation.beforeChips, operation.afterMultiplier - operation.beforeMultiplier])).toEqual([
+      ['add-chips', 40, 0], ['add-multiplier', 0, 4],
+    ]);
+    const noBishopPair = scorePlayerCheck('4k3/8/3P4/8/8/1B6/R7/7K w - - 0 1', { from: 'a2', to: 'e2' }, {}, 0, 0, undefined, undefined, [cards[2]]);
+    expect(noBishopPair?.operations.some((operation) => operation.sourceId === 'owned:fischer')).toBeFalsy();
+    const copiedKramnik = scorePlayerCheck('4k3/8/3P4/8/8/1B6/R7/4B2K w - - 0 1', { from: 'a2', to: 'e2' }, {}, 0, 0, undefined, undefined,
+      [{ id: 'copy:kramnik', cardId: 'praggnanandhaa-r' }, cards[1]]);
+    expect(copiedKramnik?.operations.filter((operation) => operation.sourceId === 'copy:kramnik->owned:kramnik')).toMatchObject([
+      { phase: 'whole-check', kind: 'multiply-multiplier', note: expect.stringContaining('Copied by copy:kramnik') },
+    ]);
+  });
+
   it('matches whole-check cards only to the primary category and capture state', () => {
     const ids = ['direct-pressure', 'hidden-blade', 'twin-strike', 'captured-spoils', 'quiet-check'] as const;
     const cards = ids.map((cardId) => ({ id: `owned:${cardId}`, cardId }));

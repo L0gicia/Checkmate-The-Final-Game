@@ -25,6 +25,23 @@ describe('typed Master Card registry integration', () => {
     if (restored.kind === 'valid') expect(restored.value.run.masterCards).toEqual(rarePurchased.masterCards);
   });
 
+  it('integrates the owner-reviewed Rare board trial cards through shop, save, and Field Guide', () => {
+    const ids = ['mikhail-botvinnik', 'vladimir-kramnik', 'bobby-fischer'] as const;
+    const offers = ids.map((id) => SHOP_OFFERS.find((offer) => offer.id === id)!);
+    expect(offers.map((offer) => [offer.kind, offer.price, offer.description])).toEqual(ids.map((id) => ['master-card', 10, MASTER_CARD_REGISTRY[id].description]));
+    const shop = { ...createAnteRun('rare-trial-shop', 'prep'), phase: 'shop' as const, cash: 35, offers };
+    const purchased = offers.reduce((run, offer) => purchaseShopOffer(run, offer.id), shop);
+    expect(purchased).toMatchObject({ cash: 5, masterCards: ids.map((cardId) => ({ cardId })) });
+    const saved = createSave({ ...purchased, phase: 'prep' as const, offers: [] }, createGame(purchased.encounterStartFen));
+    const restored = readSave(serializeSave(saved));
+    expect(restored.kind).toBe('valid');
+    if (restored.kind === 'valid') expect(restored.value.run.masterCards.map((card) => card.cardId)).toEqual(ids);
+    const guide = buildFieldGuideEntries();
+    expect(guide.find((entry) => entry.id === 'master-mikhail-botvinnik')).toMatchObject({ name: 'Mikhail Botvinnik', status: 'live', timing: expect.stringContaining('capped at four'), risk: expect.stringContaining('Buy $10; sell exact instance for $5.') });
+    expect(guide.find((entry) => entry.id === 'master-vladimir-kramnik')?.timing).toContain('neither side has a live Queen');
+    expect(guide.find((entry) => entry.id === 'master-bobby-fischer')?.timing).toContain('both square colors');
+  });
+
   it('integrates owner-reviewed Common and Uncommon trial cards through registry, shop, save and guide', () => {
     const cards = [
       ['tempo', 'Tempo', 'Adds 3 multiplier once per scored check.'],
