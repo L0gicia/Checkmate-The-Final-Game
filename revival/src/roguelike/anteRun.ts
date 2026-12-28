@@ -53,7 +53,7 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   'Chaturanga: Spanish Royal Coffers': { effect: 'Adds the total sell value of held Master Cards to cash without selling them.', timing: 'Use in prep, shop, or a valid player turn.', target: 'All currently held Master Cards.', risk: 'Cash only; inventory is unchanged.' },
   'Chaturanga: Swiss Gold Reserves': { effect: 'Adds up to $15, limited by the cash currently held.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Current bankroll.', risk: 'Does not set the bankroll to $15.' },
   'Chaturanga: Sissa the Inventor': { effect: 'Creates two randomly selected eligible Chaturanga cards, with replacement.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Current Chaturanga family pack pool.', risk: 'Requires space for both results; otherwise no card or random state is consumed.' },
-  'Chaturanga: Time': { effect: 'Creates two randomly selected eligible visible Chessvolution cards, with replacement.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Current Chessvolution family pack pool.', risk: 'Requires space for both results; otherwise no card or random state is consumed.' },
+  'Chaturanga: Time': { effect: 'Consumes itself, then creates up to two randomly selected eligible visible Chessvolution cards, with replacement, as held capacity permits.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Current Chessvolution family pack pool.', risk: 'At least one free held-card slot is required after Time is consumed; a full 2/2 hand including Time can receive one result.' },
   'Cards of Chess: Cassia the God of Chess': { effect: 'Raises all ten check-category levels and the independent Capture Bonus level by one.', timing: 'Use in prep, shop, or on a stable White turn.', target: 'All defined category levels plus Capture Bonus.', risk: 'Does not change hidden-category offer policy or count as a Chessvolution use.' },
   'Cards of Chess: Sacrifice!': { effect: 'Applies the Purple Head to one eligible non-king piece; on that piece’s actual capture by Black, creates one random eligible Chaturanga card.', timing: 'Use in prep or shop; reward is committed with the actual Black capture event.', target: 'One owned non-king piece with an empty Head slot.', risk: 'Existing Chaturanga pool only; full consumable capacity skips the reward without advancing its random stream.' },
   'Cards of Chess: Talent': { effect: 'Applies the Blue Head to one eligible non-king piece; each surviving live White Blue Head creates one random eligible visible Chessvolution card on a genuine encounter win.', timing: 'Use in prep or shop; rewards are committed before cashout and appear in the next shop.', target: 'One owned non-king piece with an empty Head slot.', risk: 'No draw, skip, or loss reward; held-consumable capacity is respected and full capacity skips the random draw.' },
@@ -1452,13 +1452,15 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     return finish({ ...run, masterCards: [...run.masterCards, created], randomCounters: draw.counters, message: `The Prodigy created ${MASTER_CARD_REGISTRY[cardId].name} as a fresh Master Card instance.` });
   }
   if (consumable === 'Chaturanga: Sissa the Inventor' || consumable === 'Chaturanga: Time') {
-    if (run.consumables.length - 1 + 2 > 2) return run;
     const family = consumable === 'Chaturanga: Sissa the Inventor' ? 'chaturanga' : 'chessvolution';
     const pool = eligiblePackConsumables(family);
     if (!pool.length || pool.some((card) => catalogStatusFor(card).status !== 'eligible')) return run;
+    const spaceAfterConsumption = 2 - (run.consumables.length - 1);
+    const drawCount = consumable === 'Chaturanga: Time' ? Math.min(2, spaceAfterConsumption) : 2;
+    if (drawCount < 1 || (consumable === 'Chaturanga: Sissa the Inventor' && spaceAfterConsumption < 2)) return run;
     let randomCounters = run.randomCounters;
     const created: Consumable[] = [];
-    for (let drawIndex = 0; drawIndex < 2; drawIndex++) {
+    for (let drawIndex = 0; drawIndex < drawCount; drawIndex++) {
       const draw = consumeSeed(run.seed, randomCounters, 'effects');
       randomCounters = draw.counters;
       created.push(pool[Math.min(pool.length - 1, Math.floor(draw.value * pool.length))]);
@@ -1670,14 +1672,8 @@ export function packOfferBlockReason(run: AnteRun, offerInstanceId: string): str
   if (catalogStatusFor(slot.family).status !== 'eligible') return 'This pack is blocked because its family/output provenance is unresolved.';
   const cards = slot.family === 'master-cards' ? eligibleMasterPackCards() : slot.family === 'piece-pack' ? eligiblePiecePackTypes() : eligiblePackConsumables(slot.family);
   if (!cards.length) return 'This pack output type is unresolved; no charge or reveal was made.';
-  const size = packSizeForSlot(slot);
-  const reasons: string[] = [];
-  const rewardReceipt = run.skipPackRewardOfferId && run.skipTagReceipts.find((receipt) => receipt.offerId === run.skipPackRewardOfferId);
-  const isConsumableSkipReward = run.packReturnPhase === 'prep' && ['chaturanga-pack', 'evolution-pack', 'ancient-knowledge'].includes(rewardReceipt?.tagId ?? '');
-  if (!isConsumableSkipReward && slot.family !== 'master-cards' && slot.family !== 'piece-pack' && run.consumables.length + size.chooseCount > 2) reasons.push(`Held-consumable capacity is full (${run.consumables.length}/2); this proven pack output needs ${size.chooseCount} space.`);
   const price = packOfferPrice(run, slot.id);
-  if (run.cash < price) reasons.push(`Need $${price}; you have $${run.cash}.`);
-  return reasons.length ? reasons.join(' ') : null;
+  return run.cash < price ? `Need $${price}; you have $${run.cash}.` : null;
 }
 
 export function purchaseRecruitAt(run: AnteRun, offerId: string, targetSquare: Square, eventId: string): AnteRun {

@@ -62,6 +62,7 @@ let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 const startupSearch = new URLSearchParams(location.search);
 const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consumable-bench');
 const devCassiaShopPreview = import.meta.env.DEV && startupSearch.has('dev-preview-cassia-shop');
+const devFullHandPackPreview = import.meta.env.DEV && startupSearch.has('dev-preview-pack-full-hand');
 const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
 const devSkipRoyalFavorPreview = import.meta.env.DEV && startupSearch.has('dev-preview-royal-favor');
 const devSkipFreshMarketPreview = import.meta.env.DEV && startupSearch.has('dev-preview-fresh-market');
@@ -76,7 +77,7 @@ const devSkipEnchantedMasterPreview = import.meta.env.DEV && startupSearch.has('
 const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview || devSkipMasterclassPreview || devSkipReinforcementsPreview || devSkipChaturangaPreview || devSkipEvolutionPreview || devSkipAncientKnowledgePreview || devSkipRisingStarPreview || devSkipGrandmasterPreview || devSkipEnchantedMasterPreview);
 const devSkipOpponentPreview = import.meta.env.DEV && startupSearch.has('dev-preview-change-opponent');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
-const normalSaveMayBeRead = !devCassiaShopPreview && shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
+const normalSaveMayBeRead = !devCassiaShopPreview && !devFullHandPackPreview && shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
 
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
@@ -1395,6 +1396,18 @@ try {
       run = createAnteRun('dev-preview-pack-reload');
       run = recordEngineOutcome({ ...run, turn: 'engine', score: run.goal, cash: 20, movesLeft: 30 }, 'live', 'dev-preview:pack-reload-clear');
     }
+  } else if (devFullHandPackPreview) {
+    devPreviewSeeded = true;
+    const seed = 'dev-preview-pack-full-hand';
+    const base = createAnteRun(seed, 'prep');
+    const cleared = recordEngineOutcome({ ...base, phase: 'playing', turn: 'engine', score: base.goal, cash: 20 }, 'live', `${seed}:fixture-clear`);
+    const shop = continueCashOut(cleared);
+    const slot = { id: `${seed}:pack:chaturanga`, family: 'chaturanga' as const, sizeId: 'normal' as const,
+      price: 4, status: 'sealed' as const, offers: [], choice: null, choices: [] };
+    run = { ...shop, cash: 20, consumables: ['Chaturanga: The Princess', 'Chessvolution: Chaturanji Study'],
+      heldConsumableIds: [`${seed}:held:princess`, `${seed}:held:chaturanga`], nextHeldConsumableSerial: 2,
+      packOfferId: slot.id, packOfferSold: false, packSlots: [slot], activePackId: null, packOffers: [],
+      message: 'Development-only full-hand pack opening acceptance fixture; no player save is read or written.' };
   } else if (import.meta.env.DEV && search.has('dev-preview-cashout')) {
     devPreviewSeeded = true;
     run = createAnteRun('dev-preview-cashout');

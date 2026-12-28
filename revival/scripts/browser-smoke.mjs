@@ -384,6 +384,28 @@ async function verifyCassiaShopUse(page, appUrl) {
   return { before, after, guide };
 }
 
+async function verifyFullHandPackOpen(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-pack-full-hand` });
+  await waitFor(page, `!!document.querySelector('#shop-heading') && document.querySelector('#consumable-hand')?.innerText.includes('2/2')`, 'full-hand pack fixture');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for full-hand pack fixture', 35_000);
+  await instrumentTouches(page);
+  await tapButtonInTextCard(page, '.market-tile', 'Normal Chaturanga Pack', 'Select pack', 'select pack with full hand');
+  await tapButtonInTextCard(page, '.market-tile', 'Normal Chaturanga Pack', 'Open pack', 'open pack with full hand');
+  await waitFor(page, `!!document.querySelector('#pack-heading') && document.querySelectorAll('.pack-choice-card').length === 3`, 'pack reveal with full hand');
+  const opened = await evaluate(page, `({ heading: document.querySelector('#pack-heading')?.innerText ?? '', hand: document.querySelector('#consumable-hand')?.innerText ?? '', choices: document.querySelectorAll('.pack-choice-card').length })`);
+  assert.equal(opened.choices, 3, `Normal pack should reveal its three choices: ${JSON.stringify(opened)}`);
+  assert(opened.hand.includes('Consumable hand · 2/2'), `Opening must preserve the full existing hand: ${JSON.stringify(opened)}`);
+  await tapSelector(page, '#pack-choice-0', 'select a pack output at full capacity');
+  await tapSelector(page, '#pack-confirm', 'attempt full-capacity pack choice');
+  await waitFor(page, `document.querySelector('#pack-heading') && document.querySelector('#consumable-hand')?.innerText.includes('2/2')`, 'capacity-rejected pack choice remains recoverable');
+  await tapSelector(page, '#pack-skip', 'skip capacity-blocked pack choice');
+  await waitFor(page, `document.querySelector('#shop-heading') && document.querySelector('#consumable-hand')?.innerText.includes('2/2')`, 'return to shop with held cards retained');
+  const skipped = await evaluate(page, `({ hand: document.querySelector('#consumable-hand')?.innerText ?? '', cash: document.querySelector('.market-cash')?.innerText ?? '', message: document.querySelector('#shop-heading')?.parentElement?.innerText ?? '' })`);
+  assert(skipped.hand.includes('The Princess') && skipped.hand.includes('Chaturanji Study'), `Skipping should retain both held cards: ${JSON.stringify(skipped)}`);
+  assert(skipped.cash.includes('$16'), `Paid pack stays paid when its full-capacity choice is skipped: ${JSON.stringify(skipped)}`);
+  return { opened, skipped };
+}
+
 async function main() {
   const profileDir = await mkdtemp(join(tmpdir(), 'checkmate-browser-smoke-'));
   let vite;
@@ -402,6 +424,7 @@ async function main() {
     ({ pageErrors, httpErrors } = await configurePage(page));
     try {
       result.cassiaShop = await verifyCassiaShopUse(page, vite.url);
+      result.fullHandPack = await verifyFullHandPackOpen(page, vite.url);
       result.liveCycle = await verifyLiveCycle(page, vite.url);
       result.mobileInventory = await verifyMobileInventory(page, vite.url);
     } catch (error) {

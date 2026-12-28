@@ -183,6 +183,23 @@ describe('source-supported historical consumables', () => {
     expect(rejected.processedEventIds).toEqual(start.processedEventIds);
   });
 
+  it('consumes Time first and creates only the one card that fits when the hand starts full', () => {
+    const seed = 'time-one-slot-after-consume';
+    const start = withHeld({ ...createAnteRun(seed, 'prep'), randomCounters: { effects: 11 } }, [time, copier]);
+    const eligible = eligiblePackConsumables('chessvolution');
+    const draw = consumeSeed(seed, start.randomCounters, 'effects');
+    const expected = eligible[Math.floor(draw.value * eligible.length)];
+    const used = useConsumable(start, start.heldConsumableIds[0], undefined, false, 'time:one-slot', start.heldConsumableIds[0]);
+    expect(used.consumables).toEqual([copier, expected]);
+    expect(used.heldConsumableIds[0]).toBe(start.heldConsumableIds[1]);
+    expect(used.heldConsumableIds).toHaveLength(2);
+    expect(used.randomCounters).toEqual(draw.counters);
+    expect(used.message).toContain(`created ${expected}.`);
+    expect(useConsumable(used, start.heldConsumableIds[0], undefined, false, 'time:one-slot', start.heldConsumableIds[0])).toBe(used);
+    const sissaFull = withHeld({ ...createAnteRun('sissa-stays-atomic', 'prep'), randomCounters: { effects: 11 } }, [sissa, copier]);
+    expect(useConsumable(sissaFull, sissaFull.heldConsumableIds[0], undefined, false, 'sissa:full', sissaFull.heldConsumableIds[0])).toBe(sissaFull);
+  });
+
   it('routes the new cards through existing family packs only, preserving pack size and choice rules', () => {
     const wheat = 'Chaturanga: The Wheat and Chessboard Problem' as const;
     expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(cassette);

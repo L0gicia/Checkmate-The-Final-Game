@@ -212,21 +212,32 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(rejected.message).toContain('Master Card inventory is full (5/5)');
   });
 
-  it('distinguishes eligible pack capacity/funds from a blocked legacy family', () => {
+  it('lets a full consumable hand open eligible packs, then enforces capacity at the choice transaction', () => {
     const base = shopAfterSmall(30);
-    const slot = { id: 'test:mega-pack', family: 'chessvolution' as const, sizeId: 'mega' as const, price: 8,
-      status: 'sealed' as const, offers: [], choice: null, choices: [] };
-    const full = { ...base, cash: 30, consumables: ['Chessvolution: Chaturanji Study' as Consumable], heldConsumableIds: ['held:one'], packSlots: [slot] };
-    expect(packOfferBlockReason(full, slot.id)).toContain('Held-consumable capacity');
-    const failed = buyPack(full, slot.id);
-    expect(failed).toMatchObject({ phase: 'shop', cash: full.cash, randomCounters: full.randomCounters, packSlots: full.packSlots });
-    expect(failed.message).toContain('Held-consumable capacity');
-    const blocked = { ...full, consumables: ['Chessvolution: Chaturanji Study', 'Chessvolution: Shogi Study'] as Consumable[],
-      heldConsumableIds: ['held:one', 'held:two'], packSlots: [{ ...slot, family: 'strategy' as const }] };
-    expect(packOfferBlockReason(blocked, slot.id)).toContain('provenance');
-    const poor = { ...full, cash: 2, consumables: [], heldConsumableIds: [] };
-    expect(packOfferBlockReason(poor, slot.id)).toContain('Need $8');
-    expect(packOfferBlockReason({ ...full, cash: 2 }, slot.id)).toMatch(/Held-consumable capacity.*Need \$8/);
+    const cases = [
+      { family: 'chessvolution' as const, held: ['Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study'] as const },
+      { family: 'chaturanga' as const, held: ['Chaturanga: The Princess', 'Chaturanga: The Copier'] as const },
+      { family: 'cards-of-chess' as const, held: ['Cards of Chess: Cassia the God of Chess', 'Cards of Chess: Gold'] as const },
+    ];
+    for (const { family, held } of cases) {
+      const slot = { id: `test:normal-pack:${family}`, family, sizeId: 'normal' as const, price: 4,
+        status: 'sealed' as const, offers: [], choice: null, choices: [] };
+      const full = { ...base, cash: 30, consumables: [...held] as Consumable[], heldConsumableIds: [`held:${family}:one`, `held:${family}:two`], packSlots: [slot] };
+      expect(packOfferBlockReason(full, slot.id)).toBeNull();
+      const opened = buyPack(full, slot.id);
+      expect(opened).toMatchObject({ phase: 'pack', cash: 26, packSlots: [{ status: 'open', offers: expect.any(Array) }] });
+      expect(opened.packSlots[0].offers).toHaveLength(3);
+      expect(opened.consumables).toEqual(full.consumables);
+      expect(choosePackConsumables(opened, slot.id, [opened.packSlots[0].offers[0]])).toBe(opened);
+      const skipped = choosePackConsumables(opened, slot.id, []);
+      expect(skipped).toMatchObject({ phase: 'shop', cash: 26, consumables: full.consumables,
+        heldConsumableIds: full.heldConsumableIds, packSlots: [{ status: 'sold', choices: [] }] });
+    }
+    const blocked = { ...base, consumables: ['Chessvolution: Chaturanji Study', 'Chessvolution: Shogi Study'] as Consumable[],
+      heldConsumableIds: ['held:one', 'held:two'], packSlots: [{ id: 'test:blocked-pack', family: 'strategy' as const, sizeId: 'normal' as const, price: 4, status: 'sealed' as const, offers: [], choice: null, choices: [] }] };
+    expect(packOfferBlockReason(blocked, 'test:blocked-pack')).toContain('provenance');
+    const poor = { ...base, cash: 2, consumables: ['Chessvolution: Chaturanji Study', 'Chessvolution: Shogi Study'] as Consumable[], heldConsumableIds: ['held:one', 'held:two'], packSlots: [{ id: 'test:poor-pack', family: 'chessvolution' as const, sizeId: 'normal' as const, price: 4, status: 'sealed' as const, offers: [], choice: null, choices: [] }] };
+    expect(packOfferBlockReason(poor, 'test:poor-pack')).toContain('Need $4');
   });
   it('reorders owned Master Cards by instance ID and leaves scoring order unchanged on rejected moves', () => {
     const run = { ...createAnteRun('master-order', 'playing'), masterCards: [
@@ -629,7 +640,7 @@ describe('Small → Big → Boss run and shop transactions', () => {
       expect(choosePackConsumables(packed, packed.packOfferId, [])).toMatchObject({ phase: 'shop', consumables: [], packOfferSold: true });
     }
     const full = { ...shop, consumables: ['Chaturanga: Direct Study', 'Chaturanga: Capture Study'] as Consumable[] };
-    expect(buyPack(full, full.packOfferId).phase).toBe(['master-cards', 'piece-pack'].includes(full.packSlots[0].family) ? 'pack' : 'shop');
+    expect(buyPack(full, full.packOfferId).phase).toBe('pack');
   });
 
   it('progresses only after shop, with fresh match and persistent upgrades', () => {

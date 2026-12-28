@@ -214,3 +214,10 @@ No Fairy-Stockfish variant or public-release change is included. A dedicated lat
 | Required behavior | Evidence | Assessment |
 |---|---|---|
 | Use Cassia from the actual shared hand after selecting a shop offer; preserve remaining inventory and show the effect | Headless Chromium `npm run test:browser` at 390×844: Cassia Use was enabled after shop selection, click reduced the hand from 2/2 to 1/2 with The Princess retained, and the Field Guide showed Direct Check Lv 2 and Capture Bonus Level 2. Reducer tests cover prep/shop/stable White turn, blocked engine turn, exact held IDs, no move spend, and duplicate-event idempotence. | Passed in a dev-only isolated fixture; this is not evidence about the owner’s existing save or the separately staged visual branch. |
+
+## Time capacity and full-hand pack opening
+
+| Required behavior | Evidence | Assessment |
+|---|---|---|
+| Time consumes itself before drawing up to two eligible Chessvolution cards | `tests/historicalConsumables.test.ts`: with Time and another card occupying both slots, consuming Time leaves one slot and adds exactly one seeded output; the remaining card ID and one-draw counter are preserved. Sissa retains its prior all-or-nothing capacity behavior. | Passed at the reducer/transaction boundary. |
+| A full consumable hand does not block paid pack reveal | Headless Chromium `npm run test:browser`, isolated `?dev-preview-pack-full-hand` fixture at 390×844: Normal Chaturanga pack opened and revealed three choices while the two-card hand stayed intact. Attempting a choice at capacity left the pack and hand unchanged; Skip returned to shop with the $4 charge retained and both held cards intact. | Passed in the actual dev browser UI and pack transaction. No owner save was read or modified. |
