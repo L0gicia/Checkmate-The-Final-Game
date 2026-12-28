@@ -406,6 +406,58 @@ async function verifyFullHandPackOpen(page, appUrl) {
   return { opened, skipped };
 }
 
+async function verifyFullGameDevConsole(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-full-game-test` });
+  await waitFor(page, `!!document.querySelector('#dev-full-test-command')`, 'isolated full-game dev console');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness in dev console', 35_000);
+  const initialKeys = await evaluate(page, `Object.keys(localStorage)`);
+  assert.equal(initialKeys.length, 0, `Fresh isolated dev console must not read/write a player save: ${JSON.stringify(initialKeys)}`);
+  const runCommand = async (command) => {
+    const output = await evaluate(page, `(() => {
+      const input = document.querySelector('#dev-full-test-command');
+      if (!input) return 'missing dev command input';
+      input.value = ${JSON.stringify(command)};
+      input.closest('form')?.requestSubmit();
+      return document.querySelector('.dev-full-test-console [role="status"]')?.innerText ?? '';
+    })()`);
+    return output;
+  };
+  const grantedMaster = await runCommand('give mc true-pawn');
+  const grantedConsumable = await runCommand('give consumable "Chaturanga: The Princess"');
+  assert(grantedMaster.includes('added true-pawn') && grantedConsumable.includes('Chaturanga: The Princess'), 'Fixture grants should use validated inventory commands');
+  const inventory = await runCommand('list inventory');
+  const masterId = inventory.match(/mc ([^\s]+) true-pawn/)?.[1];
+  const consumableId = inventory.match(/consumable ([^\s]+) Chaturanga: The Princess/)?.[1];
+  assert(masterId && consumableId, `Inventory listing should expose exact held instance IDs: ${inventory}`);
+  const removedMaster = await runCommand(`remove mc ${masterId}`);
+  const removedConsumable = await runCommand(`remove consumable ${consumableId}`);
+  assert(removedMaster.includes('Removed held Master Card') && removedConsumable.includes('Removed held consumable'), 'Exact held identities should be removable from isolated inventory');
+  const spawned = await runCommand('spawn queen d3 edition=glass aura=rainbow head=red');
+  assert(spawned.includes('placed on d3'), `Actual console should accept a validated type/square spawn: ${spawned}`);
+  const d3Before = await evaluate(page, `document.querySelector('#board [data-square="d3"]')?.getAttribute('aria-label') ?? ''`);
+  assert(['glass', 'rainbow', 'red'].every((value) => d3Before.toLowerCase().includes(value)), `Spawned piece should show its inline modifiers on the real board: ${d3Before}`);
+  const listed = await runCommand('list pieces');
+  assert(listed.includes('d3 q') && listed.includes('white:k:e1'), `Piece listing should include square, type and exact IDs: ${listed}`);
+  const cleared = await runCommand('modifier d3 head clear');
+  assert(cleared.includes('head cleared'), `Square modifier command should clear the selected Head slot: ${cleared}`);
+  const removed = await runCommand('remove d3');
+  assert(removed.includes('Removed') && removed.includes('from d3'), `Square removal should use the legal setup reducer: ${removed}`);
+  const jumped = await runCommand('jump boss the-press');
+  assert(jumped.includes('final Ante 8') && jumped.includes('normal encounter setup'), `Explicit final Boss jump should use the configured final tier: ${jumped}`);
+  const status = await runCommand('status');
+  assert(status.includes('Ante 8') && status.includes('Boss') && status.includes('0/750000') && status.includes('100/100'), `Final Boss jump should show its actual quota and allowance: ${status}`);
+  await waitFor(page, `!!document.querySelector('#board [data-square="e2"]')`, 'final Boss board after jump');
+  await tapSelector(page, '#board [data-square="e2"]', 'select White pawn after Boss jump');
+  const targets = await evaluate(page, `Array.from(document.querySelectorAll('#board .square.target')).map((node) => node.dataset.square)`);
+  assert(targets.includes('e4'), `The jumped Boss must retain normal legal chess move generation: ${targets}`);
+  await tapSelector(page, '#board [data-square="e4"]', 'play legal e4 after Boss jump');
+  await waitFor(page, `document.querySelector('#history')?.innerText.includes('e4') && document.body.innerText.includes('Stockfish replied')`, 'legal White move and engine response after Boss jump', 25_000);
+  const after = await evaluate(page, `({ history: document.querySelector('#history')?.innerText ?? '', status: document.querySelector('#run-live-status')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+  assert(after.history.trim().split(/\s+/).length >= 2 && after.history.includes('e4'), `The pinned engine should make a legal Black reply in the jumped Boss encounter: ${JSON.stringify(after)}`);
+  assert.equal(after.keys.length, 0, `Dev Boss jump must remain nonpersistent: ${JSON.stringify(after.keys)}`);
+  return { inventory, removedMaster, removedConsumable, spawned, listed, cleared, removed, jumped, status, after };
+}
+
 async function main() {
   const profileDir = await mkdtemp(join(tmpdir(), 'checkmate-browser-smoke-'));
   let vite;
@@ -425,6 +477,7 @@ async function main() {
     try {
       result.cassiaShop = await verifyCassiaShopUse(page, vite.url);
       result.fullHandPack = await verifyFullHandPackOpen(page, vite.url);
+      result.devConsole = await verifyFullGameDevConsole(page, vite.url);
       result.liveCycle = await verifyLiveCycle(page, vite.url);
       result.mobileInventory = await verifyMobileInventory(page, vite.url);
     } catch (error) {

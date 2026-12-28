@@ -878,3 +878,10 @@ Latest incremental evidence after partial checkpoint `a23b9ea`: full suite **139
 - A full consumable hand no longer blocks opening/revealing a paid consumable pack. Capacity is enforced when a selection is committed; a blocked selection leaves the paid reveal and current hand intact, and the player can skip without a refund.
 - Targeted tests passed **66/66** (`anteRun` and `historicalConsumables`), typecheck passed, and the headless Chromium dev smoke passed at 390×844 with the full-hand pack reveal/blocked-choice/skip path. No production browser smoke is claimed for this checkpoint.
 - Newly confirmed capture cash, Master rarity weights, no-replacement pack draws, secret study unlocks, Ascension eligibility, and safe use timing are recorded in `docs/owner-approved-contract.md` as queued policy. They are not implemented in this checkpoint.
+
+## Isolated dev-console controls
+
+- Added type/square spawning with validated inline Edition/Aura/Head assignment, `list pieces`, non-King square removal, square modifier assignment/clear, and `jump boss <exact-playable-boss-id>`. Boss jumps use regular pool Ante 1 or final pool Ante 8 through `beginEncounter`; the normal Boss board, quota, move/check allowance, clock, and Carlsen suppression path remains authoritative. `set moves` and `set checks` are bounded to the current encounter allowances.
+- Focused console tests passed **11/11**; `npm run typecheck` passed. Headless Chromium `npm run test:browser` at 390×844 exercised the actual console form, exact held-instance removal, spawned/cleared/removed a modified Queen, jumped to The Press, played e4, received the pinned engine's e6 reply, and confirmed empty localStorage. Production exclusion is checked by the build script.
+- Consolidated suite passed **443/443 across 35 files**; production build, dev-console exclusion, and `git diff --check` passed.
+- The dev route remains isolated and nonpersistent. No production route, game rule, acquisition, or normal save migration changed.

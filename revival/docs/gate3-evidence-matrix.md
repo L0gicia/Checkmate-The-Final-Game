@@ -221,3 +221,10 @@ No Fairy-Stockfish variant or public-release change is included. A dedicated lat
 |---|---|---|
 | Time consumes itself before drawing up to two eligible Chessvolution cards | `tests/historicalConsumables.test.ts`: with Time and another card occupying both slots, consuming Time leaves one slot and adds exactly one seeded output; the remaining card ID and one-draw counter are preserved. Sissa retains its prior all-or-nothing capacity behavior. | Passed at the reducer/transaction boundary. |
 | A full consumable hand does not block paid pack reveal | Headless Chromium `npm run test:browser`, isolated `?dev-preview-pack-full-hand` fixture at 390×844: Normal Chaturanga pack opened and revealed three choices while the two-card hand stayed intact. Attempting a choice at capacity left the pack and hand unchanged; Skip returned to shop with the $4 charge retained and both held cards intact. | Passed in the actual dev browser UI and pack transaction. No owner save was read or modified. |
+
+## Isolated full-game dev console
+
+| Required behavior | Evidence | Assessment |
+|---|---|---|
+| Friendly setup/inventory grammar uses exact type/square/held IDs and implemented modifier controls | Headless Chromium `npm run test:browser` at 390×844 used the actual console form for `give`, `list inventory`, exact Master Card/consumable removal, `spawn queen d3 edition=glass aura=rainbow head=red`, `list pieces`, `modifier d3 head clear`, and `remove d3`. Targeted tests cover all 8 Edition, 3 Aura and 4 Head IDs plus illegal squares, King guards, unknown IDs, and atomic rejection. | Passed in the dev-only route; no normal save key appeared in localStorage. |
+| Explicit regular/final Boss jump uses configured engine and encounter rules | Browser form ran `jump boss the-press`, showed Ante 8, 750,000 target and 100-move allowance, then accepted e4 and the pinned engine replied e6. Reducer tests cover regular Crusader (including its four added pieces), final Press quota, One-Check allowance, Fifty-Move allowance, and invalid/unpooled IDs. | Passed in actual mobile headless browser and reducer paths. Production build still excludes the dev console and grammar. |

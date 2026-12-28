@@ -190,6 +190,11 @@ This addendum records the decisions David confirmed in review. These are product
 
 These are confirmed policy decisions, not claims that the corresponding implementation is present. Existing saved offers and acquired cash retain their saved transaction state; implementation must preserve deterministic identities and existing save migrations.
 
+### Isolated developer test console
+
+- The full-game test console is only available on its development route and operates on in-memory scratch state. It never loads or writes the normal player save. `spawn <piece-type> <vacant-square>` accepts ordinary non-King types on legal setup squares; optional Edition/Aura/Head assignments use only currently implemented IDs. `list pieces`, `remove <occupied-square>`, and `modifier <square> <edition|aura|head> <id|clear>` expose square-based setup. `list inventory` exposes exact held instance IDs for `remove mc <held-id>` and `remove consumable <held-id>`. Invalid, occupied, King, unknown-ID, or illegal-position changes leave the scratch run unchanged.
+- `jump boss <exact-playable-boss-id>` selects only a currently configured Boss pool. It starts the correct regular or final Ante encounter via the normal encounter-start reducer, preserving the test run's army, holdings, cash, and levels while resetting transient match state. Actual Boss board pieces, clock, allowance, quota, and Carlsen suppression continue through their normal setup path. This is a test utility, not a gameplay or acquisition rule.
+
 Invincible's probable invulnerable Queen, Punisher, Creator, Atomizer, High Ground, Medusa, Taunter, Double Agent, Stalingrad, Volcano, and Boss-emony remain incomplete concepts. Their board effects, timing, or legality are not approved. Boss-emony's proposed names/layout and the possible post-Ante-8 endless-mode idea stay deferred as previously documented.
 - **Stalingrad:** holding a marked square for 16–25 is the proposed concept; square selection and timing are unresolved.
 - **Volcano:** center-square lava is the proposed concept; cadence and cap are unresolved.

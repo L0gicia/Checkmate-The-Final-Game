@@ -15,6 +15,7 @@ describe('development-only full-game test controls', () => {
   it('has a strict command grammar and rejects eval, unknown IDs and unsupported effects', () => {
     expect(parseDevTestCommand('set cash 20')).toEqual({ kind: 'set', field: 'cash', value: 20 });
     expect(parseDevTestCommand('give mc file-scholar')).toEqual({ kind: 'give', family: 'mc', id: 'file-scholar' });
+    expect(parseDevTestCommand('spawn q d3')).toMatchObject({ kind: 'spawn-type', type: 'q', square: 'd3' });
     const run = createAnteRun('dev-console-reject', 'prep');
     for (const input of ['eval("1+1")', 'set phase playing', 'give mc file-scholar', 'give mc magnus-carlsen', 'give consumable "Chaturanga: Laminated Polish"', 'set cash -1']) {
       const result = applyDevTestCommand(run, input);
@@ -48,7 +49,8 @@ describe('development-only full-game test controls', () => {
     expect(configured.run.boardIds).toEqual(reset.run.boardIds);
     expect(configured.run.encounterStartFen).toBe(reset.run.encounterStartFen);
     expect(configured.run.randomCounters).toEqual(reset.run.randomCounters);
-    expect(applyDevTestCommand(configured.run, 'set moves 51').run).toBe(configured.run);
+    expect(applyDevTestCommand(configured.run, 'set moves 51').run.movesLeft).toBe(51);
+    expect(applyDevTestCommand(configured.run, 'set moves 100').run.movesLeft).toBe(100);
   });
 
   it('grants exact eligible cards with stable identities and leaves their effects to normal reducers', () => {
@@ -102,6 +104,73 @@ describe('development-only full-game test controls', () => {
     }
   });
 
+  it('supports readable type/square setup, exact square removal, and modifier assignment without charges', () => {
+    const base = createAnteRun('dev-console-square', 'prep');
+    const spawned = applyDevTestCommand(base, 'spawn queen d3 edition=glass aura=rainbow head=red');
+    expect(spawned.resetBoard).toBe(true);
+    const id = spawned.run.army.lineup.d3!;
+    expect(spawned.run.army.pieces[id]).toMatchObject({ type: 'q', provenance: 'pack', editionId: 'glass', auraId: 'rainbow', headId: 'red' });
+    expect(spawned.run.cash).toBe(base.cash);
+    expect(validateArmy(spawned.run.army)).toMatchObject({ valid: true });
+    expect(applyDevTestCommand(spawned.run, 'list pieces').output).toContain(`d3 q ${id}`);
+
+    const changed = applyDevTestCommand(spawned.run, 'modifier d3 head blue');
+    expect(changed.run.army.pieces[id].headId).toBe('blue');
+    const cleared = applyDevTestCommand(changed.run, 'modifier d3 edition clear');
+    expect(cleared.run.army.pieces[id].editionId).toBeUndefined();
+    const removed = applyDevTestCommand(cleared.run, 'remove d3');
+    expect(removed.resetBoard).toBe(true);
+    expect(removed.run.army.pieces[id].status).toBe('destroyed');
+    expect(removed.run.army.lineup.d3).toBeUndefined();
+    expect(validateArmy(removed.run.army)).toMatchObject({ valid: true });
+
+    for (const input of ['spawn king d3', 'spawn pawn a1', 'spawn queen e1', 'modifier e1 head red', 'remove e1', 'remove a8', 'spawn queen c3 aura=unknown', 'spawn queen c3 head=red head=blue']) {
+      expect(applyDevTestCommand(base, input).run).toBe(base);
+    }
+  });
+
+  it('lists and removes only the exact held Master Card or consumable instance in scratch state', () => {
+    const base = createAnteRun('dev-console-remove-held', 'prep');
+    const withMaster = applyDevTestCommand(base, 'give mc true-pawn').run;
+    const masterId = withMaster.masterCards[0].id;
+    expect(applyDevTestCommand(withMaster, 'list inventory').output).toContain(`mc ${masterId} true-pawn`);
+    const withoutMaster = applyDevTestCommand(withMaster, `remove mc ${masterId}`);
+    expect(withoutMaster.run.masterCards).toEqual([]);
+    expect(withoutMaster.output).toContain('Removed held Master Card');
+    expect(applyDevTestCommand(withMaster, 'remove mc missing-id').run).toBe(withMaster);
+
+    const withConsumable = applyDevTestCommand(base, 'give consumable "Chaturanga: The Princess"').run;
+    const heldId = withConsumable.heldConsumableIds[0];
+    expect(applyDevTestCommand(withConsumable, 'list inventory').output).toContain(`consumable ${heldId} Chaturanga: The Princess`);
+    const withoutConsumable = applyDevTestCommand(withConsumable, `remove consumable ${heldId}`);
+    expect(withoutConsumable.run.consumables).toEqual([]);
+    expect(withoutConsumable.run.heldConsumableIds).toEqual([]);
+    expect(withoutConsumable.output).toContain('Removed held consumable');
+    expect(applyDevTestCommand(withConsumable, 'remove consumable missing-id').run).toBe(withConsumable);
+  });
+
+  it('jumps only to an explicitly pooled regular or final Boss through normal encounter setup', () => {
+    const base = createAnteRun('dev-console-boss-jump', 'prep');
+    const regular = applyDevTestCommand(base, 'jump boss the-crusader');
+    expect(regular.resetBoard).toBe(true);
+    expect(regular.run).toMatchObject({ encounterIndex: 2, ante: 1, match: 'Boss', phase: 'playing', boss: { id: 'the-crusader' }, moveAllowance: 100, movesLeft: 100, checksLeft: 4 });
+    expect(Object.values(regular.run.boardIds).filter((id) => id.includes(':boss:the-crusader:'))).toHaveLength(4);
+    const final = applyDevTestCommand(base, 'jump boss the-press');
+    expect(final.run).toMatchObject({ encounterIndex: 23, ante: 8, match: 'Boss', phase: 'playing', boss: { id: 'the-press' }, goal: 750000, moveAllowance: 100, movesLeft: 100 });
+    const fifty = applyDevTestCommand(base, 'jump boss the-fifty-move-rule');
+    expect(fifty.run.moveAllowance).toBe(50);
+    for (const input of ['jump boss capture-contract', 'jump boss not-a-boss', 'set moves 101']) {
+      expect(applyDevTestCommand(base, input).run).toBe(base);
+    }
+    expect(applyDevTestCommand(final.run, 'set moves 101').run).toBe(final.run);
+    expect(applyDevTestCommand(fifty.run, 'set moves 51').run).toBe(fifty.run);
+    expect(applyDevTestCommand(regular.run, 'set moves 51').run.movesLeft).toBe(51);
+    const oneCheck = applyDevTestCommand(base, 'jump boss the-one-check');
+    expect(oneCheck.run.checksLeft).toBe(1);
+    expect(applyDevTestCommand(oneCheck.run, 'set checks 2').run).toBe(oneCheck.run);
+    expect(applyDevTestCommand(oneCheck.run, 'status').output).toContain('checks 1/1');
+  });
+
   it('applies only exact source-eligible piece effects through the existing reducer', () => {
     const base = createAnteRun('dev-console-modifier', 'prep');
     const glass = applyDevTestCommand(base, 'apply "Chaturanga: The Princess" white:r:a1');
@@ -137,6 +206,24 @@ describe('development-only full-game test controls', () => {
       const rejected = applyDevTestCommand(base, input);
       expect(rejected.run).toBe(base);
       expect(rejected.output).toContain('Rejected:');
+    }
+  });
+
+  it('accepts every implemented Edition, Aura and Head ID by setup square and rejects unknown IDs atomically', () => {
+    const base = createAnteRun('dev-console-all-modifiers', 'prep');
+    for (const id of ['tempered', 'glass', 'plastic', 'ancient', 'magnetic', 'metal', 'gold', 'glitched']) {
+      const result = applyDevTestCommand(base, `modifier a1 edition ${id}`);
+      expect(result.run.army.pieces['white:r:a1'].editionId).toBe(id);
+      expect(result.run.cash).toBe(base.cash);
+    }
+    for (const id of ['natural', 'laminated', 'rainbow']) {
+      expect(applyDevTestCommand(base, `modifier a1 aura ${id}`).run.army.pieces['white:r:a1'].auraId).toBe(id);
+    }
+    for (const id of ['purple', 'red', 'blue', 'gold']) {
+      expect(applyDevTestCommand(base, `modifier a1 head ${id}`).run.army.pieces['white:r:a1'].headId).toBe(id);
+    }
+    for (const input of ['modifier a1 edition fake', 'modifier a1 aura fake', 'modifier a1 head fake']) {
+      expect(applyDevTestCommand(base, input).run).toBe(base);
     }
   });
 
