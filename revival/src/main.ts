@@ -61,6 +61,7 @@ let prepInspectText = '';
 let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 const startupSearch = new URLSearchParams(location.search);
 const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consumable-bench');
+const devCassiaShopPreview = import.meta.env.DEV && startupSearch.has('dev-preview-cassia-shop');
 const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
 const devSkipRoyalFavorPreview = import.meta.env.DEV && startupSearch.has('dev-preview-royal-favor');
 const devSkipFreshMarketPreview = import.meta.env.DEV && startupSearch.has('dev-preview-fresh-market');
@@ -75,7 +76,7 @@ const devSkipEnchantedMasterPreview = import.meta.env.DEV && startupSearch.has('
 const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview || devSkipMasterclassPreview || devSkipReinforcementsPreview || devSkipChaturangaPreview || devSkipEvolutionPreview || devSkipAncientKnowledgePreview || devSkipRisingStarPreview || devSkipGrandmasterPreview || devSkipEnchantedMasterPreview);
 const devSkipOpponentPreview = import.meta.env.DEV && startupSearch.has('dev-preview-change-opponent');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
-const normalSaveMayBeRead = shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
+const normalSaveMayBeRead = !devCassiaShopPreview && shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
 
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
@@ -233,7 +234,7 @@ function renderSharedConsumables() {
       acknowledge.addEventListener('change', refreshHandButton);
       refreshHandButton = () => { if (button) button.disabled = !!reason || !target?.value || !apocalypseSquares[0].value || !apocalypseSquares[1].value || apocalypseSquares[0].value === apocalypseSquares[1].value || !acknowledge?.checked; };
     }
-    button.disabled = !!reason || !!target || item.startsWith('Cards of Chess:') && item !== 'Cards of Chess: Deja Vu' && item !== 'Cards of Chess: Sacrifice!' && item !== 'Cards of Chess: Talent' && item !== 'Cards of Chess: Greed';
+    button.disabled = !!reason || !!target || item.startsWith('Cards of Chess:') && item !== 'Cards of Chess: Cassia the God of Chess' && item !== 'Cards of Chess: Deja Vu' && item !== 'Cards of Chess: Sacrifice!' && item !== 'Cards of Chess: Talent' && item !== 'Cards of Chess: Greed';
     if (item.startsWith('Cards of Chess:')) refreshHandButton();
     const heldId = run.heldConsumableIds[index];
     button.addEventListener('click', () => { const payload = item === 'Cards of Chess: Apocalypse' ? [target?.value ?? '', ...apocalypseSquares.map((select) => select.value)] : selectedTargets.length ? selectedTargets : target?.value || undefined; run = useConsumable(run, index, payload, !!acknowledge?.checked, `consume:${run.encounterIndex}:${heldId}`, heldId); update(); });
@@ -1422,6 +1423,17 @@ try {
       { ...SHOP_OFFERS.find((offer) => offer.kind === 'category')!, id: 'dev-target:direct' },
       { ...SHOP_OFFERS.find((offer) => offer.kind === 'piece-bonus')!, id: 'dev-target:master' },
     ], message: 'Development targeted-card fixture: cancel by leaving the target selector unchanged, then choose an eligible non-king piece and use the card.' };
+  } else if (devCassiaShopPreview) {
+    devPreviewSeeded = true;
+    const seed = 'dev-preview-cassia-shop';
+    const base = createAnteRun(seed, 'prep');
+    const cleared = recordEngineOutcome({ ...base, phase: 'playing', turn: 'engine', score: base.goal, cash: 20 }, 'live', `${seed}:fixture-clear`);
+    run = { ...continueCashOut(cleared), cash: 20,
+      consumables: ['Cards of Chess: Cassia the God of Chess', 'Chaturanga: The Princess'],
+      heldConsumableIds: [`${seed}:held:cassia`, `${seed}:held:princess`],
+      nextHeldConsumableSerial: 2,
+      offers: SHOP_OFFERS.slice(0, 2),
+      message: 'Development-only Cassia shop acceptance fixture; no player save is read or written.' };
   } else if (import.meta.env.DEV && search.has('dev-preview-sacrifice')) {
     devPreviewSeeded = true;
     const base = createAnteRun('dev-preview-sacrifice', 'prep');

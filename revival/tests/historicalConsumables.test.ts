@@ -85,6 +85,26 @@ describe('source-supported historical consumables', () => {
     expect(useConsumable(used, start.heldConsumableIds[0], undefined, false, 'cassia:one')).toBe(used);
   });
 
+  it('uses Cassia atomically in prep, shop, or a stable White turn while preserving the other held identity', () => {
+    expect(CONSUMABLE_DEFINITIONS[cassette].timing).toBe('Use in prep, shop, or on a stable White turn.');
+    for (const phase of ['prep', 'shop', 'playing'] as const) {
+      const start = withHeld({ ...createAnteRun(`cassia-phase:${phase}`, 'prep'),
+        phase, turn: 'player', movesLeft: 17,
+        levels: { 'Direct Check': 4, 'Capture Bonus': 2 } },
+      [cassette, 'Chaturanga: The Princess']);
+      const used = useConsumable(start, start.heldConsumableIds[0], undefined, false, `cassia:${phase}`, start.heldConsumableIds[0]);
+      expect(used.levels['Direct Check'], `Cassia should resolve in ${phase}; start=${JSON.stringify({ phase: start.phase, turn: start.turn, ids: start.heldConsumableIds })}`).toBe(5);
+      expect(used.levels['Capture Bonus']).toBe(3);
+      expect(used.consumables).toEqual(['Chaturanga: The Princess']);
+      expect(used.heldConsumableIds).toEqual([start.heldConsumableIds[1]]);
+      expect(used.movesLeft).toBe(start.movesLeft);
+      expect(used.turn).toBe(start.turn);
+      expect(useConsumable(used, start.heldConsumableIds[0], undefined, false, `cassia:${phase}`, start.heldConsumableIds[0])).toBe(used);
+    }
+    const playing = withHeld({ ...createAnteRun('cassia-engine-turn'), phase: 'playing', turn: 'engine' }, [cassette]);
+    expect(useConsumable(playing, playing.heldConsumableIds[0], undefined, false, 'cassia:engine', playing.heldConsumableIds[0])).toBe(playing);
+  });
+
   it('pays Spanish Royal Coffers from held Master Card sell value without selling or changing the cards', () => {
     const cards = [{ id: 'common:one', cardId: 'true-pawn' as const }, { id: 'rare:one', cardId: 'praggnanandhaa-r' as const }];
     const start = withHeld({ ...createAnteRun('royal-coffers', 'prep'), cash: 3, masterCards: cards }, [coffers]);

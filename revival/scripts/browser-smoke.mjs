@@ -360,6 +360,30 @@ async function verifyMobileInventory(page, appUrl) {
   return { cardsBefore: before.cards, cardsAfter: after, hand: before.hand, board: before.board, panel: before.panel, viewport: layout };
 }
 
+async function verifyCassiaShopUse(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-cassia-shop` });
+  await waitFor(page, `!!document.querySelector('#shop-heading') && !!document.querySelector('#consumable-hand')`, 'Cassia shop fixture');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for Cassia fixture', 35_000);
+  await instrumentTouches(page);
+  await tapElement(page, `document.querySelector('.market-card button[id^="select-"]')`, 'select a shop item before using Cassia');
+  const before = await evaluate(page, `(() => {
+    const cards = Array.from(document.querySelectorAll('#consumable-hand .hand-card'));
+    const cassia = cards.find((card) => card.innerText.includes('Cassia the God of Chess'));
+    return { count: cards.length, enabled: !!cassia?.querySelector('button:not(:disabled)'), hand: document.querySelector('#consumable-hand')?.innerText ?? '', cash: document.querySelector('#shop-cash')?.innerText ?? '' };
+  })()`);
+  assert.equal(before.count, 2, `Fixture should start with Cassia and one remaining held card: ${JSON.stringify(before)}`);
+  assert(before.enabled, `Cassia's actual held-card button should be enabled in the shop: ${JSON.stringify(before)}`);
+  await tapElement(page, `Array.from(document.querySelectorAll('#consumable-hand .hand-card')).find((card) => card.innerText.includes('Cassia the God of Chess'))?.querySelector('button:not(:disabled)')`, 'use Cassia');
+  await waitFor(page, `document.querySelector('#consumable-hand')?.innerText.includes('The Princess') && !document.querySelector('#consumable-hand')?.innerText.includes('Cassia the God of Chess')`, 'Cassia consumed with remaining card retained');
+  const after = await evaluate(page, `({ hand: document.querySelector('#consumable-hand')?.innerText ?? '', cash: document.querySelector('#shop-cash')?.innerText ?? '', guideOpen: !!document.querySelector('#field-guide-open') })`);
+  assert(after.hand.includes('The Princess') && !after.hand.includes('Cassia the God of Chess'), `Only Cassia should leave the held hand: ${JSON.stringify(after)}`);
+  await tapSelector(page, '#field-guide-open', 'open Field Guide after Cassia use');
+  const guide = await evaluate(page, `({ direct: Array.from(document.querySelectorAll('#field-guide-entries .guide-check-row')).find((row) => row.innerText.includes('Direct Check'))?.innerText ?? '', capture: document.querySelector('#field-guide-entries .guide-capture-bonus')?.innerText ?? '' })`);
+  assert(guide.direct.includes('Lv 2') && guide.capture.includes('Level 2'), `The real Field Guide should show Cassia's category and Capture Bonus levels: ${JSON.stringify(guide)}`);
+  await tapSelector(page, '#field-guide-close', 'close Field Guide');
+  return { before, after, guide };
+}
+
 async function main() {
   const profileDir = await mkdtemp(join(tmpdir(), 'checkmate-browser-smoke-'));
   let vite;
@@ -377,6 +401,7 @@ async function main() {
     page = await browserTarget(browser, chrome.port);
     ({ pageErrors, httpErrors } = await configurePage(page));
     try {
+      result.cassiaShop = await verifyCassiaShopUse(page, vite.url);
       result.liveCycle = await verifyLiveCycle(page, vite.url);
       result.mobileInventory = await verifyMobileInventory(page, vite.url);
     } catch (error) {

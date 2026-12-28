@@ -208,3 +208,9 @@ No Fairy-Stockfish variant or public-release change is included. A dedicated lat
 | Praggnanandhaa R / Judit Polgar | Rare $10/$5; copy immediate-right / leftmost pure scoring at copier slot; stable path IDs. | Explicit `copyEligible` registry allowlist only; active status alone is insufficient. Disabled positions stay in place. Missing, self, disabled, blocked-prototype, or cycle target is no-op. No stateful effect copying. | Implemented under direct owner decision. |
 | Registry paths | One typed registry drives scoring definitions, active market descriptors, provenance, rarity and price, save card IDs, guide/tooltip and dev grants. | Master Card pack output remains disabled because no typed Master Pack output rule is approved; existing held aliases/prototypes remain non-offered. | Implemented for bounded cohort; no pack output added. |
 | Later roster and Tickets | Record the owner's proposal basis and named Ticket concepts for later review. | Later roster balance/eligibility and all Ticket values, timing, costs and effects remain unresolved; no art or bulk import. | Deferred. |
+
+## Cassia held-hand acceptance
+
+| Required behavior | Evidence | Assessment |
+|---|---|---|
+| Use Cassia from the actual shared hand after selecting a shop offer; preserve remaining inventory and show the effect | Headless Chromium `npm run test:browser` at 390×844: Cassia Use was enabled after shop selection, click reduced the hand from 2/2 to 1/2 with The Princess retained, and the Field Guide showed Direct Check Lv 2 and Capture Bonus Level 2. Reducer tests cover prep/shop/stable White turn, blocked engine turn, exact held IDs, no move spend, and duplicate-event idempotence. | Passed in a dev-only isolated fixture; this is not evidence about the owner’s existing save or the separately staged visual branch. |
