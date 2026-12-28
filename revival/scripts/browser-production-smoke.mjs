@@ -104,7 +104,8 @@ async function buildProduction() {
   return { assets, bundleBytes: Buffer.byteLength(bundled) };
 }
 
-async function serveProduction() {
+async function serveProduction({ serveIsolationHeaders = false } = {}) {
+  let rootHeaderPlan = [];
   const server = createServer(async (request, response) => {
     try {
       const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1');
@@ -121,7 +122,14 @@ async function serveProduction() {
           : ext === '.css' ? 'text/css; charset=utf-8'
             : ext === '.wasm' ? 'application/wasm'
               : ext === '.txt' ? 'text/plain; charset=utf-8' : 'application/octet-stream';
-      response.writeHead(200, { 'Content-Type': contentType, 'Content-Length': (await stat(file)).size });
+      const isAppRoot = requestUrl.pathname === appBase;
+      const rootOverride = isAppRoot && rootHeaderPlan.length ? rootHeaderPlan.shift() : undefined;
+      const headers = { 'Content-Type': contentType, 'Content-Length': (await stat(file)).size };
+      if (rootOverride ?? serveIsolationHeaders) {
+        headers['Cross-Origin-Opener-Policy'] = 'same-origin';
+        headers['Cross-Origin-Embedder-Policy'] = 'require-corp';
+      }
+      response.writeHead(200, headers);
       response.end(await readFile(file));
     } catch {
       response.writeHead(404).end('not found');
@@ -133,7 +141,7 @@ async function serveProduction() {
   const url = `http://127.0.0.1:${address.port}${appBase}`;
   const response = await fetch(url);
   assert(response.ok, `Production app should serve locally: HTTP ${response.status}`);
-  return { server, url };
+  return { server, url, setRootHeaderPlan(plan) { rootHeaderPlan = [...plan]; } };
 }
 
 async function launchChromium(profileDir) {
@@ -167,6 +175,8 @@ async function attachPage(browser, debugPort) {
 
 async function main() {
   const production = await buildProduction();
+  const isolationRecoveryProbe = process.env.CHECKMATE_COI_RECOVERY === '1';
+  const isolationServingMode = isolationRecoveryProbe ? 'direct-header-with-forced-loss-recovery' : 'subpath-service-worker';
   const profileDir = await mkdtemp(path.join(tmpdir(), 'checkmate-production-smoke-'));
   let server;
   let chrome;
@@ -178,11 +188,12 @@ async function main() {
   const appDocuments = [];
   const runtimeResponses = [];
   const runtimeRequests = [];
+  const documentRequests = [];
   const loadingFailures = [];
   const consoleEvents = [];
   const targetEvents = [];
   try {
-    const hosted = await serveProduction();
+    const hosted = await serveProduction({ serveIsolationHeaders: isolationRecoveryProbe });
     server = hosted.server;
     chrome = await launchChromium(profileDir);
     browser = new Cdp(chrome.endpoint);
@@ -203,6 +214,8 @@ async function main() {
     });
     page.on('Page.frameNavigated', (event) => { if (!event.frame.parentId) mainNavigations.push(event.frame.url); });
     page.on('Network.requestWillBeSent', (event) => {
+      if (event.type === 'Document' && event.request.url.startsWith(hosted.url)) documentRequests.push({ url: event.request.url, loaderId: event.loaderId, requestId: event.requestId,
+        redirect: event.redirectResponse ? { status: event.redirectResponse.status, url: event.redirectResponse.url, headers: event.redirectResponse.headers } : null });
       if (event.request.url.includes('/engine/') || event.request.url.endsWith('/engine-host.html')) runtimeRequests.push({ url: event.request.url, type: event.type, loaderId: event.loaderId });
     });
     page.on('Network.loadingFailed', (event) => loadingFailures.push({ requestId: event.requestId, errorText: event.errorText, canceled: event.canceled, blockedReason: event.blockedReason, type: event.type }));
@@ -216,10 +229,14 @@ async function main() {
     await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'ordinary isolated engine startup after app-scoped bootstrap', 45_000);
     const isolation = await evaluate(page, `({ isolated: crossOriginIsolated, controller: !!navigator.serviceWorker?.controller, sharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined', scope: navigator.serviceWorker?.controller?.scriptURL ?? '', navReloadKey: sessionStorage.getItem('checkmate.coi.reload.v1'), text: document.body.innerText.slice(0,900) })`);
     assert.equal(isolation.isolated, true, `Production app must be cross-origin isolated: ${JSON.stringify(isolation)}`);
-    assert.equal(isolation.controller, true, `App-scoped service worker should control the production page: ${JSON.stringify(isolation)}`);
+    assert.equal(isolation.controller, !isolationRecoveryProbe, `Isolation controller state should match the serving mode: ${JSON.stringify(isolation)}`);
     assert.equal(isolation.sharedArrayBuffer, true, 'Pinned WASM shared memory must be available in the app page.');
-    assert(isolation.scope.includes('/Checkmate-The-Final-Game/coi-serviceworker.js'), `Isolation controller should be the Checkmate-scoped worker: ${isolation.scope}`);
-    assert(mainNavigations.length >= 2, `Fresh production startup should show the ordinary one-time isolation reload: ${JSON.stringify(mainNavigations)}`);
+    if (!isolationRecoveryProbe) assert(isolation.scope.includes('/Checkmate-The-Final-Game/coi-serviceworker.js'), `Isolation controller should be the Checkmate-scoped worker: ${isolation.scope}`);
+    if (isolationRecoveryProbe) {
+      assert.equal(mainNavigations.length, 1, `Direct COOP/COEP headers should avoid a bootstrap reload: ${JSON.stringify(mainNavigations)}`);
+      assert(appDocuments.some((entry) => entry.url === hosted.url && Object.keys(entry.headers).some((key) => key.toLowerCase() === 'cross-origin-embedder-policy')),
+        `Direct-header mode should isolate the initial root document: ${JSON.stringify(appDocuments)}`);
+    } else assert(mainNavigations.length >= 2, `Fresh production startup should show the ordinary one-time isolation reload: ${JSON.stringify(mainNavigations)}`);
     assert(appDocuments.some((entry) => Object.keys(entry.headers).some((key) => key.toLowerCase() === 'cross-origin-opener-policy')),
       `Production isolation response headers should be present after the app-scoped reload: ${JSON.stringify(appDocuments)}`);
     assert(!documentTextHasDevMarker(isolation.text), 'Production startup must not show a development fixture.');
@@ -249,23 +266,31 @@ async function main() {
     assert(played.save.some((entry) => entry.phase === 'playing' && entry.turn === 'player' && entry.encounterIndex === 0),
       `Ordinary local save should retain the active encounter after the reply: ${JSON.stringify(played.save)}`);
 
+    if (isolationRecoveryProbe) {
+      await page.call('Network.setBypassServiceWorker', { bypass: true });
+      // The next navigation deliberately loses COI; ensureAppIsolation must register its scoped worker,
+      // spend its one retry, and recover on the following response, which has direct server headers.
+      hosted.setRootHeaderPlan([false, true]);
+    }
     await page.call('Page.reload', { ignoreCache: false });
     try {
       await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine reinitialization after ordinary reload', 45_000);
     } catch (error) {
       const reloadDiagnostics = await evaluate(page, `((async () => ({ url: location.href, readyState: document.readyState, isolated: crossOriginIsolated, controller: navigator.serviceWorker?.controller?.scriptURL ?? null, registrations: navigator.serviceWorker ? (await navigator.serviceWorker.getRegistrations()).map((item) => ({ scope: item.scope, active: item.active?.state, waiting: item.waiting?.state, installing: item.installing?.state })) : [], reloadKey: sessionStorage.getItem('checkmate.coi.reload.v1'), body: document.body?.innerText?.slice(0,1800) ?? '', frames: [...document.querySelectorAll('iframe')].map((frame) => { try { const doc = frame.contentDocument; return { src: frame.src, complete: doc?.readyState, title: doc?.title, isolated: frame.contentWindow?.crossOriginIsolated, sharedArrayBuffer: typeof frame.contentWindow?.SharedArrayBuffer, stockfish: typeof frame.contentWindow?.Stockfish, body: doc?.body?.innerText?.slice(0,500) }; } catch (cause) { return { src: frame.src, inaccessible: String(cause) }; } }), resources: performance.getEntriesByType('resource').filter((item) => item.name.includes('/engine/') || item.name.endsWith('/engine-host.html')).map((item) => ({ name: item.name, duration: item.duration, transferSize: item.transferSize, responseStatus: item.responseStatus })) }))())`);
-      process.stderr.write(`Reload diagnostics: ${JSON.stringify({ reloadDiagnostics, mainNavigations, appDocuments, runtimeRequests, runtimeResponses, loadingFailures, pageErrors, consoleEvents, targetEvents }, null, 2)}\n`);
+      process.stderr.write(`Reload diagnostics: ${JSON.stringify({ isolationServingMode, reloadDiagnostics, mainNavigations, documentRequests, appDocuments, runtimeRequests, runtimeResponses, loadingFailures, pageErrors, consoleEvents, targetEvents }, null, 2)}\n`);
       throw error;
     }
     await waitFor(page, `document.querySelector('#history')?.innerText.trim().split(' ').filter(Boolean).length === 2`, 'saved legal move history restored');
-    const restored = await evaluate(page, `({ history: document.querySelector('#history')?.innerText ?? '', status: document.querySelector('#run-live-status')?.innerText ?? '', isolated: crossOriginIsolated, controlled: !!navigator.serviceWorker?.controller, notice: document.querySelector('#save-status')?.innerText ?? '', variantCommandExposed: !!document.querySelector('[data-uci-variant], #variant-selector') })`);
+    const restored = await evaluate(page, `({ history: document.querySelector('#history')?.innerText ?? '', status: document.querySelector('#run-live-status')?.innerText ?? '', isolated: crossOriginIsolated, controlled: !!navigator.serviceWorker?.controller, controller: navigator.serviceWorker?.controller?.scriptURL ?? null, reloadKey: sessionStorage.getItem('checkmate.coi.reload.v1'), notice: document.querySelector('#save-status')?.innerText ?? '', variantCommandExposed: !!document.querySelector('[data-uci-variant], #variant-selector') })`);
     assert.equal(restored.history.trim(), played.history.trim(), `Production reload should retain the two committed legal moves: ${JSON.stringify(restored)}`);
     assert.equal(restored.isolated, true);
-    assert.equal(restored.controlled, true);
+    if (!isolationRecoveryProbe) assert.equal(restored.controlled, false);
+    else assert(!restored.controlled || restored.controller?.includes('/Checkmate-The-Final-Game/coi-serviceworker.js'), `Recovered controller must remain app-scoped: ${JSON.stringify(restored)}`);
+    assert.equal(restored.reloadKey, null, 'A successful isolated boot must clear the one-reload retry key.');
     assert(!restored.variantCommandExposed, 'Normal gameplay must not expose a variant selector or test control.');
     assert.equal(pageErrors.length, 0, `Production browser should have no runtime exceptions: ${pageErrors.join(' | ')}`);
     assert.equal(httpErrors.length, 0, `Production resources should have no HTTP errors: ${JSON.stringify(httpErrors)}`);
-    process.stdout.write(`${JSON.stringify({ ok: true, build: production, viewport, mainNavigations, appDocuments, isolation, played, restored, runtimeResponses, pageErrors, httpErrors }, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ ok: true, build: production, viewport, isolationServingMode, mainNavigations, documentRequests, appDocuments, isolation, played, restored, runtimeResponses, pageErrors, httpErrors }, null, 2)}\n`);
   } finally {
     await page?.close();
     await browser?.close();

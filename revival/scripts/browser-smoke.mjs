@@ -384,6 +384,39 @@ async function verifyCassiaShopUse(page, appUrl) {
   return { before, after, guide };
 }
 
+async function verifyLiveTurnConsumables(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-live-consumables` });
+  await waitFor(page, `document.querySelector('#consumable-hand')?.innerText.includes('Cards of Chess: Gold') && document.querySelector('#status')?.innerText.includes('Your move')`, 'stable White-turn consumable fixture');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for stable-turn consumable fixture', 35_000);
+  await instrumentTouches(page);
+  const before = await evaluate(page, `({ checks: document.querySelector('#run-check-text')?.innerText ?? '', moves: document.querySelector('#run-move-text')?.innerText ?? '', history: document.querySelector('#history')?.innerText ?? '', cards: Array.from(document.querySelectorAll('#consumable-hand .hand-card')).map((card) => ({ name: card.querySelector('h3')?.innerText ?? '', disabled: card.querySelector('button')?.disabled ?? true })) })`);
+  const gold = before.cards.find((card) => card.name.includes('Cards of Chess: Gold'));
+  const cassia = before.cards.find((card) => card.name.includes('Cassia the God of Chess'));
+  assert(gold && gold.disabled, `A targeted safe card should wait for an actual target selection: ${JSON.stringify(before)}`);
+  assert(cassia && !cassia.disabled, `A non-targeted safe card should be immediately usable on a stable White turn: ${JSON.stringify(before)}`);
+  await setSelect(page, '[aria-label="Target for Cards of Chess: Gold"]', 'white:b:f1', 'Gold Head target on live White turn');
+  await tapElement(page, `Array.from(document.querySelectorAll('#consumable-hand .hand-card')).find((card) => card.innerText.includes('Cards of Chess: Gold'))?.querySelector('button:not(:disabled)')`, 'use targeted Gold Head');
+  await waitFor(page, `!document.querySelector('#consumable-hand')?.innerText.includes('Cards of Chess: Gold') && document.querySelector('#consumable-hand')?.innerText.includes('Cassia the God of Chess')`, 'targeted use consumes only its held instance');
+  const afterTargeted = await evaluate(page, `({ checks: document.querySelector('#run-check-text')?.innerText ?? '', moves: document.querySelector('#run-move-text')?.innerText ?? '', history: document.querySelector('#history')?.innerText ?? '', target: document.querySelector('#board [data-square="f1"]')?.getAttribute('aria-label') ?? '', cards: Array.from(document.querySelectorAll('#consumable-hand .hand-card h3')).map((node) => node.innerText) })`);
+  assert(afterTargeted.target.includes('Gold Head'), `Actual target should visibly retain the applied modifier: ${JSON.stringify(afterTargeted)}`);
+  assert.equal(afterTargeted.checks, before.checks, `Using a targeted card must not spend a check: ${JSON.stringify({ before, afterTargeted })}`);
+  assert.equal(afterTargeted.moves, before.moves, `Using a targeted card must not spend a move: ${JSON.stringify({ before, afterTargeted })}`);
+  assert.equal(afterTargeted.history, before.history, 'Using a targeted card must not move a chess piece.');
+  await tapElement(page, `Array.from(document.querySelectorAll('#consumable-hand .hand-card')).find((card) => card.innerText.includes('Cassia the God of Chess'))?.querySelector('button:not(:disabled)')`, 'use non-targeted Cassia on live White turn');
+  await waitFor(page, `document.querySelector('#consumable-hand')?.innerText.includes('Consumable hand · 0/2')`, 'non-targeted use consumes its exact held instance');
+  const afterNonTargeted = await evaluate(page, `({ checks: document.querySelector('#run-check-text')?.innerText ?? '', moves: document.querySelector('#run-move-text')?.innerText ?? '', history: document.querySelector('#history')?.innerText ?? '', cards: document.querySelectorAll('#consumable-hand .hand-card').length, keys: Object.keys(localStorage), direct: Array.from(document.querySelectorAll('#field-guide-entries .guide-check-row')).find((row) => row.innerText.includes('Direct Check'))?.innerText ?? '' })`);
+  assert.equal(afterNonTargeted.checks, before.checks);
+  assert.equal(afterNonTargeted.moves, before.moves);
+  assert.equal(afterNonTargeted.history, before.history);
+  assert.equal(afterNonTargeted.cards, 0);
+  assert.equal(afterNonTargeted.keys.length, 0, 'The isolated fixture must not touch the player save.');
+  await tapSelector(page, '#field-guide-open', 'open Field Guide after stable-turn use');
+  const guide = await evaluate(page, `Array.from(document.querySelectorAll('#field-guide-entries .guide-check-row')).find((row) => row.innerText.includes('Direct Check'))?.innerText ?? ''`);
+  assert(guide.includes('Lv 2'), `Cassia must apply through the real hand control: ${JSON.stringify({ afterNonTargeted, guide })}`);
+  await verifyVisibleTouch(page);
+  return { before, afterTargeted, afterNonTargeted, guide };
+}
+
 async function verifyFullHandPackOpen(page, appUrl) {
   await page.call('Page.navigate', { url: `${appUrl}?dev-preview-pack-full-hand` });
   await waitFor(page, `!!document.querySelector('#shop-heading') && document.querySelector('#consumable-hand')?.innerText.includes('2/2')`, 'full-hand pack fixture');
@@ -476,6 +509,7 @@ async function main() {
     ({ pageErrors, httpErrors } = await configurePage(page));
     try {
       result.cassiaShop = await verifyCassiaShopUse(page, vite.url);
+      result.liveTurnConsumables = await verifyLiveTurnConsumables(page, vite.url);
       result.fullHandPack = await verifyFullHandPackOpen(page, vite.url);
       result.devConsole = await verifyFullGameDevConsole(page, vite.url);
       result.liveCycle = await verifyLiveCycle(page, vite.url);

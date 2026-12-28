@@ -63,6 +63,7 @@ const startupSearch = new URLSearchParams(location.search);
 const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consumable-bench');
 const devCassiaShopPreview = import.meta.env.DEV && startupSearch.has('dev-preview-cassia-shop');
 const devFullHandPackPreview = import.meta.env.DEV && startupSearch.has('dev-preview-pack-full-hand');
+const devLiveConsumablesPreview = import.meta.env.DEV && startupSearch.has('dev-live-consumables');
 const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
 const devSkipRoyalFavorPreview = import.meta.env.DEV && startupSearch.has('dev-preview-royal-favor');
 const devSkipFreshMarketPreview = import.meta.env.DEV && startupSearch.has('dev-preview-fresh-market');
@@ -77,7 +78,7 @@ const devSkipEnchantedMasterPreview = import.meta.env.DEV && startupSearch.has('
 const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview || devSkipMasterclassPreview || devSkipReinforcementsPreview || devSkipChaturangaPreview || devSkipEvolutionPreview || devSkipAncientKnowledgePreview || devSkipRisingStarPreview || devSkipGrandmasterPreview || devSkipEnchantedMasterPreview);
 const devSkipOpponentPreview = import.meta.env.DEV && startupSearch.has('dev-preview-change-opponent');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
-const normalSaveMayBeRead = !devCassiaShopPreview && !devFullHandPackPreview && shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
+const normalSaveMayBeRead = !devCassiaShopPreview && !devFullHandPackPreview && !devLiveConsumablesPreview && shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
 
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
@@ -190,6 +191,8 @@ function renderSharedConsumables() {
     const reason = mode !== 'solo' ? 'Solo run only.' : run.phase === 'playing' && (engineBusy || !engineReady || pendingPromotion || run.turn !== 'player')
       ? pendingPromotion ? 'Choose a promotion first.' : engineBusy || !engineReady ? 'Wait for the local engine to be ready.' : 'Available on a stable White turn only.'
       : consumableUseReason(run, item);
+    const catalogBlocked = item.startsWith('Cards of Chess:') && catalogStatusFor(item).status !== 'eligible';
+    const activationBlocked = !!reason || catalogBlocked;
     if (reason) { const note = document.createElement('p'); note.className = 'hand-unavailable'; note.textContent = reason; card.append(note); }
     let target: HTMLSelectElement | null = null;
     if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Chaturanga: Pollution' || item === 'Chaturanga: The Wheat and Chessboard Problem' || item === 'Chaturanga: King Shirham' || item === 'Chaturanga: The Turk' || item === 'Cards of Chess: Deja Vu' || item === 'Cards of Chess: Gold' || item === 'Cards of Chess: Sacrifice!' || item === 'Cards of Chess: Talent' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
@@ -213,12 +216,12 @@ function renderSharedConsumables() {
       acknowledge = document.createElement('input'); acknowledge.type = 'checkbox'; acknowledge.setAttribute('aria-label', `Confirm permanent destruction from ${item}`);
       const confirmLabel = document.createElement('label'); confirmLabel.append(acknowledge, document.createTextNode(' I understand this permanently destroys the selected pieces.'));
       card.append(group, confirmLabel);
-      refreshHandButton = () => { selectedTargets = checks.filter((check) => check.checked).map((check) => check.value); if (button) button.disabled = !!reason || selectedTargets.length !== required || !acknowledge!.checked; };
+      refreshHandButton = () => { selectedTargets = checks.filter((check) => check.checked).map((check) => check.value); if (button) button.disabled = activationBlocked || selectedTargets.length !== required || !acknowledge!.checked; };
     }
     if (item === 'Cards of Chess: Greed') {
       const eligibleCount = Object.values(run.army.pieces).filter((piece) => piece.type !== 'k' && piece.status === 'deployed' && Object.values(run.army.lineup).includes(piece.id)).length;
       const note = document.createElement('p'); note.textContent = `Randomly destroys three eligible active non-kings and pays $25 total. ${eligibleCount} eligible piece(s).`; card.append(note);
-      refreshHandButton = () => { if (button) button.disabled = !!reason || eligibleCount < 3; };
+      refreshHandButton = () => { if (button) button.disabled = activationBlocked || eligibleCount < 3; };
     }
     button = document.createElement('button'); button.type = 'button'; button.className = 'transition-button'; button.textContent = item === 'Cards of Chess: Greed' ? 'Use Greed · destroy 3 · +$25' : 'Use';
     let apocalypseSquares: HTMLSelectElement[] = [];
@@ -233,13 +236,13 @@ function renderSharedConsumables() {
       acknowledge = document.createElement('input'); acknowledge.type = 'checkbox'; acknowledge.setAttribute('aria-label', 'Confirm creation of both Apocalypse copies');
       const confirmLabel = document.createElement('label'); confirmLabel.append(acknowledge, document.createTextNode(' Create both distinct copies at once.')); card.append(confirmLabel);
       acknowledge.addEventListener('change', refreshHandButton);
-      refreshHandButton = () => { if (button) button.disabled = !!reason || !target?.value || !apocalypseSquares[0].value || !apocalypseSquares[1].value || apocalypseSquares[0].value === apocalypseSquares[1].value || !acknowledge?.checked; };
+      refreshHandButton = () => { if (button) button.disabled = activationBlocked || !target?.value || !apocalypseSquares[0].value || !apocalypseSquares[1].value || apocalypseSquares[0].value === apocalypseSquares[1].value || !acknowledge?.checked; };
     }
-    button.disabled = !!reason || !!target || item.startsWith('Cards of Chess:') && item !== 'Cards of Chess: Cassia the God of Chess' && item !== 'Cards of Chess: Deja Vu' && item !== 'Cards of Chess: Sacrifice!' && item !== 'Cards of Chess: Talent' && item !== 'Cards of Chess: Greed';
+    button.disabled = activationBlocked || !!target;
     if (item.startsWith('Cards of Chess:')) refreshHandButton();
     const heldId = run.heldConsumableIds[index];
     button.addEventListener('click', () => { const payload = item === 'Cards of Chess: Apocalypse' ? [target?.value ?? '', ...apocalypseSquares.map((select) => select.value)] : selectedTargets.length ? selectedTargets : target?.value || undefined; run = useConsumable(run, index, payload, !!acknowledge?.checked, `consume:${run.encounterIndex}:${heldId}`, heldId); update(); });
-    if (target) target.addEventListener('change', () => { if (item === 'Cards of Chess: Apocalypse') refreshHandButton(); else button.disabled = !!reason || !target!.value; });
+    if (target) target.addEventListener('change', () => { if (item === 'Cards of Chess: Apocalypse') refreshHandButton(); else button.disabled = activationBlocked || !target!.value; });
     if (item === 'Cards of Chess: Apocalypse') refreshHandButton();
     for (const squarePicker of apocalypseSquares) squarePicker.addEventListener('change', refreshHandButton);
     if (acknowledge) {
@@ -1273,6 +1276,16 @@ try {
     const seed = `dev-full-game-test-${crypto.randomUUID()}`;
     run = { ...createAnteRun(seed, 'prep'), message: 'Development-only nonpersistent test state. No normal player save is read or written.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
+  } else if (devLiveConsumablesPreview) {
+    devLivePlayFixture = true;
+    const seed = 'qa-live-consumables-turn';
+    const base = createAnteRun(seed, 'prep');
+    run = { ...base, phase: 'playing', turn: 'player', movesLeft: base.moveAllowance, checksLeft: 4,
+      consumables: ['Cards of Chess: Gold', 'Cards of Chess: Cassia the God of Chess'],
+      heldConsumableIds: [`${seed}:held:gold-head`, `${seed}:held:cassia`], nextHeldConsumableSerial: 2,
+      message: 'Development-only stable White-turn consumable fixture. Targeted Gold Head and non-targeted Cassia must use the ordinary checked consumable transaction; this state never reads or writes the player save.' };
+    soloGame = createGame(run.encounterStartFen); game = soloGame;
+    history.replaceState(null, '', location.pathname);
   } else if (import.meta.env.DEV && search.has('dev-inquisition-terminal')) {
     devLivePlayFixture = true;
     devInquisitionTerminalFixture = true;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import {
   buyPack, choosePackConsumables, CONSUMABLE_DEFINITIONS, createAnteRun, eligibleMasterPackCards, eligiblePackConsumables, catalogStatusFor,
-  PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, useConsumable,
+  PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, useConsumable, consumableUseReason,
   type AnteRun, type Consumable,
 } from '../src/roguelike/anteRun';
 import { consumeSeed } from '../src/roguelike/seeded';
@@ -103,6 +103,36 @@ describe('source-supported historical consumables', () => {
     }
     const playing = withHeld({ ...createAnteRun('cassia-engine-turn'), phase: 'playing', turn: 'engine' }, [cassette]);
     expect(useConsumable(playing, playing.heldConsumableIds[0], undefined, false, 'cassia:engine', playing.heldConsumableIds[0])).toBe(playing);
+  });
+
+  it('allows non-destructive Cards of Chess and targeted modifier use on a stable White turn without spending a move or check', () => {
+    const start = withHeld({ ...createAnteRun('safe-consumables-live-turn'), phase: 'playing', turn: 'player' }, [goldHeadCard, cassette]);
+    const movesLeft = start.movesLeft;
+    const checksLeft = start.checksLeft;
+    for (const safeTargeted of [goldHeadCard, 'Cards of Chess: Deja Vu', purpleHeadCard, blueHeadCard] as const) {
+      expect(consumableUseReason(start, safeTargeted), safeTargeted).toBeNull();
+    }
+    expect(consumableUseReason(start, cassette)).toBeNull();
+    for (const blocked of ['Cards of Chess: Greed', 'Cards of Chess: Apocalypse', 'Cards of Chess: Sacrifice Pair', 'Cards of Chess: Sacrifice Trio'] as const) {
+      expect(consumableUseReason(start, blocked), blocked).toContain('prep or in the market');
+    }
+
+    const targeted = useConsumable(start, start.heldConsumableIds[0], 'white:b:f1', false, 'safe-turn:gold', start.heldConsumableIds[0]);
+    expect(targeted.army.pieces['white:b:f1'].headId).toBe('gold');
+    expect(targeted.consumables).toEqual([cassette]);
+    expect(targeted.heldConsumableIds).toEqual([start.heldConsumableIds[1]]);
+    expect(targeted.movesLeft).toBe(movesLeft);
+    expect(targeted.checksLeft).toBe(checksLeft);
+    expect(targeted.turn).toBe('player');
+
+    const used = useConsumable(targeted, targeted.heldConsumableIds[0], undefined, false, 'safe-turn:cassia', targeted.heldConsumableIds[0]);
+    expect(used.levels['Direct Check']).toBe((targeted.levels['Direct Check'] ?? 1) + 1);
+    expect(used.consumables).toEqual([]);
+    expect(used.heldConsumableIds).toEqual([]);
+    expect(used.movesLeft).toBe(movesLeft);
+    expect(used.checksLeft).toBe(checksLeft);
+    expect(used.turn).toBe('player');
+    expect(useConsumable(used, start.heldConsumableIds[0], 'white:b:f1', false, 'safe-turn:gold', start.heldConsumableIds[0])).toBe(used);
   });
 
   it('pays Spanish Royal Coffers from held Master Card sell value without selling or changing the cards', () => {

@@ -1679,7 +1679,7 @@ export function consumableUseReason(run: AnteRun, consumable: Consumable): strin
   if (run.phase === 'prep' || run.phase === 'shop') return null;
   if (run.phase === 'playing') {
     if (run.turn !== 'player') return 'Wait for a safe White turn before using this item.';
-    if (consumable.startsWith('Recruitment:') || (consumable.startsWith('Cards of Chess:') && consumable !== 'Cards of Chess: Cassia the God of Chess')) return 'This item changes the roster or destroys pieces; use it during prep or in the market.';
+    if (consumable.startsWith('Recruitment:') || ['Cards of Chess: Greed', 'Cards of Chess: Apocalypse', 'Cards of Chess: Sacrifice Pair', 'Cards of Chess: Sacrifice Trio'].includes(consumable)) return 'This item changes the roster or destroys pieces; use it during prep or in the market.';
     return null;
   }
   return `Consumables are unavailable during the ${run.phase} screen.`;
