@@ -3,7 +3,7 @@ import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from '../src/roguelike/army';
 import { MASTER_CARD_DEFINITIONS } from '../src/roguelike/scoreEngine';
-import { CHESSVOLUTION_CARDS, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, SKIP_TAG_DEFINITIONS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
+import { CHESSVOLUTION_CARDS, SECRET_CHESSVOLUTION_CARDS, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, SKIP_TAG_DEFINITIONS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
 
 describe('Field Guide registry parity', () => {
   const entries = buildFieldGuideEntries();
@@ -12,7 +12,17 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'local-engine-ceiling')?.effect).toContain('Skill Level 20');
     for (const symbol of Object.keys(PIECE_BASE_CHIPS)) expect(entries.some((entry) => entry.id === `piece-${symbol}`)).toBe(true);
     expect(entries.some((entry) => entry.id === `piece-${TEMPERED_ROOK.definitionId}`)).toBe(true);
-    for (const category of CHECK_CATEGORIES) expect(entries.find((entry) => entry.name === category.name)?.effect).toContain(`${category.baseChips} chips × ${category.baseMultiplier}`);
+    const discoveredEntries = buildFieldGuideEntries(SECRET_CHESSVOLUTION_CARDS.map((card) => card.category));
+    for (const category of CHECK_CATEGORIES) {
+      const secret = SECRET_CHESSVOLUTION_CARDS.some((item) => item.category === category.name);
+      if (secret) expect(entries.find((entry) => entry.name === category.name)).toBeUndefined();
+      else expect(entries.find((entry) => entry.name === category.name)).toBeDefined();
+      expect(discoveredEntries.find((entry) => entry.name === category.name)?.effect).toContain(`${category.baseChips} chips × ${category.baseMultiplier}`);
+    }
+    for (const secret of SECRET_CHESSVOLUTION_CARDS) {
+      expect(entries.some((entry) => entry.name === `Chessvolution: ${secret.name} Study`)).toBe(false);
+      expect(discoveredEntries.some((entry) => entry.name === `Chessvolution: ${secret.name} Study`)).toBe(true);
+    }
     for (const id of Object.keys(MASTER_CARD_DEFINITIONS)) expect(entries.some((entry) => entry.id === `master-${id}`)).toBe(true);
     expect(entries.find((entry) => entry.id === 'master-true-pawn')).toMatchObject({ effect: 'Each participating checking pawn adds 50 chips.', risk: expect.stringContaining('Rarity: common. Buy $4; sell exact instance for $2.') });
     expect(entries.find((entry) => entry.id === 'master-tempo')).toMatchObject({ name: 'Tempo', previousNames: ['Opening Move'], timing: expect.stringContaining('once per scored check'), risk: expect.stringContaining('Rarity: common. Buy $4; sell exact instance for $2.') });
@@ -25,7 +35,8 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'consumable-Chaturanga: The Wheat and Chessboard Problem')).toMatchObject({ name: 'Chaturanga: The Wheat and Chessboard Problem', risk: expect.stringContaining('Chaturanga Pack') });
   });
   it('describes current market consumables, voucher and pack from their authoritative registries', () => {
-    for (const [name, definition] of Object.entries(CONSUMABLE_DEFINITIONS)) expect(entries.find((entry) => entry.name === name)?.effect).toContain(definition.effect);
+    const hiddenSecretNames = new Set(SECRET_CHESSVOLUTION_CARDS.flatMap((card) => [`Chessvolution: ${card.name} Study`, `Chessvolution: ${card.category} Study`]));
+    for (const [name, definition] of Object.entries(CONSUMABLE_DEFINITIONS)) if (!hiddenSecretNames.has(name)) expect(entries.find((entry) => entry.name === name)?.effect).toContain(definition.effect);
     for (const offer of SHOP_OFFERS.filter((item) => item.kind === 'consumable')) {
       if (offer.kind !== 'consumable') continue;
       const entry = entries.find((item) => item.name === offer.consumable);

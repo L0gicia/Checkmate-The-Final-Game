@@ -87,7 +87,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     delete (legacy.run as unknown as Record<string, unknown>).pendingEnchantedMasterOfferIds;
     delete (legacy.run as unknown as Record<string, unknown>).consumedEnchantedMasterOfferIds;
     const migrated = readSave(JSON.stringify(legacy));
-    expect(migrated, migrated.kind === 'invalid' ? migrated.reason : '').toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 6, skipTagOffers: legacy.run.skipTagOffers, pendingEnchantedMasterOfferIds: [], consumedEnchantedMasterOfferIds: [] } } });
+    expect(migrated, migrated.kind === 'invalid' ? migrated.reason : '').toMatchObject({ kind: 'valid', migrated: true, value: { schema: 37, run: { skipTagOfferVersion: 6, skipTagOffers: legacy.run.skipTagOffers, pendingEnchantedMasterOfferIds: [], consumedEnchantedMasterOfferIds: [] } } });
   });
 
   it('binds Enchanted Master to the first ordinary eligible Master Card offer and preserves the Aura on reload and rejection', () => {
@@ -417,7 +417,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     delete (old.run as Record<string, unknown>).pendingSkipBountyOfferIds;
     delete (old.run as Record<string, unknown>).skippedEncounters;
     const migrated = readSave(JSON.stringify(old));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 1, skippedEncounters: 0, skipTagReceipts: [], pendingSkipBountyOfferIds: [] } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 37, run: { skipTagOfferVersion: 1, skippedEncounters: 0, skipTagReceipts: [], pendingSkipBountyOfferIds: [] } } });
     if (migrated.kind === 'valid') expect(migrated.value.run.skipTagOffers).toEqual(createSkipTagOffers('skip-tag-v28', 1));
   });
 
@@ -441,7 +441,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     const run = { ...createAnteRun(seed, 'prep'), skipTagOfferVersion: 1 as const, skipTagOffers: createSkipTagOffers(seed, 1) };
     const prior = { ...createSave(run, createGame(run.encounterStartFen)), schema: 29 } as unknown as Record<string, unknown>;
     const migrated = readSave(JSON.stringify(prior));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 1, skipTagOffers: run.skipTagOffers } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 37, run: { skipTagOfferVersion: 1, skipTagOffers: run.skipTagOffers } } });
   });
 
   it('migrates schema 30 shop state without changing existing v2 Skip Tag offers', () => {
@@ -454,7 +454,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     delete priorRun.shopRoyalFavorApplicationCount; delete priorRun.freshMarketRerollAvailable; delete priorRun.paidRerollsThisShop;
     const prior = { ...createSave(legacy, createGame(legacy.encounterStartFen)), schema: 30, run: priorRun } as unknown as Record<string, unknown>;
     const migrated = readSave(JSON.stringify(prior));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 2, skipTagOffers: legacy.skipTagOffers, pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], paidRerollsThisShop: 0 } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 37, run: { skipTagOfferVersion: 2, skipTagOffers: legacy.skipTagOffers, pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], paidRerollsThisShop: 0 } } });
   });
 
   it('preserves schema 31 v3 offers while defaulting only the new pack-return metadata', () => {
@@ -464,7 +464,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     delete (legacy.run as Partial<typeof legacy.run>).packReturnPhase;
     delete (legacy.run as Partial<typeof legacy.run>).skipPackRewardOfferId;
     const migrated = readSave(JSON.stringify(legacy));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 3, skipTagOffers: createSkipTagOffers(seed, 3), packReturnPhase: null, skipPackRewardOfferId: null } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 37, run: { skipTagOfferVersion: 3, skipTagOffers: createSkipTagOffers(seed, 3), packReturnPhase: null, skipPackRewardOfferId: null } } });
   });
 
   it('migrates schema 33 without changing its v5 Skip Tag offers and initializes new reward receipts empty', () => {
@@ -475,7 +475,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     delete (legacy.run as unknown as Record<string, unknown>).shopSkipMasterCardOfferIds;
     delete (legacy.run as unknown as Record<string, unknown>).consumedSkipMasterCardOfferIds;
     const restored = readSave(JSON.stringify(legacy));
-    expect(restored).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 5, skipTagOffers: createSkipTagOffers(seed, 5), pendingSkipMasterCardOfferIds: [], shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [] } } });
+    expect(restored).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 37, run: { skipTagOfferVersion: 5, skipTagOffers: createSkipTagOffers(seed, 5), pendingSkipMasterCardOfferIds: [], shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [] } } });
   });
 
   it('preserves schema 32 v4 offer identities and an already-open reward reveal', () => {
@@ -483,7 +483,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     const opened = skipBlind({ ...createAnteRun(seed, 'prep'), skipTagOfferVersion: 4, skipTagOffers: createSkipTagOffers(seed, 4) }, 'schema-32-masterclass');
     const saved = createSave(opened, createGame(opened.encounterStartFen));
     const migrated = readSave(JSON.stringify({ ...saved, schema: 32 }));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 4, skipTagOffers: createSkipTagOffers(seed, 4), packReturnPhase: 'prep', skipPackRewardOfferId: opened.skipPackRewardOfferId, packSlots: opened.packSlots } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 37, run: { skipTagOfferVersion: 4, skipTagOffers: createSkipTagOffers(seed, 4), packReturnPhase: 'prep', skipPackRewardOfferId: opened.skipPackRewardOfferId, packSlots: opened.packSlots } } });
   });
 
   it('keeps ordinary shop and sealed-pack prices unchanged for a prior v2 offer set', () => {
@@ -514,7 +514,7 @@ describe('owner-approved ordinary Skip Tags', () => {
     expect(second.skipTagOffers).toEqual(legacy.skipTagOffers);
     const schema29 = { ...createSave(second, createGame(second.encounterStartFen)), schema: 29 };
     const migrated = readSave(JSON.stringify(schema29));
-    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 36, run: { skipTagOfferVersion: 1, skipTagOffers: legacy.skipTagOffers, skipTagReceipts: [expect.anything(), expect.objectContaining({ cashDelta: 10 })] } } });
+    expect(migrated).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 37, run: { skipTagOfferVersion: 1, skipTagOffers: legacy.skipTagOffers, skipTagReceipts: [expect.anything(), expect.objectContaining({ cashDelta: 10 })] } } });
   });
 
   it('scales each Fast Track payout by all prior skips, including skips using other tags', () => {

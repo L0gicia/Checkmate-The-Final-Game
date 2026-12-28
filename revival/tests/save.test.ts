@@ -670,7 +670,7 @@ describe('versioned local run persistence', () => {
     expect(duplicate.randomCounters['head-capture']).toBe(1);
   });
 
-  it('persists Blue Head win rewards and the dedicated RNG counter across reload', () => {
+  it('does not invent a Blue Head reward or RNG draw when a win has no scored-check category', () => {
     const base = createAnteRun('blue-head-save');
     const piece = base.army.pieces['white:r:a1'];
     const won = recordEngineOutcome({ ...base, turn: 'engine', score: base.goal,
@@ -681,10 +681,11 @@ describe('versioned local run persistence', () => {
     if (saved.kind !== 'valid') return;
     expect(saved.value.run.consumables).toEqual(won.consumables);
     expect(saved.value.run.heldConsumableIds).toEqual(won.heldConsumableIds);
-    expect(saved.value.run.randomCounters['head-win']).toBe(1);
+    expect(saved.value.run.randomCounters['head-win']).toBeUndefined();
+    expect(saved.value.run.consumables).toEqual([]);
     const replay = recordEngineOutcome({ ...saved.value.run, turn: 'engine' }, 'live', 'blue-head-save:win');
     expect(replay.consumables).toEqual(won.consumables);
-    expect(replay.randomCounters['head-win']).toBe(1);
+    expect(replay.randomCounters['head-win']).toBeUndefined();
   });
 
   it('migrates schema 13 check-gap history only from matching actual PGN moves', () => {

@@ -159,8 +159,8 @@ describe('source-backed typed Master Pack', () => {
     legacy.schema = 21;
     delete legacy.run.packMasterOffers;
     const restored = readSave(JSON.stringify(legacy));
-    expect(SAVE_VERSION).toBe(36);
-    expect(SAVE_KEY).toBe('checkmate.ante-run.v36');
+    expect(SAVE_VERSION).toBe(37);
+    expect(SAVE_KEY).toBe('checkmate.ante-run.v37');
     expect(restored.kind).toBe('valid');
     if (restored.kind === 'valid') expect(restored.value.run.packMasterOffers).toEqual([]);
   });

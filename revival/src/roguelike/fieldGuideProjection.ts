@@ -1,4 +1,5 @@
 import { CHECK_CATEGORIES } from './checkScore';
+import { SECRET_CHESSVOLUTION_CARDS, type SecretCheckCategory } from './anteRun';
 import { encounterSelectionCards } from './encounterSelection';
 import { encounterAt } from './progression';
 import { BASE_PAYOUTS } from './anteRun';
@@ -17,8 +18,9 @@ export function projectCheckGuideRows(
   levels: Readonly<Record<string, number>>,
   categoryPlayCounts: Readonly<Record<string, number>>,
   categoryCountsComplete: boolean,
+  discoveredSecretCheckCategories: readonly SecretCheckCategory[] = [],
 ): CheckGuideRow[] {
-  return CHECK_CATEGORIES.map((category) => {
+  return CHECK_CATEGORIES.filter((category) => !SECRET_CHESSVOLUTION_CARDS.some((secret) => secret.category === category.name) || discoveredSecretCheckCategories.includes(category.name as SecretCheckCategory)).map((category) => {
     const level = levels[category.name] ?? 1;
     return {
       name: category.name,

@@ -250,7 +250,6 @@ function renderSharedConsumables() {
   });
 }
 
-const guideEntries = buildFieldGuideEntries();
 type FieldGuideTab = 'checks' | 'blinds' | 'tickets';
 const guideTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-guide-tab]'));
 function renderFieldGuide(tab: FieldGuideTab = 'checks') {
@@ -262,7 +261,7 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
   }
   host.setAttribute('aria-labelledby', `guide-tab-${tab}`);
   if (tab === 'checks') {
-    const rows = projectCheckGuideRows(run.levels, run.categoryPlayCounts, run.categoryCountsComplete);
+    const rows = projectCheckGuideRows(run.levels, run.categoryPlayCounts, run.categoryCountsComplete, run.discoveredSecretCheckCategories);
     const table = document.createElement('div'); table.className = 'guide-check-list'; table.setAttribute('role', 'list');
     for (const row of rows) {
       const item = document.createElement('article'); item.className = 'guide-check-row'; item.setAttribute('role', 'listitem');
@@ -310,7 +309,7 @@ const guideDialog = document.querySelector<HTMLDialogElement>('#field-guide-dial
 function renderOtherGuideEntries() {
   const host = document.querySelector<HTMLElement>('#field-guide-other')!; host.replaceChildren();
   const groups = new Map<string, FieldGuideEntry[]>();
-  for (const entry of guideEntries.filter((item) => !['Check scoring', 'Vouchers', 'Consumables'].includes(item.section))) groups.set(entry.section, [...(groups.get(entry.section) ?? []), entry]);
+  for (const entry of buildFieldGuideEntries(run.discoveredSecretCheckCategories).filter((item) => !['Check scoring', 'Vouchers', 'Consumables'].includes(item.section))) groups.set(entry.section, [...(groups.get(entry.section) ?? []), entry]);
   const heading = document.createElement('h3'); heading.textContent = 'Other reference'; host.append(heading);
   for (const [section, entries] of groups) {
     const group = document.createElement('section'); group.className = 'guide-other-group';

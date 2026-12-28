@@ -775,26 +775,25 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(ordinaryMove.consumables).toEqual([]);
   });
 
-  it('awards one Blue Head card per surviving live White head in stable order on genuine wins only', () => {
+  it('awards the final scored category study per surviving live Blue Head, with no fallback on unscored wins', () => {
     const base = createAnteRun('blue-head-win');
     const rook = base.army.pieces['white:r:a1'];
     const knight = base.army.pieces['white:n:b1'];
     const army = { ...base.army, pieces: { ...base.army.pieces,
       [rook.id]: { ...rook, headId: 'blue' as const }, [knight.id]: { ...knight, headId: 'blue' as const },
     } };
-    const run = { ...base, turn: 'engine' as const, score: base.goal, army };
-    const pool = eligiblePackConsumables('chessvolution');
-    const expected = [0, 1].map((counter) => pool[Math.floor(seededValue(base.seed, 'head-win', counter) * pool.length)]);
+    const run = { ...base, turn: 'engine' as const, score: base.goal, army, lastScore: check() };
+    const expected = ['Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanji Study'];
     const won = recordEngineOutcome(run, 'live', 'blue-head:win');
     expect(won.phase).toBe('cashout');
     expect(won.consumables).toEqual(expected);
     expect(won.heldConsumableIds).toEqual([`${base.seed}:held:0`, `${base.seed}:held:1`]);
-    expect(won.randomCounters['head-win']).toBe(2);
+    expect(won.randomCounters['head-win']).toBeUndefined();
     expect(continueCashOut(won).consumables).toEqual(expected);
 
     const oneSlot = recordEngineOutcome({ ...run, consumables: ['Chaturanga: The Princess' as Consumable], heldConsumableIds: ['existing'] }, 'live', 'blue-head:one-slot');
     expect(oneSlot.consumables).toHaveLength(2);
-    expect(oneSlot.randomCounters['head-win']).toBe(1);
+    expect(oneSlot.randomCounters['head-win']).toBeUndefined();
     const full = recordEngineOutcome({ ...run, consumables: ['Chaturanga: The Princess' as Consumable, 'Chaturanga: Pollution' as Consumable], heldConsumableIds: ['existing:1', 'existing:2'] }, 'live', 'blue-head:full');
     expect(full.consumables).toHaveLength(2);
     expect(full.randomCounters['head-win']).toBeUndefined();
@@ -805,5 +804,8 @@ describe('Small → Big → Boss run and shop transactions', () => {
     expect(loss.consumables).toEqual([]);
     expect(loss.randomCounters['head-win']).toBeUndefined();
     expect(skipBlind({ ...run, phase: 'prep', turn: 'done' })).toMatchObject({ consumables: [] });
+    const unscoredWin = recordEngineOutcome({ ...run, lastScore: null }, 'live', 'blue-head:no-score');
+    expect(unscoredWin.consumables).toEqual([]);
+    expect(unscoredWin.randomCounters['head-win']).toBeUndefined();
   });
 });

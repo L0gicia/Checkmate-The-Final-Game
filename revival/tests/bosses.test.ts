@@ -15,6 +15,12 @@ describe('seeded boss registry and tactic counters', () => {
     expect(regular.map((boss) => boss.id)).toContain('the-crusader');
     expect(regular.map((boss) => boss.id)).toContain('the-inquisition');
     expect(new Set(regular.map((boss) => boss.id)).size).toBe(REGULAR_BOSS_REGISTRY.length);
+    const regularCycleOrdinals = [...Array.from({ length: 7 }, (_, ordinal) => ordinal), ...Array.from({ length: 4 }, (_, offset) => offset + 8)];
+    const fullRegularCycle = regularCycleOrdinals.map((ordinal) => bossForOrdinal('regular-cycle-plus-final-gap', ordinal));
+    expect(fullRegularCycle.map((boss) => boss.id)).toHaveLength(REGULAR_BOSS_REGISTRY.length);
+    expect(new Set(fullRegularCycle.map((boss) => boss.id)).size).toBe(REGULAR_BOSS_REGISTRY.length);
+    expect(fullRegularCycle.every((boss) => REGULAR_BOSS_REGISTRY.some((candidate) => candidate.id === boss.id))).toBe(true);
+    expect(FINAL_BOSS_REGISTRY).toContain(bossForOrdinal('regular-cycle-plus-final-gap', 7));
     expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toContain(bossForOrdinal('confirmed-boss-pools', 7).id);
     expect(bossForOrdinal('confirmed-boss-pools', 7)).toEqual(bossForOrdinal('confirmed-boss-pools', 7));
     for (let seed = 0; seed < 50; seed++) {

@@ -18,7 +18,13 @@ export const CHESSVOLUTION_CARDS = [
   { name: 'Shatranj', category: 'Discovered Check' }, { name: 'Xiangqi', category: 'Promotion Check' }, { name: 'Shogi', category: 'Castling Check' },
   { name: 'Makruk', category: 'Cross Check' }, { name: 'Sittuyin', category: 'En Passant Check' },
 ] as const satisfies readonly { name: string; category: CheckCategory['name'] | 'Capture Bonus' }[];
-type ChessvolutionStudy = `Chessvolution: ${typeof CHESSVOLUTION_CARDS[number]['name']} Study`;
+export const SECRET_CHESSVOLUTION_CARDS = [
+  { name: 'Grant Acedrex', category: 'Singly Disambiguated Check' },
+  { name: 'Short Assize', category: 'Doubly Disambiguated Check' },
+  { name: 'Tamerlane', category: 'Doubly Disambiguated Bishop Capture Mate' },
+] as const satisfies readonly { name: string; category: CheckCategory['name'] }[];
+export type SecretCheckCategory = typeof SECRET_CHESSVOLUTION_CARDS[number]['category'];
+type ChessvolutionStudy = `Chessvolution: ${typeof CHESSVOLUTION_CARDS[number]['name']} Study` | `Chessvolution: ${typeof SECRET_CHESSVOLUTION_CARDS[number]['name']} Study`;
 type LegacyChessvolutionStudy = `Chessvolution: ${CheckCategory['name']} Study`;
 export type PackFamily = 'recruitment' | 'strategy' | 'chessvolution' | 'chaturanga' | 'cards-of-chess' | 'master-cards' | 'piece-pack';
 export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Pollution' | 'Chaturanga: The Prodigy' | 'Chaturanga: The Wheat and Chessboard Problem' | 'Chaturanga: King Shirham' | 'Chaturanga: The Turk' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Chaturanga: The Copier' | 'Chaturanga: Spanish Royal Coffers' | 'Chaturanga: Swiss Gold Reserves' | 'Chaturanga: Sissa the Inventor' | 'Chaturanga: Time' | 'Cards of Chess: Cassia the God of Chess' | 'Cards of Chess: Gold' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Talent' | 'Cards of Chess: Deja Vu' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
@@ -56,7 +62,7 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   'Chaturanga: Time': { effect: 'Consumes itself, then creates up to two distinct eligible visible Chessvolution cards as held capacity permits.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Current Chessvolution family pack pool, excluding other held cards.', risk: 'Uses only available eligible cards and remaining hand space after Time is consumed.' },
   'Cards of Chess: Cassia the God of Chess': { effect: 'Raises all ten check-category levels and the independent Capture Bonus level by one.', timing: 'Use in prep, shop, or on a stable White turn.', target: 'All defined category levels plus Capture Bonus.', risk: 'Does not change hidden-category offer policy or count as a Chessvolution use.' },
   'Cards of Chess: Sacrifice!': { effect: 'Applies the Purple Head to one eligible non-king piece; on that piece’s actual capture by Black, creates one random eligible Chaturanga card.', timing: 'Use in prep or shop; reward is committed with the actual Black capture event.', target: 'One owned non-king piece with an empty Head slot.', risk: 'Existing Chaturanga pool only; full consumable capacity skips the reward without advancing its random stream.' },
-  'Cards of Chess: Talent': { effect: 'Applies the Blue Head to one eligible non-king piece; each surviving live White Blue Head creates one random eligible visible Chessvolution card on a genuine encounter win.', timing: 'Use in prep or shop; rewards are committed before cashout and appear in the next shop.', target: 'One owned non-king piece with an empty Head slot.', risk: 'No draw, skip, or loss reward; held-consumable capacity is respected and full capacity skips the random draw.' },
+  'Cards of Chess: Talent': { effect: 'Applies the Blue Head to one eligible non-king piece; on a genuine encounter win, each surviving live White Blue Head grants the Chessvolution study matching the last actual scored check.', timing: 'Use in prep or shop; rewards are committed before cashout and appear in the next shop.', target: 'One owned non-king piece with an empty Head slot.', risk: 'No draw, skip, or loss reward. A win with no scored-check category grants nothing; held-consumable capacity is respected.' },
   'Cards of Chess: Deja Vu': { effect: 'Applies the Red Head to one eligible non-king piece instance.', timing: 'Choose a target in the shop.', target: 'One owned non-king piece without a Head.', risk: 'Source-named Cards of Chess effect; adds the implemented Red Head scoring effect.' },
   'Cards of Chess: Greed': { effect: 'Permanently destroys three randomly selected eligible non-king pieces and pays $25 total.', timing: 'Use during prep or shop.', target: 'Three active owned non-king pieces.', risk: 'Irreversible. Source loop payout was corrected by owner to one $25 payment total.' },
   'Cards of Chess: Sacrifice Pair': { effect: 'Permanently destroys two distinct reserve non-king pieces and pays $10.', timing: 'In shop, after explicit confirmation.', target: 'Exactly two distinct eligible reserve pieces.', risk: 'Destructive and irreversible; no charge/reward/card consumption unless every target is eligible and confirmed. Provisional payout.' },
@@ -69,6 +75,7 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   'Strategy: File Scholar': { effect: 'Adds a File Scholar Master Card (+2 multiplier on discovered checks).', timing: 'Use in shop.', target: 'Master Card cap below five and effect not already owned.', risk: 'Held card stays available if inventory is full or duplicate.' },
   'Strategy: Capture Focus': { effect: 'Adds a Capture Focus Master Card (×1.5 chips on capture checks).', timing: 'Use in shop.', target: 'Master Card cap below five and effect not already owned.', risk: 'Held card stays available if inventory is full or duplicate.' },
   ...Object.fromEntries(CHESSVOLUTION_CARDS.map(({ name, category }) => [`Chessvolution: ${name} Study`, { effect: `Raises ${category} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category} level.`, risk: 'Source-named one-use category upgrade; owned level persists across encounters.' }])) as Record<ChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
+  ...Object.fromEntries(SECRET_CHESSVOLUTION_CARDS.map(({ name, category }) => [`Chessvolution: ${name} Study`, { effect: `Raises ${category} one category level.`, timing: 'Use after this secret category has been discovered; applies to future checks.', target: `${category} level.`, risk: 'Owner-approved discovery unlock; hidden from the normal catalog until discovered in this run.' }])) as Record<ChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
   ...Object.fromEntries(CHECK_CATEGORIES.filter((category) => !CHESSVOLUTION_CARDS.some((card) => card.category === category.name)).map((category) => [`Chessvolution: ${category.name} Study`, { effect: `Legacy save alias: raises ${category.name} one category level.`, timing: 'Use in shop; applies to future checks.', target: `${category.name} level.`, risk: 'Retained only for saved inventory compatibility; not a current offer.' }])) as Record<LegacyChessvolutionStudy, { readonly effect: string; readonly timing: string; readonly target: string; readonly risk: string }>,
 };
 export interface MasterCardInstance { id: string; cardId: MasterCardId; progress?: MasterCardProgress; auraId?: PieceAuraId }
@@ -313,6 +320,8 @@ export interface AnteRun {
   /** Counts of committed scored checks by primary category. Legacy saves can mark their earlier history incomplete. */
   categoryPlayCounts: Record<string, number>;
   categoryCountsComplete: boolean;
+  /** Secret categories discovered by an actually scored check in this run. */
+  discoveredSecretCheckCategories: readonly SecretCheckCategory[];
   permanentPieceChipBonus: { rook: number; knight: number };
   masterCards: readonly MasterCardInstance[];
   voucherRedeemed: boolean;
@@ -390,12 +399,25 @@ export const PACK_FAMILY_DEFINITIONS: Readonly<Record<PackFamily, { name: string
   'piece-pack': { name: 'Piece Pack', price: 4, description: 'Reveals distinct ordinary Pawn, Knight, Bishop, Rook, or Queen types in a seeded random order. Selected pieces are placed directly on legal vacant setup squares; no reserve or piece price is created.', reveals: [] },
 };
 const PACK_FAMILY_ORDER: readonly PackFamily[] = ['master-cards', 'cards-of-chess', 'piece-pack', 'chessvolution', 'chaturanga'];
-export function eligiblePackConsumables(family: PackFamily): readonly Consumable[] {
+export function secretChessvolutionStudyForCategory(category: string): Consumable | null {
+  const card = SECRET_CHESSVOLUTION_CARDS.find((candidate) => candidate.category === category);
+  return card ? `Chessvolution: ${card.name} Study` as Consumable : null;
+}
+export function secretChessvolutionOffersForRun(run: Pick<AnteRun, 'discoveredSecretCheckCategories'>): ShopOffer[] {
+  return SECRET_CHESSVOLUTION_CARDS.filter((card) => run.discoveredSecretCheckCategories.includes(card.category)).map(({ name, category }) => ({
+    id: `chessvolution-${name.toLowerCase().replaceAll(' ', '-')}`,
+    name: `Chessvolution · ${name}`, price: 4,
+    description: `Hold a one-use study that raises ${category} one level; unlocked by discovering this check in the current run.`,
+    kind: 'consumable', consumable: `Chessvolution: ${name} Study` as Consumable,
+  }));
+}
+export function eligiblePackConsumables(family: PackFamily, discoveredSecretCheckCategories: readonly SecretCheckCategory[] = []): readonly Consumable[] {
   if (family === 'recruitment' || family === 'strategy' || family === 'master-cards' || family === 'piece-pack') return [];
   if (family === 'chessvolution') return [
     'Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study', 'Chessvolution: Courier Chess Study',
     'Chessvolution: Shatranj Study', 'Chessvolution: Xiangqi Study', 'Chessvolution: Shogi Study',
     'Chessvolution: Makruk Study', 'Chessvolution: Sittuyin Study',
+    ...SECRET_CHESSVOLUTION_CARDS.filter((card) => discoveredSecretCheckCategories.includes(card.category)).map(({ name }) => `Chessvolution: ${name} Study` as Consumable),
   ];
   if (family === 'chaturanga') return ['Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Prodigy', 'Chaturanga: The Wheat and Chessboard Problem', 'Chaturanga: King Shirham', 'Chaturanga: The Turk', 'Chaturanga: The Copier', 'Chaturanga: Spanish Royal Coffers', 'Chaturanga: Swiss Gold Reserves', 'Chaturanga: Sissa the Inventor', 'Chaturanga: Time'];
   return ['Cards of Chess: Cassia the God of Chess', 'Cards of Chess: Gold', 'Cards of Chess: Sacrifice!', 'Cards of Chess: Talent', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse'];
@@ -436,6 +458,7 @@ const catalogStatus = (provenance: CatalogProvenance, status: CatalogStatus, sou
 /** Exact allowed offer descriptors. Runtime registries and string prefixes cannot authorize additions. */
 const SHOP_OFFER_FACTS: readonly ShopOffer[] = [
   ...MASTER_CARD_SHOP_OFFERS,
+  ...SECRET_CHESSVOLUTION_CARDS.map(({ name, category }) => ({ id: `chessvolution-${name.toLowerCase().replaceAll(' ', '-')}`, name: `Chessvolution · ${name}`, price: 4, description: `Hold a one-use study that raises ${category} one level; unlocked by discovering this check in the current run.`, kind: 'consumable' as const, consumable: `Chessvolution: ${name} Study` as Consumable })),
   { id: 'chessvolution-chaturanji', name: 'Chessvolution · Chaturanji', price: 4, description: 'Hold a source-named one-use card that raises Direct Check one level.', kind: 'consumable', consumable: 'Chessvolution: Chaturanji Study' },
   { id: 'chessvolution-chaturanga', name: 'Chessvolution · Chaturanga', price: 4, description: 'Hold a source-named one-use card that raises Capture Bonus one level.', kind: 'consumable', consumable: 'Chessvolution: Chaturanga Study' },
   { id: 'chessvolution-courier-chess', name: 'Chessvolution · Courier Chess', price: 4, description: 'Hold a source-named one-use card that raises Double Check one level.', kind: 'consumable', consumable: 'Chessvolution: Courier Chess Study' },
@@ -471,6 +494,8 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
   'Chessvolution: Shogi Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
   'Chessvolution: Makruk Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
   'Chessvolution: Sittuyin Study': catalogStatus('source-supported', 'eligible', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'source'),
+  ...Object.fromEntries(SECRET_CHESSVOLUTION_CARDS.map(({ name }) => [`Chessvolution: ${name} Study`, catalogStatus('owner-approved', 'eligible', 'Owner-approved secret-study mapping, Dec 26, 2026', 'Offered only after the corresponding secret category is scored in this run.', 'unknown', null, 'unknown', 'owner')])),
+  ...Object.fromEntries(SECRET_CHESSVOLUTION_CARDS.map(({ name }) => [`chessvolution-${name.toLowerCase().replaceAll(' ', '-')}`, catalogStatus('owner-approved', 'eligible', 'Owner-approved secret-study mapping, Dec 26, 2026', 'Dynamic offer appears only after the corresponding secret is scored in this run.', 'unknown', null, 'unknown', 'owner')])),
   'Chaturanga: The Princess': catalogStatus('source-supported', 'eligible', 'Consumables.cs:140,173–174', null, 'unknown', null, 'unknown', 'source'),
   'Chaturanga: The Prodigy': catalogStatus('source-supported', 'eligible', 'Consumables.cs:132,149–153', 'Existing Chaturanga family pack only; no standalone price is inferred.', 'unknown', null, 'unknown', 'source'),
   'Cards of Chess: Deja Vu': catalogStatus('source-supported', 'eligible', 'Consumables.cs:65,81–82', null, 'unknown', null, 'unknown', 'source'),
@@ -494,7 +519,7 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
   'Chaturanga: Tempered Training': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
   'Chaturanga: Laminated Polish': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
   'Cards of Chess: Sacrifice!': catalogStatus('source-supported', 'eligible', 'Consumables.cs:64,77–78; Modifiers.cs:124–133', 'Purple Head creates a random eligible Chaturanga card on actual Black capture, subject to capacity.', 'unknown', null, 'unknown', 'source'),
-  'Cards of Chess: Talent': catalogStatus('source-supported', 'eligible', 'Consumables.cs:66,79–80; Modifiers.cs:138–143', 'Blue Head creates one random visible Chessvolution card per surviving live White head on genuine win.', 'unknown', null, 'unknown', 'source'),
+  'Cards of Chess: Talent': catalogStatus('source-supported', 'eligible', 'Consumables.cs:66,79–80; Modifiers.cs:138–143', 'Owner-approved final scored-category match replaces the random draft; no reward without a scored category.', 'unknown', null, 'unknown', 'owner'),
   'Cards of Chess: Sacrifice Pair': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:173', null, 'unknown', null, 'unknown', 'unknown'),
   'Cards of Chess: Sacrifice Trio': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:173', null, 'unknown', null, 'unknown', 'unknown'),
   'Recruitment: Tempered Rook': catalogStatus('revival-prototype', 'blocked', null, null, 'prototype', null, 'unknown', 'prototype'),
@@ -794,7 +819,7 @@ function offersForShop(run: AnteRun, rerolls: number): { offers: readonly ShopOf
   let counters = run.randomCounters;
   const heldMasterCards = new Set(run.masterCards.map((card) => card.cardId));
   const heldConsumables = new Set(run.consumables);
-  const pool = SHOP_OFFERS.filter((offer) => catalogAllowsOffer(offer)
+  const pool = [...SHOP_OFFERS, ...secretChessvolutionOffersForRun(run)].filter((offer) => catalogAllowsOffer(offer, run)
     && !(isMasterShopOffer(offer) && heldMasterCards.has(offer.cardId))
     && !(offer.kind === 'consumable' && heldConsumables.has(offer.consumable)));
   const offers: ShopOffer[] = [];
@@ -816,7 +841,7 @@ export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 
   if ('reason' in start) throw new Error(start.reason);
   const runSeed = seed ?? globalThis.crypto.randomUUID();
   const created: AnteRun = { ante: 1, seed: runSeed, randomCounters: {}, clock: null, skipTagOfferVersion: 7, skipTagOffers: createSkipTagOffers(runSeed, 7), skipTagReceipts: [], pendingSkipBountyOfferIds: [], pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], pendingSkipMasterCardOfferIds: [], shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [], pendingEnchantedMasterOfferIds: [], consumedEnchantedMasterOfferIds: [], shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, paidRerollsThisShop: 0, packReturnPhase: null, skipPackRewardOfferId: null, skippedEncounters: 0, encounterIndex: 0, encounterStartFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
-    lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
+    lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, discoveredSecretCheckCategories: [], permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], lastUsedConsumable: null, heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossOrderOverrides: [], bossModifiersSuppressed: false,
     message: 'Opening Match · Your Friend. Review the quota and opponent tier, then begin.' };
@@ -994,11 +1019,14 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
     operations: [...score.operations, { sequence: score.operations.length + 1, phase: 'final' as const, kind: 'double-points' as const, sourceId: 'final:checkmate-double', sourceLabel: 'Checkmate', targetId: 'run-points', beforeChips: score.chips, afterChips: score.chips, beforeMultiplier: score.multiplier, afterMultiplier: score.multiplier, note: `Checkmate doubles the fully resolved score from ${score.total} to ${score.total * 2} points.` }] } : score;
   const categoryPlayCounts = { ...(scoringRun.categoryPlayCounts ?? {}) };
   if (score) categoryPlayCounts[score.category] = (categoryPlayCounts[score.category] ?? 0) + 1;
+  const discoveredSecretCheckCategories = score && SECRET_CHESSVOLUTION_CARDS.some((card) => card.category === score.category)
+    ? [...new Set([...scoringRun.discoveredSecretCheckCategories, score.category as SecretCheckCategory])]
+    : scoringRun.discoveredSecretCheckCategories;
   const checkTax = score && hasActiveMasterCard(scoringRun, 'check-tax') && !scoringRun.checkTaxEventIds.includes(eventId) ? 1 : 0;
   const captureRebate = capturedBlackPawn && hasActiveMasterCard(scoringRun, 'capture-rebate') && scoringRun.captureRebateEarned < 5 && !scoringRun.captureRebateEventIds.includes(eventId) ? 1 : 0;
   const glitchedCash = score?.operations.reduce((sum, operation) => sum + (operation.kind === 'cash-award' ? operation.cashDelta ?? 0 : 0), 0) ?? 0;
   const glitchedCashEventIds = glitchedCash > 0 ? [...scoringRun.glitchedCashEventIds, eventId].slice(-128) : scoringRun.glitchedCashEventIds;
-  let next = withEvent({ ...scoringRun, clock: outcome === 'live' ? scoringRun.clock : scoringRun.clock ? stopEncounterClock(scoringRun.clock) : null, boss, randomCounters, categoryPlayCounts, castledThisEncounter: tactic === 'castle' ? true : scoringRun.castledThisEncounter, cash: scoringRun.cash + captureValue + checkTax + captureRebate + glitchedCash,
+  let next = withEvent({ ...scoringRun, clock: outcome === 'live' ? scoringRun.clock : scoringRun.clock ? stopEncounterClock(scoringRun.clock) : null, boss, randomCounters, categoryPlayCounts, discoveredSecretCheckCategories, castledThisEncounter: tactic === 'castle' ? true : scoringRun.castledThisEncounter, cash: scoringRun.cash + captureValue + checkTax + captureRebate + glitchedCash,
     glitchedCashEarned: scoringRun.glitchedCashEarned + glitchedCash, glitchedCashEventIds,
     checkTaxEarned: scoringRun.checkTaxEarned + checkTax, checkTaxEventIds: checkTax ? [...scoringRun.checkTaxEventIds, eventId] : scoringRun.checkTaxEventIds,
     captureRebateEarned: scoringRun.captureRebateEarned + captureRebate, captureRebateEventIds: captureRebate ? [...scoringRun.captureRebateEventIds, eventId] : scoringRun.captureRebateEventIds,
@@ -1136,16 +1164,17 @@ function grantBlueHeadRewards(run: AnteRun): { run: AnteRun; cards: readonly Con
     .filter((piece) => piece?.status === 'deployed' && piece.headId === 'blue')
     .map((piece) => piece.id)
     .sort((a, b) => a.localeCompare(b));
-  const pool = eligiblePackConsumables('chessvolution');
-  if (!pool.length || pool.some((card) => catalogStatusFor(card).status !== 'eligible')) return { run, cards: [] };
+  const finalCategory = run.lastScore?.category;
+  const study = CHESSVOLUTION_CARDS.find((card) => card.category === finalCategory)
+    ? `Chessvolution: ${CHESSVOLUTION_CARDS.find((card) => card.category === finalCategory)!.name} Study` as Consumable
+    : secretChessvolutionStudyForCategory(finalCategory ?? '');
+  if (!study || catalogStatusFor(study).status !== 'eligible') return { run, cards: [] };
   let next = run;
   const cards: Consumable[] = [];
   for (const _pieceId of headIds) {
     if (next.consumables.length >= 2) continue;
-    const draw = consumeSeed(next.seed, next.randomCounters, 'head-win');
-    const card = pool[Math.min(pool.length - 1, Math.floor(draw.value * pool.length))];
-    next = { ...next, ...addHeldConsumable(next, card), randomCounters: draw.counters };
-    cards.push(card);
+    next = { ...next, ...addHeldConsumable(next, study) };
+    cards.push(study);
   }
   return { run: next, cards };
 }
@@ -1307,7 +1336,7 @@ export function buyPack(run: AnteRun, offerInstanceId: string): AnteRun {
     const draw = consumeSeed(run.seed, randomCounters, 'pack'); randomCounters = draw.counters;
     reveal = [...choices[Math.floor(draw.value * choices.length)]];
   } else {
-    const cards = eligiblePackConsumables(slot.family).filter((card) => !run.consumables.includes(card));
+    const cards = eligiblePackConsumables(slot.family, run.discoveredSecretCheckCategories).filter((card) => !run.consumables.includes(card));
     if (!cards.length) return run;
     const sampled = sampleWithoutReplacement(run.seed, randomCounters, 'pack', cards, size.offerCount);
     randomCounters = sampled.randomCounters;
@@ -1351,7 +1380,7 @@ export function choosePackConsumables(run: AnteRun, offerInstanceId: string, sel
   const size = slot && packSizeForSlot(slot);
   if (run.phase !== 'pack' || !slot || !size || slot.family === 'master-cards' || slot.status !== 'open' || offerInstanceId !== run.activePackId) return run;
   if (selected.length) {
-    const familyCards = eligiblePackConsumables(slot.family);
+    const familyCards = eligiblePackConsumables(slot.family, run.discoveredSecretCheckCategories);
     if (catalogStatusFor(slot.family).status !== 'eligible' || selected.some((item) => catalogStatusFor(item).status !== 'eligible' || !familyCards.includes(item))) return run;
   }
   if (selected.length !== 0 && selected.length !== size.chooseCount) return run;
@@ -1486,7 +1515,7 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
   }
   if (consumable === 'Chaturanga: Sissa the Inventor' || consumable === 'Chaturanga: Time') {
     const family = consumable === 'Chaturanga: Sissa the Inventor' ? 'chaturanga' : 'chessvolution';
-    const pool = eligiblePackConsumables(family).filter((card) => !run.consumables.includes(card));
+    const pool = eligiblePackConsumables(family, run.discoveredSecretCheckCategories).filter((card) => !run.consumables.includes(card));
     if (!pool.length || pool.some((card) => catalogStatusFor(card).status !== 'eligible')) return run;
     const spaceAfterConsumption = 2 - (run.consumables.length - 1);
     const drawCount = Math.min(2, spaceAfterConsumption, pool.length);
@@ -1631,7 +1660,8 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     const level = (run.levels['Capture Bonus'] ?? 1) + 1;
     return finish({ ...recordEvolutionUse(run), levels: { ...run.levels, 'Capture Bonus': level, 'Capture Check': level }, message: `Chaturanga raised the Capture bonus to level ${level}.` });
   }
-  const mappedCategory = CHESSVOLUTION_CARDS.find(({ name }) => consumable === `Chessvolution: ${name} Study`)?.category;
+  const mappedCategory = CHESSVOLUTION_CARDS.find(({ name }) => consumable === `Chessvolution: ${name} Study`)?.category
+    ?? SECRET_CHESSVOLUTION_CARDS.find(({ name }) => consumable === `Chessvolution: ${name} Study`)?.category;
   if (mappedCategory === 'Capture Bonus') {
     const level = (run.levels['Capture Bonus'] ?? 1) + 1;
     return finish({ ...recordEvolutionUse(run), levels: { ...run.levels, 'Capture Bonus': level }, message: `${consumable} used. Capture bonus is now level ${level}.` });
@@ -1700,7 +1730,7 @@ export function packOfferBlockReason(run: AnteRun, offerInstanceId: string): str
   if (catalogStatusFor(slot.family).status !== 'eligible') return 'This pack is blocked because its family/output provenance is unresolved.';
   const cards = slot.family === 'master-cards' ? eligibleMasterPackCards(run.masterCards.map((card) => card.cardId))
     : slot.family === 'piece-pack' ? eligiblePiecePackTypes()
-      : eligiblePackConsumables(slot.family).filter((card) => !run.consumables.includes(card));
+      : eligiblePackConsumables(slot.family, run.discoveredSecretCheckCategories).filter((card) => !run.consumables.includes(card));
   if (!cards.length) return 'This pack output type is unresolved; no charge or reveal was made.';
   const price = packOfferPrice(run, slot.id);
   return run.cash < price ? `Need $${price}; you have $${run.cash}.` : null;
