@@ -8,7 +8,7 @@ import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { bossById, bossCheckAllowance, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, createSkipTagOffers, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, packOfferPrice, purchaseShopOffer, shopOfferBlockReason, shopOfferPrice, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, CONSUMABLE_HAND_CAPACITY, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, createSkipTagOffers, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, packOfferPrice, purchaseShopOffer, shopOfferBlockReason, shopOfferPrice, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
 import { settleEncounterClock } from './roguelike/clock';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
@@ -174,7 +174,7 @@ function renderSharedConsumables() {
   host.hidden = !visible;
   host.replaceChildren();
   if (!visible) return;
-  const title = document.createElement('h2'); title.textContent = `Consumable hand · ${run.consumables.length}/2`;
+  const title = document.createElement('h2'); title.textContent = `Consumable hand · ${run.consumables.length}/${CONSUMABLE_HAND_CAPACITY}`;
   host.append(title);
   if (!run.consumables.length) { const empty = document.createElement('p'); empty.textContent = 'No held consumables'; host.append(empty); return; }
   run.consumables.forEach((item, index) => {
@@ -1084,7 +1084,7 @@ function renderRunTransition(screen: HTMLElement) {
   const evolutionHeading = document.createElement('h3'); evolutionHeading.textContent = 'Chessvolution'; collection.append(evolutionHeading);
   const evolutions = Object.entries(run.levels).map(([category, level]) => `${category} · level ${level}`);
   const evolutionText = document.createElement('p'); evolutionText.textContent = evolutions.join(' · ') || 'No category levels raised yet.'; collection.append(evolutionText);
-  const heldHeading = document.createElement('h3'); heldHeading.textContent = `Held Consumables (${run.consumables.length}/2)`; collection.append(heldHeading);
+  const heldHeading = document.createElement('h3'); heldHeading.textContent = `Held Consumables (${run.consumables.length}/${CONSUMABLE_HAND_CAPACITY})`; collection.append(heldHeading);
   const handLink = document.createElement('p'); handLink.textContent = run.consumables.length
     ? 'Use, target or review these items from the persistent Consumable hand above. It is shared with prep and active play.'
     : 'Empty. Packs and regular offers can add a one-use card.';

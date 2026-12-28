@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, eligiblePackConsumables, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, selectHierarchicalOffer,
+  BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, CONSUMABLE_HAND_CAPACITY, eligiblePackConsumables, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_OFFER, REROLL_START_COST, SHOP_OFFERS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, selectHierarchicalOffer,
   beginEncounter, benchRunPiece, buyPack, buyVoucher, buyVoucherOffer, choosePackConsumable, choosePackConsumables, chooseMasterPackCards, choosePiecePackPieces, continueCashOut, createAnteRun, leaveShop, offerRarity, purchaseShopOffer, shopOfferBlockReason, packOfferBlockReason, reorderMasterCard, sellMasterCard, skipBlind,
   recordEngineOutcome, recordPlayerMove, rerollShop, shopRerollCost, scorePlayerCheck, setEngineTurnFailed, resumeFailedEngineTurn, useConsumable, consumableUseReason, repositionRunPiece,
   type AnteRun, type Consumable,
@@ -19,6 +19,22 @@ const clearedSmall = (startingCash = 0, movesLeft = 40) => engineReply({ ...crea
 const shopAfterSmall = (startingCash = 0, movesLeft = 40) => continueCashOut(clearedSmall(startingCash, movesLeft));
 
 describe('Small → Big → Boss run and shop transactions', () => {
+  it('uses the configured consumable hand capacity in shop purchase checks', () => {
+    expect(CONSUMABLE_HAND_CAPACITY).toBe(2);
+    const offer = SHOP_OFFERS.find((candidate) => candidate.id === 'chaturanga-princess')!;
+    const shop = { ...createAnteRun('shared-consumable-capacity'), phase: 'shop' as const, offers: [offer], cash: 20 };
+    const fullHand = {
+      ...shop,
+      consumables: Array.from({ length: CONSUMABLE_HAND_CAPACITY }, (_, index) => `Cards of Chess: Gold` as Consumable),
+      heldConsumableIds: Array.from({ length: CONSUMABLE_HAND_CAPACITY }, (_, index) => `held:${index}`),
+    };
+    expect(shopOfferBlockReason(fullHand, offer.id)).toContain(`capacity is full (${CONSUMABLE_HAND_CAPACITY}/${CONSUMABLE_HAND_CAPACITY})`);
+    const rejected = purchaseShopOffer(fullHand, offer.id);
+    expect(rejected.consumables).toEqual(fullHand.consumables);
+    expect(rejected.cash).toBe(fullHand.cash);
+    expect(rejected.purchasedThisShop).toEqual(fullHand.purchasedThisShop);
+  });
+
   it('keeps Tal committed rolls stable across transport IDs, increments the selected category, and does not impose an unapproved level cap', () => {
     const talId = 'tal:owned';
     const category = check().category;

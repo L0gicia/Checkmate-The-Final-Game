@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { applyDevTestCommand, devTestHelp, parseDevTestCommand } from '../src/dev/fullGameTestConsole';
 import { shouldReadPlayerSave } from '../src/dev/fullGameTestIsolation';
-import { createAnteRun, scorePlayerCheck, useConsumable } from '../src/roguelike/anteRun';
+import { CONSUMABLE_HAND_CAPACITY, createAnteRun, scorePlayerCheck, useConsumable } from '../src/roguelike/anteRun';
 import { validateArmy } from '../src/roguelike/army';
 
 describe('development-only full-game test controls', () => {
@@ -240,5 +240,14 @@ describe('development-only full-game test controls', () => {
     const rejected = applyDevTestCommand(run, 'give mc rook-tempering');
     expect(rejected.run).toBe(run);
     expect(rejected.output).toContain('Master Card capacity is full');
+  });
+
+  it('uses the shared consumable capacity for isolated dev hand grants', () => {
+    const base = createAnteRun('dev-consumable-capacity', 'prep');
+    const full = { ...base, consumables: Array.from({ length: CONSUMABLE_HAND_CAPACITY }, () => 'Chaturanga: The Princess' as const), heldConsumableIds: Array.from({ length: CONSUMABLE_HAND_CAPACITY }, (_, index) => `held:${index}`) };
+    const rejected = applyDevTestCommand(full, 'give consumable "Chaturanga: Time"');
+    expect(rejected.run.consumables).toEqual(full.consumables);
+    expect(rejected.run.heldConsumableIds).toEqual(full.heldConsumableIds);
+    expect(rejected.output).toContain(`capacity is full (${CONSUMABLE_HAND_CAPACITY}/${CONSUMABLE_HAND_CAPACITY})`);
   });
 });

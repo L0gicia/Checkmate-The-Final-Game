@@ -1,7 +1,7 @@
 import { CHECK_CATEGORIES } from './checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from './army';
 import { MASTER_CARD_DEFINITIONS, MASTER_CARD_REGISTRY, PIECE_EDITIONS, PIECE_AURAS, PIECE_HEADS } from './scoreEngine';
-import { CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, eligiblePiecePackTypes, PACK_FAMILY_DEFINITIONS, PACK_OFFER, PACK_SIZE_DEFINITIONS, SECRET_CHESSVOLUTION_CARDS, secretChessvolutionOffersForRun, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, SKIP_TAG_DEFINITIONS, VOUCHER_OFFERS, type Consumable, type PackFamily, type SecretCheckCategory } from './anteRun';
+import { CONSUMABLE_DEFINITIONS, CONSUMABLE_HAND_CAPACITY, eligibleMasterPackCards, eligiblePackConsumables, eligiblePiecePackTypes, PACK_FAMILY_DEFINITIONS, PACK_OFFER, PACK_SIZE_DEFINITIONS, SECRET_CHESSVOLUTION_CARDS, secretChessvolutionOffersForRun, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, SKIP_TAG_DEFINITIONS, VOUCHER_OFFERS, type Consumable, type PackFamily, type SecretCheckCategory } from './anteRun';
 
 export type GuideSection = 'Pieces' | 'Check scoring' | 'Modifiers' | 'Master Cards' | 'Consumables' | 'Vouchers' | 'Skip Tags' | 'Packs' | 'Bosses' | 'Engine' | 'Shop' | 'Legacy / planned';
 export type GuideStatus = 'live' | 'prototype' | 'wired, not offered' | 'planned' | 'legacy-only' | 'unavailable';
@@ -82,13 +82,13 @@ export function buildFieldGuideEntries(discoveredSecretCheckCategories: readonly
       : name === 'Cards of Chess: Sacrifice!' ? 'Consumables.cs:64,77–78; Modifiers.cs:124–133.'
       : name === 'Cards of Chess: Talent' ? 'Consumables.cs:66,79–80; Modifiers.cs:138–143.'
         : name === 'Chaturanga: The Prodigy' ? 'Consumables.cs:132,149–153; eligible implemented Master Pack pool.' : undefined;
-    entries.push({ id: `consumable-${name}`, section: 'Consumables', name, effect: definition.effect, timing: definition.timing, target: definition.target, risk: `${availability}; held-card cap is two. ${definition.risk}`, status: sourceImplemented ? 'live' : 'prototype', ...(evidence ? { evidence } : {}) });
+    entries.push({ id: `consumable-${name}`, section: 'Consumables', name, effect: definition.effect, timing: definition.timing, target: definition.target, risk: `${availability}; held-card cap is ${CONSUMABLE_HAND_CAPACITY}. ${definition.risk}`, status: sourceImplemented ? 'live' : 'prototype', ...(evidence ? { evidence } : {}) });
   }
   for (const voucher of VOUCHER_OFFERS) {
     entries.push({ id: voucher.id === 'savings-voucher' ? 'voucher-savings-mark' : `voucher-${voucher.id}`, section: 'Vouchers', name: voucher.name,
       effect: 'Prototype effect disabled; original Ticket source effect, cost, rarity, and eligibility remain unresolved.',
       timing: 'Unavailable for new generation, purchase, or grant. Legacy saved flags are preserved without applying an effect.',
-      target: 'Unresolved.', risk: 'Prior effects already applied to old saves cannot be reconstructed from available state.', status: 'prototype' });
+      target: 'Unresolved.', risk: `Prior effects already applied to old saves cannot be reconstructed from available state. Current consumable hand capacity is ${CONSUMABLE_HAND_CAPACITY}; Ticket slot upgrades remain gated pending exact increments, prices, prerequisites, and timing.`, status: 'prototype' });
   }
   for (const [id, tag] of Object.entries(SKIP_TAG_DEFINITIONS)) entries.push({ id: `skip-tag-${id}`, section: 'Skip Tags', name: tag.name, effect: tag.effect,
     timing: 'Fixed per ordinary encounter offer from the run seed; previewed before a confirmed skip.', target: 'One ordinary encounter skip.',
@@ -115,7 +115,7 @@ export function buildFieldGuideEntries(discoveredSecretCheckCategories: readonly
       ? `${pack.description} Revival prototype substitution; not an original pack family.`
       : pack.description;
     entries.push({ id: `pack-${family}`, section: 'Packs', name: pack.name, effect, timing: 'Protected seeded slot; pack size independently chooses 3 or 5 real offers and allows 1 or 2 picks.',
-      target: contents || 'No eligible current item; pack cannot be opened.', risk: `Costs by size: ${PACK_SIZE_DEFINITIONS.map((size) => `${size.name} $${size.price}`).join(', ')}; slot-specific offer/reveal persists through save and reroll; skip does not refund.${family === 'master-cards' ? ' Master inventory cap is five; owned IDs are rejected only at selection.' : family === 'piece-pack' ? ' Roster/board capacity and distinct legal vacant setup squares apply at selection; no reserve or piece price.' : ' Held-card cap is two.'}`, status: prototypeSubstitution ? 'prototype' : 'live',
+      target: contents || 'No eligible current item; pack cannot be opened.', risk: `Costs by size: ${PACK_SIZE_DEFINITIONS.map((size) => `${size.name} $${size.price}`).join(', ')}; slot-specific offer/reveal persists through save and reroll; skip does not refund.${family === 'master-cards' ? ' Master inventory cap is five; owned IDs are rejected only at selection.' : family === 'piece-pack' ? ' Roster/board capacity and distinct legal vacant setup squares apply at selection; no reserve or piece price.' : ` Held-card cap is ${CONSUMABLE_HAND_CAPACITY}.`}`, status: prototypeSubstitution ? 'prototype' : 'live',
       ...(family === 'chaturanga' ? { previousNames: ['Chaturanga Pack'], evidence: 'Pack family role follows the legacy Pack catalog; contents are current original prototype items.' } : {}) });
   }
   entries.push(...legacyEntries);

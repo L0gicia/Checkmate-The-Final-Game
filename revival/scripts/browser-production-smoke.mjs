@@ -176,7 +176,9 @@ async function attachPage(browser, debugPort) {
 async function main() {
   const production = await buildProduction();
   const isolationRecoveryProbe = process.env.CHECKMATE_COI_RECOVERY === '1';
-  const isolationServingMode = isolationRecoveryProbe ? 'direct-header-with-forced-loss-recovery' : 'subpath-service-worker';
+  const directHeaderMode = isolationRecoveryProbe || process.env.CHECKMATE_COI_HEADERS === '1';
+  const isolationServingMode = isolationRecoveryProbe ? 'direct-header-with-forced-loss-recovery'
+    : directHeaderMode ? 'direct-headers-normal-reload' : 'subpath-service-worker';
   const profileDir = await mkdtemp(path.join(tmpdir(), 'checkmate-production-smoke-'));
   let server;
   let chrome;
@@ -193,7 +195,7 @@ async function main() {
   const consoleEvents = [];
   const targetEvents = [];
   try {
-    const hosted = await serveProduction({ serveIsolationHeaders: isolationRecoveryProbe });
+    const hosted = await serveProduction({ serveIsolationHeaders: directHeaderMode });
     server = hosted.server;
     chrome = await launchChromium(profileDir);
     browser = new Cdp(chrome.endpoint);
@@ -229,10 +231,10 @@ async function main() {
     await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'ordinary isolated engine startup after app-scoped bootstrap', 45_000);
     const isolation = await evaluate(page, `({ isolated: crossOriginIsolated, controller: !!navigator.serviceWorker?.controller, sharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined', scope: navigator.serviceWorker?.controller?.scriptURL ?? '', navReloadKey: sessionStorage.getItem('checkmate.coi.reload.v1'), text: document.body.innerText.slice(0,900) })`);
     assert.equal(isolation.isolated, true, `Production app must be cross-origin isolated: ${JSON.stringify(isolation)}`);
-    assert.equal(isolation.controller, !isolationRecoveryProbe, `Isolation controller state should match the serving mode: ${JSON.stringify(isolation)}`);
+    assert.equal(isolation.controller, !directHeaderMode, `Isolation controller state should match the serving mode: ${JSON.stringify(isolation)}`);
     assert.equal(isolation.sharedArrayBuffer, true, 'Pinned WASM shared memory must be available in the app page.');
-    if (!isolationRecoveryProbe) assert(isolation.scope.includes('/Checkmate-The-Final-Game/coi-serviceworker.js'), `Isolation controller should be the Checkmate-scoped worker: ${isolation.scope}`);
-    if (isolationRecoveryProbe) {
+    if (!directHeaderMode) assert(isolation.scope.includes('/Checkmate-The-Final-Game/coi-serviceworker.js'), `Isolation controller should be the Checkmate-scoped worker: ${isolation.scope}`);
+    if (directHeaderMode) {
       assert.equal(mainNavigations.length, 1, `Direct COOP/COEP headers should avoid a bootstrap reload: ${JSON.stringify(mainNavigations)}`);
       assert(appDocuments.some((entry) => entry.url === hosted.url && Object.keys(entry.headers).some((key) => key.toLowerCase() === 'cross-origin-embedder-policy')),
         `Direct-header mode should isolate the initial root document: ${JSON.stringify(appDocuments)}`);
@@ -284,7 +286,7 @@ async function main() {
     const restored = await evaluate(page, `({ history: document.querySelector('#history')?.innerText ?? '', status: document.querySelector('#run-live-status')?.innerText ?? '', isolated: crossOriginIsolated, controlled: !!navigator.serviceWorker?.controller, controller: navigator.serviceWorker?.controller?.scriptURL ?? null, reloadKey: sessionStorage.getItem('checkmate.coi.reload.v1'), notice: document.querySelector('#save-status')?.innerText ?? '', variantCommandExposed: !!document.querySelector('[data-uci-variant], #variant-selector') })`);
     assert.equal(restored.history.trim(), played.history.trim(), `Production reload should retain the two committed legal moves: ${JSON.stringify(restored)}`);
     assert.equal(restored.isolated, true);
-    if (!isolationRecoveryProbe) assert.equal(restored.controlled, false);
+    if (!isolationRecoveryProbe) assert.equal(restored.controlled, !directHeaderMode);
     else assert(!restored.controlled || restored.controller?.includes('/Checkmate-The-Final-Game/coi-serviceworker.js'), `Recovered controller must remain app-scoped: ${JSON.stringify(restored)}`);
     assert.equal(restored.reloadKey, null, 'A successful isolated boot must clear the one-reload retry key.');
     assert(!restored.variantCommandExposed, 'Normal gameplay must not expose a variant selector or test control.');

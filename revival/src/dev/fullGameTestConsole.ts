@@ -2,7 +2,7 @@ import { CHECK_CATEGORIES } from '../roguelike/checkScore';
 import type { PieceSymbol, Square } from 'chess.js';
 import { addPackPiecesAt, buildEncounterPosition, clonePieceAt, type PieceInstance } from '../roguelike/army';
 import {
-  CONSUMABLE_DEFINITIONS, beginEncounter, catalogStatusFor, createAnteRun,
+  CONSUMABLE_DEFINITIONS, CONSUMABLE_HAND_CAPACITY, beginEncounter, catalogStatusFor, createAnteRun,
   useConsumable, type AnteRun, type Consumable,
 } from '../roguelike/anteRun';
 import { MASTER_CARD_DEFINITIONS, type MasterCardId } from '../roguelike/scoreEngine';
@@ -262,7 +262,7 @@ export function applyDevTestCommand(run: AnteRun, input: string): DevCommandResu
     const supported = command.consumable === 'Chaturanga: The Princess' || command.consumable === 'Chaturanga: The Wheat and Chessboard Problem' || command.consumable === 'Chaturanga: King Shirham' || command.consumable === 'Chaturanga: The Turk' || command.consumable === 'Cards of Chess: Deja Vu' || command.consumable === 'Cards of Chess: Gold' || command.consumable === 'Cards of Chess: Sacrifice!' || command.consumable === 'Cards of Chess: Talent';
     if (!supported || catalogStatusFor(command.consumable).status !== 'eligible') return rejected(run, 'only source-eligible Glass, Ancient, Gold, Metal, Red, Purple, and Blue Head effects can be applied by this command.');
     if (run.phase !== 'prep' && run.phase !== 'shop') return rejected(run, 'synthetic modifier application is available only during prep or shop.');
-    if (run.consumables.length >= 2) return rejected(run, 'held-consumable capacity is full (2/2).');
+    if (run.consumables.length >= CONSUMABLE_HAND_CAPACITY) return rejected(run, `held-consumable capacity is full (${CONSUMABLE_HAND_CAPACITY}/${CONSUMABLE_HAND_CAPACITY}).`);
     const target = run.army.pieces[command.pieceId];
     if (!target || target.type === 'k' || target.status !== 'deployed' || !Object.values(run.army.lineup).includes(target.id)) return rejected(run, 'target must be an exact deployed non-king piece ID on the setup board.');
     const serial = run.nextHeldConsumableSerial;
@@ -289,7 +289,7 @@ export function applyDevTestCommand(run: AnteRun, input: string): DevCommandResu
     return { run: { ...run, masterCards: [...run.masterCards, { id, cardId: command.id }], message: `Development-only grant: ${command.id}; no purchase occurred.` }, resetBoard: false, output: `Dev grant added ${command.id} as ${id}; no charge or RNG draw.` };
   }
   if (!isConsumableId(command.id) || catalogStatusFor(command.id).status !== 'eligible') return rejected(run, `consumable ID is not source/owner-eligible: ${command.id}.`);
-  if (run.consumables.length >= 2) return rejected(run, 'Held-consumable capacity is full (2/2).');
+  if (run.consumables.length >= CONSUMABLE_HAND_CAPACITY) return rejected(run, `Held-consumable capacity is full (${CONSUMABLE_HAND_CAPACITY}/${CONSUMABLE_HAND_CAPACITY}).`);
   const serial = run.nextHeldConsumableSerial;
   const heldId = `dev:${run.seed}:held:${serial}`;
   if (run.heldConsumableIds.includes(heldId)) return rejected(run, 'Dev held-card identity already exists; reset before reusing it.');

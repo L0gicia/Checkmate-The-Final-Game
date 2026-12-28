@@ -1,5 +1,5 @@
 import { Chess, type Square } from 'chess.js';
-import { CONSUMABLE_DEFINITIONS, createAnteRun, useConsumable, type AnteRun, type Consumable } from '../roguelike/anteRun';
+import { CONSUMABLE_DEFINITIONS, CONSUMABLE_HAND_CAPACITY, createAnteRun, useConsumable, type AnteRun, type Consumable } from '../roguelike/anteRun';
 
 export const BENCH_IMPLEMENTED: readonly Consumable[] = [
   'Chessvolution: Chaturanji Study', 'Chessvolution: Chaturanga Study', 'Chessvolution: Courier Chess Study',
@@ -33,7 +33,7 @@ function instanceSummary(run: AnteRun): string {
   const modifiers = deployed.filter((piece) => piece.editionId || piece.auraId || piece.headId);
   return [
     `phase ${run.phase}; synthetic cash $${run.cash}; score ${run.score}; checks ${run.checksLeft}; moves ${run.movesLeft}`,
-    `${deployed.length} deployed pieces; ${run.consumables.length}/2 held; Master Cards ${run.masterCards.length}/5`,
+    `${deployed.length} deployed pieces; ${run.consumables.length}/${CONSUMABLE_HAND_CAPACITY} held; Master Cards ${run.masterCards.length}/5`,
     `levels ${Object.entries(run.levels).map(([key, value]) => `${key} ${value}`).join(' · ') || 'none'}`,
     `modified IDs ${modifiers.map((piece) => `${piece.id}${piece.editionId ? ` [${piece.editionId}]` : ''}${piece.auraId ? ` [${piece.auraId}]` : ''}${piece.headId ? ` [${piece.headId} Head]` : ''}`).join(', ') || 'none'}`,
   ].join('\n');
@@ -98,9 +98,9 @@ export function mountConsumableBench(host: HTMLElement): void {
     const itemSelect = makeSelect('Implemented consumable', BENCH_IMPLEMENTED.map((item) => [item, `${item} — ${CONSUMABLE_DEFINITIONS[item].effect}`]), 'Choose implemented item');
     itemSelect.value = controller.selected;
     itemSelect.addEventListener('change', () => { controller.selected = itemSelect.value as Consumable; render(); });
-    const grant = document.createElement('button'); grant.type = 'button'; grant.className = 'undo'; grant.textContent = 'Grant selected card to fixture hand'; grant.disabled = controller.run.consumables.length >= 2 || controller.run.consumables.includes(controller.selected);
+    const grant = document.createElement('button'); grant.type = 'button'; grant.className = 'undo'; grant.textContent = 'Grant selected card to fixture hand'; grant.disabled = controller.run.consumables.length >= CONSUMABLE_HAND_CAPACITY || controller.run.consumables.includes(controller.selected);
     grant.addEventListener('click', () => {
-      if (controller.run.consumables.length >= 2) return;
+      if (controller.run.consumables.length >= CONSUMABLE_HAND_CAPACITY) return;
       const heldId = `bench-held:${controller.heldSerial++}`;
       controller.run = { ...controller.run, consumables: [...controller.run.consumables, controller.selected], heldConsumableIds: [...controller.run.heldConsumableIds, heldId], nextHeldConsumableSerial: controller.heldSerial };
       controller.trace.unshift(`Granted ${controller.selected} as ${heldId} (bench-only).`); render();

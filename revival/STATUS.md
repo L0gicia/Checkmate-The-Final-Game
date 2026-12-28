@@ -1,5 +1,12 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Ticket decision boundary and shared consumable capacity
+
+- Ticket offer lifecycle is confirmed: one ante slot, refreshed in the ante shop before Your Friend, then stable or sold through the ante. Collector → Commissioner is confirmed as the consumable-slot increase pair, but no exact increase, price, upgraded-ticket prerequisite, or application timing is recorded. Other original Ticket pairs remain names only. Ticket effects/offers stay gated; Savings Mark and Match Purse remain blocked prototypes.
+- Centralized the current approved two-item held-consumable limit in `CONSUMABLE_HAND_CAPACITY` and replaced literal-cap checks/labels in shop purchase, pack selection, Time/Sissa generation, Purple/Blue Head rewards, production hand labels, and isolated dev hand grants. Existing reducer tests cover pack capacity, Time output after consumption, and Purple/Blue rewards at available-capacity boundaries. This is a consistency foundation, not activation of Collector or Commissioner.
+- The production service-worker subpath reload remains unverified. The browser gate for this checkpoint uses direct COOP/COEP response headers and does not bypass the worker gate.
+- Checkpoint validation: focused ante/consumable/dev/guide suites **89/89**; consolidated `npm test` **460/460 across 36 files**; `npm run typecheck`; `npm run test:browser:production` with `CHECKMATE_COI_HEADERS=1` (production build and dev-console exclusion included); `git diff --check`. The direct-header browser path verified isolated WASM startup, a legal White move plus Black engine reply, ordinary save continuity on reload, and no runtime/HTTP errors. It did not test a Ticket offer or the service-worker subpath.
+
 ## Independent Master Card Auras and Enchanted Master Skip Tag
 
 - Resolved the independent scoring phase from original `Score.cs:75–86`: each active, registry-valid held Master Card applies its own Aura once in held order, regardless of its separate repeated per-piece ability or whether its copier has a valid target. Natural (+25 chips) and Laminated (+10 additive multiplier) apply before that instance's whole-check ability; Rainbow (×1.5 multiplier) applies after. Disabled/invalid cards apply neither; a copied ability never copies a target Aura. The owned-card Aura stays independent of Red Head and checker activation count.

@@ -372,6 +372,9 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
 export const VOUCHER_OFFER = { id: 'savings-voucher', name: 'Voucher · Savings Mark', price: 6, description: 'Prototype effect: permanently raises the capped cash interest by $1 per match.' } as const;
 export const CASHOUT_VOUCHER_OFFER = { id: 'match-purse-voucher', name: 'Voucher · Match Purse', price: 1, description: 'Prototype effect: costs $1 and adds $3 to the next successful match payout, then is consumed.' } as const;
 export const VOUCHER_OFFERS = [VOUCHER_OFFER, CASHOUT_VOUCHER_OFFER] as const;
+// Current owner-approved hand size. Ticket slot upgrades remain gated until
+// their exact amounts, prices, prerequisites, and timing are approved.
+export const CONSUMABLE_HAND_CAPACITY = 2;
 export function getAnteVoucherOffer(run: Pick<AnteRun, 'anteVoucherOfferId' | 'ante' | 'seed'>) {
   if (!run.anteVoucherOfferId) return null;
   const storedAnte = Number(run.anteVoucherOfferId.match(/:ante:(\d+)$/)?.[1]);
@@ -1151,7 +1154,7 @@ export function recordBlackNonPawnCapture(run: AnteRun, encounterPieceId: string
 }
 function grantPurpleHeadCapture(run: AnteRun, pieceId: string): AnteRun {
   const piece = run.army.pieces[pieceId];
-  if (!piece || piece.type === 'k' || piece.status !== 'captured' || piece.headId !== 'purple' || run.consumables.length >= 2) return run;
+  if (!piece || piece.type === 'k' || piece.status !== 'captured' || piece.headId !== 'purple' || run.consumables.length >= CONSUMABLE_HAND_CAPACITY) return run;
   const pool = eligiblePackConsumables('chaturanga');
   if (!pool.length || pool.some((card) => catalogStatusFor(card).status !== 'eligible')) return run;
   const draw = consumeSeed(run.seed, run.randomCounters, 'head-capture');
@@ -1172,7 +1175,7 @@ function grantBlueHeadRewards(run: AnteRun): { run: AnteRun; cards: readonly Con
   let next = run;
   const cards: Consumable[] = [];
   for (const _pieceId of headIds) {
-    if (next.consumables.length >= 2) continue;
+    if (next.consumables.length >= CONSUMABLE_HAND_CAPACITY) continue;
     next = { ...next, ...addHeldConsumable(next, study) };
     cards.push(study);
   }
@@ -1384,7 +1387,7 @@ export function choosePackConsumables(run: AnteRun, offerInstanceId: string, sel
     if (catalogStatusFor(slot.family).status !== 'eligible' || selected.some((item) => catalogStatusFor(item).status !== 'eligible' || !familyCards.includes(item))) return run;
   }
   if (selected.length !== 0 && selected.length !== size.chooseCount) return run;
-  if (run.consumables.length + selected.length > 2) return run;
+  if (run.consumables.length + selected.length > CONSUMABLE_HAND_CAPACITY) return run;
   const remaining = [...slot.offers];
   for (const card of selected) { const index = remaining.indexOf(card); if (index < 0) return run; remaining.splice(index, 1); }
   let heldRun: Pick<AnteRun, 'consumables' | 'heldConsumableIds' | 'nextHeldConsumableSerial'> = { consumables: run.consumables, heldConsumableIds: run.heldConsumableIds, nextHeldConsumableSerial: run.nextHeldConsumableSerial };
@@ -1517,7 +1520,7 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     const family = consumable === 'Chaturanga: Sissa the Inventor' ? 'chaturanga' : 'chessvolution';
     const pool = eligiblePackConsumables(family, run.discoveredSecretCheckCategories).filter((card) => !run.consumables.includes(card));
     if (!pool.length || pool.some((card) => catalogStatusFor(card).status !== 'eligible')) return run;
-    const spaceAfterConsumption = 2 - (run.consumables.length - 1);
+    const spaceAfterConsumption = CONSUMABLE_HAND_CAPACITY - (run.consumables.length - 1);
     const drawCount = Math.min(2, spaceAfterConsumption, pool.length);
     if (drawCount < 1) return run;
     const sampled = sampleWithoutReplacement(run.seed, run.randomCounters, 'effects', pool, drawCount);
@@ -1718,7 +1721,7 @@ export function shopOfferBlockReason(run: AnteRun, offerId: string, targetSquare
     }
   }
   if (offer.kind === 'category' && !CHECK_CATEGORIES.some((category) => category.name === offer.category)) return 'This category is unavailable under the current catalog provenance.';
-  if (offer.kind === 'consumable' && run.consumables.length >= 2) reasons.push('Held-consumable capacity is full (2/2).');
+  if (offer.kind === 'consumable' && run.consumables.length >= CONSUMABLE_HAND_CAPACITY) reasons.push(`Held-consumable capacity is full (${CONSUMABLE_HAND_CAPACITY}/${CONSUMABLE_HAND_CAPACITY}).`);
   return reasons.length ? reasons.join(' ') : null;
 }
 
