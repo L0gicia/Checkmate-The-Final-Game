@@ -92,7 +92,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
     const outcomeBoard = committedRun.glassShatterMutations.length !== run.glassShatterMutations.length ? new Chess(game.fen()) : null;
     const gameOutcome = deliveredOutcome === 'checkmate' ? 'checkmate' as const : deliveredOutcome === 'draw' ? 'draw' as const : outcomeBoard ? (outcomeBoard.isCheckmate() ? 'checkmate' as const : outcomeBoard.isStalemate() ? 'stalemate' as const : outcomeBoard.isDraw() ? 'draw' as const : null) : game.outcome();
     const tactic = move.flags.includes('c') || move.flags.includes('e') ? 'capture' : move.flags.includes('k') || move.flags.includes('q') ? 'castle' : !game.inCheck() ? 'quiet' : null;
-    const captureValue = move.flags.includes('c') || move.flags.includes('e') ? ({ p: 1, n: 3, b: 3, r: 5, q: 9 } as Record<string, number>)[move.flags.includes('e') ? 'p' : move.captured ?? ''] ?? 0 : 0;
+    const captureValue = move.flags.includes('c') || move.flags.includes('e') ? ({ p: 1, n: 1, b: 1, r: 2, q: 3 } as Record<string, number>)[move.flags.includes('e') ? 'p' : move.captured ?? ''] ?? 0 : 0;
     if ((move.flags.includes('c') || move.flags.includes('e')) && move.captured && move.captured !== 'p') {
       const capturedSquare = move.flags.includes('e') ? `${move.to[0]}${move.from[1]}` : move.to;
       const capturedId = run.boardIds[capturedSquare as Square];

@@ -38,7 +38,7 @@ describe('source-backed Piece Pack', () => {
     expect(families).toEqual(new Set<PackFamily>(['chessvolution', 'chaturanga', 'cards-of-chess', 'master-cards', 'piece-pack']));
   });
 
-  it('reveals exact source counts/prices with replacement and does not filter by full capacity', () => {
+  it('reveals exact source counts/prices without replacement and does not filter by full capacity', () => {
     for (const [sizeId, count, price] of [['normal', 3, 4], ['jumbo', 5, 6], ['mega', 5, 8]] as const) {
       const { shop, opened } = openPack(`piece-size-${sizeId}`, sizeId);
       expect(opened.packPieceOffers).toHaveLength(count);
@@ -47,9 +47,11 @@ describe('source-backed Piece Pack', () => {
       const same = runFor(shop.seed, sizeId);
       expect(buyPack(same, same.packOfferId).packPieceOffers).toEqual(opened.packPieceOffers);
     }
-    const duplicate = Array.from({ length: 1000 }, (_, index) => runFor(`piece-with-replacement:${index}`, 'mega')).map((shop) => buyPack(shop, shop.packOfferId)).find((opened) => new Set(opened.packPieceOffers.map((offer) => offer.pieceType)).size < opened.packPieceOffers.length);
-    expect(duplicate).toBeDefined();
-    expect(new Set(duplicate!.packPieceOffers.map((offer) => offer.id)).size).toBe(5);
+    for (const sizeId of ['normal', 'jumbo', 'mega'] as const) {
+      const opened = buyPack(runFor(`piece-without-replacement:${sizeId}`, sizeId), runFor(`piece-without-replacement:${sizeId}`, sizeId).packOfferId);
+      expect(new Set(opened.packPieceOffers.map((offer) => offer.pieceType)).size).toBe(opened.packPieceOffers.length);
+      expect(new Set(opened.packPieceOffers.map((offer) => offer.id)).size).toBe(opened.packPieceOffers.length);
+    }
     const full = expandedArmy(8);
     const atCap = runFor('piece-pack-full-cap', 'normal', full);
     expect(packOfferBlockReason(atCap, atCap.packOfferId)).toBeNull();
@@ -59,9 +61,9 @@ describe('source-backed Piece Pack', () => {
     expect(skipped.message).toContain('not refunded');
   });
 
-  it('places two repeated piece types on distinct legal squares as fresh unmodified identities atomically', () => {
-    const { shop, opened } = openPack('piece-pack-two-pawns', 'mega', (offers) => offers.filter((offer) => offer.pieceType === 'p').length >= 2);
-    const pair = opened.packPieceOffers.filter((offer) => offer.pieceType === 'p').slice(0, 2);
+  it('places distinct piece types on distinct legal squares as fresh unmodified identities atomically', () => {
+    const { shop, opened } = openPack('piece-pack-two-distinct', 'mega', (offers) => new Set(offers.map((offer) => offer.pieceType)).size >= 2);
+    const pair = opened.packPieceOffers.slice(0, 2);
     expect(pair).toHaveLength(2);
     const legal = legalPiecePackSquares(opened, 'p');
     const selected = [{ offer: pair[0], square: legal[0] }, { offer: pair[1], square: legal[1] }];
@@ -71,7 +73,8 @@ describe('source-backed Piece Pack', () => {
     const created = Object.values(after.army.pieces).filter((piece) => !shop.army.pieces[piece.id]);
     expect(created).toHaveLength(2);
     expect(new Set(created.map((piece) => piece.id)).size).toBe(2);
-    for (const piece of created) expect(piece).toMatchObject({ type: 'p', status: 'deployed', provenance: 'pack', modifierIds: [], acquisitionPrice: 0, sellPrice: 0 });
+    expect(created.map((piece) => piece.type)).toEqual(pair.map((offer) => offer.pieceType));
+    for (const piece of created) expect(piece).toMatchObject({ status: 'deployed', provenance: 'pack', modifierIds: [], acquisitionPrice: 0, sellPrice: 0 });
     expect(after.encounterStartBoardIds).toMatchObject({ [legal[0]]: created[0].id, [legal[1]]: created[1].id });
     expect(after.packSlots[0]).toMatchObject({ status: 'sold', pieceChoices: selected });
     const savedOpen = readSave(serializeSave(createSave(opened, createGame(opened.encounterStartFen))));

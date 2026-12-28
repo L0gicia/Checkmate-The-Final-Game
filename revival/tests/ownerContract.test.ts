@@ -154,8 +154,8 @@ describe('approved scoring contract', () => {
     expect(continueCashOut(continued)).toBe(continued);
   });
 
-  it('credits historical capture values once at the capture event', () => {
-    for (const [piece, payout] of [['p', 1], ['n', 3], ['b', 3], ['r', 5], ['q', 9]] as const) {
+  it('credits the owner-approved capture values once at the capture event', () => {
+    for (const [piece, payout] of [['p', 1], ['n', 1], ['b', 1], ['r', 2], ['q', 3]] as const) {
       const fen = `3k4/8/8/8/8/8/3${piece}4/K2R4 w - - 0 1`;
       const board = new Chess(fen);
       const game = {
@@ -179,8 +179,8 @@ describe('approved scoring contract', () => {
 
   it('uses chess.js captured type for moved back-rank and promoted pieces and en passant', () => {
     const cases = [
-      { fen: 'k3r3/8/8/8/8/8/8/4R2K w - - 0 1', from: 'e1' as Square, to: 'e8' as Square, id: 'black:0:back:h8', payout: 5 },
-      { fen: 'k3q3/8/8/8/8/8/8/4R2K w - - 0 1', from: 'e1' as Square, to: 'e8' as Square, id: 'black:0:pawn:e7', payout: 9 },
+      { fen: 'k3r3/8/8/8/8/8/8/4R2K w - - 0 1', from: 'e1' as Square, to: 'e8' as Square, id: 'black:0:back:h8', payout: 2 },
+      { fen: 'k3q3/8/8/8/8/8/8/4R2K w - - 0 1', from: 'e1' as Square, to: 'e8' as Square, id: 'black:0:pawn:e7', payout: 3 },
       { fen: '4k3/8/8/3pP3/8/8/8/K7 w - d6 0 1', from: 'e5' as Square, to: 'd6' as Square, id: 'black:0:pawn:d5', payout: 1 },
     ];
     for (const [i, fixture] of cases.entries()) {

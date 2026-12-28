@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/game';
 import {
   buyPack, chooseMasterPackCards, createAnteRun, eligibleMasterPackCards, PACK_FAMILY_DEFINITIONS,
-  PACK_SIZE_DEFINITIONS, packOfferBlockReason, rerollShop, seededPackFamily,
+  PACK_SIZE_DEFINITIONS, packOfferBlockReason, rerollShop, seededPackFamily, SHOP_RARITY_WEIGHTS, offerRarity, selectHierarchicalOffer,
   type AnteRun, type MasterCardPackOffer, type PackFamily, type ProtectedPackSlot,
 } from '../src/roguelike/anteRun';
 import { MASTER_CARD_REGISTRY } from '../src/roguelike/scoreEngine';
 import { SHOP_OFFERS } from '../src/roguelike/anteRun';
 import { createSave, readSave, serializeSave, SAVE_KEY, SAVE_VERSION } from '../src/roguelike/save';
+import { consumeSeed } from '../src/roguelike/seeded';
 
 function masterShop(seed: string, sizeId: 'normal' | 'jumbo' | 'mega', masterCards: AnteRun['masterCards'] = []): AnteRun {
   const size = PACK_SIZE_DEFINITIONS.find((item) => item.id === sizeId)!;
@@ -37,23 +38,38 @@ describe('source-backed typed Master Pack', () => {
     expect(PACK_FAMILY_DEFINITIONS['master-cards'].name).toBe('Master Pack');
   });
 
-  it('reveals size-correct uniform-with-replacement offers with unique stable offer IDs, including owned cards at capacity', () => {
+  it('uses the approved rarity-first 70/25/5 weighting for ordinary Master Card selection', () => {
+    expect(SHOP_RARITY_WEIGHTS['master-card']).toEqual({ common: 70, uncommon: 25, rare: 5 });
+    const masterPool = SHOP_OFFERS.filter((offer) => offer.kind === 'master-card' || offer.kind === 'piece-bonus');
+    expect(offerRarity(selectHierarchicalOffer(masterPool, [0.5, 0.6999, 0])!)).toBe('common');
+    expect(offerRarity(selectHierarchicalOffer(masterPool, [0.5, 0.7, 0])!)).toBe('uncommon');
+    expect(offerRarity(selectHierarchicalOffer(masterPool, [0.5, 0.95, 0])!)).toBe('rare');
+    expect(offerRarity(selectHierarchicalOffer(masterPool, [0.5, 0.999, 0])!)).not.toBe('legendary');
+    for (const [min, max, expected] of [[0, 0.7, 'common'], [0.7, 0.95, 'uncommon'], [0.95, 1, 'rare']] as const) {
+      const seed = Array.from({ length: 5000 }, (_, index) => `master-pack-tier:${expected}:${index}`).find((candidate) => {
+        const draw = consumeSeed(candidate, {}, 'pack').value;
+        return draw >= min && draw < max;
+      })!;
+      const shop = masterShop(seed, 'normal');
+      const opened = buyPack(shop, shop.packSlots[0].id);
+      expect(MASTER_CARD_REGISTRY[opened.packMasterOffers[0].cardId].rarity).toBe(expected);
+    }
+  });
+
+  it('reveals distinct size-correct offers, excluding held IDs while capacity is full', () => {
     const eligible = eligibleMasterPackCards();
     const fullInventory = eligible.slice(0, 5).map((cardId, index) => ({ id: `owned:${index}`, cardId }));
-    const ownedCardId = fullInventory[0].cardId;
-    const unownedCardId = eligible[5];
-    const { shop, opened } = openWithOffers('master-duplicate-offer', 'mega', (offers) => offers.some((offer) => offer.cardId === ownedCardId) && offers.some((offer) => offer.cardId === unownedCardId), fullInventory);
+    const ownedIds = new Set(fullInventory.map((card) => card.cardId));
+    const { shop, opened } = openWithOffers('master-duplicate-offer', 'mega', (offers) => offers.length === 5 && offers.every((offer) => !ownedIds.has(offer.cardId)), fullInventory);
     expect(packOfferBlockReason(shop, shop.packSlots[0].id)).toBeNull();
     expect(opened.cash).toBe(shop.cash - 8);
     expect(opened.packMasterOffers).toHaveLength(5);
     expect(new Set(opened.packMasterOffers.map((offer) => offer.id)).size).toBe(5);
-    expect(opened.packMasterOffers.map((offer) => offer.cardId)).toContain(ownedCardId);
+    expect(new Set(opened.packMasterOffers.map((offer) => offer.cardId)).size).toBe(5);
+    expect(opened.packMasterOffers.some((offer) => ownedIds.has(offer.cardId))).toBe(false);
     const sameSeed = masterShop(shop.seed, 'mega', fullInventory);
     expect(buyPack(sameSeed, sameSeed.packSlots[0].id).packMasterOffers).toEqual(opened.packMasterOffers);
-    const duplicateSeed = Array.from({ length: 5000 }, (_, index) => masterShop(`master-replacement:${index}`, 'mega'))
-      .map((run) => buyPack(run, run.packSlots[0].id)).find((run) => new Set(run.packMasterOffers.map((offer) => offer.cardId)).size < 5);
-    expect(duplicateSeed).toBeDefined();
-    expect(duplicateSeed!.packMasterOffers.map((offer) => offer.id)).toEqual(duplicateSeed!.packSlots[0].masterOffers?.map((offer) => offer.id));
+    expect(opened.packMasterOffers.map((offer) => offer.id)).toEqual(opened.packSlots[0].masterOffers?.map((offer) => offer.id));
   });
 
   it('adds selected cards as fresh owned instances without charging again and saves an open Master Pack', () => {
@@ -67,6 +83,10 @@ describe('source-backed typed Master Pack', () => {
     const savedOpen = readSave(serializeSave(createSave(opened, createGame(opened.encounterStartFen))));
     expect(savedOpen.kind, savedOpen.kind === 'invalid' ? savedOpen.reason : '').toBe('valid');
     if (savedOpen.kind === 'valid') expect(savedOpen.value.run.packMasterOffers).toEqual(opened.packMasterOffers);
+    const heldAfterReveal = { ...opened, masterCards: [{ id: 'owned-after-reveal', cardId: opened.packMasterOffers[0].cardId }] };
+    const savedAfterHeld = readSave(serializeSave(createSave(heldAfterReveal, createGame(heldAfterReveal.encounterStartFen))));
+    expect(savedAfterHeld.kind).toBe('valid');
+    if (savedAfterHeld.kind === 'valid') expect(savedAfterHeld.value.run.packMasterOffers).toEqual(opened.packMasterOffers);
     const selected = chooseMasterPackCards(opened, opened.packSlots[0].id, pair);
     expect(selected.cash).toBe(opened.cash);
     expect(selected.masterCards).toHaveLength(2);
@@ -83,22 +103,22 @@ describe('source-backed typed Master Pack', () => {
   it('rejects unoffered, duplicate, already-owned, and over-cap choices atomically, while allowing skip at capacity', () => {
     const eligible = eligibleMasterPackCards();
     const owned = eligible.slice(0, 5).map((cardId, index) => ({ id: `full:${index}`, cardId }));
-    const { shop, opened } = openWithOffers('master-full-inventory', 'mega', (offers) => offers.some((offer) => offer.cardId === eligible[0]) && offers.some((offer) => offer.cardId === eligible[5]), owned);
+    const { shop, opened } = openWithOffers('master-full-inventory', 'mega', (offers) => offers.length === 5, owned);
     const moneyAfterPurchase = opened.cash;
-    const ownedOffer = opened.packMasterOffers.find((offer) => offer.cardId === eligible[0])!;
-    const unownedOffer = opened.packMasterOffers.find((offer) => offer.cardId === eligible[5])!;
-    const alreadyOwned = chooseMasterPackCards(opened, opened.packSlots[0].id, [ownedOffer, unownedOffer]);
+    const unownedOffer = opened.packMasterOffers[0];
+    const pair = [unownedOffer, opened.packMasterOffers[1]];
+    const alreadyOwned = chooseMasterPackCards({ ...opened, masterCards: [...owned, { id: 'became-owned', cardId: unownedOffer.cardId }] }, opened.packSlots[0].id, pair);
     expect(alreadyOwned.message).toContain('already owned');
-    expect(alreadyOwned.masterCards).toEqual(owned);
+    expect(alreadyOwned.masterCards).toEqual([...owned, { id: 'became-owned', cardId: unownedOffer.cardId }]);
     expect(alreadyOwned.packSlots[0].status).toBe('open');
     const invalid = chooseMasterPackCards(opened, opened.packSlots[0].id, [{ id: 'not-offered', cardId: eligible[6] }, unownedOffer]);
     expect(invalid.message).toContain('not in this pack');
     expect(invalid.masterCards).toEqual(owned);
     const duplicate = chooseMasterPackCards(opened, opened.packSlots[0].id, [unownedOffer, unownedOffer]);
     expect(duplicate.message).toContain('same Master Card cannot be selected twice');
-    const tooMany = chooseMasterPackCards(opened, opened.packSlots[0].id, [unownedOffer, ownedOffer]);
-    expect(tooMany.message).toContain('already owned');
+    const tooMany = chooseMasterPackCards(opened, opened.packSlots[0].id, [unownedOffer, opened.packMasterOffers[1]]);
     expect(tooMany.masterCards).toEqual(owned);
+    expect(tooMany.message).toContain('capacity is 5/5');
     expect(tooMany.cash).toBe(moneyAfterPurchase);
     const skipped = chooseMasterPackCards(opened, opened.packSlots[0].id, []);
     expect(skipped).toMatchObject({ phase: 'shop', cash: moneyAfterPurchase, masterCards: owned, packSlots: [expect.objectContaining({ status: 'sold', masterChoice: null, masterChoices: [] }), expect.objectContaining({ status: 'sealed' })] });

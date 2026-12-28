@@ -42,6 +42,26 @@ describe('Small → Big → Boss run and shop transactions', () => {
     }
   });
 
+  it('keeps new ordinary shop batches distinct and excludes currently held cards and consumables', () => {
+    const heldMasterCards = Object.keys(MASTER_CARD_REGISTRY).filter((id) => MASTER_CARD_REGISTRY[id as keyof typeof MASTER_CARD_REGISTRY].packEligible).slice(0, 5).map((cardId, index) => ({ id: `shop-held-master:${index}`, cardId: cardId as keyof typeof MASTER_CARD_REGISTRY }));
+    const heldConsumables: Consumable[] = ['Chaturanga: Time', 'Cards of Chess: Gold'];
+    const seed = 'ordinary-shop-held-exclusion';
+    const started = { ...createAnteRun(seed), masterCards: heldMasterCards, consumables: heldConsumables, heldConsumableIds: ['held:time', 'held:gold'] };
+    const shop = continueCashOut(engineReply({ ...started, score: started.goal }));
+    const offerIdentity = (offer: typeof shop.offers[number]) => offer.kind === 'master-card' || offer.kind === 'piece-bonus' ? `master:${offer.cardId}` : offer.kind === 'consumable' ? `consumable:${offer.consumable}` : `${offer.kind}:${offer.id}`;
+    expect(new Set(shop.offers.map(offerIdentity)).size).toBe(shop.offers.length);
+    for (const offer of shop.offers) {
+      if (offer.kind === 'master-card' || offer.kind === 'piece-bonus') expect(heldMasterCards.some((held) => held.cardId === offer.cardId)).toBe(false);
+      if (offer.kind === 'consumable') expect(heldConsumables).not.toContain(offer.consumable);
+    }
+    const rerolled = rerollShop(shop);
+    expect(new Set(rerolled.offers.map(offerIdentity)).size).toBe(rerolled.offers.length);
+    for (const offer of rerolled.offers) {
+      if (offer.kind === 'master-card' || offer.kind === 'piece-bonus') expect(heldMasterCards.some((held) => held.cardId === offer.cardId)).toBe(false);
+      if (offer.kind === 'consumable') expect(heldConsumables).not.toContain(offer.consumable);
+    }
+  });
+
   it('records capture cash once as already held, keeps it on draw, and carries its exact value in the receipt', () => {
     const started = { ...createAnteRun('capture-cash-ledger'), phase: 'playing' as const, turn: 'player' as const, cash: 2 };
     const captured = recordPlayerMove(started, null, 'draw', 'capture-cash:one', null, 3);

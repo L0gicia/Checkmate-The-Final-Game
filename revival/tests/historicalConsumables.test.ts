@@ -147,22 +147,19 @@ describe('source-supported historical consumables', () => {
     }
   });
 
-  it('draws two eligible Chaturanga or Chessvolution outputs uniformly with replacement and commits exactly two unique held IDs', () => {
+  it('draws distinct eligible outputs after consumption, respects post-consumption capacity, and excludes other held IDs', () => {
     for (const [card, family, drawFamily] of [[sissa, 'chaturanga', 'chaturanga'], [time, 'chaturanga', 'chessvolution']] as const) {
       expect(eligiblePackConsumables(family)).toContain(card);
-      const eligible = eligiblePackConsumables(drawFamily);
-      const seed = Array.from({ length: 20000 }, (_, index) => `random-consumable:${family}:${index}`).find((candidate) => {
-        const first = consumeSeed(candidate, {}, 'effects');
-        const second = consumeSeed(candidate, first.counters, 'effects');
-        return Math.floor(first.value * eligible.length) === Math.floor(second.value * eligible.length);
-      })!;
+      const eligible = eligiblePackConsumables(drawFamily).filter((item) => item !== card);
+      const seed = `random-consumable:${family}`;
       const start = withHeld(createAnteRun(seed, 'prep'), [card]);
       let randomCounters = start.randomCounters;
       const expected: Consumable[] = [];
       for (let drawIndex = 0; drawIndex < 2; drawIndex++) {
         const draw = consumeSeed(seed, randomCounters, 'effects');
         randomCounters = draw.counters;
-        expected.push(eligible[Math.floor(draw.value * eligible.length)]);
+        const index = Math.floor(draw.value * eligible.length);
+        expected.push(eligible.splice(index, 1)[0]);
       }
       const used = useConsumable(start, start.heldConsumableIds[0], undefined, false, `create-two:${family}`);
       expect(used.consumables).toEqual(expected);
@@ -174,30 +171,33 @@ describe('source-supported historical consumables', () => {
     }
   });
 
-  it('rejects both-output use before consuming the item or advancing RNG when inventory would overflow', () => {
+  it('lets Sissa consume itself and create one distinct card when the hand was full', () => {
     const start = withHeld({ ...createAnteRun('two-card-capacity', 'prep'), randomCounters: { effects: 9 } }, [sissa, copier]);
-    const rejected = useConsumable(start, start.heldConsumableIds[0], undefined, false, 'two-card:blocked');
-    expect(rejected.consumables).toEqual(start.consumables);
-    expect(rejected.heldConsumableIds).toEqual(start.heldConsumableIds);
-    expect(rejected.randomCounters).toEqual(start.randomCounters);
-    expect(rejected.processedEventIds).toEqual(start.processedEventIds);
+    const expectedPool = eligiblePackConsumables('chaturanga').filter((item) => item !== sissa && item !== copier);
+    const draw = consumeSeed(start.seed, start.randomCounters, 'effects');
+    const expected = expectedPool[Math.floor(draw.value * expectedPool.length)];
+    const used = useConsumable(start, start.heldConsumableIds[0], undefined, false, 'sissa:one-slot');
+    expect(used.consumables).toEqual([copier, expected]);
+    expect(used.heldConsumableIds[0]).toBe(start.heldConsumableIds[1]);
+    expect(used.randomCounters).toEqual(draw.counters);
+    expect(used.processedEventIds).toContain('sissa:one-slot');
   });
 
   it('consumes Time first and creates only the one card that fits when the hand starts full', () => {
     const seed = 'time-one-slot-after-consume';
-    const start = withHeld({ ...createAnteRun(seed, 'prep'), randomCounters: { effects: 11 } }, [time, copier]);
-    const eligible = eligiblePackConsumables('chessvolution');
-    const draw = consumeSeed(seed, start.randomCounters, 'effects');
+    const heldStudy: Consumable = 'Chessvolution: Chaturanji Study';
+    const startWithOtherHeld = withHeld({ ...createAnteRun(seed, 'prep'), randomCounters: { effects: 11 } }, [time, heldStudy]);
+    const eligible = eligiblePackConsumables('chessvolution').filter((item) => item !== heldStudy);
+    const draw = consumeSeed(seed, startWithOtherHeld.randomCounters, 'effects');
     const expected = eligible[Math.floor(draw.value * eligible.length)];
-    const used = useConsumable(start, start.heldConsumableIds[0], undefined, false, 'time:one-slot', start.heldConsumableIds[0]);
-    expect(used.consumables).toEqual([copier, expected]);
-    expect(used.heldConsumableIds[0]).toBe(start.heldConsumableIds[1]);
+    const used = useConsumable(startWithOtherHeld, startWithOtherHeld.heldConsumableIds[0], undefined, false, 'time:one-slot', startWithOtherHeld.heldConsumableIds[0]);
+    expect(used.consumables).toEqual([heldStudy, expected]);
+    expect(used.heldConsumableIds[0]).toBe(startWithOtherHeld.heldConsumableIds[1]);
     expect(used.heldConsumableIds).toHaveLength(2);
     expect(used.randomCounters).toEqual(draw.counters);
     expect(used.message).toContain(`created ${expected}.`);
-    expect(useConsumable(used, start.heldConsumableIds[0], undefined, false, 'time:one-slot', start.heldConsumableIds[0])).toBe(used);
-    const sissaFull = withHeld({ ...createAnteRun('sissa-stays-atomic', 'prep'), randomCounters: { effects: 11 } }, [sissa, copier]);
-    expect(useConsumable(sissaFull, sissaFull.heldConsumableIds[0], undefined, false, 'sissa:full', sissaFull.heldConsumableIds[0])).toBe(sissaFull);
+    expect(expected).not.toBe(heldStudy);
+    expect(useConsumable(used, startWithOtherHeld.heldConsumableIds[0], undefined, false, 'time:one-slot', startWithOtherHeld.heldConsumableIds[0])).toBe(used);
   });
 
   it('routes the new cards through existing family packs only, preserving pack size and choice rules', () => {
@@ -231,6 +231,23 @@ describe('source-supported historical consumables', () => {
     expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(goldHeadCard);
     expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(kingShirham);
     expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(turk);
+  });
+
+  it('reveals distinct family-pack IDs and excludes a currently held consumable without changing capacity rules', () => {
+    for (const family of ['chessvolution', 'chaturanga', 'cards-of-chess'] as const) {
+      const pool = eligiblePackConsumables(family);
+      const held = pool[0];
+      const size = PACK_SIZE_DEFINITIONS.find((candidate) => candidate.id === 'mega')!;
+      const make = (seed: string): AnteRun => {
+        const slot = { id: `${seed}:pack`, family, sizeId: size.id, price: size.price, status: 'sealed' as const, offers: [], choice: null, choices: [] };
+        return { ...withHeld(createAnteRun(seed, 'prep'), [held]), phase: 'shop', cash: 30, packSlots: [slot] };
+      };
+      const opened = buyPack(make(`pack-without-replacement:${family}`), `${`pack-without-replacement:${family}`}:pack`);
+      expect(opened.phase).toBe('pack');
+      expect(opened.packSlots[0].offers).toHaveLength(size.offerCount);
+      expect(new Set(opened.packSlots[0].offers).size).toBe(opened.packSlots[0].offers.length);
+      expect(opened.packSlots[0].offers).not.toContain(held);
+    }
   });
 
   it('applies source-mapped Gold, Metal and Gold Head through their existing pack consumable families', () => {

@@ -8,6 +8,23 @@ import { createSave, readSave, restoreGame, serializeSave } from '../src/rogueli
 import { applyDevTestCommand } from '../src/dev/fullGameTestConsole';
 
 describe('single solo player move transaction', () => {
+  it('awards the approved cash value for the actual captured piece without changing check scoring', () => {
+    const expected = { p: 1, n: 1, b: 1, r: 2, q: 3 } as const;
+    for (const [type, cash] of Object.entries(expected) as [keyof typeof expected, number][]) {
+      const fen = `4k3/8/8/8/3${type}4/8/8/3QK3 w - - 0 1`;
+      const game = createGame(fen);
+      const base = createAnteRun(`capture-cash-${type}`);
+      const queenId = Object.values(base.army.pieces).find((piece) => piece.type === 'q' && piece.status === 'deployed')!.id;
+      const kingId = Object.values(base.army.pieces).find((piece) => piece.type === 'k' && piece.status === 'deployed')!.id;
+      const run = { ...base, boardIds: { d1: queenId, e1: kingId, e8: 'black:king:e8', d4: `black:${type}:d4` } };
+      const captured = commitSoloPlayerMove(run, game, 'd1', 'd4', undefined, `capture:${type}`);
+      expect(captured).not.toBeNull();
+      expect(captured?.score).toBeNull();
+      expect(captured?.run).toMatchObject({ cash, captureCashEarned: cash });
+      expect(captured?.run.score).toBe(run.score);
+    }
+  });
+
   it('commits a nonchecking move once and records no check score', () => {
     const game = createGame();
     const source = { ...createAnteRun(), boss: initialBossState('quiet-study') };
@@ -286,7 +303,7 @@ describe('single solo player move transaction', () => {
     const noRebateSource = { ...source, seed: 'rook-is-not-pawn', masterCards: source.masterCards };
     const noRebate = commitSoloPlayerMove(noRebateSource, rookCapture, 'a1', 'a4', undefined, 'rebate:white-takes-black-rook');
     expect(noRebate?.move.captured).toBe('r');
-    expect(noRebate?.run).toMatchObject({ cash: 5, captureCashEarned: 5, captureRebateEarned: 0 });
+    expect(noRebate?.run).toMatchObject({ cash: 2, captureCashEarned: 2, captureRebateEarned: 0 });
   });
 
   it('records one encounter-scoped bounty for an actual Black non-Pawn capture', () => {
@@ -368,8 +385,8 @@ describe('single solo player move transaction', () => {
     expect(destroyed?.score?.operations.some((operation) => operation.sourceLabel === 'Ancient edition' && operation.kind === 'multiply-chips')).toBe(true);
     expect(destroyed?.score?.glassActivations).toEqual([{ pieceId: 'white:b:c1', activationIndex: 1, shattered: true, editionId: 'ancient' }]);
     expect(destroyed?.run.army.pieces['white:b:c1']).toMatchObject({ status: 'destroyed', editionId: 'ancient' });
-    expect(destroyed?.run.cash).toBe(3); // Captured black Bishop only; Ancient does not trigger Glass insurance.
-    expect(destroyed?.run.captureCashEarned).toBe(3);
+    expect(destroyed?.run.cash).toBe(1); // Captured black Bishop only; Ancient does not trigger Glass insurance.
+    expect(destroyed?.run.captureCashEarned).toBe(1);
     expect(destroyed?.run.shatterInsurancePaidEncounterIndex).toBeNull();
     expect(destroyed?.run.masterCards[1].progress).toEqual({ kind: 'shattered-crown', destroyedWhitePieceIds: ['white:b:c1'] });
     expect(destroyed?.run.glassShatterMutations[0]).toMatchObject({ pieceId: 'white:b:c1', editionId: 'ancient' });
@@ -385,7 +402,7 @@ describe('single solo player move transaction', () => {
     expect(cancelled?.run.army.pieces['white:b:c1']).toMatchObject({ status: 'deployed', editionId: 'ancient' });
     expect(cancelled?.score?.glassActivations).toMatchObject([{ shattered: false, cancelledByKingSafety: true, editionId: 'ancient' }]);
     expect(cancelled?.run.glassShatterMutations).toEqual([]);
-    expect(cancelled?.run.cash).toBe(3); // Captured black Bishop only; canceled Ancient roll pays no insurance.
+    expect(cancelled?.run.cash).toBe(1); // Captured black Bishop only; canceled Ancient roll pays no insurance.
     expect(cancelled?.run.shatterInsurancePaidEncounterIndex).toBeNull();
   });
 

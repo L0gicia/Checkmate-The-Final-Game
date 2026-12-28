@@ -856,7 +856,7 @@ function renderRunTransition(screen: HTMLElement) {
         const timing = document.createElement('p'); timing.textContent = 'When: after pack confirmation; no extra purchase is charged.';
         const target = document.createElement('p'); target.textContent = 'Target: one new owned Master Card instance.';
         const limits = document.createElement('p'); limits.textContent = `Limits: ${definition.priceConfidence === 'source' ? 'source-supported' : 'reviewed'} card; max five owned cards; duplicate owned IDs are rejected.`;
-        const rarity = document.createElement('p'); rarity.className = 'pack-rarity'; rarity.textContent = 'Pack draw is uniform with replacement; this label does not change its chance.';
+        const rarity = document.createElement('p'); rarity.className = 'pack-rarity'; rarity.textContent = 'Each reveal: Common 70%, Uncommon 25%, Rare 5%, then uniform within that tier. No duplicate or currently held card IDs.';
         info.append(effect, timing, target, limits, rarity); inspect.append(summary, info);
         article.append(art, category, name, inspect);
         const choose = transitionButton(`Select ${definition.name}`, `master-pack-choice-${index}`, () => {
@@ -937,8 +937,8 @@ function renderRunTransition(screen: HTMLElement) {
         const effect = document.createElement('p'); effect.textContent = `Adds one ${offer.pieceType.toUpperCase()} instance with the standard piece chip value and no Edition, Aura, or Head.`;
         const timing = document.createElement('p'); timing.textContent = 'When: place during this pack choice before the next encounter.';
         const target = document.createElement('p'); target.textContent = 'Target: an explicitly selected vacant legal setup square on ranks 1–3.';
-        const limits = document.createElement('p'); limits.textContent = 'Limits: only one King is allowed; Pawns cannot occupy rank 1; roster and board capacity apply. Repeated piece types are allowed.';
-        const rarity = document.createElement('p'); rarity.className = 'pack-rarity'; rarity.textContent = 'Uniform draw with replacement. No separate piece purchase price is added.';
+        const limits = document.createElement('p'); limits.textContent = 'Limits: only one King is allowed; Pawns cannot occupy rank 1; roster and board capacity apply. Piece types are distinct within this reveal.';
+        const rarity = document.createElement('p'); rarity.className = 'pack-rarity'; rarity.textContent = 'Seeded random order without replacement. No separate piece purchase price is added.';
         info.append(effect, timing, target, limits, rarity); inspect.append(summary, info);
         const picker = document.createElement('select'); picker.setAttribute('aria-label', `Legal vacant setup square for ${offer.pieceType.toUpperCase()} offer ${index + 1}`);
         picker.addEventListener('change', () => { if (picker.value) squares.set(index, picker.value as Square); else squares.delete(index); refreshPieceChoices(); });

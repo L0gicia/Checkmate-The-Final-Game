@@ -57,7 +57,7 @@ describe('Field Guide registry parity', () => {
     expect(CONSUMABLE_DEFINITIONS['Cards of Chess: Sacrifice!'].effect).toContain('Purple Head');
     expect(CONSUMABLE_DEFINITIONS['Cards of Chess: Deja Vu'].effect).toContain('Red Head');
     expect(entries.find((entry) => entry.name === 'Chaturanga: Laminated Polish')?.effect).toContain('Laminated aura');
-    expect(entries.find((entry) => entry.id === 'shop-odds')?.effect).toContain('hierarchical odds');
+    expect(entries.find((entry) => entry.id === 'shop-odds')?.effect).toContain('Master Card rarity is owner-approved at Common 70%, Uncommon 25%, Rare 5%');
   });
   it('shows The Prodigy as a Chaturanga pack draw from eligible implemented Master Cards', () => {
     const prodigy = entries.find((entry) => entry.id === 'consumable-Chaturanga: The Prodigy');
