@@ -100,6 +100,22 @@ describe('owner-approved Legendary Master Cards and Ascension', () => {
     }
   });
 
+  it('keeps the pack-only Ascension draw gated on misses and excludes an already-held Ascension', () => {
+    const ascension = 'Cards of Chess: Ascension' as const;
+    const missSeed = Array.from({ length: 100_000 }, (_, index) => `ascension-pack-miss:${index}`).find((candidate) =>
+      Array.from({ length: 5 }, (_, index) => seededValue(candidate, 'pack-ascension', index)).every((roll) => roll >= 0.003))!;
+    expect(missSeed).toBeDefined();
+    for (const family of ['cards-of-chess', 'chaturanga'] as const) {
+      const missed = buyPack(packRun(missSeed, family), `${missSeed}:ascension-pack`);
+      expect(missed.packOffers).not.toContain(ascension);
+    }
+    const hitSeed = Array.from({ length: 100_000 }, (_, index) => `ascension-pack-hit:${index}`).find((candidate) =>
+      Array.from({ length: 5 }, (_, index) => seededValue(candidate, 'pack-ascension', index)).some((roll) => roll < 0.003))!;
+    expect(hitSeed).toBeDefined();
+    const held = { ...packRun(hitSeed, 'chaturanga'), consumables: [ascension], heldConsumableIds: ['held:ascension'] };
+    expect(buyPack(held, `${hitSeed}:ascension-pack`).packOffers).not.toContain(ascension);
+  });
+
   it('Ascension selects an unowned Legendary with a stable owned ID, and a blocked use preserves its card and RNG', () => {
     const ascension = 'Cards of Chess: Ascension' as const;
     const legends = ['magnus-carlsen', 'garry-kasparov', 'hikaru-nakamura', 'javokhir-sindarov', 'viswanathan-anand'] as const;

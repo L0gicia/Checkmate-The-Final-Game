@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import {
-  buyPack, choosePackConsumables, CONSUMABLE_DEFINITIONS, createAnteRun, eligibleMasterPackCards, eligiblePackConsumables, catalogStatusFor,
+  buyPack, choosePackConsumables, CONSUMABLE_DEFINITIONS, createAnteRun, eligibleMasterPackCards, eligiblePackConsumables, eligibleRandomConsumableRewards, catalogStatusFor,
   PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, useConsumable, consumableUseReason,
   type AnteRun, type Consumable,
 } from '../src/roguelike/anteRun';
-import { consumeSeed } from '../src/roguelike/seeded';
+import { consumeSeed, seededValue } from '../src/roguelike/seeded';
 import { createGame } from '../src/game';
 import { createSave, readSave, readStoredSave, SAVE_FALLBACK_KEYS, SAVE_KEY, SAVE_VERSION, serializeSave, TWENTIETH_SAVE_KEY } from '../src/roguelike/save';
 import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
@@ -180,7 +180,7 @@ describe('source-supported historical consumables', () => {
   it('draws distinct eligible outputs after consumption, respects post-consumption capacity, and excludes other held IDs', () => {
     for (const [card, family, drawFamily] of [[sissa, 'chaturanga', 'chaturanga'], [time, 'chaturanga', 'chessvolution']] as const) {
       expect(eligiblePackConsumables(family)).toContain(card);
-      const eligible = eligiblePackConsumables(drawFamily).filter((item) => item !== card);
+      const eligible = eligibleRandomConsumableRewards(drawFamily).filter((item) => item !== card);
       const seed = `random-consumable:${family}`;
       const start = withHeld(createAnteRun(seed, 'prep'), [card]);
       let randomCounters = start.randomCounters;
@@ -203,7 +203,7 @@ describe('source-supported historical consumables', () => {
 
   it('lets Sissa consume itself and create one distinct card when the hand was full', () => {
     const start = withHeld({ ...createAnteRun('two-card-capacity', 'prep'), randomCounters: { effects: 9 } }, [sissa, copier]);
-    const expectedPool = eligiblePackConsumables('chaturanga').filter((item) => item !== sissa && item !== copier);
+    const expectedPool = eligibleRandomConsumableRewards('chaturanga').filter((item) => item !== sissa && item !== copier);
     const draw = consumeSeed(start.seed, start.randomCounters, 'effects');
     const expected = expectedPool[Math.floor(draw.value * expectedPool.length)];
     const used = useConsumable(start, start.heldConsumableIds[0], undefined, false, 'sissa:one-slot');
@@ -211,6 +211,21 @@ describe('source-supported historical consumables', () => {
     expect(used.heldConsumableIds[0]).toBe(start.heldConsumableIds[1]);
     expect(used.randomCounters).toEqual(draw.counters);
     expect(used.processedEventIds).toContain('sissa:one-slot');
+  });
+
+  it('keeps Ascension out of Sissa rewards even when the old Chaturanga pool draw selected it', () => {
+    const ascension: Consumable = 'Cards of Chess: Ascension';
+    const oldPool = eligiblePackConsumables('chaturanga').filter((card) => card !== sissa);
+    const ascensionIndex = oldPool.indexOf(ascension);
+    const seed = Array.from({ length: 100_000 }, (_, index) => `sissa-ascension-exclusive:${index}`)
+      .find((candidate) => Math.floor(seededValue(candidate, 'effects', 0) * oldPool.length) === ascensionIndex)!;
+    expect(seed).toBeDefined();
+    const start = withHeld(createAnteRun(seed, 'prep'), [sissa]);
+    const used = useConsumable(start, start.heldConsumableIds[0], undefined, false, 'sissa:exclusive-ascension');
+    expect(used.consumables).toHaveLength(2);
+    expect(used.consumables).not.toContain(ascension);
+    expect(used.randomCounters.effects).toBe(2);
+    expect(useConsumable(used, start.heldConsumableIds[0], undefined, false, 'sissa:exclusive-ascension')).toBe(used);
   });
 
   it('consumes Time first and creates only the one card that fits when the hand starts full', () => {
@@ -335,7 +350,7 @@ describe('source-supported historical consumables', () => {
     const fresh = createSave(used, createGame(used.encounterStartFen));
     expect(SAVE_VERSION).toBe(39);
     expect(SAVE_KEY).toBe('checkmate.ante-run.v39');
-    expect(SAVE_FALLBACK_KEYS.slice(0, 9)).toEqual(['checkmate.ante-run.v37', 'checkmate.ante-run.v36', 'checkmate.ante-run.v35', 'checkmate.ante-run.v34', 'checkmate.ante-run.v33', 'checkmate.ante-run.v32', 'checkmate.ante-run.v31', 'checkmate.ante-run.v30', 'checkmate.ante-run.v29']);
+    expect(SAVE_FALLBACK_KEYS.slice(0, 9)).toEqual(['checkmate.ante-run.v38', 'checkmate.ante-run.v37', 'checkmate.ante-run.v36', 'checkmate.ante-run.v35', 'checkmate.ante-run.v34', 'checkmate.ante-run.v33', 'checkmate.ante-run.v32', 'checkmate.ante-run.v31', 'checkmate.ante-run.v30']);
     const restored = readSave(serializeSave(fresh));
     expect(restored.kind).toBe('valid');
     if (restored.kind === 'valid') expect(restored.value.run.lastUsedConsumable).toBe('Chaturanga: The Princess');
@@ -351,11 +366,13 @@ describe('source-supported historical consumables', () => {
     const oldSchema = JSON.parse(serializeSave(createSave({ ...used, randomCounters: {} }, createGame(used.encounterStartFen)))) as { schema: number; run: Record<string, unknown> };
     oldSchema.schema = 26;
     const migratedHeadStreams = readSave(JSON.stringify(oldSchema));
-    expect(migratedHeadStreams).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 38, run: { randomCounters: {}, glitchedCashEarned: 0, glitchedCashEventIds: [] } } });
+    expect(migratedHeadStreams).toMatchObject({ kind: 'valid', migrated: true, value: { schema: 39, run: { randomCounters: {}, glitchedCashEarned: 0, glitchedCashEventIds: [] } } });
   });
 
   it('documents exact source effects and labels the Chaturanga family price as its established revival trial', () => {
     for (const item of [cassette, copier, sissa, coffers, gold, time]) expect(CONSUMABLE_DEFINITIONS[item]).toBeDefined();
+    expect(CONSUMABLE_DEFINITIONS[sissa].target).toContain('pack-only Ascension');
+    expect(CONSUMABLE_DEFINITIONS[purpleHeadCard].effect).toContain('excluding pack-only Ascension');
     expect(PACK_FAMILY_DEFINITIONS.chaturanga.price).toBe(4);
     const guide = buildFieldGuideEntries();
     for (const item of [cassette, copier, sissa, coffers, gold, time]) {

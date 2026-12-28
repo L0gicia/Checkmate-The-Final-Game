@@ -771,14 +771,22 @@ describe('Small → Big → Boss run and shop transactions', () => {
   });
 
   it('awards Purple Head only on an actual Black capture and respects consumable capacity', () => {
-    const base = createAnteRun('purple-head-capture');
+    const ascension = 'Cards of Chess: Ascension' as Consumable;
+    const pool = eligiblePackConsumables('chaturanga');
+    const ascensionIndex = pool.indexOf(ascension);
+    const seed = Array.from({ length: 100_000 }, (_, index) => `purple-head-capture:${index}`)
+      .find((candidate) => Math.floor(seededValue(candidate, 'head-capture', 0) * pool.length) === ascensionIndex)!;
+    expect(seed).toBeDefined();
+    const base = createAnteRun(seed, 'playing');
     const rook = base.army.pieces['white:r:h1'];
     const captured = { ...base, turn: 'engine' as const, army: { ...base.army, pieces: { ...base.army.pieces, [rook.id]: { ...rook, status: 'captured' as const, headId: 'purple' as const } } } };
-    const pool = eligiblePackConsumables('chaturanga');
-    const expected = pool[Math.floor(seededValue(base.seed, 'head-capture', 0) * pool.length)];
+    const eligibleRewards = pool.filter((card) => card !== ascension);
+    const expected = eligibleRewards[Math.floor(seededValue(base.seed, 'head-capture', 0) * eligibleRewards.length)];
     const oneSlot = { ...captured, consumables: ['Chaturanga: The Princess' as Consumable], heldConsumableIds: ['old:held'], nextHeldConsumableSerial: 9 };
     const rewarded = recordEngineOutcome(oneSlot, 'live', 'purple-head:captured', rook.id);
+    expect(pool[Math.floor(seededValue(base.seed, 'head-capture', 0) * pool.length)]).toBe(ascension);
     expect(rewarded.consumables).toEqual(['Chaturanga: The Princess', expected]);
+    expect(rewarded.consumables).not.toContain(ascension);
     expect(rewarded.heldConsumableIds).toEqual(['old:held', `${base.seed}:held:9`]);
     expect(rewarded.randomCounters['head-capture']).toBe(1);
     expect(recordEngineOutcome({ ...rewarded, turn: 'engine' }, 'live', 'purple-head:captured', rook.id).consumables).toEqual(rewarded.consumables);

@@ -275,3 +275,9 @@ No Fairy-Stockfish variant or public-release change is included. A dedicated lat
 | Add Sindarov growth only on qualifying actual material-deficit wins | Reducer checks a real win/score-clear entry with a committed valid board snapshot, nonqualifying win, draw, loss, repeated event, and save/reload. A later score calculation adds accrued win growth to the ×1/×1.75/×3 condition. | Targeted tests passed. Older saves without a board snapshot keep `null` and do not fabricate growth evidence. |
 | Persist schema 39 and retain schema 38 fallback | `tests/save.test.ts` and `tests/legendaryAscension.test.ts` validate the v38→v39 migration and saved progression. | Passed at save boundary; normal player saves were not accessed. |
 | Consolidated validation and actual browser boundaries | Full suite passed 469/469 across 37 files before the Dec 28 corrections; targeted suite passed 68/68 across 3 files after them. Typecheck/build and direct-header production smoke passed after the corrections. Ascension actual use was covered by the dev-only mobile Chromium fixture; production bundle check confirms dev fixture exclusion. | The known service-worker-only COI reload limitation remains separate; direct-header reload passed. |
+
+## Ascension exclusivity across non-pack rewards
+
+| Required behavior | Evidence | Assessment |
+|---|---|---|
+| Ascension is offered only by the special Cards of Chess / Chaturanga pack-slot draw, not by Purple Head or Sissa random rewards | `tests/anteRun.test.ts` forces the old Purple Head draw to the former final pool entry and verifies the actual engine-capture transaction grants a non-Ascension card. `tests/historicalConsumables.test.ts` does the same through Sissa’s actual `useConsumable` transaction. `tests/legendaryAscension.test.ts` retains seeded pack hit, miss, and already-held exclusion cases. | Passed at the reducer transaction boundaries. Ordinary shop, Master Pack, and other reward paths remain excluded. |
