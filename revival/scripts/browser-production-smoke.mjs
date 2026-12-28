@@ -177,11 +177,18 @@ async function main() {
   const mainNavigations = [];
   const appDocuments = [];
   const runtimeResponses = [];
+  const runtimeRequests = [];
+  const loadingFailures = [];
+  const consoleEvents = [];
+  const targetEvents = [];
   try {
     const hosted = await serveProduction();
     server = hosted.server;
     chrome = await launchChromium(profileDir);
     browser = new Cdp(chrome.endpoint);
+    await browser.call('Target.setDiscoverTargets', { discover: true });
+    browser.on('Target.targetCreated', (event) => targetEvents.push({ type: 'created', target: event.targetInfo }));
+    browser.on('Target.targetDestroyed', (event) => targetEvents.push({ type: 'destroyed', targetId: event.targetId }));
     page = await attachPage(browser, chrome.port);
     await page.call('Runtime.enable');
     await page.call('Page.enable');
@@ -190,7 +197,15 @@ async function main() {
     await page.call('Emulation.setDeviceMetricsOverride', viewport);
     await page.call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
     page.on('Runtime.exceptionThrown', (event) => pageErrors.push(event.exceptionDetails?.exception?.description ?? event.text));
+    page.on('Runtime.consoleAPICalled', (event) => {
+      const text = (event.args ?? []).map((arg) => arg.value ?? arg.description ?? '').join(' ');
+      if (event.type === 'error' || event.type === 'warning') consoleEvents.push({ type: event.type, text });
+    });
     page.on('Page.frameNavigated', (event) => { if (!event.frame.parentId) mainNavigations.push(event.frame.url); });
+    page.on('Network.requestWillBeSent', (event) => {
+      if (event.request.url.includes('/engine/') || event.request.url.endsWith('/engine-host.html')) runtimeRequests.push({ url: event.request.url, type: event.type, loaderId: event.loaderId });
+    });
+    page.on('Network.loadingFailed', (event) => loadingFailures.push({ requestId: event.requestId, errorText: event.errorText, canceled: event.canceled, blockedReason: event.blockedReason, type: event.type }));
     page.on('Network.responseReceived', (event) => {
       if (event.response.status >= 400 && !event.response.url.endsWith('/favicon.ico')) httpErrors.push({ status: event.response.status, url: event.response.url });
       if (event.type === 'Document' && event.response.url.startsWith(hosted.url)) appDocuments.push({ url: event.response.url, headers: event.response.headers });
@@ -235,7 +250,13 @@ async function main() {
       `Ordinary local save should retain the active encounter after the reply: ${JSON.stringify(played.save)}`);
 
     await page.call('Page.reload', { ignoreCache: false });
-    await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine reinitialization after ordinary reload', 45_000);
+    try {
+      await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine reinitialization after ordinary reload', 45_000);
+    } catch (error) {
+      const reloadDiagnostics = await evaluate(page, `((async () => ({ url: location.href, readyState: document.readyState, isolated: crossOriginIsolated, controller: navigator.serviceWorker?.controller?.scriptURL ?? null, registrations: navigator.serviceWorker ? (await navigator.serviceWorker.getRegistrations()).map((item) => ({ scope: item.scope, active: item.active?.state, waiting: item.waiting?.state, installing: item.installing?.state })) : [], reloadKey: sessionStorage.getItem('checkmate.coi.reload.v1'), body: document.body?.innerText?.slice(0,1800) ?? '', frames: [...document.querySelectorAll('iframe')].map((frame) => { try { const doc = frame.contentDocument; return { src: frame.src, complete: doc?.readyState, title: doc?.title, isolated: frame.contentWindow?.crossOriginIsolated, sharedArrayBuffer: typeof frame.contentWindow?.SharedArrayBuffer, stockfish: typeof frame.contentWindow?.Stockfish, body: doc?.body?.innerText?.slice(0,500) }; } catch (cause) { return { src: frame.src, inaccessible: String(cause) }; } }), resources: performance.getEntriesByType('resource').filter((item) => item.name.includes('/engine/') || item.name.endsWith('/engine-host.html')).map((item) => ({ name: item.name, duration: item.duration, transferSize: item.transferSize, responseStatus: item.responseStatus })) }))())`);
+      process.stderr.write(`Reload diagnostics: ${JSON.stringify({ reloadDiagnostics, mainNavigations, appDocuments, runtimeRequests, runtimeResponses, loadingFailures, pageErrors, consoleEvents, targetEvents }, null, 2)}\n`);
+      throw error;
+    }
     await waitFor(page, `document.querySelector('#history')?.innerText.trim().split(' ').filter(Boolean).length === 2`, 'saved legal move history restored');
     const restored = await evaluate(page, `({ history: document.querySelector('#history')?.innerText ?? '', status: document.querySelector('#run-live-status')?.innerText ?? '', isolated: crossOriginIsolated, controlled: !!navigator.serviceWorker?.controller, notice: document.querySelector('#save-status')?.innerText ?? '', variantCommandExposed: !!document.querySelector('[data-uci-variant], #variant-selector') })`);
     assert.equal(restored.history.trim(), played.history.trim(), `Production reload should retain the two committed legal moves: ${JSON.stringify(restored)}`);
