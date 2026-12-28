@@ -96,7 +96,7 @@ export function parseDevTestCommand(input: string): DevCommand | null {
 }
 
 export function devTestHelp(): string {
-  const masters = Object.keys(MASTER_CARD_DEFINITIONS).filter((id) => catalogStatusFor(id).status === 'eligible');
+  const masters = Object.keys(MASTER_CARD_DEFINITIONS).filter((id) => catalogStatusFor(id).status === 'eligible' && MASTER_CARD_DEFINITIONS[id as MasterCardId].rarity !== 'legendary');
   const consumables = Object.keys(CONSUMABLE_DEFINITIONS).filter((id) => catalogStatusFor(id).status === 'eligible');
   return [
     'DEVELOPMENT ONLY · nonpersistent full-game test state',
@@ -280,7 +280,7 @@ export function applyDevTestCommand(run: AnteRun, input: string): DevCommandResu
     return { run: { ...run, levels: { ...run.levels, [command.category]: command.value }, message: `Development-only ${command.category} level set to ${command.value}.` }, resetBoard: false, output: `Dev level set: ${command.category} = ${command.value}.` };
   }
   if (command.family === 'mc') {
-    if (!isMasterCardId(command.id) || catalogStatusFor(command.id).status !== 'eligible') return rejected(run, `Master Card ID is not source/owner-eligible: ${command.id}.`);
+    if (!isMasterCardId(command.id) || catalogStatusFor(command.id).status !== 'eligible' || MASTER_CARD_DEFINITIONS[command.id].rarity === 'legendary') return rejected(run, `Master Card ID is not directly grantable: ${command.id}. Legendary cards are acquired only through Ascension.`);
     if (run.masterCards.length >= 5) return rejected(run, 'Master Card capacity is full (5/5).');
     if (run.masterCards.some((card) => card.cardId === command.id)) return rejected(run, `Master Card already held: ${command.id}.`);
     let serial = 1;

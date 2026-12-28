@@ -265,3 +265,24 @@ The reward appears at the next actual shop in an existing ordinary offer slot, a
 ## Bundled UCI strength ceiling
 
 The pinned local Fairy-Stockfish build advertises `UCI_Elo` through 2850. A requested target at or below 2850 uses the native limited-strength profile, including exactly 2850. A higher request uses `UCI_LimitStrength=false` and `Skill Level=20`, with the existing bounded per-search move time and no synthetic Elo claim. Boss target multipliers compose from the unclamped ordinary requested target before choosing the native or unrestricted mode. The final AI Boss remains full-strength except when Carlsen suppression bypasses Boss-specific modifiers.
+
+## Superseding Legendary and Ascension approval — Dec 27, 2026
+
+David explicitly approved implementing all five Legendary effects and Ascension. This section supersedes earlier lines in this contract that left Legendary effects/acquisition gated. The source establishes the Legendary $20 buy / $10 sell prices; the effects below are reviewed owner-approved trial balance, not historical claims.
+
+- The roster is exactly Magnus Carlsen, Garry Kasparov, Hikaru Nakamura, Javokhir Sindarov, and Viswanathan Anand. Sindarov replaces Capablanca; no old Capablanca effect carries forward. Carlsen has only the already documented Boss suppression and no extra multiplier.
+- Kasparov starts at ×1.5 Mult. A scored check with at least three distinct White pieces attacking the Black King’s on-board 3×3 neighborhood, or checkmate, grants +0.25× Mult for later checks, cap ×4.0.
+- Nakamura starts at ×1.25 Chips. After a first scored check at White move ≤10, or a later scored check no more than three White moves after the prior scored check in that encounter, gain +0.25× Chips for later checks, cap ×3.5.
+- Anand starts at +15 Mult and gains +8 after the first scored occurrence of each distinct non-Direct primary check category per encounter, cap +80. Capture Bonus alone does not qualify.
+- Sindarov scores at ×1 when neither trial condition is met, ×1.75 when exactly one is met, and ×3.0 when both are met: the live non-Pawn material deficit versus encounter start worsened by at least three pieces; the moved checking participant is legally capturable by Black after the check. Count live N/B/R/Q and exclude Kings. No post-mate capture trigger or extra-Boss-piece shortcut. For discovered check, use the moved participant.
+- Growth is committed only on successful scored transactions, affects later checks, is per owned instance, idempotent, and save-persistent. Copied scoring effects do not duplicate progression transactions.
+- Ascension is the exclusive Legendary source. Cards of Chess and Chaturanga pack reveals independently test each slot at 0.3%, without replacement; Ascension can appear once per reveal. A valid use consumes it and grants one uniformly selected eligible unowned Legendary instance. Full Master Card capacity or no eligible Legend leaves the card, cash, inventory, and RNG unchanged. Ordinary shop and Master Packs do not offer Legendary cards.
+
+The current implementation and exact automated evidence are in `legendary-master-card-index.md` and `gate3-evidence-matrix.md`. Production browser verification of Ascension remains separate from reducer tests and is not claimed here.
+
+
+## Superseding Legendary growth and Sindarov win decision — Dec 28, 2026
+
+David explicitly removed the three gameplay growth caps at 1:11 PM CT: Kasparov +0.25× Mult per qualifying scored check/checkmate, Nakamura +0.25× Chips per qualifying scored check, and Anand +8 additive Mult per first scored non-Direct category per encounter all grow uncapped. This supersedes the prior ×4.0, ×3.5, and +80 gameplay caps. Ordinary numeric safety and overflow handling remains in force and is not a gameplay cap.
+
+At 1:13 PM CT David approved Sindarov’s additional win growth: each genuine encounter win adds +0.25× Mult for future checks when White’s actual live non-Pawn deficit has worsened by at least three pieces from the encounter-start board. Exclude Kings; comparison to that actual start prevents Boss starting advantages from counting as White losses. Add this accrued growth to each of Sindarov’s conditional check factors (×1, ×1.75, or ×3). Draw, loss, skip, and copied scoring do not grow the owned instance; the qualifying committed win is once-only and persists across save/reload.

@@ -439,6 +439,26 @@ async function verifyFullHandPackOpen(page, appUrl) {
   return { opened, skipped };
 }
 
+async function verifyAscensionAcquisition(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-ascension-pack` });
+  await waitFor(page, `!!document.querySelector('#pack-heading') && Array.from(document.querySelectorAll('.pack-choice-card')).some((card) => card.innerText.includes('Cards of Chess: Ascension'))`, 'seeded Ascension pack fixture');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for Ascension fixture', 35_000);
+  await instrumentTouches(page);
+  const reveal = await evaluate(page, `({ heading: document.querySelector('#pack-heading')?.innerText ?? '', offers: Array.from(document.querySelectorAll('.pack-choice-card')).map((card) => card.innerText), keys: Object.keys(localStorage) })`);
+  assert(reveal.offers.some((offer) => offer.includes('Cards of Chess: Ascension')), `Actual seeded Cards of Chess reducer should reveal Ascension: ${JSON.stringify(reveal)}`);
+  assert.equal(reveal.keys.length, 0, `Development fixture must not read/write a normal save: ${JSON.stringify(reveal.keys)}`);
+  await tapElement(page, `Array.from(document.querySelectorAll('.pack-choice-card')).find((card) => card.innerText.includes('Cards of Chess: Ascension'))?.querySelector('button')`, 'select Ascension from actual pack reveal');
+  await tapSelector(page, '#pack-confirm', 'confirm Ascension pack choice');
+  await waitFor(page, `document.querySelector('#shop-heading') && Array.from(document.querySelectorAll('#consumable-hand .hand-card')).some((card) => card.innerText.includes('Cards of Chess: Ascension'))`, 'Ascension added to actual held hand');
+  await tapElement(page, `Array.from(document.querySelectorAll('#consumable-hand .hand-card')).find((card) => card.innerText.includes('Cards of Chess: Ascension'))?.querySelector('button:not(:disabled)')`, 'use Ascension from actual shared hand');
+  await waitFor(page, `['Magnus Carlsen', 'Garry Kasparov', 'Hikaru Nakamura', 'Javokhir Sindarov', 'Viswanathan Anand'].some((name) => document.body.innerText.includes(name)) && !document.querySelector('#consumable-hand')?.innerText.includes('Cards of Chess: Ascension')`, 'Legendary granted and Ascension consumed');
+  const result = await evaluate(page, `({ masterCards: document.body.innerText, hand: document.querySelector('#consumable-hand')?.innerText ?? '', message: document.querySelector('#shop-heading')?.parentElement?.innerText ?? '', keys: Object.keys(localStorage) })`);
+  assert(['Magnus Carlsen', 'Garry Kasparov', 'Hikaru Nakamura', 'Javokhir Sindarov', 'Viswanathan Anand'].some((name) => result.masterCards.includes(name)), `Exactly one eligible Legendary should be visible after Ascension: ${JSON.stringify(result)}`);
+  assert.equal(result.keys.length, 0, `Ascension fixture must remain nonpersistent: ${JSON.stringify(result.keys)}`);
+  await verifyVisibleTouch(page);
+  return { reveal, result };
+}
+
 async function verifyFullGameDevConsole(page, appUrl) {
   await page.call('Page.navigate', { url: `${appUrl}?dev-full-game-test` });
   await waitFor(page, `!!document.querySelector('#dev-full-test-command')`, 'isolated full-game dev console');
@@ -511,6 +531,7 @@ async function main() {
       result.cassiaShop = await verifyCassiaShopUse(page, vite.url);
       result.liveTurnConsumables = await verifyLiveTurnConsumables(page, vite.url);
       result.fullHandPack = await verifyFullHandPackOpen(page, vite.url);
+      result.ascension = await verifyAscensionAcquisition(page, vite.url);
       result.devConsole = await verifyFullGameDevConsole(page, vite.url);
       result.liveCycle = await verifyLiveCycle(page, vite.url);
       result.mobileInventory = await verifyMobileInventory(page, vite.url);

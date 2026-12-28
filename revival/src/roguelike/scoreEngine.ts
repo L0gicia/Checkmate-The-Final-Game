@@ -16,7 +16,11 @@ export type MasterCardProgress =
   | { readonly kind: 'shattered-crown'; readonly destroyedWhitePieceIds: readonly string[] }
   | { readonly kind: 'bounty-hunter-tally'; readonly capturedBlackPieceIds: readonly string[] }
   | { readonly kind: 'dagger-of-greater-good'; readonly sacrificedCardIds: readonly string[]; readonly sacrificedSellValue: number }
-  | { readonly kind: 'nepomniatchi-scaling'; readonly additiveMultiplier: number };
+  | { readonly kind: 'nepomniatchi-scaling'; readonly additiveMultiplier: number }
+  | { readonly kind: 'kasparov-growth'; readonly multiplierFactor: number }
+  | { readonly kind: 'nakamura-growth'; readonly chipsFactor: number; readonly lastEncounterIndex: number; readonly lastScoredCheckWhiteMoveNumber: number }
+  | { readonly kind: 'anand-growth'; readonly multiplierBonus: number; readonly encounterIndex: number; readonly categories: readonly string[] }
+  | { readonly kind: 'sindarov-win-growth'; readonly multiplierBonus: number };
 
 export type MasterCardEffect =
   | { readonly kind: 'matching-chips'; readonly piece: MasterCardPiece; readonly amount: number }
@@ -85,6 +89,10 @@ export type MasterCardEffect =
   | { readonly kind: 'legacy-discovered-multiplier'; readonly amount: number }
   | { readonly kind: 'legacy-capture-chip-factor'; readonly factor: number }
   | { readonly kind: 'boss-suppression' }
+  | { readonly kind: 'legendary-kasparov'; readonly initialFactor: number; readonly growth: number }
+  | { readonly kind: 'legendary-nakamura'; readonly initialFactor: number; readonly growth: number }
+  | { readonly kind: 'legendary-anand'; readonly initialMultiplierBonus: number; readonly growth: number }
+  | { readonly kind: 'legendary-sindarov'; readonly oneConditionFactor: number; readonly bothConditionsFactor: number; readonly winGrowth: number }
   | { readonly kind: 'inactive' };
 export interface MasterCardDefinition {
   readonly name: string;
@@ -311,11 +319,11 @@ export const MASTER_CARD_REGISTRY = Object.freeze({
   'skewer-line': { name: 'Skewer Line', description: 'Multiplies by 1.75 once when an actual White checking Bishop, Rook, or Queen has an unobstructed ray through the Black King to a Black Queen or Rook as the first piece beyond it.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed tactical-board trial; source Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative trial definition for U29; not historical content.', packEligible: true, copyEligible: true, effect: { kind: 'tactical-board-trial', condition: 'skewer-line', factor: 1.75 } },
   'pin-and-win': { name: 'Pin & Win', description: 'Adds 15 chips and 5 multiplier per distinct absolutely pinned live Black piece, capped at two pieces, once per scored check.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed tactical-board trial; source Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative trial definition for U30; not historical content.', packEligible: true, copyEligible: true, effect: { kind: 'tactical-board-trial', condition: 'pin-and-win', chipsPerPiece: 15, multiplierPerPiece: 5, cap: 2 } },
   'back-rank-guillotine': { name: 'Back-Rank Guillotine', description: 'Multiplies by 1.5 once on an actual horizontal Rook or Queen check to a Black King on rank 8 when every in-board adjacent rank-7 escape square is occupied by a Black Pawn.', rarity: 'uncommon', rarityValue: 1, price: 6, sellPrice: 3, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed tactical-board trial; source Uncommon price rule MasterCard.cs:31–50', ownerDecision: 'Approved conservative trial definition for U32; not historical content.', packEligible: true, copyEligible: true, effect: { kind: 'tactical-board-trial', condition: 'back-rank-guillotine', factor: 1.5 } },
-  'magnus-carlsen': { name: 'Magnus Carlsen', description: 'When held at the actual start of a Boss encounter, suppresses that encounter’s special Boss modifiers while preserving its identity, standard Boss rating, base quota, cash-out, and run progression.', rarity: 'legendary', rarityValue: 3, price: 20, sellPrice: 10, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'owner', status: 'blocked', provenance: 'owner-approved', source: 'MasterCard.cs:31–50; Legendary identity and $20/$10 price rule', ownerDecision: 'Owner-approved Legendary identity/effect. Ordinary acquisition remains gated; activated for development verification only.', packEligible: false, copyEligible: false, effect: { kind: 'boss-suppression' } },
-  'garry-kasparov': { name: 'Garry Kasparov', description: 'Inactive Legendary identity; exact reviewed trigger and cap are not established.', rarity: 'legendary', rarityValue: 3, price: 20, sellPrice: 10, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'owner-approved', source: 'MasterCard.cs:31–50; Legendary identity and $20/$10 price rule', ownerDecision: 'Roster identity approved; effect deferred pending exact reviewed trigger and cap.', packEligible: false, copyEligible: false, effect: { kind: 'inactive' } },
-  'hikaru-nakamura': { name: 'Hikaru Nakamura', description: 'Inactive Legendary identity; exact reviewed trigger and cap are not established.', rarity: 'legendary', rarityValue: 3, price: 20, sellPrice: 10, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'owner-approved', source: 'MasterCard.cs:31–50; Legendary identity and $20/$10 price rule', ownerDecision: 'Roster identity approved; effect deferred pending exact reviewed trigger and cap.', packEligible: false, copyEligible: false, effect: { kind: 'inactive' } },
-  'javokhir-sindarov': { name: 'Javokhir Sindarov', description: 'Inactive Legendary identity; owner-approved thresholds are not established.', rarity: 'legendary', rarityValue: 3, price: 20, sellPrice: 10, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'owner-approved', source: 'Owner-approved corrected Legendary roster; MasterCard.cs:31–50 price rule', ownerDecision: 'Replaces Capablanca. Effect deferred pending owner-approved thresholds.', packEligible: false, copyEligible: false, effect: { kind: 'inactive' } },
-  'viswanathan-anand': { name: 'Viswanathan Anand', description: 'Inactive Legendary identity; exact reviewed trigger and cap are not established.', rarity: 'legendary', rarityValue: 3, price: 20, sellPrice: 10, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'owner-approved', source: 'MasterCard.cs:31–50; Legendary identity and $20/$10 price rule', ownerDecision: 'Roster identity approved; effect deferred pending exact reviewed trigger and cap.', packEligible: false, copyEligible: false, effect: { kind: 'inactive' } },
+  'magnus-carlsen': { name: 'Magnus Carlsen', description: 'When held at the actual start of a Boss encounter, suppresses that encounter’s special Boss modifiers while preserving its identity, standard Boss rating, base quota, cash-out, and run progression.', rarity: 'legendary', rarityValue: 3, price: 20, sellPrice: 10, priceConfidence: 'source', rarityConfidence: 'source', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50; owner-approved Legendary roster/effect', ownerDecision: 'Owner-approved Boss suppression; no extra ×1.5 multiplier. Ascension is the exclusive acquisition path.', packEligible: false, copyEligible: false, effect: { kind: 'boss-suppression' } },
+  'garry-kasparov': { name: 'Garry Kasparov', description: 'Starts at ×1.5 Mult. After each scored check where at least three distinct live White pieces attack the Black King’s on-board 3×3 neighborhood, or on checkmate, permanently gains +0.25× Mult for later checks with no gameplay cap.', rarity: 'legendary', rarityValue: 3, price: 20, sellPrice: 10, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50 price rule; owner-approved Legendary trial mechanics, Dec 27', ownerDecision: 'Reviewed Legendary trial; progress applies after the triggering check, once per owned instance and committed scoring event. Growth is uncapped.', packEligible: false, copyEligible: true, effect: { kind: 'legendary-kasparov', initialFactor: 1.5, growth: 0.25 } },
+  'hikaru-nakamura': { name: 'Hikaru Nakamura', description: 'Starts at ×1.25 Chips. On the first scored check at White move 10 or earlier, or a later scored check within three White moves of the preceding scored check in the same encounter, permanently gains +0.25× Chips for later checks with no gameplay cap.', rarity: 'legendary', rarityValue: 3, price: 20, sellPrice: 10, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50 price rule; owner-approved Legendary trial mechanics, Dec 27', ownerDecision: 'Reviewed Legendary trial; only committed scored checks are tracked; progress applies after the triggering check. Growth is uncapped.', packEligible: false, copyEligible: true, effect: { kind: 'legendary-nakamura', initialFactor: 1.25, growth: 0.25 } },
+  'javokhir-sindarov': { name: 'Javokhir Sindarov', description: 'Checks are multiplied by ×1 plus accrued win growth when neither trial condition is met, ×1.75 plus accrued win growth when one is met, or ×3.0 plus accrued win growth when both are met: White’s non-Pawn material deficit versus encounter start has worsened by at least three pieces, and the moved checking participant can be legally captured by Black after the check. Each genuine encounter win with the material condition adds +0.25× Mult for later checks, uncapped.', rarity: 'legendary', rarityValue: 3, price: 20, sellPrice: 10, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'Owner-reviewed corrected Legendary roster; MasterCard.cs:31–50 price rule', ownerDecision: 'Replaces Capablanca. Reviewed trial compares live non-Pawn counts to the actual encounter start; no post-mate capture trigger. Qualifying genuine encounter wins add +0.25× per held instance.', packEligible: false, copyEligible: true, effect: { kind: 'legendary-sindarov', oneConditionFactor: 1.75, bothConditionsFactor: 3, winGrowth: 0.25 } },
+  'viswanathan-anand': { name: 'Viswanathan Anand', description: 'Starts with +15 Mult. Permanently gains +8 Mult after the first scored occurrence of each distinct non-Direct primary check category in each encounter, with no gameplay cap; growth applies after the triggering check.', rarity: 'legendary', rarityValue: 3, price: 20, sellPrice: 10, priceConfidence: 'source', rarityConfidence: 'owner', eligibilityConfidence: 'owner', status: 'eligible', provenance: 'owner-approved', source: 'MasterCard.cs:31–50 price rule; owner-approved Legendary trial mechanics, Dec 27', ownerDecision: 'Reviewed Legendary trial; categories are tracked per owned instance and encounter, additive bonus persists across the run. Growth is uncapped.', packEligible: false, copyEligible: true, effect: { kind: 'legendary-anand', initialMultiplierBonus: 15, growth: 8 } },
   'file-scholar': { name: 'File Scholar', description: 'A discovered check adds 2 multiplier.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-discovered-multiplier', amount: 2 } },
   'capture-focus': { name: 'Capture Focus', description: 'A capture check multiplies chips by 1.5.', rarity: 'unresolved', rarityValue: null, price: 6, sellPrice: 3, priceConfidence: 'prototype', rarityConfidence: 'unknown', eligibilityConfidence: 'unknown', status: 'blocked', provenance: 'revival-prototype', source: null, ownerDecision: null, packEligible: false, copyEligible: false, effect: { kind: 'legacy-capture-chip-factor', factor: 1.5 } },
 } as const satisfies Readonly<Record<string, MasterCardDefinition>>);
@@ -328,7 +336,7 @@ type MasterCardPhase = 'piece' | 'whole-check' | 'copy';
 function masterCardPhase(effect: MasterCardEffect): MasterCardPhase {
   if (effect.kind === 'copy-right' || effect.kind === 'copy-leftmost') return 'copy';
   if (effect.kind === 'square-color-bonus') return 'piece';
-  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'previous-check-gap-bonus' || effect.kind === 'last-check-factor' || effect.kind === 'primary-category-factor' || effect.kind === 'cash-chip-rate' || effect.kind === 'single-slot-factor' || effect.kind === 'consumable-count-factor' || effect.kind === 'cash-at-most-factor' || effect.kind === 'boss-encounter-factor' || effect.kind === 'modifier-composition-bonus' || effect.kind === 'modifier-composition-factor' || effect.kind === 'occupied-slot-position' || effect.kind === 'occupied-slot-multiplier' || effect.kind === 'encounter-start-army-factor' || effect.kind === 'reviewed-board-trial' || effect.kind === 'rare-board-trial' || effect.kind === 'primary-level-factor-bonus' || effect.kind === 'actual-checker-board-factor' || effect.kind === 'tactical-board-trial' || effect.kind === 'queen-seventh-rank-bonus' || effect.kind === 'pawn-population-advantage' || effect.kind === 'material-edge-bonus' || effect.kind === 'board-position-bonus' || effect.kind === 'cash-threshold-multiplier' || effect.kind === 'consumable-count-multiplier' || effect.kind === 'board-composition-bonus' || effect.kind === 'persistent-card-growth' || effect.kind === 'castle-keep' || effect.kind === 'promotion-march' || effect.kind === 'alekhine-battery' || effect.kind === 'hou-yifan-switch' || effect.kind === 'karpov-quiet-move-factor' || effect.kind === 'wesley-loss-chips' || effect.kind === 'morphy-opening-bonus' ? 'whole-check' : 'piece';
+  return effect.kind === 'whole-check-chips' || effect.kind === 'whole-check-multiplier' || effect.kind === 'primary-category-multiplier' || effect.kind === 'capture-check-chips' || effect.kind === 'noncapture-check' || effect.kind === 'primary-category-bonus' || effect.kind === 'checkmate-chips' || effect.kind === 'white-move-parity-bonus' || effect.kind === 'checking-move-index-bonus' || effect.kind === 'white-move-range-bonus' || effect.kind === 'previous-check-gap-bonus' || effect.kind === 'last-check-factor' || effect.kind === 'primary-category-factor' || effect.kind === 'cash-chip-rate' || effect.kind === 'single-slot-factor' || effect.kind === 'consumable-count-factor' || effect.kind === 'cash-at-most-factor' || effect.kind === 'boss-encounter-factor' || effect.kind === 'modifier-composition-bonus' || effect.kind === 'modifier-composition-factor' || effect.kind === 'occupied-slot-position' || effect.kind === 'occupied-slot-multiplier' || effect.kind === 'encounter-start-army-factor' || effect.kind === 'reviewed-board-trial' || effect.kind === 'rare-board-trial' || effect.kind === 'primary-level-factor-bonus' || effect.kind === 'actual-checker-board-factor' || effect.kind === 'tactical-board-trial' || effect.kind === 'queen-seventh-rank-bonus' || effect.kind === 'pawn-population-advantage' || effect.kind === 'material-edge-bonus' || effect.kind === 'board-position-bonus' || effect.kind === 'cash-threshold-multiplier' || effect.kind === 'consumable-count-multiplier' || effect.kind === 'board-composition-bonus' || effect.kind === 'persistent-card-growth' || effect.kind === 'castle-keep' || effect.kind === 'promotion-march' || effect.kind === 'alekhine-battery' || effect.kind === 'hou-yifan-switch' || effect.kind === 'karpov-quiet-move-factor' || effect.kind === 'wesley-loss-chips' || effect.kind === 'morphy-opening-bonus' || effect.kind === 'legendary-kasparov' || effect.kind === 'legendary-nakamura' || effect.kind === 'legendary-anand' || effect.kind === 'legendary-sindarov' ? 'whole-check' : 'piece';
 }
 
 export interface ScoreEngineInput {
@@ -344,9 +352,10 @@ export interface ScoreEngineInput {
   readonly checkingMoveNumber?: number;
   readonly checksLeft?: number;
   readonly bossEncounter?: boolean;
+  readonly encounterIndex?: number;
   readonly previousCheckingWhiteMoveNumber?: number | null;
   readonly whiteCheckHistoryComplete?: boolean;
-  readonly boardPosition?: { readonly movedPieceSquare: Square; readonly movedPieceType: PieceSymbol; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whitePieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly blackPieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whiteModifierPieces?: readonly { readonly pieceId: string; readonly editionId?: PieceEditionId; readonly auraId?: PieceAuraId; readonly headId?: PieceHeadId; readonly scoringModifiersSuppressed?: boolean }[]; readonly legalMajorCapturesByChecker?: readonly { readonly checkerSquare: Square; readonly targetSquare: Square }[] };
+  readonly boardPosition?: { readonly movedPieceSquare: Square; readonly movedPieceType: PieceSymbol; readonly blackKingSquare: Square; readonly actualCheckers: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whitePieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly blackPieces: readonly { readonly square: Square; readonly type: PieceSymbol }[]; readonly whiteModifierPieces?: readonly { readonly pieceId: string; readonly editionId?: PieceEditionId; readonly auraId?: PieceAuraId; readonly headId?: PieceHeadId; readonly scoringModifiersSuppressed?: boolean }[]; readonly legalMajorCapturesByChecker?: readonly { readonly checkerSquare: Square; readonly targetSquare: Square }[]; readonly nonPawnMaterialDeficitWorsenedBy?: number; readonly movedPieceCanBeLegallyCapturedByBlack?: boolean };
   readonly preMoveCash?: number;
   readonly preMoveConsumableCount?: number;
   readonly encounterStartWhitePieceCount?: number;
@@ -362,6 +371,42 @@ export interface ScoreEngineInput {
   readonly ordinaryQuietWhiteMoves?: number | null;
   readonly priorWhitePieceLosses?: number | null;
   readonly undevelopedBlackPieceCount?: number | null;
+}
+
+function boardSquare(file: number, rank: number): Square | undefined {
+  return file >= 0 && file < 8 && rank >= 1 && rank <= 8 ? `${String.fromCharCode(97 + file)}${rank}` as Square : undefined;
+}
+function whitePieceAttacksSquare(piece: { readonly square: Square; readonly type: PieceSymbol }, target: Square, occupied: ReadonlySet<Square>): boolean {
+  const df = target.charCodeAt(0) - piece.square.charCodeAt(0);
+  const dr = Number(target[1]) - Number(piece.square[1]);
+  const af = Math.abs(df); const ar = Math.abs(dr);
+  if (piece.type === 'p') return dr === 1 && af === 1;
+  if (piece.type === 'n') return af * ar === 2;
+  if (piece.type === 'k') return Math.max(af, ar) === 1;
+  const diagonal = af === ar && af > 0;
+  const orthogonal = (df === 0 || dr === 0) && af + ar > 0;
+  if (piece.type === 'b' && !diagonal || piece.type === 'r' && !orthogonal || piece.type === 'q' && !diagonal && !orthogonal) return false;
+  if (!diagonal && !orthogonal) return false;
+  const stepFile = Math.sign(df); const stepRank = Math.sign(dr);
+  let file = piece.square.charCodeAt(0) - 97 + stepFile; let rank = Number(piece.square[1]) + stepRank;
+  while (file !== target.charCodeAt(0) - 97 || rank !== Number(target[1])) {
+    const middle = boardSquare(file, rank);
+    if (!middle || occupied.has(middle)) return false;
+    file += stepFile; rank += stepRank;
+  }
+  return true;
+}
+function whiteAttackersInBlackKingNeighborhood(position: ScoreEngineInput['boardPosition']): number {
+  if (!position) return 0;
+  const kingFile = position.blackKingSquare.charCodeAt(0) - 97;
+  const kingRank = Number(position.blackKingSquare[1]);
+  const neighborhood = new Set<Square>();
+  for (let df = -1; df <= 1; df++) for (let dr = -1; dr <= 1; dr++) {
+    const square = boardSquare(kingFile + df, kingRank + dr);
+    if (square) neighborhood.add(square);
+  }
+  const occupied = new Set<Square>([...position.whitePieces, ...position.blackPieces].map(({ square }) => square));
+  return position.whitePieces.filter((piece) => [...neighborhood].some((square) => whitePieceAttacksSquare(piece, square, occupied))).length;
 }
 
 /** Pure ordered calculation. Card inventory/order is input data; no event, cash or RNG is consumed. */
@@ -407,6 +452,10 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   const cards = [...(input.masterCards ?? [])];
   const auraRepeatUsed = new Set<string>();
   const nepomniatchiScaling = new Map(cards.filter((card) => card.cardId === 'ian-nepomniatchi').map((card) => [card.id, card.progress?.kind === 'nepomniatchi-scaling' ? card.progress.additiveMultiplier : 0]));
+  const legendaryProgressUpdates = new Map<string, MasterCardProgress>();
+  const legendaryUpdatedInstances = new Set<string>();
+  const encounterIndex = Number.isSafeInteger(input.encounterIndex) && input.encounterIndex! >= 0 ? input.encounterIndex! : 0;
+  const whiteKingNeighborhoodAttackers = whiteAttackersInBlackKingNeighborhood(input.boardPosition);
   const resolveTerminalEffect = (root: ScoreCardSource): { definition: MasterCardDefinition; path: readonly string[]; card: ScoreCardSource } | undefined => {
     const visit = (card: ScoreCardSource, visited: readonly string[]): { definition: MasterCardDefinition; path: readonly string[]; card: ScoreCardSource } | undefined => {
       if (card.disabled || visited.includes(card.id)) return undefined;
@@ -900,6 +949,41 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
         if (effect.chips) add('whole-check', 'add-chips', sourceId, definition.name, target, effect.chips * count, 0, `${note}Post-move board composition: ${count} qualifying ${effect.condition}`);
         if (effect.multiplier) add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, effect.multiplier * count * MULT_SCALE, `${note}Post-move board composition: ${count} qualifying ${effect.condition}`);
       }
+    } else if (effect.kind === 'legendary-kasparov') {
+      const current = terminalCard.progress?.kind === 'kasparov-growth' ? terminalCard.progress.multiplierFactor : effect.initialFactor;
+      add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(current, 'Kasparov multiplier factor'), `${note}Current owned-instance factor ×${current}; growth applies after this check`);
+      if ((input.checkmate || whiteKingNeighborhoodAttackers >= 3) && !legendaryUpdatedInstances.has(terminalCard.id)) {
+        legendaryUpdatedInstances.add(terminalCard.id);
+        legendaryProgressUpdates.set(terminalCard.id, { kind: 'kasparov-growth', multiplierFactor: current + effect.growth });
+      }
+    } else if (effect.kind === 'legendary-nakamura' && Number.isSafeInteger(input.whiteMoveNumber) && input.whiteMoveNumber! > 0) {
+      const prior = terminalCard.progress?.kind === 'nakamura-growth' && terminalCard.progress.lastEncounterIndex === encounterIndex ? terminalCard.progress : undefined;
+      const current = terminalCard.progress?.kind === 'nakamura-growth' ? terminalCard.progress.chipsFactor : effect.initialFactor;
+      const previousMove = prior?.lastScoredCheckWhiteMoveNumber;
+      const qualifies = previousMove === undefined ? input.whiteMoveNumber! <= 10 : input.whiteMoveNumber! - previousMove <= 3;
+      add('whole-check', 'multiply-chips', sourceId, definition.name, target, factor(current, 'Nakamura chip factor'), 0, `${note}Current owned-instance chip factor ×${current}; growth applies after this check`);
+      if (!legendaryUpdatedInstances.has(terminalCard.id)) {
+        legendaryUpdatedInstances.add(terminalCard.id);
+        legendaryProgressUpdates.set(terminalCard.id, { kind: 'nakamura-growth', chipsFactor: qualifies ? current + effect.growth : current,
+          lastEncounterIndex: encounterIndex, lastScoredCheckWhiteMoveNumber: input.whiteMoveNumber! });
+      }
+    } else if (effect.kind === 'legendary-anand') {
+      const prior = terminalCard.progress?.kind === 'anand-growth' && terminalCard.progress.encounterIndex === encounterIndex ? terminalCard.progress : undefined;
+      const current = terminalCard.progress?.kind === 'anand-growth' ? terminalCard.progress.multiplierBonus : effect.initialMultiplierBonus;
+      add('whole-check', 'add-multiplier', sourceId, definition.name, target, 0, current * MULT_SCALE, `${note}Current owned-instance Anand bonus +${current} Mult; growth applies after this check`);
+      if (category.name !== 'Direct Check' && !legendaryUpdatedInstances.has(terminalCard.id)) {
+        const categories = prior?.categories ?? [];
+        if (!categories.includes(category.name)) {
+          legendaryUpdatedInstances.add(terminalCard.id);
+          legendaryProgressUpdates.set(terminalCard.id, { kind: 'anand-growth', multiplierBonus: current + effect.growth, encounterIndex, categories: [...categories, category.name] });
+        }
+      }
+    } else if (effect.kind === 'legendary-sindarov' && Number.isSafeInteger(input.boardPosition?.nonPawnMaterialDeficitWorsenedBy) && typeof input.boardPosition?.movedPieceCanBeLegallyCapturedByBlack === 'boolean') {
+      const materialCondition = input.boardPosition!.nonPawnMaterialDeficitWorsenedBy! >= 3;
+      const captureCondition = input.boardPosition!.movedPieceCanBeLegallyCapturedByBlack;
+      const accruedGrowth = terminalCard.progress?.kind === 'sindarov-win-growth' ? terminalCard.progress.multiplierBonus : 0;
+      const multiplierFactor = (materialCondition && captureCondition ? effect.bothConditionsFactor : materialCondition || captureCondition ? effect.oneConditionFactor : 1) + accruedGrowth;
+      if (multiplierFactor > 1) add('whole-check', 'multiply-multiplier', sourceId, definition.name, target, 0, factor(multiplierFactor, 'Sindarov multiplier factor'), `${note}Post-move trial conditions: material deficit ${materialCondition ? 'met' : 'not met'}; moved participant legally capturable ${captureCondition ? 'yes' : 'no'}`);
     }
   };
   const applyWholeCheckCard = (card: ScoreCardSource): void => {
@@ -925,5 +1009,11 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
   const categoryLevelChips = (level - 1) * category.chipsPerLevel;
   const frozenPieces = Object.freeze(orderedPieces.map((p) => Object.freeze({ name: p.name, chips: p.chips, ...(p.pieceId ? { pieceId: p.pieceId } : {}), ...(p.square ? { square: p.square } : {}), ...(p.scoringModifiersSuppressed ? { scoringModifiersSuppressed: true } : {}) })));
   const categoryTag: Partial<Record<string, CheckTag>> = { 'Direct Check': 'direct', 'Capture Check': 'capture', 'Double Check': 'double', 'Discovered Check': 'discovered', 'Promotion Check': 'promotion', 'Castling Check': 'castling', 'Cross Check': 'cross', 'En Passant Check': 'en-passant' };
-  return Object.freeze({ category: category.name, primaryCategory: category.name, tags: Object.freeze([...tags]), secondaryTags: Object.freeze(tags.filter((tag) => tag !== categoryTag[category.name])), level, chips, multiplier: mult / MULT_SCALE, points, total: points, operations: Object.freeze(finalOps), pieceChips: frozenPieces, pieceChipTotal, categoryBaseChips: category.baseChips, categoryLevelChips, captureBonus: Object.freeze({ chips: captureChips, multiplier: captureMultiplier, level: captureLevel }), glassActivations: Object.freeze([...(input.glassActivations ?? [])]), masterCardProgressUpdates: Object.freeze(cards.filter((card) => card.cardId === 'ian-nepomniatchi').flatMap((card) => { const value = nepomniatchiScaling.get(card.id); return value === undefined || value === (card.progress?.kind === 'nepomniatchi-scaling' ? card.progress.additiveMultiplier : 0) ? [] : [{ instanceId: card.id, progress: Object.freeze({ kind: 'nepomniatchi-scaling' as const, additiveMultiplier: value }) }]; })) });
+  const progressUpdates = new Map<string, MasterCardProgress>();
+  for (const card of cards) if (card.cardId === 'ian-nepomniatchi') {
+    const value = nepomniatchiScaling.get(card.id);
+    if (value !== undefined && value !== (card.progress?.kind === 'nepomniatchi-scaling' ? card.progress.additiveMultiplier : 0)) progressUpdates.set(card.id, Object.freeze({ kind: 'nepomniatchi-scaling', additiveMultiplier: value }));
+  }
+  for (const [instanceId, progress] of legendaryProgressUpdates) progressUpdates.set(instanceId, Object.freeze(progress));
+  return Object.freeze({ category: category.name, primaryCategory: category.name, tags: Object.freeze([...tags]), secondaryTags: Object.freeze(tags.filter((tag) => tag !== categoryTag[category.name])), level, chips, multiplier: mult / MULT_SCALE, points, total: points, operations: Object.freeze(finalOps), pieceChips: frozenPieces, pieceChipTotal, categoryBaseChips: category.baseChips, categoryLevelChips, captureBonus: Object.freeze({ chips: captureChips, multiplier: captureMultiplier, level: captureLevel }), glassActivations: Object.freeze([...(input.glassActivations ?? [])]), masterCardProgressUpdates: Object.freeze([...progressUpdates].map(([instanceId, progress]) => ({ instanceId, progress }))) });
 }

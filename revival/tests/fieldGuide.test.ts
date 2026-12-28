@@ -29,7 +29,16 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'master-twin-strike')?.previousNames).toEqual(['Double Trouble']);
     expect(entries.find((entry) => entry.id === 'master-praggnanandhaa-r')).toMatchObject({ timing: expect.stringContaining('copies one enabled source/owner-eligible pure scoring effect'), risk: expect.stringContaining('Rarity: rare. Buy $10; sell exact instance for $5.') });
     expect(entries.find((entry) => entry.id === 'master-file-scholar')?.status).toBe('legacy-only');
-    expect(entries.find((entry) => entry.id === 'master-magnus-carlsen')).toMatchObject({ name: 'Magnus Carlsen', status: 'unavailable', risk: expect.stringContaining('Buy $20; sell exact instance for $10.') });
+    expect(entries.find((entry) => entry.id === 'master-magnus-carlsen')).toMatchObject({ name: 'Magnus Carlsen', status: 'live', risk: expect.stringContaining('Ascension is the only acquisition source; excluded from ordinary shop and Master Packs.') });
+    for (const name of ['Garry Kasparov', 'Hikaru Nakamura', 'Javokhir Sindarov', 'Viswanathan Anand']) {
+      expect(entries.find((entry) => entry.name === name)).toMatchObject({ status: 'live', timing: expect.stringContaining('Whole-check phase') });
+    }
+    expect(entries.find((entry) => entry.name === 'Garry Kasparov')?.timing).toContain('grows once for a qualifying three-piece neighborhood or actual checkmate');
+    expect(entries.find((entry) => entry.name === 'Garry Kasparov')?.timing).toContain('Growth is uncapped');
+    expect(entries.find((entry) => entry.name === 'Hikaru Nakamura')?.timing).toContain('Growth is uncapped');
+    expect(entries.find((entry) => entry.name === 'Viswanathan Anand')?.timing).toContain('uncapped');
+    expect(entries.find((entry) => entry.name === 'Javokhir Sindarov')?.timing).toContain('On a genuine encounter win with a worsened non-Pawn deficit of at least three, records +0.25× for later checks');
+    expect(entries.find((entry) => entry.name === 'Cards of Chess: Ascension')).toMatchObject({ status: 'live', risk: expect.stringContaining('Available from Chaturanga Pack / The Cards of Chess') });
     for (const modifier of ['edition-tempered', 'edition-glass', 'edition-plastic', 'edition-ancient', 'edition-magnetic', 'edition-metal', 'edition-gold', 'aura-natural', 'aura-laminated', 'aura-rainbow', 'head-purple', 'head-red', 'head-blue', 'head-gold']) expect(entries.some((entry) => entry.id === modifier)).toBe(true);
     expect(entries.find((entry) => entry.id === 'edition-magnetic')).toMatchObject({ status: 'prototype', risk: expect.stringContaining('acquisition remains gated') });
     expect(entries.find((entry) => entry.id === 'consumable-Chaturanga: The Wheat and Chessboard Problem')).toMatchObject({ name: 'Chaturanga: The Wheat and Chessboard Problem', risk: expect.stringContaining('Chaturanga Pack') });

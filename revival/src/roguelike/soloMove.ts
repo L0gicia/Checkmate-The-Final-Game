@@ -99,7 +99,7 @@ export function commitSoloPlayerMove(run: AnteRun, game: SoloMoveGame, from: Squ
       const capturedPiece = new Chess(beforeFen).get(capturedSquare as Square);
       if (capturedId && capturedPiece?.color === 'b' && capturedPiece.type === move.captured) committedRun = recordBlackNonPawnCapture(committedRun, `${run.encounterIndex}:${capturedId}`);
     }
-    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue, gaveCheck, move.captured === 'p', { movedPieceType: committedMovedPieceType, ordinaryQuietWhiteMove: !gaveCheck && !move.flags.includes('c') && !move.flags.includes('e') && !move.flags.includes('p') && !move.flags.includes('k') && !move.flags.includes('q'), atMs });
+    const nextRun = recordPlayerMove(committedRun, score, gameOutcome === 'checkmate' ? 'checkmate' : gameOutcome ? 'draw' : 'live', eventId, tactic, captureValue, gaveCheck, move.captured === 'p', { movedPieceType: committedMovedPieceType, ordinaryQuietWhiteMove: !gaveCheck && !move.flags.includes('c') && !move.flags.includes('e') && !move.flags.includes('p') && !move.flags.includes('k') && !move.flags.includes('q'), atMs, postMoveFen: game.fen() });
     if (nextRun === committedRun) { rollback(); return null; }
     return { move, score, run: nextRun };
   } catch (error) {
