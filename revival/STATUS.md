@@ -2,6 +2,8 @@
 
 ## Latest checkpoint — owner-approved Ticket alpha cohort
 
+Checkpoint commit: `c2e872a114d53b91b27664ead4d0e31ab68fe888` on `restoration/original-vision`.
+
 - The seven Ticket pairs below are now live as reversible $10 alpha trials, with exact decisions in `docs/owner-approved-contract.md`; those values are not claimed as historical implementation. The persistent offer is deterministic, one-at-a-time, saved, owned-excluded, prerequisite-aware, protected from ordinary rerolls, and appears in the Boss shop before the next ante’s Your Friend.
 - Shared effects now drive check allowance, consumable and Master Card capacity, future ordinary shop slot count, merchandise pricing, interest cap, and reroll base cost. One-Check remains at one; Carlsen suppression restores Ticket-enhanced ordinary check allowance. Save schema 40 adds Ticket state; v39 is the fallback and migration does not invent ownership or offers.
 - `npm test`: **483/483 across 38 files**; `npm run typecheck`; `npm run build` including production dev-console exclusion; `git diff --check` all passed. The mobile development shop fixture performed a real Ticket click/purchase and reroll; Ticket stayed sold, the existing offers stayed fixed, and the new ordinary slot filled on reroll.
