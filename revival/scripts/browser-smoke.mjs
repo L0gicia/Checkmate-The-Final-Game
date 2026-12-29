@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer as createViteServer } from 'vite';
@@ -253,9 +253,15 @@ async function verifyVisibleTouch(page) {
 }
 
 async function verifyLiveCycle(page, appUrl) {
+  await page.call('Page.navigate', { url: appUrl });
+  await waitFor(page, `document.readyState === 'complete'`, 'temporary profile root document before fixture');
+  const preNavigationStorage = await evaluate(page, `Object.entries(localStorage).map(([key, raw]) => ({ key, raw }))`);
+  await evaluate(page, 'localStorage.clear()');
+  await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `window.__checkmateDocStart = { url: location.href, storage: Object.entries(localStorage).map(([key, raw]) => ({ key, raw })) };` });
   await page.call('Page.navigate', { url: `${appUrl}?dev-live-play` });
   await waitFor(page, `document.body.innerText.includes('Choose your next encounter')`, 'fixture encounter selection');
   await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'isolated engine readiness', 35_000);
+  const afterFixtureHydration = await evaluate(page, `({ url: location.href, docStart: window.__checkmateDocStart ?? null, storage: Object.entries(localStorage).map(([key, raw]) => ({ key, raw })) })`);
   await instrumentTouches(page);
   let layout = await assertPhoneLayout(page, 'fixture selection');
   await tapSelector(page, '#select-encounter', 'select encounter setup');
@@ -307,6 +313,7 @@ async function verifyLiveCycle(page, appUrl) {
   await waitFor(page, `!!document.querySelector('#shop-heading') && document.querySelector('#consumable-hand')?.innerText.includes('The Princess')`, 'return from pack with selected card held');
   layout = await assertPhoneLayout(page, 'shop after pack selection');
   await verifyVisibleTouch(page);
+  const beforeReloadStorage = await evaluate(page, `Object.entries(localStorage).map(([key, raw]) => ({ key, raw }))`);
   const savedBeforeReload = await evaluate(page, `Object.entries(localStorage).flatMap(([key, raw]) => {
     try {
       const value = JSON.parse(raw); const run = value?.run;
@@ -320,15 +327,33 @@ async function verifyLiveCycle(page, appUrl) {
   const { key: _saveKey, schema: _schema, ...expectedReloadState } = expectedReload;
 
   await reloadAndWaitForLoad(page, 'Distributor shop save');
-  await waitFor(page, `(() => {
-    const screen = document.querySelector('#run-transition-screen');
-    const heading = document.querySelector('#shop-heading');
-    const saved = Object.values(localStorage).map((raw) => { try { return JSON.parse(raw)?.run ?? null; } catch { return null; } }).find((run) => run?.phase === 'shop');
-    return !!screen && !screen.hidden && !!screen.querySelector('#transition-title') && !!heading
-      && !!saved && saved.phase === 'shop' && saved.consumables?.includes('Chaturanga: The Princess')
-      && saved.masterCards?.some((card) => card.cardId === 'captured-spoils')
-      && document.querySelector('#consumable-hand')?.innerText.includes('The Princess');
-  })()`, 'rendered saved shop, inventory and phase after reload', 35_000);
+  let afterReloadHydration;
+  try {
+    await waitFor(page, `(() => {
+      const screen = document.querySelector('#run-transition-screen');
+      const heading = document.querySelector('#shop-heading');
+      const saved = Object.values(localStorage).map((raw) => { try { return JSON.parse(raw)?.run ?? null; } catch { return null; } }).find((run) => run?.phase === 'shop');
+      return !!screen && !screen.hidden && !!heading
+        && !!saved && saved.phase === 'shop' && saved.consumables?.includes('Chaturanga: The Princess')
+        && saved.masterCards?.some((card) => card.cardId === 'captured-spoils')
+        && document.querySelector('#consumable-hand')?.innerText.includes('The Princess');
+    })()`, 'rendered saved shop, inventory and phase after reload', 35_000);
+  } catch (error) {
+    afterReloadHydration = await evaluate(page, `((async () => {
+      const savedModule = await import(new URL('src/roguelike/save.ts', location.href).href).catch(() => null);
+      const docStart = window.__checkmateDocStart ?? null;
+      const validation = savedModule && docStart ? savedModule.readStoredSave((key) => docStart.storage.find((item) => item.key === key)?.raw ?? null) : null;
+      return { url: location.href, readyState: document.readyState, docStart, validation: validation ? { kind: validation.kind, reason: validation.kind === 'invalid' ? validation.reason : undefined, schema: validation.kind === 'valid' ? validation.value.schema : undefined, phase: validation.kind === 'valid' ? validation.value.run.phase : undefined, encounterIndex: validation.kind === 'valid' ? validation.value.run.encounterIndex : undefined } : null, currentStorage: Object.entries(localStorage).map(([key, raw]) => ({ key, raw })), rendered: { shopHeading: document.querySelector('#shop-heading')?.innerText ?? null, transitionHidden: document.querySelector('#run-transition-screen')?.hidden ?? null, cash: document.querySelector('.market-cash')?.innerText ?? null, hand: document.querySelector('#consumable-hand')?.innerText ?? null, phaseText: document.querySelector('#run-live-status')?.innerText ?? null }, engineReady: document.body.innerText.includes('Local Fairy-Stockfish is ready.') };
+    })())`);
+    const trace = { preNavigationStorage, afterFixtureHydration, beforeReloadStorage, savedBeforeReload, afterReloadHydration };
+    const tracePath = join(tmpdir(), 'checkmate-dev-pack-reload-trace.json');
+    await writeFile(tracePath, JSON.stringify(trace, null, 2));
+    const summarize = (items) => items.map(({ key, raw }) => {
+      try { const value = JSON.parse(raw); const run = value?.run; return { key, schema: value?.schema, phase: run?.phase, encounterIndex: run?.encounterIndex, score: run?.score, cash: run?.cash, consumables: run?.consumables, masterCards: run?.masterCards?.map((card) => card.cardId), offers: run?.offers?.map((offer) => offer.id), packSlots: run?.packSlots?.map((slot) => ({ family: slot.family, status: slot.status, choice: slot.choice })) }; }
+      catch { return { key, rawLength: raw.length }; }
+    });
+    throw new Error(`${error.message}; devPackReloadTrace=${tracePath}; compact=${JSON.stringify({ afterFixtureHydration: { url: afterFixtureHydration.url, docStart: afterFixtureHydration.docStart, storage: summarize(afterFixtureHydration.storage) }, beforeReloadStorage: summarize(beforeReloadStorage), savedBeforeReload, afterReloadHydration: { ...afterReloadHydration, currentStorage: summarize(afterReloadHydration.currentStorage) } })}`);
+  }
   await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'isolated engine readiness after shop restoration', 35_000);
   await instrumentTouches(page);
   const restored = await evaluate(page, `(() => {
@@ -612,17 +637,16 @@ async function main() {
     page = await browserTarget(browser, chrome.port);
     ({ pageErrors, httpErrors } = await configurePage(page));
     try {
-      result.ticketShop = await verifyAnteTicketShop(page, vite.url);
-      result.bossCashoutStatus = await verifyBossCashoutStatus(page, vite.url);
-      result.cassiaShop = await verifyCassiaShopUse(page, vite.url);
-      result.liveTurnConsumables = await verifyLiveTurnConsumables(page, vite.url);
-      result.fullHandPack = await verifyFullHandPackOpen(page, vite.url);
-      result.ascension = await verifyAscensionAcquisition(page, vite.url);
-      result.devConsole = await verifyFullGameDevConsole(page, vite.url);
-      result.liveCycle = await verifyLiveCycle(page, vite.url);
-      result.mobileInventory = await verifyMobileInventory(page, vite.url);
+      const only = process.env.CHECKMATE_BROWSER_SMOKE_ONLY;
+      const checks = [
+        ['ticketShop', verifyAnteTicketShop], ['bossCashoutStatus', verifyBossCashoutStatus], ['cassiaShop', verifyCassiaShopUse],
+        ['liveTurnConsumables', verifyLiveTurnConsumables], ['fullHandPack', verifyFullHandPackOpen], ['ascension', verifyAscensionAcquisition],
+        ['devConsole', verifyFullGameDevConsole], ['liveCycle', verifyLiveCycle], ['mobileInventory', verifyMobileInventory],
+      ];
+      assert(!only || checks.some(([name]) => name === only), `Unknown browser smoke filter: ${only}`);
+      for (const [name, check] of checks) if (!only || name === only) result[name] = await check(page, vite.url);
     } catch (error) {
-      const browserState = page ? await evaluate(page, `({ url: location.href, readyState: document.readyState, isolated: crossOriginIsolated, controlled: !!navigator.serviceWorker?.controller, body: document.body?.innerText?.slice(0,1600) ?? '' })`).catch((readError) => ({ readError: String(readError) })) : {};
+      const browserState = page ? await evaluate(page, `({ url: location.href, readyState: document.readyState, isolated: crossOriginIsolated, controlled: !!navigator.serviceWorker?.controller, storage: Object.entries(localStorage).map(([key, raw]) => { try { const value = JSON.parse(raw); return { key, raw, schema: value?.schema, phase: value?.run?.phase, encounterIndex: value?.run?.encounterIndex, cash: value?.run?.cash }; } catch { return { key, raw }; } }), body: document.body?.innerText?.slice(0,1600) ?? '' })`).catch((readError) => ({ readError: String(readError) })) : {};
       throw new Error(`${error.message}\nBrowser state: ${JSON.stringify(browserState)}\nBrowser HTTP errors: ${JSON.stringify(httpErrors)}\nBrowser errors: ${pageErrors.join(' | ') || 'none'}`);
     }
     assert.equal(pageErrors.length, 0, `Browser should not report JavaScript/runtime errors: ${pageErrors.join(' | ')}`);

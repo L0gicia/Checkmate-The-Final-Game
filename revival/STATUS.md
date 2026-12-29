@@ -1,6 +1,15 @@
 # Restoration gate — owner-approved behavior contracts
 
-## Latest checkpoint — reload assertion and service-worker isolation investigation
+## Latest checkpoint — dev save reload verification and focused service-worker trace
+
+Base: `072634c98553422663439eb8bec96e2f5e8a5fa2` on `restoration/original-vision`.
+
+- The live-cycle browser acceptance no longer requires the transient `Continued saved run` notice or the wrong `#transition-title` selector on a shop screen. Its focused Chromium run now verifies the rendered `#shop-heading`, saved shop phase, cash, held Princess, Captured Spoils, saved offers/pack state, and engine readiness independently. Before reload, the fixture wrote schema 41 with phase `shop`; at document start the persisted data was still present, `readStoredSave` classified it as valid, the fixture query parameter was absent so no dev reseed ran, and hydration restored the saved shop. The browser run passed at 390×844 with no page errors or horizontal overflow.
+- Added a focused smoke selector and failure traces for exact raw localStorage at fixture creation, document start, before reload, and after hydration. These traces distinguish actual save restoration from the transient notice. They are test-harness changes only.
+- The production subpath worker gate remains unresolved. With the real `/Checkmate-The-Final-Game/` path and no direct isolation headers, initial navigation had no COOP/COEP; the worker-controlled bootstrap response was `fromServiceWorker=true` and carried `Cross-Origin-Opener-Policy: same-origin` plus `Cross-Origin-Embedder-Policy: require-corp`, after which cross-origin isolation and pinned WASM startup succeeded. After legal `e4` and a legal Black engine reply were saved, the page reload still failed closed. A second run with Chromium cache bypass (`Page.reload(ignoreCache: true)`) also failed: final state had the exact app-scoped active/activated controller, `crossOriginIsolated=false`, retry key `1`, and engine preparation stopped. There was no redirect. The server saw an upstream same-origin `navigate` request with `Cache-Control: max-age=0`, but the page CDP session received no corresponding main-document response event; it therefore does not establish what headers that reload’s document received. No worker or app behavior was changed based on this incomplete evidence.
+- Validation: focused `CHECKMATE_BROWSER_SMOKE_ONLY=liveCycle npm run test:browser` passed; `npm test` **486/486 across 38 files**; `npm run typecheck`; `npm run build` (including production dev-console exclusion); `git diff --check`. `npm run test:browser:production` built successfully but the service-worker subpath reload gate still timed out, including the cache-bypass comparison. The full browser matrix was not rerun.
+
+## Prior checkpoint — reload assertion and service-worker isolation investigation
 
 Base: `e9916c619e811c31bdba114b13eb51902c34d8a6` on `restoration/original-vision`.
 

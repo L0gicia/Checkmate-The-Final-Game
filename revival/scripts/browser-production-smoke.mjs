@@ -106,10 +106,15 @@ async function buildProduction() {
 
 async function serveProduction({ serveIsolationHeaders = false } = {}) {
   let rootHeaderPlan = [];
+  const serverDocumentRequests = [];
   const server = createServer(async (request, response) => {
     try {
       const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1');
       if (!requestUrl.pathname.startsWith(appBase)) { response.writeHead(404).end('not found'); return; }
+      if (requestUrl.pathname === appBase) serverDocumentRequests.push({ url: requestUrl.href, method: request.method,
+        fetchMode: request.headers['sec-fetch-mode'] ?? null, fetchSite: request.headers['sec-fetch-site'] ?? null,
+        cacheControl: request.headers['cache-control'] ?? null, pragma: request.headers.pragma ?? null,
+        userAgent: request.headers['user-agent'] ?? null });
       let relative = decodeURIComponent(requestUrl.pathname.slice(appBase.length));
       if (!relative) relative = 'index.html';
       let file = path.resolve(distDir, relative);
@@ -141,7 +146,7 @@ async function serveProduction({ serveIsolationHeaders = false } = {}) {
   const url = `http://127.0.0.1:${address.port}${appBase}`;
   const response = await fetch(url);
   assert(response.ok, `Production app should serve locally: HTTP ${response.status}`);
-  return { server, url, setRootHeaderPlan(plan) { rootHeaderPlan = [...plan]; } };
+  return { server, url, serverDocumentRequests, setRootHeaderPlan(plan) { rootHeaderPlan = [...plan]; } };
 }
 
 async function launchChromium(profileDir) {
@@ -176,6 +181,7 @@ async function attachPage(browser, debugPort) {
 async function main() {
   const production = await buildProduction();
   const isolationRecoveryProbe = process.env.CHECKMATE_COI_RECOVERY === '1';
+  const reloadIgnoreCache = process.env.CHECKMATE_COI_RELOAD_BYPASS_CACHE === '1';
   const directHeaderMode = isolationRecoveryProbe || process.env.CHECKMATE_COI_HEADERS === '1';
   const isolationServingMode = isolationRecoveryProbe ? 'direct-header-with-forced-loss-recovery'
     : directHeaderMode ? 'direct-headers-normal-reload' : 'subpath-service-worker';
@@ -214,16 +220,20 @@ async function main() {
       const text = (event.args ?? []).map((arg) => arg.value ?? arg.description ?? '').join(' ');
       if (event.type === 'error' || event.type === 'warning') consoleEvents.push({ type: event.type, text });
     });
-    page.on('Page.frameNavigated', (event) => { if (!event.frame.parentId) mainNavigations.push(event.frame.url); });
+    page.on('Page.frameNavigated', (event) => { if (!event.frame.parentId) mainNavigations.push({ url: event.frame.url, id: event.frame.id, loaderId: event.frame.loaderId }); });
     page.on('Network.requestWillBeSent', (event) => {
       if (event.type === 'Document' && event.request.url.startsWith(hosted.url)) documentRequests.push({ url: event.request.url, loaderId: event.loaderId, requestId: event.requestId,
+        method: event.request.method, fetchMode: event.request.headers?.['Sec-Fetch-Mode'] ?? event.request.headers?.['sec-fetch-mode'] ?? null,
+        fetchSite: event.request.headers?.['Sec-Fetch-Site'] ?? event.request.headers?.['sec-fetch-site'] ?? null,
         redirect: event.redirectResponse ? { status: event.redirectResponse.status, url: event.redirectResponse.url, headers: event.redirectResponse.headers } : null });
       if (event.request.url.includes('/engine/') || event.request.url.endsWith('/engine-host.html')) runtimeRequests.push({ url: event.request.url, type: event.type, loaderId: event.loaderId });
     });
     page.on('Network.loadingFailed', (event) => loadingFailures.push({ requestId: event.requestId, errorText: event.errorText, canceled: event.canceled, blockedReason: event.blockedReason, type: event.type }));
     page.on('Network.responseReceived', (event) => {
       if (event.response.status >= 400 && !event.response.url.endsWith('/favicon.ico')) httpErrors.push({ status: event.response.status, url: event.response.url });
-      if (event.type === 'Document' && event.response.url.startsWith(hosted.url)) appDocuments.push({ url: event.response.url, headers: event.response.headers });
+      if (event.type === 'Document' && event.response.url.startsWith(hosted.url)) appDocuments.push({ url: event.response.url, status: event.response.status,
+        fromServiceWorker: event.response.fromServiceWorker, fromDiskCache: event.response.fromDiskCache, fromPrefetchCache: event.response.fromPrefetchCache,
+        headers: event.response.headers });
       if (event.response.url.includes('/engine/') || event.response.url.endsWith('/engine-host.html')) runtimeResponses.push({ url: event.response.url, status: event.response.status, mimeType: event.response.mimeType });
     });
 
@@ -274,12 +284,12 @@ async function main() {
       // spend its one retry, and recover on the following response, which has direct server headers.
       hosted.setRootHeaderPlan([false, true]);
     }
-    await page.call('Page.reload', { ignoreCache: false });
+    await page.call('Page.reload', { ignoreCache: reloadIgnoreCache });
     try {
       await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine reinitialization after ordinary reload', 45_000);
     } catch (error) {
       const reloadDiagnostics = await evaluate(page, `((async () => ({ url: location.href, readyState: document.readyState, isolated: crossOriginIsolated, controller: navigator.serviceWorker?.controller?.scriptURL ?? null, registrations: navigator.serviceWorker ? (await navigator.serviceWorker.getRegistrations()).map((item) => ({ scope: item.scope, active: item.active?.state, waiting: item.waiting?.state, installing: item.installing?.state })) : [], reloadKey: sessionStorage.getItem('checkmate.coi.reload.v1'), body: document.body?.innerText?.slice(0,1800) ?? '', frames: [...document.querySelectorAll('iframe')].map((frame) => { try { const doc = frame.contentDocument; return { src: frame.src, complete: doc?.readyState, title: doc?.title, isolated: frame.contentWindow?.crossOriginIsolated, sharedArrayBuffer: typeof frame.contentWindow?.SharedArrayBuffer, stockfish: typeof frame.contentWindow?.Stockfish, body: doc?.body?.innerText?.slice(0,500) }; } catch (cause) { return { src: frame.src, inaccessible: String(cause) }; } }), resources: performance.getEntriesByType('resource').filter((item) => item.name.includes('/engine/') || item.name.endsWith('/engine-host.html')).map((item) => ({ name: item.name, duration: item.duration, transferSize: item.transferSize, responseStatus: item.responseStatus })) }))())`);
-      process.stderr.write(`Reload diagnostics: ${JSON.stringify({ isolationServingMode, reloadDiagnostics, mainNavigations, documentRequests, appDocuments, runtimeRequests, runtimeResponses, loadingFailures, pageErrors, consoleEvents, targetEvents }, null, 2)}\n`);
+      process.stderr.write(`Reload diagnostics: ${JSON.stringify({ isolationServingMode, reloadIgnoreCache, reloadDiagnostics, mainNavigations, documentRequests, appDocuments, serverDocumentRequests: hosted.serverDocumentRequests, runtimeRequests, runtimeResponses, loadingFailures, pageErrors, consoleEvents, targetEvents }, null, 2)}\n`);
       throw error;
     }
     await waitFor(page, `document.querySelector('#history')?.innerText.trim().split(' ').filter(Boolean).length === 2`, 'saved legal move history restored');
