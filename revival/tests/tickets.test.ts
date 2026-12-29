@@ -1,26 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { createAnteRun, continueCashOut, buyAnteTicket, getAnteTicketOffer, rerollShop, shopRerollCost, runCheckAllowance, shopOfferBlockReason, purchaseShopOffer, SHOP_OFFERS, shopOfferPrice, packOfferPrice, leaveShop } from '../src/roguelike/anteRun';
+import { createAnteRun, continueCashOut, buyAnteTicket, getAnteTicketOffer, anteTicketOfferAppliesToShop, rerollShop, shopRerollCost, runCheckAllowance, shopOfferBlockReason, purchaseShopOffer, SHOP_OFFERS, shopOfferPrice, packOfferPrice, leaveShop, skipBlind, type AnteRun } from '../src/roguelike/anteRun';
 import { createGame } from '../src/game';
 import { createSave, readSave, serializeSave } from '../src/roguelike/save';
 import { checkAllowanceBonusFor, consumableCapacityFor, eligibleTicketIds, interestCapFor, masterCardCapacityFor, ordinaryShopSlotsFor, rerollBaseCostFor, ticketMerchandisePrice, ticketOfferFor, type TicketId } from '../src/roguelike/tickets';
 import { initialBossState } from '../src/roguelike/bosses';
 
+function openedShop(run: AnteRun, match: AnteRun['match'], cash = run.cash): AnteRun {
+  return continueCashOut({ ...run, phase: 'cashout', match, cash, cashOut: 0, cashOutCollected: false,
+    cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, skipTagBountyBonus: 0, glitchedEditionCashEarned: 0, prePayoutBankroll: cash, captureCashEarned: 0, total: 0 } });
+}
+
 describe('owner-approved Ticket alpha trial', () => {
   it('offers one seeded eligible Ticket before the next ante Friend and keeps it stable through rerolls', () => {
-    const base = createAnteRun('ticket-seed', 'prep');
-    const beforeFriend = continueCashOut({ ...base, phase: 'cashout', match: 'Boss', cash: 30, cashOut: 0,
-      cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, skipTagBountyBonus: 0, glitchedEditionCashEarned: 0, prePayoutBankroll: 30, captureCashEarned: 0, total: 0 } });
+    const base = { ...createAnteRun('ticket-seed', 'prep'), encounterIndex: 2, ante: 1 };
+    const beforeFriend = openedShop({ ...base, cash: 30 }, 'Boss');
     const offer = getAnteTicketOffer(beforeFriend);
     expect(offer?.ante).toBe(2);
+    expect(anteTicketOfferAppliesToShop(beforeFriend)).toBe(true);
     expect(ticketOfferFor('ticket-seed', 2, [])).toBe(offer?.id);
     const next = rerollShop({ ...beforeFriend, cash: 30 });
     expect(getAnteTicketOffer(next)).toEqual(offer);
     const bought = buyAnteTicket({ ...beforeFriend, cash: 20 }, offer!.id);
     expect(bought).toMatchObject({ cash: 10, anteTicketOfferSold: true, ticketsOwned: [offer!.id] });
     expect(buyAnteTicket(bought, offer!.id)).toBe(bought);
-    const nextAnteShop = continueCashOut({ ...bought, phase: 'cashout', ante: 2, match: 'Boss', cashOutBreakdown: { ...bought.cashOutBreakdown!, total: 0 }, cashOut: 0 });
+    const friendShop = openedShop(leaveShop(bought), 'Your Friend', 10);
+    expect(anteTicketOfferAppliesToShop(friendShop)).toBe(true);
+    expect(friendShop.anteTicketOfferSold).toBe(true);
+    const enemyShop = openedShop(leaveShop(friendShop), 'Your Enemy', 10);
+    expect(anteTicketOfferAppliesToShop(enemyShop)).toBe(true);
+    expect(getAnteTicketOffer(enemyShop)?.id).toBe(offer?.id);
+    expect(enemyShop.anteTicketOfferSold).toBe(true);
+    expect(buyAnteTicket(enemyShop, offer!.id)).toBe(enemyShop);
+    const nextAnteShop = openedShop(leaveShop(enemyShop), 'Boss', 10);
     expect(getAnteTicketOffer(nextAnteShop)?.ante).toBe(3);
     expect(getAnteTicketOffer(nextAnteShop)?.id).not.toBe(offer!.id);
+    expect(anteTicketOfferAppliesToShop(nextAnteShop)).toBe(true);
+    expect(buyAnteTicket(nextAnteShop, offer!.id)).toBe(nextAnteShop);
+  });
+
+  it('keeps an unsold Ticket after skipping the Friend and into the Enemy shop', () => {
+    const base = { ...createAnteRun('ticket-skip-retained', 'prep'), encounterIndex: 2, ante: 1, cash: 30 };
+    const preFriend = openedShop(base, 'Boss');
+    const ticket = getAnteTicketOffer(preFriend)!;
+    const friendPrep = leaveShop(preFriend);
+    const skipped = skipBlind(friendPrep, 'ticket-skip-friend');
+    expect(skipped).toMatchObject({ encounterIndex: 4, match: 'Your Enemy', anteTicketOfferId: ticket.id, anteTicketOfferAnte: 2, anteTicketOfferSold: false });
+    const enemyShop = openedShop(skipped, 'Your Enemy');
+    expect(anteTicketOfferAppliesToShop(enemyShop)).toBe(true);
+    expect(buyAnteTicket(enemyShop, ticket.id)).toMatchObject({ cash: 20, anteTicketOfferSold: true, ticketsOwned: [ticket.id] });
   });
 
   it('offers upgrades only after the base and never offers a currently owned identity', () => {

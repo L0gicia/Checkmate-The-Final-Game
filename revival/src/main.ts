@@ -9,7 +9,7 @@ import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { activeBossForMatch, bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
 import { TICKET_DEFINITIONS, interestCapFor } from './roguelike/tickets';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, consumableCapacity, masterCardCapacity, ordinaryShopOfferCapacity, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, buyAnteTicket, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, createSkipTagOffers, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, packOfferPrice, purchaseShopOffer, shopOfferBlockReason, shopOfferPrice, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, getAnteTicketOffer, runCheckAllowance, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, consumableCapacity, masterCardCapacity, ordinaryShopOfferCapacity, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, buyAnteTicket, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, createSkipTagOffers, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, packOfferPrice, purchaseShopOffer, shopOfferBlockReason, shopOfferPrice, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, getAnteTicketOffer, anteTicketOfferAppliesToShop, runCheckAllowance, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
 import { settleEncounterClock } from './roguelike/clock';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
@@ -1160,14 +1160,14 @@ function renderRunTransition(screen: HTMLElement) {
   const protectedSlots = document.createElement('div'); protectedSlots.className = 'market-packs';
   protectedSlots.setAttribute('aria-label', 'Pack offers');
   const anteTicket = getAnteTicketOffer(run);
-  if (anteTicket && run.phase === 'shop' && run.match === 'Boss' && anteTicket.ante === run.ante + 1) {
+  if (anteTicket && anteTicketOfferAppliesToShop(run)) {
     const ticketCard = document.createElement('article'); ticketCard.className = 'market-card protected-card'; ticketCard.setAttribute('data-ticket-id', anteTicket.id);
-    const title = document.createElement('h3'); title.textContent = `Ante ${anteTicket.ante} Ticket · ${anteTicket.name}`;
-    const detail = document.createElement('p'); detail.textContent = `${anteTicket.description} $10 · one purchase per run. This offer stays fixed through this ante’s shops and rerolls.`;
-    const button = transitionButton(`Buy Ticket · $10`, `buy-ticket-${anteTicket.id}`, () => { run = buyAnteTicket(run, anteTicket.id); update(); focusTransition('#shop-heading'); }, run.cash < 10 || run.anteTicketOfferSold);
+    const title = document.createElement('h3'); title.textContent = `Ante ${anteTicket.ante} Ticket · ${anteTicket.name}${run.anteTicketOfferSold ? ' · purchased' : ''}`;
+    const detail = document.createElement('p'); detail.textContent = `${anteTicket.description} $10 · one purchase per run. This offer stays fixed from the pre-Friend shop through the Friend and Enemy shops for Ante ${anteTicket.ante}, including rerolls.`;
+    const button = transitionButton(run.anteTicketOfferSold ? 'Ticket purchased' : 'Buy Ticket · $10', `buy-ticket-${anteTicket.id}`, () => { run = buyAnteTicket(run, anteTicket.id); update(); focusTransition('#shop-heading'); }, run.cash < 10 || run.anteTicketOfferSold);
     ticketCard.append(title, detail, button);
-    const ticketSection = document.createElement('section'); ticketSection.className = 'market-collection ante-ticket'; ticketSection.setAttribute('aria-label', 'Next ante Ticket');
-    const heading = document.createElement('h3'); heading.textContent = 'Next ante · protected Ticket offer'; ticketSection.append(heading, ticketCard);
+    const ticketSection = document.createElement('section'); ticketSection.className = 'market-collection ante-ticket'; ticketSection.setAttribute('aria-label', `Ante ${anteTicket.ante} Ticket offer`);
+    const heading = document.createElement('h3'); heading.textContent = `Ante ${anteTicket.ante} · protected Ticket offer`; ticketSection.append(heading, ticketCard);
     protectedSlots.append(ticketSection);
   }
   const anteVoucher = getAnteVoucherOffer(run);
@@ -1495,10 +1495,12 @@ try {
   } else if (import.meta.env.DEV && search.has('dev-preview-ticket-shop')) {
     devPreviewSeeded = true;
     const seed = 'ticket-browser-0';
-    const base = createAnteRun(seed, 'prep');
-    const ticketShop = continueCashOut({ ...base, phase: 'cashout', match: 'Boss', cash: 24, cashOut: 0,
-      cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, skipTagBountyBonus: 0, glitchedEditionCashEarned: 0, prePayoutBankroll: 24, captureCashEarned: 0, total: 0 } });
-    run = { ...ticketShop, message: 'Development-only ante Ticket fixture. This is a prepared shop state, not a played match; no player save is read or written.' };
+    const base = { ...createAnteRun(seed, 'prep'), encounterIndex: 2, ante: 1, cash: 24 };
+    const breakdown = { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, skipTagBountyBonus: 0, glitchedEditionCashEarned: 0, prePayoutBankroll: 24, captureCashEarned: 0, total: 0 };
+    const preFriend = continueCashOut({ ...base, phase: 'cashout', match: 'Boss', cashOut: 0, cashOutBreakdown: breakdown });
+    const friendPrep = leaveShop(preFriend);
+    const friendShop = continueCashOut({ ...friendPrep, phase: 'cashout', match: 'Your Friend', cash: 24, cashOut: 0, cashOutCollected: false, cashOutBreakdown: breakdown });
+    run = { ...friendShop, message: 'Development-only post-Friend ante Ticket fixture. The saved offer was generated before the ante and retained through the Friend shop; no player save is read or written.' };
   } else if (import.meta.env.DEV && search.has('dev-preview-sacrifice')) {
     devPreviewSeeded = true;
     const base = createAnteRun('dev-preview-sacrifice', 'prep');

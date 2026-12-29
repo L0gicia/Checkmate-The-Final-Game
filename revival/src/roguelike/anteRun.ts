@@ -400,12 +400,18 @@ export function getAnteTicketOffer(run: Pick<AnteRun, 'anteTicketOfferId' | 'ant
   return definition && definition.price === 10 ? { ...definition, ante: run.anteTicketOfferAnte } : null;
 }
 export function anteTicketOfferFor(seed: string, ante: number, owned: readonly TicketId[]) { return ticketOfferFor(seed, ante, owned); }
+export function anteTicketOfferAppliesToShop(run: Pick<AnteRun, 'phase' | 'match' | 'ante' | 'anteTicketOfferId' | 'anteTicketOfferAnte'>): boolean {
+  const offer = getAnteTicketOffer(run);
+  if (run.phase !== 'shop' || !offer) return false;
+  if (run.match === 'Boss') return offer.ante === run.ante + 1;
+  return (run.match === 'Your Friend' || run.match === 'Your Enemy') && offer.ante === run.ante;
+}
 export function buyAnteTicket(run: AnteRun, offerId: string): AnteRun {
   const offer = getAnteTicketOffer(run);
-  if (run.phase !== 'shop' || run.match !== 'Boss' || !offer || offer.ante !== run.ante + 1 || offer.ante !== run.anteTicketOfferAnte || run.anteTicketOfferSold || offer.id !== offerId || run.cash < offer.price || run.ticketsOwned.includes(offer.id)) return run;
+  if (!anteTicketOfferAppliesToShop(run) || !offer || run.anteTicketOfferSold || offer.id !== offerId || run.cash < offer.price || run.ticketsOwned.includes(offer.id)) return run;
   if (offer.upgradeOf && !run.ticketsOwned.includes(offer.upgradeOf)) return run;
   return { ...run, cash: run.cash - offer.price, ticketsOwned: [...run.ticketsOwned, offer.id], anteTicketOfferSold: true,
-    message: `${offer.name} purchased for $10. Its approved alpha trial effect applies to the next eligible encounter/shop.` };
+    message: `${offer.name} purchased for $10. Its approved alpha trial effect applies starting with the next encounter.` };
 }
 export const PACK_SIZE_DEFINITIONS: readonly { id: PackSizeId; name: 'Normal' | 'Jumbo' | 'Mega'; offerCount: number; chooseCount: number; price: number }[] = [
   { id: 'normal', name: 'Normal', offerCount: 3, chooseCount: 1, price: 4 },
