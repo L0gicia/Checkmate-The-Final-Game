@@ -281,3 +281,13 @@ No Fairy-Stockfish variant or public-release change is included. A dedicated lat
 | Required behavior | Evidence | Assessment |
 |---|---|---|
 | Ascension is offered only by the special Cards of Chess / Chaturanga pack-slot draw, not by Purple Head or Sissa random rewards | `tests/anteRun.test.ts` forces the old Purple Head draw to the former final pool entry and verifies the actual engine-capture transaction grants a non-Ascension card. `tests/historicalConsumables.test.ts` does the same through Sissa’s actual `useConsumable` transaction. `tests/legendaryAscension.test.ts` retains seeded pack hit, miss, and already-held exclusion cases. | Passed at the reducer transaction boundaries. Ordinary shop, Master Pack, and other reward paths remain excluded. |
+
+## Ticket alpha trials
+
+| Area | Acceptance evidence | Status |
+| --- | --- | --- |
+| Ante offer | One deterministic uniform eligible identity, owned-excluded, base prerequisite for each upgrade, persisted and stable through rerolls; next offer refreshes before the next Your Friend | Covered by `tests/tickets.test.ts`; mobile Chromium fixture clicked the fixed $10 offer, checked the sold state, retained the same ordinary offers, then rerolled into the new vacant slot |
+| Persistent effects | Check allowance 4/5/6 with One-Check cap and Carlsen bypass; hand cap 2/3/4; Master Card cap 5/6; ordinary offers 2/3/4 | Covered by Ticket reducer and capacity tests plus existing pack/shop transactions |
+| Economy | 25%/50% merchandise price math, $1 positive-price floor, free receipt preservation, interest cap $5/$10/$20, reroll base floor and escalation | Targeted helper and reducer tests; final consolidated suite passed 483/483 across 38 files, typecheck and production build/dev-console exclusion passed |
+| Save | Schema 40 adds typed Ticket ownership/offer fields; v39 and older migrate with no synthesized Ticket ownership or offer; current acquired/sold state round-trips | Covered by `tests/tickets.test.ts` and `tests/save.test.ts`; production browser save continuity also passed in direct-header mode |
+| Provenance | Values are reversible owner-approved alpha trials, not historical implementation claims; legacy Savings Mark/Match Purse and unresolved pair purposes stay gated | Recorded in `docs/owner-approved-contract.md`; exact pending pairs remain listed there |

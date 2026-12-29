@@ -3,6 +3,7 @@ import { buildFieldGuideEntries } from '../src/roguelike/fieldGuide';
 import { CHECK_CATEGORIES } from '../src/roguelike/checkScore';
 import { PIECE_BASE_CHIPS, TEMPERED_ROOK } from '../src/roguelike/army';
 import { MASTER_CARD_DEFINITIONS } from '../src/roguelike/scoreEngine';
+import { TICKET_DEFINITIONS } from '../src/roguelike/tickets';
 import { CHESSVOLUTION_CARDS, SECRET_CHESSVOLUTION_CARDS, CONSUMABLE_DEFINITIONS, PACK_FAMILY_DEFINITIONS, PACK_OFFER, SHOP_OFFERS, SKIP_TAG_DEFINITIONS, VOUCHER_OFFERS, VOUCHER_OFFER } from '../src/roguelike/anteRun';
 
 describe('Field Guide registry parity', () => {
@@ -69,6 +70,7 @@ describe('Field Guide registry parity', () => {
     expect(masterPack?.target).toContain('Tempo');
     expect(masterPack?.risk).toContain('owned IDs are rejected only at selection');
     expect(VOUCHER_OFFERS).toHaveLength(2);
+    for (const ticket of TICKET_DEFINITIONS) expect(entries.find((entry) => entry.id === `ticket-${ticket.id}`)).toMatchObject({ section: 'Tickets', status: 'live', name: ticket.name, effect: ticket.description, evidence: expect.stringContaining('Ticket alpha rules') });
     for (const card of CHESSVOLUTION_CARDS) expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === `Chessvolution: ${card.name} Study`)).toBe(true);
     expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: The Princess')).toBe(true);
     expect(entries.find((entry) => entry.name === 'Cards of Chess: Sacrifice!')).toMatchObject({ status: 'live', effect: expect.stringContaining('Purple Head') });
@@ -153,5 +155,11 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.id === 'skip-tag-enchanted-master')?.risk).toContain('later receipts wait until the oldest is claimed and a subsequent shop is generated');
     expect(entries.find((entry) => entry.id === 'skip-tag-evolution-pack')?.status).toBe('live');
     expect(entries.find((entry) => entry.id === 'skip-tag-ancient-knowledge')?.status).toBe('live');
+  });
+  it('reports Ticket-adjusted inventory limits in the catalog and pack entries', () => {
+    const expanded = buildFieldGuideEntries([], ['collector', 'commissioner', 'prodigy-from-the-ashes']);
+    expect(expanded.find((entry) => entry.id === 'consumable-Cards of Chess: Cassia the God of Chess')?.risk).toContain('held-card capacity is 4');
+    expect(expanded.find((entry) => entry.id === 'pack-master-cards')?.risk).toContain('Master inventory capacity is 6');
+    expect(expanded.find((entry) => entry.id === 'voucher-savings-mark')?.risk).toContain('new Ticket slot upgrades are listed in the Tickets section');
   });
 });

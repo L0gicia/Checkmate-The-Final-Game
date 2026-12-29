@@ -287,3 +287,19 @@ The current implementation and exact automated evidence are in `legendary-master
 David explicitly removed the three gameplay growth caps at 1:11 PM CT: Kasparov +0.25× Mult per qualifying scored check/checkmate, Nakamura +0.25× Chips per qualifying scored check, and Anand +8 additive Mult per first scored non-Direct category per encounter all grow uncapped. This supersedes the prior ×4.0, ×3.5, and +80 gameplay caps. Ordinary numeric safety and overflow handling remains in force and is not a gameplay cap.
 
 At 1:13 PM CT David approved Sindarov’s additional win growth: each genuine encounter win adds +0.25× Mult for future checks when White’s actual live non-Pawn deficit has worsened by at least three pieces from the encounter-start board. Exclude Kings; comparison to that actual start prevents Boss starting advantages from counting as White losses. Add this accrued growth to each of Sindarov’s conditional check factors (×1, ×1.75, or ×3). Draw, loss, skip, and copied scoring do not grow the owned instance; the qualifying committed win is once-only and persists across save/reload.
+
+## Superseding Ticket alpha decision and implementation — Dec 28, 2026
+
+David authorized the seven straightforward Balatro-equivalent pairs as reversible alpha trials. These values are owner-approved design choices, not historical implementation claims. Each base and upgrade costs $10, is purchasable once per run by identity, and the upgrade enters the eligible pool only after its base is owned. Each eligible ante presents one deterministic uniform Ticket offer in the protected shop before the next ante’s Your Friend; it remains saved and stable through ordinary rerolls, is excluded from discounts/free-shop tags, and is refreshed at the next ante. Sold Tickets stay marked sold. Previously revealed Ticket identities are preserved on save migration. Legacy Savings Mark and Match Purse remain blocked.
+
+| Pair | Approved alpha trial | Integration rule |
+| --- | --- | --- |
+| Check-thusiast → Mate-thusiast | +1 permanent check each, giving ordinary allowance 4 → 5 → 6 | One-Check stays at 1; Magnus Carlsen suppression restores the ordinary upgraded allowance. |
+| Collector → Commissioner | +1 held consumable slot each, giving 2 → 3 → 4 | Shared derived capacity is used by shops, packs, skip rewards, Time/Sissa, and card-generated consumables. |
+| Distributor → Manufacturer | +1 ordinary market slot each, giving 2 → 3 → 4 | Existing offers are not redrawn on purchase. The added slot remains visibly vacant until the next ordinary reroll or shop refresh; packs and Ticket identity are preserved. |
+| Trader → Corporate | 25%, then 50% total merchandise discount | Not compounded; floor the positive price, minimum $1. Existing $0 receipts remain free. Ticket and reroll prices are separate. No retroactive sale-value changes. |
+| Glutton → Stasher | Raises per-match interest cap to $10, then $20 | Existing $1 per $5 of pre-payout cash calculation remains unchanged. |
+| Backend → Hacker | Reduces base per-shop reroll price by $2 per Ticket | Floor base at $0; keep existing per-reroll escalation, Fresh Market, and Bargain Hunter rules. |
+| Empty Score Sheet → Prodigy from the Ashes | Base has no direct bonus; upgrade adds one permanent Master Card slot | Master Card capacity becomes 5 → 6. |
+
+The following confirmed intended mappings remain gated because exact magnitude or timing is still not approved: Time Machine / Skynet’s Time Displacement Equipment; Move-thusiast / Pawn-thusiast; Disabler / Crippler; Chess Psychic / Check Theorist. Copier / Emulator and Cryogenics / Ice Age remain unresolved. No Ticket rarity, external unlock requirement, or additional effect is inferred.

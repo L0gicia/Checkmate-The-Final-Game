@@ -1,5 +1,13 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Latest checkpoint — owner-approved Ticket alpha cohort
+
+- The seven Ticket pairs below are now live as reversible $10 alpha trials, with exact decisions in `docs/owner-approved-contract.md`; those values are not claimed as historical implementation. The persistent offer is deterministic, one-at-a-time, saved, owned-excluded, prerequisite-aware, protected from ordinary rerolls, and appears in the Boss shop before the next ante’s Your Friend.
+- Shared effects now drive check allowance, consumable and Master Card capacity, future ordinary shop slot count, merchandise pricing, interest cap, and reroll base cost. One-Check remains at one; Carlsen suppression restores Ticket-enhanced ordinary check allowance. Save schema 40 adds Ticket state; v39 is the fallback and migration does not invent ownership or offers.
+- `npm test`: **483/483 across 38 files**; `npm run typecheck`; `npm run build` including production dev-console exclusion; `git diff --check` all passed. The mobile development shop fixture performed a real Ticket click/purchase and reroll; Ticket stayed sold, the existing offers stayed fixed, and the new ordinary slot filled on reroll.
+- Production mobile smoke passed with direct COOP/COEP headers: pinned engine ready, legal `e4` and engine reply `...d5`, schema-v40 save continuity on reload, no page/HTTP errors or dev controls. The default subpath-service-worker smoke still fails after reload: controller active, `crossOriginIsolated=false`, retry key `1`, engine not reinitialized. This existing COI worker gate remains open; no timeout/assertion was weakened.
+- Still gated: Time Machine / Skynet’s Time Displacement Equipment, Move-thusiast / Pawn-thusiast, Disabler / Crippler, Chess Psychic / Check Theorist; Copier / Emulator and Cryogenics / Ice Age remain unresolved. Legacy Savings Mark and Match Purse stay blocked.
+
 ## Ticket decision boundary and shared consumable capacity
 
 - Ticket offer lifecycle is confirmed: one ante slot, refreshed in the ante shop before Your Friend, then stable or sold through the ante. Eleven intended pair-purpose directions are owner-confirmed (Dec 26, 2026, 12:55–12:57 PM Central; Collector → Commissioner reaffirmed Dec 27, 8:53 PM Central); Copier → Emulator and Cryogenics → Ice Age remain unresolved. Exact effect values, prices, prerequisites, timing, eligibility, rarity, and probabilities remain pending, so Ticket offers/effects stay gated. Current +1 slot/$10 sequential and $10/$20 interest-cap figures are unapproved proposals. Savings Mark and Match Purse remain blocked prototypes. See the owner contract mapping table.

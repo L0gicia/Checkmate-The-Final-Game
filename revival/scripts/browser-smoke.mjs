@@ -360,10 +360,32 @@ async function verifyMobileInventory(page, appUrl) {
   return { cardsBefore: before.cards, cardsAfter: after, hand: before.hand, board: before.board, panel: before.panel, viewport: layout };
 }
 
+async function verifyAnteTicketShop(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-ticket-shop` });
+  await waitFor(page, `!!document.querySelector('.ante-ticket [data-ticket-id] button')`, 'protected ante Ticket offer');
+  const before = await evaluate(page, `({ card: document.querySelector('.ante-ticket [data-ticket-id]')?.innerText ?? '', id: document.querySelector('.ante-ticket [data-ticket-id]')?.dataset.ticketId ?? '', button: document.querySelector('.ante-ticket button')?.id ?? '', cash: document.querySelector('.market-cash')?.innerText ?? '', ordinaryIds: Array.from(document.querySelectorAll('.market-regular-shelf .market-card')).map((card) => card.innerText), keys: Object.keys(localStorage) })`);
+  assert(before.id === 'distributor' && before.card.includes('Ante 2 Ticket') && before.card.includes('$10') && before.keys.length === 0, `Ticket should be an actual clickable protected next-ante shop offer without touching player saves: ${JSON.stringify(before)}`);
+  await tapSelector(page, `#${before.button}`, 'purchase protected ante Ticket');
+  await waitFor(page, `document.querySelector('.ante-ticket button')?.disabled === true`, 'purchased Ticket remains visible and sold');
+  const bought = await evaluate(page, `({ card: document.querySelector('.ante-ticket [data-ticket-id]')?.innerText ?? '', id: document.querySelector('.ante-ticket [data-ticket-id]')?.dataset.ticketId ?? '', cash: document.querySelector('.market-cash')?.innerText ?? '', ordinaryIds: Array.from(document.querySelectorAll('.market-regular-shelf .market-card')).map((card) => card.innerText), vacant: Array.from(document.querySelectorAll('.market-empty-slot')).some((slot) => slot.innerText.includes('New Ticket shop slot')), message: document.querySelector('#shop-heading')?.parentElement?.innerText ?? '' })`);
+  assert.equal(bought.id, before.id, 'Ticket identity should remain stable after purchase.');
+  assert(bought.cash.includes('$14') && bought.vacant && JSON.stringify(bought.ordinaryIds) === JSON.stringify(before.ordinaryIds), `Ticket purchase should charge its fixed $10 once and keep the sold offer visible: ${JSON.stringify(bought)}`);
+  await tapSelector(page, '#shop-reroll', 'reroll ordinary offers without rerolling Ticket');
+  const rerolled = await evaluate(page, `({ id: document.querySelector('.ante-ticket [data-ticket-id]')?.dataset.ticketId ?? '', disabled: document.querySelector('.ante-ticket button')?.disabled ?? false, cash: document.querySelector('.market-cash')?.innerText ?? '', slots: document.querySelectorAll('.market-regular-shelf .market-offers > *').length, vacant: Array.from(document.querySelectorAll('.market-empty-slot')).some((slot) => slot.innerText.includes('New Ticket shop slot')) })`);
+  assert.equal(rerolled.id, before.id, 'Ordinary reroll must preserve the protected Ticket identity.');
+  assert.equal(rerolled.disabled, true, 'A sold Ticket must not become purchasable again after ordinary reroll.');
+  assert.equal(rerolled.slots, 3, 'Distributor should add only its new ordinary offer slot on the next reroll.');
+  assert.equal(rerolled.vacant, false, 'The ordinary reroll should fill the newly added shop slot.');
+  assert.equal(rerolled.cash, 'Cash: $9', `Ticket purchase and ordinary reroll should use their separate exact prices: ${JSON.stringify(rerolled)}`);
+  return { before, bought, rerolled };
+}
+
 async function verifyCassiaShopUse(page, appUrl) {
   await page.call('Page.navigate', { url: `${appUrl}?dev-preview-cassia-shop` });
   await waitFor(page, `!!document.querySelector('#shop-heading') && !!document.querySelector('#consumable-hand')`, 'Cassia shop fixture');
   await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for Cassia fixture', 35_000);
+  const nonBossStatus = await evaluate(page, `document.querySelector('#run-live-status')?.innerText ?? ''`);
+  assert(!/The Crusader|The Inquisition|special modifiers/.test(nonBossStatus), `Non-Boss status must not present a Boss-specific rule: ${nonBossStatus}`);
   await instrumentTouches(page);
   await tapElement(page, `document.querySelector('.market-card button[id^="select-"]')`, 'select a shop item before using Cassia');
   const before = await evaluate(page, `(() => {
@@ -528,6 +550,7 @@ async function main() {
     page = await browserTarget(browser, chrome.port);
     ({ pageErrors, httpErrors } = await configurePage(page));
     try {
+      result.ticketShop = await verifyAnteTicketShop(page, vite.url);
       result.cassiaShop = await verifyCassiaShopUse(page, vite.url);
       result.liveTurnConsumables = await verifyLiveTurnConsumables(page, vite.url);
       result.fullHandPack = await verifyFullHandPackOpen(page, vite.url);

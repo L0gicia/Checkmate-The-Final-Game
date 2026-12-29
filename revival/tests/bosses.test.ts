@@ -9,9 +9,10 @@ import { encounterAt } from '../src/roguelike/progression';
 
 describe('seeded boss registry and tactic counters', () => {
   it('shows the saved Boss rule only during an actual Boss encounter', () => {
-    expect(activeBossForMatch('Your Friend', 'the-crusader')).toBeNull();
-    expect(activeBossForMatch('Your Enemy', 'the-crusader')).toBeNull();
-    expect(activeBossForMatch('Boss', 'the-crusader')?.name).toBe('The Crusader');
+    expect(activeBossForMatch('Your Friend', 'the-crusader', 0)).toBeNull();
+    expect(activeBossForMatch('Your Enemy', 'the-crusader', 1)).toBeNull();
+    expect(activeBossForMatch('Boss', 'the-crusader', 0)).toBeNull();
+    expect(activeBossForMatch('Boss', 'the-crusader', 2)?.name).toBe('The Crusader');
   });
   it('uses a no-repeat regular Boss pool and the distinct Ante 8 Press pool', () => {
     expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various', 'the-wise', 'the-one-check', 'viva-la-revolution', 'royal-coup', 'the-clock', 'botez-gambit']);

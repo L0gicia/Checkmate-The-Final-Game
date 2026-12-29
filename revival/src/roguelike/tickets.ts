@@ -1,0 +1,49 @@
+import { seededValue } from './seeded';
+
+export type TicketId = 'check-thusiast' | 'mate-thusiast' | 'collector' | 'commissioner'
+  | 'distributor' | 'manufacturer' | 'trader' | 'corporate' | 'glutton' | 'stasher'
+  | 'backend' | 'hacker' | 'empty-score-sheet' | 'prodigy-from-the-ashes';
+export interface TicketDefinition {
+  readonly id: TicketId;
+  readonly name: string;
+  readonly upgradeOf?: TicketId;
+  readonly price: 10;
+  readonly description: string;
+}
+export const TICKET_DEFINITIONS: readonly TicketDefinition[] = [
+  { id: 'check-thusiast', name: 'Check-thusiast', price: 10, description: '+1 permanent check per encounter (except One-Check).' },
+  { id: 'mate-thusiast', name: 'Mate-thusiast', upgradeOf: 'check-thusiast', price: 10, description: '+1 more permanent check per encounter (except One-Check).' },
+  { id: 'collector', name: 'Collector', price: 10, description: '+1 held consumable slot.' },
+  { id: 'commissioner', name: 'Commissioner', upgradeOf: 'collector', price: 10, description: '+1 more held consumable slot.' },
+  { id: 'distributor', name: 'Distributor', price: 10, description: '+1 ordinary market offer slot in future shops.' },
+  { id: 'manufacturer', name: 'Manufacturer', upgradeOf: 'distributor', price: 10, description: '+1 more ordinary market offer slot in future shops.' },
+  { id: 'trader', name: 'Trader', price: 10, description: '25% off positive merchandise prices (rounded down, minimum $1).' },
+  { id: 'corporate', name: 'Corporate', upgradeOf: 'trader', price: 10, description: 'Total merchandise discount becomes 50% (not compounded).' },
+  { id: 'glutton', name: 'Glutton', price: 10, description: 'Raises the per-match interest cap to $10.' },
+  { id: 'stasher', name: 'Stasher', upgradeOf: 'glutton', price: 10, description: 'Raises the per-match interest cap to $20.' },
+  { id: 'backend', name: 'Backend', price: 10, description: 'Reduces the base shop reroll price by $2 (floor $0).' },
+  { id: 'hacker', name: 'Hacker', upgradeOf: 'backend', price: 10, description: 'Reduces the base shop reroll price by $2 more (floor $0).' },
+  { id: 'empty-score-sheet', name: 'Empty Score Sheet', price: 10, description: 'No direct bonus.' },
+  { id: 'prodigy-from-the-ashes', name: 'Prodigy from the Ashes', upgradeOf: 'empty-score-sheet', price: 10, description: '+1 permanent Master Card slot.' },
+];
+const byId = new Map(TICKET_DEFINITIONS.map((ticket) => [ticket.id, ticket]));
+export function ticketDefinition(id: string | null | undefined): TicketDefinition | null { return id ? byId.get(id as TicketId) ?? null : null; }
+export function eligibleTicketIds(owned: readonly TicketId[]): TicketId[] {
+  const held = new Set(owned);
+  return TICKET_DEFINITIONS.filter((ticket) => !held.has(ticket.id) && (!ticket.upgradeOf || held.has(ticket.upgradeOf))).map((ticket) => ticket.id);
+}
+export function ticketOfferFor(seed: string, ante: number, owned: readonly TicketId[]): TicketId | null {
+  const eligible = eligibleTicketIds(owned);
+  if (!eligible.length) return null;
+  return eligible[Math.floor(seededValue(seed, 'ticket', ante) * eligible.length)];
+}
+export const consumableCapacityFor = (owned: readonly TicketId[]) => 2 + Number(owned.includes('collector')) + Number(owned.includes('commissioner'));
+export const masterCardCapacityFor = (owned: readonly TicketId[]) => 5 + Number(owned.includes('prodigy-from-the-ashes'));
+export const ordinaryShopSlotsFor = (owned: readonly TicketId[]) => 2 + Number(owned.includes('distributor')) + Number(owned.includes('manufacturer'));
+export const interestCapFor = (owned: readonly TicketId[]) => owned.includes('stasher') ? 20 : owned.includes('glutton') ? 10 : 5;
+export const checkAllowanceBonusFor = (owned: readonly TicketId[]) => Number(owned.includes('check-thusiast')) + Number(owned.includes('mate-thusiast'));
+export const rerollBaseCostFor = (owned: readonly TicketId[]) => Math.max(0, 5 - 2 * (Number(owned.includes('backend')) + Number(owned.includes('hacker'))));
+export function ticketMerchandisePrice(price: number, owned: readonly TicketId[]): number {
+  if (price <= 0 || !owned.includes('trader')) return price;
+  return Math.max(1, Math.floor(price * (owned.includes('corporate') ? 0.5 : 0.75)));
+}

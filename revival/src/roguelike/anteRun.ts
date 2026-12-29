@@ -3,6 +3,7 @@ import { CHECK_CATEGORIES, type CheckCategory, type CheckScoreBreakdown } from '
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
 import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, type MasterCardId, type MasterCardProgress, type PieceAuraId } from './scoreEngine';
 import { consumeSeed, seededValue } from './seeded';
+import { checkAllowanceBonusFor, consumableCapacityFor, interestCapFor, masterCardCapacityFor, ordinaryShopSlotsFor, rerollBaseCostFor, ticketDefinition, ticketMerchandisePrice, ticketOfferFor, type TicketId } from './tickets';
 import { completeEncounterClockMove, startEncounterClock, stopEncounterClock, settleEncounterClock, type EncounterClock } from './clock';
 import { advanceBoss, bossById, bossCheckAllowance, bossForOrdinal, bossForRunOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossPoolForOrdinal, bossReward, initialBossState, type BossId, type BossOrderOverride, type BossState, type BossTactic } from './bosses';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
@@ -330,6 +331,11 @@ export interface AnteRun {
   voucherRedeemed: boolean;
   anteVoucherOfferId: string;
   anteVoucherSold: boolean;
+  /** New typed Tickets. Legacy voucher fields above are preserved independently. */
+  ticketsOwned: TicketId[];
+  anteTicketOfferId: TicketId | null;
+  anteTicketOfferAnte: number | null;
+  anteTicketOfferSold: boolean;
   consumables: Consumable[];
   /** Last successfully consumed eligible Chaturanga or Chessvolution item; legacy saves may lack this evidence. */
   lastUsedConsumable: Consumable | null;
@@ -375,15 +381,31 @@ export const SHOP_OFFERS: readonly ShopOffer[] = [
 export const VOUCHER_OFFER = { id: 'savings-voucher', name: 'Voucher · Savings Mark', price: 6, description: 'Prototype effect: permanently raises the capped cash interest by $1 per match.' } as const;
 export const CASHOUT_VOUCHER_OFFER = { id: 'match-purse-voucher', name: 'Voucher · Match Purse', price: 1, description: 'Prototype effect: costs $1 and adds $3 to the next successful match payout, then is consumed.' } as const;
 export const VOUCHER_OFFERS = [VOUCHER_OFFER, CASHOUT_VOUCHER_OFFER] as const;
-// Current owner-approved hand size. Ticket slot upgrades remain gated until
-// their exact amounts, prices, prerequisites, and timing are approved.
+// Base hand size; owned Ticket upgrades are applied by consumableCapacityFor.
 export const CONSUMABLE_HAND_CAPACITY = 2;
+export const consumableCapacity = (run: Pick<AnteRun, 'ticketsOwned'>) => consumableCapacityFor(run.ticketsOwned ?? []);
+export const masterCardCapacity = (run: Pick<AnteRun, 'ticketsOwned'>) => masterCardCapacityFor(run.ticketsOwned ?? []);
+export const ordinaryShopOfferCapacity = (run: Pick<AnteRun, 'ticketsOwned'>) => ordinaryShopSlotsFor(run.ticketsOwned ?? []);
+export const runCheckAllowance = (run: Pick<AnteRun, 'ticketsOwned' | 'encounterIndex' | 'boss' | 'bossModifiersSuppressed'>, index = run.encounterIndex, bossId = run.boss?.id, suppressed = run.bossModifiersSuppressed) => bossCheckAllowance(index, bossId, suppressed, checkAllowanceBonusFor(run.ticketsOwned ?? []));
 export function getAnteVoucherOffer(run: Pick<AnteRun, 'anteVoucherOfferId' | 'ante' | 'seed'>) {
   if (!run.anteVoucherOfferId) return null;
   const storedAnte = Number(run.anteVoucherOfferId.match(/:ante:(\d+)$/)?.[1]);
   if (storedAnte !== run.ante) return null;
   const base = VOUCHER_OFFERS.find((offer) => run.anteVoucherOfferId.startsWith(`${offer.id}:ante:`));
   return base ? { ...base, id: run.anteVoucherOfferId } : null;
+}
+export function getAnteTicketOffer(run: Pick<AnteRun, 'anteTicketOfferId' | 'anteTicketOfferAnte'>) {
+  if (!run.anteTicketOfferId || run.anteTicketOfferAnte === null) return null;
+  const definition = ticketDefinition(run.anteTicketOfferId);
+  return definition && definition.price === 10 ? { ...definition, ante: run.anteTicketOfferAnte } : null;
+}
+export function anteTicketOfferFor(seed: string, ante: number, owned: readonly TicketId[]) { return ticketOfferFor(seed, ante, owned); }
+export function buyAnteTicket(run: AnteRun, offerId: string): AnteRun {
+  const offer = getAnteTicketOffer(run);
+  if (run.phase !== 'shop' || run.match !== 'Boss' || !offer || offer.ante !== run.ante + 1 || offer.ante !== run.anteTicketOfferAnte || run.anteTicketOfferSold || offer.id !== offerId || run.cash < offer.price || run.ticketsOwned.includes(offer.id)) return run;
+  if (offer.upgradeOf && !run.ticketsOwned.includes(offer.upgradeOf)) return run;
+  return { ...run, cash: run.cash - offer.price, ticketsOwned: [...run.ticketsOwned, offer.id], anteTicketOfferSold: true,
+    message: `${offer.name} purchased for $10. Its approved alpha trial effect applies to the next eligible encounter/shop.` };
 }
 export const PACK_SIZE_DEFINITIONS: readonly { id: PackSizeId; name: 'Normal' | 'Jumbo' | 'Mega'; offerCount: number; chooseCount: number; price: number }[] = [
   { id: 'normal', name: 'Normal', offerCount: 3, chooseCount: 1, price: 4 },
@@ -743,7 +765,7 @@ export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { 
   const whiteMoveNumber = run.moveAllowance - run.movesLeft + 1;
   const currentWhiteMoveNumber = Number.isSafeInteger(whiteMoveNumber) && whiteMoveNumber >= 1 && whiteMoveNumber <= run.moveAllowance ? whiteMoveNumber : undefined;
   // Four opportunities are initialized per blind and every legal check spends one, even if suppressed.
-  const startingCheckAllowance = bossCheckAllowance(run.encounterIndex, run.boss?.id, run.bossModifiersSuppressed);
+  const startingCheckAllowance = runCheckAllowance(run);
   const checkingMoveNumber = startingCheckAllowance - run.checksLeft + 1;
   const currentCheckingMoveNumber = Number.isSafeInteger(checkingMoveNumber) && checkingMoveNumber >= 1 && checkingMoveNumber <= startingCheckAllowance ? checkingMoveNumber : undefined;
   let encounterStartWhitePieceCount: number | undefined;
@@ -861,7 +883,7 @@ function offersForShop(run: AnteRun, rerolls: number): { offers: readonly ShopOf
     && !(isMasterShopOffer(offer) && heldMasterCards.has(offer.cardId))
     && !(offer.kind === 'consumable' && heldConsumables.has(offer.consumable)));
   const offers: ShopOffer[] = [];
-  while (offers.length < 2 && pool.length) {
+  while (offers.length < ordinaryShopOfferCapacity(run) && pool.length) {
     const draws: number[] = [];
     for (let i = 0; i < 3; i++) { const draw = consumeSeed(run.seed, counters, 'shop'); counters = draw.counters; draws.push(draw.value); }
     const chosen = selectHierarchicalOffer(pool, draws as [number, number, number]);
@@ -880,7 +902,7 @@ export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 
   const runSeed = seed ?? globalThis.crypto.randomUUID();
   const created: AnteRun = { ante: 1, seed: runSeed, randomCounters: {}, clock: null, skipTagOfferVersion: 7, skipTagOffers: createSkipTagOffers(runSeed, 7), skipTagReceipts: [], pendingSkipBountyOfferIds: [], pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], pendingSkipMasterCardOfferIds: [], shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [], pendingEnchantedMasterOfferIds: [], consumedEnchantedMasterOfferIds: [], shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, paidRerollsThisShop: 0, packReturnPhase: null, skipPackRewardOfferId: null, skippedEncounters: 0, encounterIndex: 0, encounterStartFen: start.fen, currentBoardFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
     lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, discoveredSecretCheckCategories: [], permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
-    masterCards: [], consumables: [], lastUsedConsumable: null, heldConsumableIds: [], nextHeldConsumableSerial: 0, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
+    masterCards: [], consumables: [], lastUsedConsumable: null, heldConsumableIds: [], nextHeldConsumableSerial: 0, ticketsOwned: [], anteTicketOfferId: null, anteTicketOfferAnte: null, anteTicketOfferSold: false, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossOrderOverrides: [], bossModifiersSuppressed: false,
     message: 'Opening Match · Your Friend. Review the quota and opponent tier, then begin.' };
   return refreshCurrentChangeOpponentOffer(created);
@@ -935,7 +957,7 @@ export function beginEncounter(run: AnteRun, atMs = Date.now()): AnteRun {
   const position = buildEncounterPosition(run.army, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex, bossModifiersSuppressed));
   if ('reason' in position) return { ...run, message: position.reason };
   const moveAllowance = bossModifiersSuppressed ? bossMoveAllowance(run.encounterIndex, run.boss?.id, true) : run.moveAllowance;
-  const checksLeft = bossModifiersSuppressed ? bossCheckAllowance(run.encounterIndex, run.boss?.id, true) : run.checksLeft;
+  const checksLeft = bossModifiersSuppressed ? runCheckAllowance(run, run.encounterIndex, run.boss?.id, true) : run.checksLeft;
   let started: AnteRun = { ...run, clock: !bossModifiersSuppressed && run.encounterIndex % 3 === 2 && run.boss?.id === 'the-clock' ? startEncounterClock(atMs) : null, bossModifiersSuppressed, goal: bossModifiersSuppressed ? bossGoalForEncounter(run.encounterIndex, run.boss?.id, true) : run.goal, moveAllowance, movesLeft: bossModifiersSuppressed ? moveAllowance : run.movesLeft, checksLeft, encounterStartFen: position.fen, currentBoardFen: position.fen, encounterStartBoardIds: position.boardIds, blackMovedPieceIds: [], boardIds: position.boardIds, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, phase: 'playing', turn: 'player', message: `${run.match} begins. Score checks within ${moveAllowance} White moves.` };
   if (run.encounterIndex % 3 === 2) {
     const daggerIndex = started.masterCards.findIndex((card) => card.cardId === 'dagger-of-greater-good' && card.id !== started.boss?.disabledMasterCardId);
@@ -1136,7 +1158,7 @@ function calculateCashOut(run: AnteRun): CashOutBreakdown {
   const base = BASE_PAYOUTS[Math.min(run.encounterIndex, BASE_PAYOUTS.length - 1)];
   const unusedMoves = Math.min(UNUSED_MOVE_CAP, Math.floor(run.movesLeft / UNUSED_MOVE_DIVISOR));
   const prePayoutBankroll = run.cash;
-  const interest = Math.min(INTEREST_CAP, Math.floor(prePayoutBankroll / INTEREST_CASH_STEP));
+  const interest = Math.min(interestCapFor(run.ticketsOwned), Math.floor(prePayoutBankroll / INTEREST_CASH_STEP));
   const cashoutVoucherBonus = 0; // Legacy prototype flags are retained, but their unsupported effect is not applied.
   const pawnBrokerBonus = hasActiveMasterCard(run, 'pawn-broker') ? 2 : 0;
   const dividendBonus = prePayoutBankroll >= 25 && hasActiveMasterCard(run, 'dividend') ? 2 : 0;
@@ -1189,7 +1211,7 @@ export function recordBlackNonPawnCapture(run: AnteRun, encounterPieceId: string
 }
 function grantPurpleHeadCapture(run: AnteRun, pieceId: string): AnteRun {
   const piece = run.army.pieces[pieceId];
-  if (!piece || piece.type === 'k' || piece.status !== 'captured' || piece.headId !== 'purple' || run.consumables.length >= CONSUMABLE_HAND_CAPACITY) return run;
+  if (!piece || piece.type === 'k' || piece.status !== 'captured' || piece.headId !== 'purple' || run.consumables.length >= consumableCapacity(run)) return run;
   const pool = eligibleRandomConsumableRewards('chaturanga');
   if (!pool.length || pool.some((card) => catalogStatusFor(card).status !== 'eligible')) return run;
   const draw = consumeSeed(run.seed, run.randomCounters, 'head-capture');
@@ -1210,7 +1232,7 @@ function grantBlueHeadRewards(run: AnteRun): { run: AnteRun; cards: readonly Con
   let next = run;
   const cards: Consumable[] = [];
   for (const _pieceId of headIds) {
-    if (next.consumables.length >= CONSUMABLE_HAND_CAPACITY) continue;
+    if (next.consumables.length >= consumableCapacity(next)) continue;
     next = { ...next, ...addHeldConsumable(next, study) };
     cards.push(study);
   }
@@ -1272,7 +1294,11 @@ export function continueCashOut(run: AnteRun): AnteRun {
   const enchanted = bindEnchantedMasterOffer(run, generatedWithMasterRewards);
   const offers = enchanted.offers;
   const royalFavorActive = royalFavorIds.length > 0;
+  const nextTicketAnte = run.match === 'Boss' && run.ante < 8 ? run.ante + 1 : run.anteTicketOfferAnte;
+  const ticketId = nextTicketAnte !== null && nextTicketAnte !== run.anteTicketOfferAnte
+    ? anteTicketOfferFor(run.seed, nextTicketAnte, run.ticketsOwned) : run.anteTicketOfferId;
   return { ...run, phase: 'shop', cash, cashOutCollected: true, offers, randomCounters: generated.randomCounters, rerolls: 0,
+    anteTicketOfferId: ticketId, anteTicketOfferAnte: ticketId ? nextTicketAnte : null, anteTicketOfferSold: ticketId && nextTicketAnte !== run.anteTicketOfferAnte ? false : run.anteTicketOfferSold,
     pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], shopRoyalFavorOfferIds: royalFavorIds, shopFreshMarketOfferIds: freshMarketIds,
     shopSkipMasterCardOfferIds: masterRewardIds, skipTagReceipts: enchanted.receipts, shopInitialOfferIds: royalFavorActive ? offers.map((offer) => offer.id) : [],
     shopFreePackSlotIds: royalFavorActive ? run.packSlots.filter((slot) => slot.status === 'sealed').map((slot) => slot.id) : [],
@@ -1283,12 +1309,14 @@ export function continueCashOut(run: AnteRun): AnteRun {
 export function shopOfferPrice(run: AnteRun, offerId: string): number {
   const offer = run.offers.find((candidate) => candidate.id === offerId);
   if (!offer) return 0;
-  return run.rerolls === 0 && run.shopInitialOfferIds.includes(offerId) ? 0 : offer.price;
+  const listedPrice = run.rerolls === 0 && run.shopInitialOfferIds.includes(offerId) ? 0 : offer.price;
+  return ticketMerchandisePrice(listedPrice, run.ticketsOwned);
 }
-export function packOfferPrice(run: Pick<AnteRun, 'shopFreePackSlotIds' | 'packSlots'>, slotId: string): number {
+export function packOfferPrice(run: Pick<AnteRun, 'shopFreePackSlotIds' | 'packSlots' | 'ticketsOwned'>, slotId: string): number {
   const slot = run.packSlots.find((candidate) => candidate.id === slotId);
   if (!slot) return 0;
-  return run.shopFreePackSlotIds.includes(slotId) ? 0 : slot.price;
+  const listedPrice = run.shopFreePackSlotIds.includes(slotId) ? 0 : slot.price;
+  return ticketMerchandisePrice(listedPrice, run.ticketsOwned);
 }
 
 export function rerollShop(run: AnteRun): AnteRun {
@@ -1307,7 +1335,8 @@ export function rerollShop(run: AnteRun): AnteRun {
 }
 export function shopRerollCost(run: AnteRun): number {
   const discount = run.paidRerollsThisShop === 0 && hasActiveMasterCard(run, 'bargain-hunter') ? 1 : 0;
-  return Math.max(1, REROLL_START_COST + run.rerolls - discount);
+  const base = Math.max(0, rerollBaseCostFor(run.ticketsOwned) + run.rerolls);
+  return discount ? Math.max(1, base - discount) : base;
 }
 
 export function buyVoucher(run: AnteRun): AnteRun {
@@ -1469,7 +1498,7 @@ export function choosePackConsumables(run: AnteRun, offerInstanceId: string, sel
     if (catalogStatusFor(slot.family).status !== 'eligible' || selected.some((item) => catalogStatusFor(item).status !== 'eligible' || !familyCards.includes(item))) return run;
   }
   if (selected.length !== 0 && selected.length !== size.chooseCount) return run;
-  if (run.consumables.length + selected.length > CONSUMABLE_HAND_CAPACITY) return run;
+  if (run.consumables.length + selected.length > consumableCapacity(run)) return run;
   const remaining = [...slot.offers];
   for (const card of selected) { const index = remaining.indexOf(card); if (index < 0) return run; remaining.splice(index, 1); }
   let heldRun: Pick<AnteRun, 'consumables' | 'heldConsumableIds' | 'nextHeldConsumableSerial'> = { consumables: run.consumables, heldConsumableIds: run.heldConsumableIds, nextHeldConsumableSerial: run.nextHeldConsumableSerial };
@@ -1492,7 +1521,7 @@ export function chooseMasterPackCards(run: AnteRun, offerInstanceId: string, sel
   const existing = new Set(run.masterCards.map((owned) => owned.cardId));
   const alreadyOwned = selected.find((offer) => existing.has(offer.cardId));
   if (alreadyOwned) return reject(`${MASTER_CARD_REGISTRY[alreadyOwned.cardId].name} is already owned.`);
-  if (run.masterCards.length + selected.length > 5) return reject(`Master Card capacity is ${run.masterCards.length}/5 and this choice needs ${selected.length} free slot(s).`);
+  if (run.masterCards.length + selected.length > masterCardCapacity(run)) return reject(`Master Card capacity is ${run.masterCards.length}/${masterCardCapacity(run)} and this choice needs ${selected.length} free slot(s).`);
   const added = selected.map((offer) => ({ id: `${offer.cardId}:pack:${offer.id}`, cardId: offer.cardId }));
   const packSlots = run.packSlots.map((candidate) => candidate.id === offerInstanceId
     ? { ...candidate, status: 'sold' as const, masterChoice: selected[0] ?? null, masterChoices: [...selected] }
@@ -1566,7 +1595,7 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
   };
   if (consumable === 'Cards of Chess: Ascension') {
     const eligible = eligibleAscensionLegendaryCards(run.masterCards.map((card) => card.cardId));
-    if (run.masterCards.length >= 5 || !eligible.length) return { ...run, message: run.masterCards.length >= 5 ? 'Ascension needs one open Master Card slot; the card and random state were preserved.' : 'No eligible unowned Legendary is available; Ascension and random state were preserved.' };
+    if (run.masterCards.length >= masterCardCapacity(run) || !eligible.length) return { ...run, message: run.masterCards.length >= masterCardCapacity(run) ? 'Ascension needs one open Master Card slot; the card and random state were preserved.' : 'No eligible unowned Legendary is available; Ascension and random state were preserved.' };
     const draw = consumeSeed(run.seed, run.randomCounters, 'effects');
     const cardId = eligible[Math.min(eligible.length - 1, Math.floor(draw.value * eligible.length))];
     const instance: MasterCardInstance = { id: `${run.seed}:ascension:${run.encounterIndex}:${transactionId}:${cardId}`, cardId };
@@ -1595,7 +1624,7 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     return withEvent({ ...prepared, ...added, message: `The Copier created ${last}.` }, transactionId);
   }
   if (consumable === 'Chaturanga: The Prodigy') {
-    if (run.masterCards.length >= 5) return run;
+    if (run.masterCards.length >= masterCardCapacity(run)) return run;
     const pool = eligibleMasterPackCards();
     if (!pool.length) return run;
     const draw = consumeSeed(run.seed, run.randomCounters, 'effects');
@@ -1610,7 +1639,7 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     const family = consumable === 'Chaturanga: Sissa the Inventor' ? 'chaturanga' : 'chessvolution';
     const pool = eligibleRandomConsumableRewards(family, run.discoveredSecretCheckCategories).filter((card) => !run.consumables.includes(card));
     if (!pool.length || pool.some((card) => catalogStatusFor(card).status !== 'eligible')) return run;
-    const spaceAfterConsumption = CONSUMABLE_HAND_CAPACITY - (run.consumables.length - 1);
+    const spaceAfterConsumption = consumableCapacity(run) - (run.consumables.length - 1);
     const drawCount = Math.min(2, spaceAfterConsumption, pool.length);
     if (drawCount < 1) return run;
     const sampled = sampleWithoutReplacement(run.seed, run.randomCounters, 'effects', pool, drawCount);
@@ -1745,7 +1774,7 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
   };
   const strategyCard = strategyCards[consumable];
   if (strategyCard) {
-    if (run.masterCards.length >= 5 || run.masterCards.some((card) => card.cardId === strategyCard)) return run;
+    if (run.masterCards.length >= masterCardCapacity(run) || run.masterCards.some((card) => card.cardId === strategyCard)) return run;
     const instance = { id: `${strategyCard}:study:${run.encounterIndex}:${run.processedEventIds.length}:${run.masterCards.length}`, cardId: strategyCard };
     return finish({ ...run, masterCards: [...run.masterCards, instance], message: `${MASTER_CARD_DEFINITIONS[strategyCard].name} added to your Master Card inventory.` });
   }
@@ -1790,11 +1819,11 @@ export function shopOfferBlockReason(run: AnteRun, offerId: string, targetSquare
   if (run.cash < price) reasons.push(`Need $${price}; you have $${run.cash}.`);
   if (offer.kind === 'piece-bonus') {
     const cardId: MasterCardInstance['cardId'] = offer.cardId ?? (offer.piece === 'rook' ? 'rook-tempering' : 'knight-drill');
-    if (run.masterCards.length >= 5) reasons.push('Master Card inventory is full (5/5).');
+    if (run.masterCards.length >= masterCardCapacity(run)) reasons.push(`Master Card inventory is full (${masterCardCapacity(run)}/${masterCardCapacity(run)}).`);
     if (run.masterCards.some((card) => card.cardId === cardId)) reasons.push('Already owned; cash and inventory are unchanged.');
   }
   if (offer.kind === 'master-card') {
-    if (run.masterCards.length >= 5) reasons.push('Master Card inventory is full (5/5).');
+    if (run.masterCards.length >= masterCardCapacity(run)) reasons.push(`Master Card inventory is full (${masterCardCapacity(run)}/${masterCardCapacity(run)}).`);
     if (run.masterCards.some((card) => card.cardId === offer.cardId)) reasons.push('Already owned; cash and inventory are unchanged.');
   }
   if (offer.kind === 'recruit') {
@@ -1811,7 +1840,7 @@ export function shopOfferBlockReason(run: AnteRun, offerId: string, targetSquare
     }
   }
   if (offer.kind === 'category' && !CHECK_CATEGORIES.some((category) => category.name === offer.category)) return 'This category is unavailable under the current catalog provenance.';
-  if (offer.kind === 'consumable' && run.consumables.length >= CONSUMABLE_HAND_CAPACITY) reasons.push(`Held-consumable capacity is full (${CONSUMABLE_HAND_CAPACITY}/${CONSUMABLE_HAND_CAPACITY}).`);
+  if (offer.kind === 'consumable' && run.consumables.length >= consumableCapacity(run)) reasons.push(`Held-consumable capacity is full (${consumableCapacity(run)}/${consumableCapacity(run)}).`);
   return reasons.length ? reasons.join(' ') : null;
 }
 
@@ -1861,7 +1890,7 @@ export function purchaseShopOffer(run: AnteRun, offerId: string, targetSquare?: 
     return targetSquare ? purchaseRecruitAt(run, offerId, targetSquare, `shop-recruit:${run.encounterIndex}:${offerId}`) : run;
   }
   if (offer.kind === 'master-card') {
-    if (run.masterCards.length >= 5 || run.masterCards.some((card) => card.cardId === offer.cardId)) return { ...run, message: 'Master Card inventory is full or already owns that effect.' };
+    if (run.masterCards.length >= masterCardCapacity(run) || run.masterCards.some((card) => card.cardId === offer.cardId)) return { ...run, message: 'Master Card inventory is full or already owns that effect.' };
     const card: MasterCardInstance = { id: `${offer.cardId}:${run.encounterIndex}:${offerId}`, cardId: offer.cardId, ...(offer.auraId ? { auraId: offer.auraId } : {}) };
     const receiptId = offer.skipTagRewardOfferId;
     const auraReceiptId = offer.skipTagAuraRewardOfferId;
@@ -1899,7 +1928,7 @@ function advanceToNextEncounter(run: AnteRun): AnteRun {
     packReturnPhase: null, skipPackRewardOfferId: null,
     shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopSkipMasterCardOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, paidRerollsThisShop: 0,
     pendingSkipBountyOfferIds: startsNextAnte ? [] : run.pendingSkipBountyOfferIds,
-    bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, currentBoardFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
+    bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, currentBoardFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id, false, checkAllowanceBonusFor(run.ticketsOwned)), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
     captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points from the approved point curve · ${moveAllowance} White moves. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
   return refreshCurrentChangeOpponentOffer(advanced);

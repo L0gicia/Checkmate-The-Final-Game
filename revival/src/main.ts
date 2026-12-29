@@ -7,8 +7,9 @@ import { ensureAppIsolation } from './engine/crossOriginIsolation';
 import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { activeBossForMatch, bossById, bossCheckAllowance, bossOpponentPieces, initialBossState } from './roguelike/bosses';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, CONSUMABLE_HAND_CAPACITY, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, createSkipTagOffers, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, packOfferPrice, purchaseShopOffer, shopOfferBlockReason, shopOfferPrice, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
+import { activeBossForMatch, bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
+import { TICKET_DEFINITIONS, interestCapFor } from './roguelike/tickets';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, consumableCapacity, masterCardCapacity, ordinaryShopOfferCapacity, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, buyAnteTicket, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, createSkipTagOffers, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, packOfferPrice, purchaseShopOffer, shopOfferBlockReason, shopOfferPrice, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, getAnteTicketOffer, runCheckAllowance, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
 import { settleEncounterClock } from './roguelike/clock';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
@@ -175,7 +176,7 @@ function renderSharedConsumables() {
   host.hidden = !visible;
   host.replaceChildren();
   if (!visible) return;
-  const title = document.createElement('h2'); title.textContent = `Consumable hand · ${run.consumables.length}/${CONSUMABLE_HAND_CAPACITY}`;
+  const title = document.createElement('h2'); title.textContent = `Consumable hand · ${run.consumables.length}/${consumableCapacity(run)}`;
   host.append(title);
   if (!run.consumables.length) { const empty = document.createElement('p'); empty.textContent = 'No held consumables'; host.append(empty); return; }
   run.consumables.forEach((item, index) => {
@@ -298,22 +299,24 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
     }
     host.append(ante, blinds);
   } else {
-    const current = document.createElement('p'); current.className = 'guide-current-ante'; current.textContent = `${currentAnteLabel(run.encounterIndex)} · Ticket availability`;
-    const status = document.createElement('article'); status.className = 'guide-voucher-row';
-    const title = document.createElement('strong'); title.textContent = 'Ticket costs, effects, eligibility, and timing are unresolved.';
-    const hasLegacyTicketData = !!run.anteVoucherOfferId || run.voucherRedeemed || run.cashoutVoucherRedeemed || run.cashoutVoucherPending;
-    const detail = document.createElement('span'); detail.textContent = hasLegacyTicketData
-      ? 'Legacy voucher/Ticket identity and flags are preserved, but no prototype effect is applied or offered as an approved Ticket.'
-      : 'No source/owner-approved Ticket is currently offered. No reward or probability is inferred.';
-    status.append(title, detail);
-    host.append(current, status);
+    const current = document.createElement('p'); current.className = 'guide-current-ante'; current.textContent = `${currentAnteLabel(run.encounterIndex)} · owner-approved alpha Ticket trials`;
+    const intro = document.createElement('p'); intro.textContent = 'Tickets cost $10, persist for this run, and are offered one at a time in the protected shop slot before Your Friend. Upgrades can appear only after their base Ticket is owned. The values below are approved reversible alpha trials, not historical source claims.';
+    const list = document.createElement('div'); list.className = 'guide-ticket-list'; list.setAttribute('role', 'list');
+    for (const ticket of TICKET_DEFINITIONS) {
+      const row = document.createElement('article'); row.className = 'guide-voucher-row'; row.setAttribute('role', 'listitem');
+      const title = document.createElement('strong'); title.textContent = `${ticket.name} · $10`;
+      const detail = document.createElement('span'); detail.textContent = `${ticket.description} ${run.ticketsOwned.includes(ticket.id) ? 'Owned this run.' : ticket.upgradeOf && !run.ticketsOwned.includes(ticket.upgradeOf) ? `Locked until ${TICKET_DEFINITIONS.find((item) => item.id === ticket.upgradeOf)?.name} is purchased.` : 'Eligible for a seeded ante offer.'}`;
+      row.append(title, detail); list.append(row);
+    }
+    const gated = document.createElement('p'); gated.textContent = 'Still gated: Time Machine / Skynet’s Time Displacement Equipment, Move-thusiast / Pawn-thusiast, Disabler / Crippler, Chess Psychic / Check Theorist, Copier / Emulator, Cryogenics / Ice Age. Legacy Savings Mark and Match Purse remain blocked.';
+    host.append(current, intro, list, gated);
   }
 }
 const guideDialog = document.querySelector<HTMLDialogElement>('#field-guide-dialog')!;
 function renderOtherGuideEntries() {
   const host = document.querySelector<HTMLElement>('#field-guide-other')!; host.replaceChildren();
   const groups = new Map<string, FieldGuideEntry[]>();
-  for (const entry of buildFieldGuideEntries(run.discoveredSecretCheckCategories).filter((item) => !['Check scoring', 'Vouchers', 'Consumables'].includes(item.section))) groups.set(entry.section, [...(groups.get(entry.section) ?? []), entry]);
+  for (const entry of buildFieldGuideEntries(run.discoveredSecretCheckCategories, run.ticketsOwned).filter((item) => !['Check scoring', 'Vouchers', 'Consumables', 'Tickets'].includes(item.section))) groups.set(entry.section, [...(groups.get(entry.section) ?? []), entry]);
   const heading = document.createElement('h3'); heading.textContent = 'Other reference'; host.append(heading);
   for (const [section, entries] of groups) {
     const group = document.createElement('section'); group.className = 'guide-other-group';
@@ -565,7 +568,7 @@ function renderSolo() {
   const meter = document.querySelector<HTMLProgressElement>('#run-progress-meter')!;
   meter.max = run.goal;
   meter.value = Math.min(run.score, run.goal);
-  document.querySelector<HTMLElement>('#run-check-text')!.textContent = `Checks remaining: ${run.checksLeft} of ${bossCheckAllowance(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined, run.bossModifiersSuppressed)}`;
+  document.querySelector<HTMLElement>('#run-check-text')!.textContent = `Checks remaining: ${run.checksLeft} of ${runCheckAllowance(run)}`;
   document.querySelector<HTMLElement>('#run-move-text')!.textContent = `White moves remaining: ${run.movesLeft} of ${run.moveAllowance}`;
   const clockText = document.querySelector<HTMLElement>('#run-clock-text')!;
   clockText.hidden = !run.clock;
@@ -575,7 +578,7 @@ function renderSolo() {
   const phaseMessage = run.phase === 'lost' ? 'Run lost. Restart is available.'
     : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal} points); waiting for Stockfish’s reply.`
     : run.message;
-  const boss = activeBossForMatch(run.match, run.boss?.id);
+  const boss = activeBossForMatch(run.match, run.boss?.id, run.encounterIndex);
   liveStatus.textContent = boss ? run.bossModifiersSuppressed ? `${phaseMessage} ${boss.name} remains the revealed Boss; Magnus Carlsen suppresses its special modifiers for this committed encounter.` : boss.sourceGrounded || boss.ownerApproved ? `${phaseMessage} ${boss.name}: ${boss.description}` : `${phaseMessage} Legacy saved Boss identity · ${boss.name}; its prototype effect is unresolved and not applied.` : phaseMessage;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
     ? `${run.lastScore.primaryCategory} · tags ${run.lastScore.tags.join(', ')} · ${run.lastScore.chips} chips × ${run.lastScore.multiplier} multiplier = ${run.lastScore.points} points. ${run.lastScore.operations.map((op) => `${op.sequence}. ${op.sourceLabel}${op.targetId ? ` [${op.targetId}]` : ''}: ${op.note}`).join(' · ')}`
@@ -588,7 +591,7 @@ function renderSolo() {
 
 function renderMasterCards() {
   const list = document.querySelector<HTMLElement>('#master-card-list')!;
-  document.querySelector<HTMLElement>('#master-cards-heading')!.textContent = `Master Cards · ${run.masterCards.length}/5`;
+  document.querySelector<HTMLElement>('#master-cards-heading')!.textContent = `Master Cards · ${run.masterCards.length}/${masterCardCapacity(run)}`;
   const cards = run.masterCards.map((owned, triggerIndex) => ({ owned, triggerIndex, name: MASTER_CARD_DEFINITIONS[owned.cardId].name, effect: MASTER_CARD_DEFINITIONS[owned.cardId].description }));
   list.replaceChildren();
   if (!cards.length) { const empty = document.createElement('p'); empty.className = 'master-card-empty'; empty.textContent = 'No Master Cards yet · find them in the market.'; list.append(empty); return; }
@@ -814,7 +817,7 @@ function renderRunTransition(screen: HTMLElement) {
       [`Provisional unused-move payout (rule unresolved; ${run.movesLeft} moves left)`, `+$${total.unusedMoves}`],
       [`Capture income already earned (included in held cash; ${total.captureCashEarned === null ? 'legacy amount untracked' : `$${total.captureCashEarned}`})`, 'already held'],
       ...(total.glitchedEditionCashEarned ? [['Glitched Edition · earned on scored checks (included in held cash)' as string, `+$${total.glitchedEditionCashEarned} already held`] as [string, string]] : []),
-      [`Interest on pre-payout held cash ($${total.prePayoutBankroll}; $1 per full $${INTEREST_CASH_STEP}, capped at $${INTEREST_CAP})`, `+$${total.interest}`],
+      [`Interest on pre-payout held cash ($${total.prePayoutBankroll}; $1 per full $${INTEREST_CASH_STEP}, capped at $${interestCapFor(run.ticketsOwned)})`, `+$${total.interest}`],
       ...(total.cashoutVoucherBonus ? [['Match Purse · one-use voucher' as string, `+$${total.cashoutVoucherBonus}`] as [string, string]] : []),
       ...(total.pawnBrokerBonus ? [['Purse · encounter win' as string, `+$${total.pawnBrokerBonus}`] as [string, string]] : []),
       ...(total.dividendBonus ? [['Dividend · qualifying match win' as string, `+$${total.dividendBonus}`] as [string, string]] : []),
@@ -1069,7 +1072,7 @@ function renderRunTransition(screen: HTMLElement) {
   }
 
   const collection = document.createElement('section'); collection.className = 'market-collection'; collection.setAttribute('aria-label', 'Owned cards and held consumables');
-  const cardsHeading = document.createElement('h3'); cardsHeading.textContent = `Owned Master Cards (${run.masterCards.length}/5)`; collection.append(cardsHeading);
+  const cardsHeading = document.createElement('h3'); cardsHeading.textContent = `Owned Master Cards (${run.masterCards.length}/${masterCardCapacity(run)})`; collection.append(cardsHeading);
   if (run.masterCards.length) for (const owned of run.masterCards) {
     const definition = MASTER_CARD_DEFINITIONS[owned.cardId];
     const row = document.createElement('article'); row.className = 'market-owned-card';
@@ -1085,7 +1088,7 @@ function renderRunTransition(screen: HTMLElement) {
   const evolutionHeading = document.createElement('h3'); evolutionHeading.textContent = 'Chessvolution'; collection.append(evolutionHeading);
   const evolutions = Object.entries(run.levels).map(([category, level]) => `${category} · level ${level}`);
   const evolutionText = document.createElement('p'); evolutionText.textContent = evolutions.join(' · ') || 'No category levels raised yet.'; collection.append(evolutionText);
-  const heldHeading = document.createElement('h3'); heldHeading.textContent = `Held Consumables (${run.consumables.length}/${CONSUMABLE_HAND_CAPACITY})`; collection.append(heldHeading);
+  const heldHeading = document.createElement('h3'); heldHeading.textContent = `Held Consumables (${run.consumables.length}/${consumableCapacity(run)})`; collection.append(heldHeading);
   const handLink = document.createElement('p'); handLink.textContent = run.consumables.length
     ? 'Use, target or review these items from the persistent Consumable hand above. It is shared with prep and active play.'
     : 'Empty. Packs and regular offers can add a one-use card.';
@@ -1138,6 +1141,7 @@ function renderRunTransition(screen: HTMLElement) {
     }
     offers.append(card);
   }
+  for (let index = run.offers.length; index < ordinaryShopOfferCapacity(run); index++) { const empty = document.createElement('div'); empty.className = 'market-empty-slot'; empty.setAttribute('aria-label', 'New Ticket shop slot remains vacant'); empty.textContent = 'New Ticket shop slot · vacant until the next ordinary reroll or shop refresh.'; offers.append(empty); }
   const offerAction = document.createElement('div'); offerAction.className = 'market-selected-actions'; offerAction.setAttribute('aria-live', 'polite');
   if (hiddenUnavailableOffers) { const status = document.createElement('p'); status.className = 'market-transaction-status'; status.textContent = 'An unavailable saved offer is hidden because source/owner provenance is unresolved.'; offerAction.append(status); }
   const regularShelf = document.createElement('section'); regularShelf.className = 'market-regular-shelf'; regularShelf.setAttribute('aria-label', 'Regular market offers');
@@ -1155,6 +1159,17 @@ function renderRunTransition(screen: HTMLElement) {
 
   const protectedSlots = document.createElement('div'); protectedSlots.className = 'market-packs';
   protectedSlots.setAttribute('aria-label', 'Pack offers');
+  const anteTicket = getAnteTicketOffer(run);
+  if (anteTicket && run.phase === 'shop' && run.match === 'Boss' && anteTicket.ante === run.ante + 1) {
+    const ticketCard = document.createElement('article'); ticketCard.className = 'market-card protected-card'; ticketCard.setAttribute('data-ticket-id', anteTicket.id);
+    const title = document.createElement('h3'); title.textContent = `Ante ${anteTicket.ante} Ticket · ${anteTicket.name}`;
+    const detail = document.createElement('p'); detail.textContent = `${anteTicket.description} $10 · one purchase per run. This offer stays fixed through this ante’s shops and rerolls.`;
+    const button = transitionButton(`Buy Ticket · $10`, `buy-ticket-${anteTicket.id}`, () => { run = buyAnteTicket(run, anteTicket.id); update(); focusTransition('#shop-heading'); }, run.cash < 10 || run.anteTicketOfferSold);
+    ticketCard.append(title, detail, button);
+    const ticketSection = document.createElement('section'); ticketSection.className = 'market-collection ante-ticket'; ticketSection.setAttribute('aria-label', 'Next ante Ticket');
+    const heading = document.createElement('h3'); heading.textContent = 'Next ante · protected Ticket offer'; ticketSection.append(heading, ticketCard);
+    protectedSlots.append(ticketSection);
+  }
   const anteVoucher = getAnteVoucherOffer(run);
   const visibleAnteVoucher = anteVoucher && catalogStatusFor(`voucher:${anteVoucher.id.split(':ante:')[0]}`).status === 'eligible' ? anteVoucher : null;
   for (const offer of visibleAnteVoucher ? [visibleAnteVoucher] : []) {
@@ -1477,6 +1492,13 @@ try {
       nextHeldConsumableSerial: 2,
       offers: SHOP_OFFERS.slice(0, 2),
       message: 'Development-only Cassia shop acceptance fixture; no player save is read or written.' };
+  } else if (import.meta.env.DEV && search.has('dev-preview-ticket-shop')) {
+    devPreviewSeeded = true;
+    const seed = 'ticket-browser-0';
+    const base = createAnteRun(seed, 'prep');
+    const ticketShop = continueCashOut({ ...base, phase: 'cashout', match: 'Boss', cash: 24, cashOut: 0,
+      cashOutBreakdown: { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, skipTagBountyBonus: 0, glitchedEditionCashEarned: 0, prePayoutBankroll: 24, captureCashEarned: 0, total: 0 } });
+    run = { ...ticketShop, message: 'Development-only ante Ticket fixture. This is a prepared shop state, not a played match; no player save is read or written.' };
   } else if (import.meta.env.DEV && search.has('dev-preview-sacrifice')) {
     devPreviewSeeded = true;
     const base = createAnteRun('dev-preview-sacrifice', 'prep');

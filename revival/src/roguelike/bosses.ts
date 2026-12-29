@@ -52,8 +52,8 @@ export interface BossState {
 }
 export function bossById(id: string | null | undefined): BossDefinition | null { return BOSS_REGISTRY.find((boss) => boss.id === id) ?? null; }
 /** A saved/revealed Boss remains run state, but its rule is displayed only in a Boss encounter. */
-export function activeBossForMatch(match: string, id: string | null | undefined): BossDefinition | null {
-  return match === 'Boss' ? bossById(id) : null;
+export function activeBossForMatch(match: string, id: string | null | undefined, encounterIndex: number): BossDefinition | null {
+  return match === 'Boss' && encounterIndex % 3 === 2 ? bossById(id) : null;
 }
 export function bossOpponentPieces(id: string | null | undefined, encounterIndex: number, suppressBossModifiers = false): OpponentSetupPiece[] {
   if (suppressBossModifiers || encounterIndex % 3 !== 2) return [];
@@ -102,8 +102,10 @@ export function bossMoveAllowance(encounterIndex: number, bossId: string | null 
   return !suppressBossModifiers && encounterIndex % 3 === 2 && bossById(bossId)?.moveLimit ? bossById(bossId)!.moveLimit! : 100;
 }
 
-export function bossCheckAllowance(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers = false): number {
-  return !suppressBossModifiers && encounterIndex % 3 === 2 && bossById(bossId)?.checkLimit ? bossById(bossId)!.checkLimit! : 4;
+export function bossCheckAllowance(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers = false, extraChecks = 0): number {
+  const boss = !suppressBossModifiers && encounterIndex % 3 === 2 ? bossById(bossId) : null;
+  if (boss?.id === 'the-one-check') return 1;
+  return (boss?.checkLimit ?? 4) + extraChecks;
 }
 
 export function bossGoalForEncounter(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers = false): number {
