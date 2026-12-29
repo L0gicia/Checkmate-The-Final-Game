@@ -67,6 +67,7 @@ const devTicketSavePreview = import.meta.env.DEV && startupSearch.has('dev-previ
 const devFullHandPackPreview = import.meta.env.DEV && startupSearch.has('dev-preview-pack-full-hand');
 const devAscensionPackPreview = import.meta.env.DEV && startupSearch.has('dev-preview-ascension-pack');
 const devLiveConsumablesPreview = import.meta.env.DEV && startupSearch.has('dev-live-consumables');
+const devLiveEditionCardsPreview = import.meta.env.DEV && startupSearch.has('dev-live-edition-cards');
 const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
 const devSkipRoyalFavorPreview = import.meta.env.DEV && startupSearch.has('dev-preview-royal-favor');
 const devSkipFreshMarketPreview = import.meta.env.DEV && startupSearch.has('dev-preview-fresh-market');
@@ -81,7 +82,7 @@ const devSkipEnchantedMasterPreview = import.meta.env.DEV && startupSearch.has('
 const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview || devSkipMasterclassPreview || devSkipReinforcementsPreview || devSkipChaturangaPreview || devSkipEvolutionPreview || devSkipAncientKnowledgePreview || devSkipRisingStarPreview || devSkipGrandmasterPreview || devSkipEnchantedMasterPreview);
 const devSkipOpponentPreview = import.meta.env.DEV && startupSearch.has('dev-preview-change-opponent');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
-const normalSaveMayBeRead = !devCassiaShopPreview && !devFullHandPackPreview && !devLiveConsumablesPreview && shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
+const normalSaveMayBeRead = !devCassiaShopPreview && !devFullHandPackPreview && !devLiveConsumablesPreview && !devLiveEditionCardsPreview && shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
 
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
@@ -198,8 +199,8 @@ function renderSharedConsumables() {
     const activationBlocked = !!reason || catalogBlocked;
     if (reason) { const note = document.createElement('p'); note.className = 'hand-unavailable'; note.textContent = reason; card.append(note); }
     let target: HTMLSelectElement | null = null;
-    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Chaturanga: Pollution' || item === 'Chaturanga: The Wheat and Chessboard Problem' || item === 'Chaturanga: King Shirham' || item === 'Chaturanga: The Turk' || item === 'Cards of Chess: Deja Vu' || item === 'Cards of Chess: Gold' || item === 'Cards of Chess: Sacrifice!' || item === 'Cards of Chess: Talent' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
-      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : item === 'Cards of Chess: Deja Vu' || item === 'Cards of Chess: Gold' || item === 'Cards of Chess: Sacrifice!' || item === 'Cards of Chess: Talent' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !piece.headId : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId || (item === 'Chaturanga: Pollution' || item === 'Chaturanga: The Wheat and Chessboard Problem' || item === 'Chaturanga: King Shirham' || item === 'Chaturanga: The Turk') && piece.modifierIds.includes('tempered'))).sort((a,b)=>a.id.localeCompare(b.id));
+    if (item === 'Chaturanga: Tempered Training' || item === 'Chaturanga: Laminated Polish' || item === 'Chaturanga: The Princess' || item === 'Chaturanga: Pollution' || item === 'Chaturanga: The Wheat and Chessboard Problem' || item === 'Chaturanga: King Shirham' || item === 'Chaturanga: The Turk' || item === 'Chaturanga: The Gambler' || item === 'Chaturanga: Magnetic' || item === 'Cards of Chess: Deja Vu' || item === 'Cards of Chess: Gold' || item === 'Cards of Chess: Sacrifice!' || item === 'Cards of Chess: Talent' || item === 'Recruitment: Reserve Knight' || item === 'Cards of Chess: Apocalypse') {
+      const eligible = Object.values(run.army.pieces).filter((piece) => item === 'Cards of Chess: Apocalypse' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) : item === 'Recruitment: Reserve Knight' ? piece.type === 'n' && piece.status === 'reserve' : item === 'Cards of Chess: Deja Vu' || item === 'Cards of Chess: Gold' || item === 'Cards of Chess: Sacrifice!' || item === 'Cards of Chess: Talent' ? piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !piece.headId : piece.type !== 'k' && !['destroyed','sold'].includes(piece.status) && !(item.endsWith('Laminated Polish') ? piece.auraId : piece.editionId || (item === 'Chaturanga: Pollution' || item === 'Chaturanga: The Wheat and Chessboard Problem' || item === 'Chaturanga: King Shirham' || item === 'Chaturanga: The Turk' || item === 'Chaturanga: The Gambler' || item === 'Chaturanga: Magnetic') && piece.modifierIds.includes('tempered'))).sort((a,b)=>a.id.localeCompare(b.id));
       target = document.createElement('select'); target.setAttribute('aria-label', `Target for ${item}`);
       const placeholder = document.createElement('option'); placeholder.value = ''; placeholder.textContent = eligible.length ? `Choose target (${eligible.length} eligible)` : 'No eligible target'; target.append(placeholder);
       for (const piece of eligible) { const option = document.createElement('option'); option.value = piece.id; option.textContent = `${piece.type.toUpperCase()} · ${piece.id} · ${piece.status}`; target.append(option); }
@@ -1301,6 +1302,16 @@ try {
       consumables: ['Cards of Chess: Gold', 'Cards of Chess: Cassia the God of Chess'],
       heldConsumableIds: [`${seed}:held:gold-head`, `${seed}:held:cassia`], nextHeldConsumableSerial: 2,
       message: 'Development-only stable White-turn consumable fixture. Targeted Gold Head and non-targeted Cassia must use the ordinary checked consumable transaction; this state never reads or writes the player save.' };
+    soloGame = createGame(run.encounterStartFen); game = soloGame;
+    history.replaceState(null, '', location.pathname);
+  } else if (devLiveEditionCardsPreview) {
+    devLivePlayFixture = true;
+    const seed = 'qa-live-edition-cards';
+    const base = createAnteRun(seed, 'prep');
+    run = { ...base, phase: 'playing', turn: 'player', movesLeft: base.moveAllowance, checksLeft: 4,
+      consumables: ['Chaturanga: The Gambler', 'Chaturanga: Magnetic'],
+      heldConsumableIds: [`${seed}:held:gambler`, `${seed}:held:magnetic`], nextHeldConsumableSerial: 2,
+      message: 'Development-only stable White-turn Edition fixture. The Gambler and Magnetic use the ordinary checked consumable transaction; this state never reads or writes the player save.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
     history.replaceState(null, '', location.pathname);
   } else if (import.meta.env.DEV && search.has('dev-inquisition-terminal')) {

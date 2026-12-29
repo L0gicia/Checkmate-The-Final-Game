@@ -22,12 +22,66 @@ const turk: Consumable = 'Chaturanga: The Turk' as Consumable;
 const goldHeadCard: Consumable = 'Cards of Chess: Gold' as Consumable;
 const purpleHeadCard: Consumable = 'Cards of Chess: Sacrifice!' as Consumable;
 const blueHeadCard: Consumable = 'Cards of Chess: Talent' as Consumable;
+const gambler: Consumable = 'Chaturanga: The Gambler' as Consumable;
+const magneticCard: Consumable = 'Chaturanga: Magnetic' as Consumable;
 
 function withHeld(run: AnteRun, cards: readonly Consumable[], serial = 0): AnteRun {
   return { ...run, consumables: [...cards], heldConsumableIds: cards.map((_, index) => `${run.seed}:held:${index}`), nextHeldConsumableSerial: cards.length + serial };
 }
 
 describe('source-supported historical consumables', () => {
+  it('restores the named Gambler and Magnetic edition cards to the existing Chaturanga family', () => {
+    expect(catalogStatusFor(gambler)).toMatchObject({ status: 'eligible', provenance: 'owner-approved' });
+    expect(catalogStatusFor(magneticCard)).toMatchObject({ status: 'eligible', provenance: 'owner-approved' });
+    expect(eligiblePackConsumables('chaturanga')).toContain(gambler);
+    expect(eligiblePackConsumables('chaturanga')).toContain(magneticCard);
+    expect(eligibleRandomConsumableRewards('chaturanga')).toContain(gambler);
+    expect(eligibleRandomConsumableRewards('chaturanga')).toContain(magneticCard);
+    expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(gambler);
+    expect(SHOP_OFFERS.filter((offer) => offer.kind === 'consumable').map((offer) => offer.consumable)).not.toContain(magneticCard);
+  });
+
+  it.each([[gambler, 'glitched'], [magneticCard, 'magnetic']] as const)(
+    '%s uses the checked targeted-edition transaction for %s and survives save/reload', (card, editionId) => {
+      for (const phase of ['prep', 'shop', 'playing'] as const) {
+        const start = withHeld({ ...createAnteRun(`edition-consumable:${card}:${phase}`, 'prep'), phase, turn: 'player', movesLeft: 18 }, [card, 'Chaturanga: The Princess']);
+        const targetId = 'white:b:f1';
+        const movesLeft = start.movesLeft;
+        const checksLeft = start.checksLeft;
+        const used = useConsumable(start, start.heldConsumableIds[0], targetId, false, `${editionId}:${phase}`, start.heldConsumableIds[0]);
+        expect(used.army.pieces[targetId].editionId).toBe(editionId);
+        expect(used.consumables).toEqual(['Chaturanga: The Princess']);
+        expect(used.heldConsumableIds).toEqual([start.heldConsumableIds[1]]);
+        expect(used.movesLeft).toBe(movesLeft);
+        expect(used.checksLeft).toBe(checksLeft);
+        expect(used.turn).toBe('player');
+        expect(used.lastUsedConsumable).toBe(card);
+        expect(useConsumable(used, start.heldConsumableIds[0], targetId, false, `${editionId}:${phase}`, start.heldConsumableIds[0])).toBe(used);
+
+        // Reducer phases are covered above. Persist a valid setup snapshot here;
+        // an empty PGN is not valid evidence for a synthetic live-turn save.
+        if (phase === 'prep') {
+          const restored = readSave(serializeSave(createSave(used, createGame(used.encounterStartFen))));
+          expect(restored.kind).toBe('valid');
+          if (restored.kind === 'valid') {
+            expect(restored.value.run.army.pieces[targetId].editionId).toBe(editionId);
+            expect(restored.value.run.heldConsumableIds).toEqual(used.heldConsumableIds);
+          }
+        }
+      }
+    },
+  );
+
+  it.each([gambler, magneticCard])('%s keeps its held card and state when the selected target is invalid or already modified', (card) => {
+    const start = withHeld(createAnteRun(`edition-reject:${card}`, 'prep'), [card]);
+    const king = 'white:k:e1';
+    const invalidKing = useConsumable(start, start.heldConsumableIds[0], king, false, 'edition:king');
+    expect(invalidKing).toBe(start);
+    const temperedId = 'white:r:a1';
+    const alreadyModified = { ...start, army: { ...start.army, pieces: { ...start.army.pieces, [temperedId]: { ...start.army.pieces[temperedId], modifierIds: ['tempered'] } } } };
+    expect(useConsumable(alreadyModified, alreadyModified.heldConsumableIds[0], temperedId, false, 'edition:modified')).toBe(alreadyModified);
+  });
+
   it('The Prodigy draws exactly once from the actual eligible Master Pack pool and creates a fresh owned instance', () => {
     const pool = eligibleMasterPackCards();
     expect(pool.length).toBeGreaterThan(0);

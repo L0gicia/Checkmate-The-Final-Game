@@ -526,6 +526,30 @@ async function verifyLiveTurnConsumables(page, appUrl) {
   return { before, afterTargeted, afterNonTargeted, guide };
 }
 
+async function verifyEditionConsumables(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-live-edition-cards` });
+  await waitFor(page, `document.querySelector('#consumable-hand')?.innerText.includes('Chaturanga: The Gambler') && document.querySelector('#status')?.innerText.includes('Your move')`, 'stable White-turn Edition card fixture');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for Edition card fixture', 35_000);
+  await instrumentTouches(page);
+  const before = await evaluate(page, `({ checks: document.querySelector('#run-check-text')?.innerText ?? '', moves: document.querySelector('#run-move-text')?.innerText ?? '', history: document.querySelector('#history')?.innerText ?? '', cards: Array.from(document.querySelectorAll('#consumable-hand .hand-card h3')).map((node) => node.innerText), keys: Object.keys(localStorage) })`);
+  assert(before.cards.includes('Chaturanga: The Gambler') && before.cards.includes('Chaturanga: Magnetic'), `Both named source cards should be held in the isolated fixture: ${JSON.stringify(before)}`);
+  assert.equal(before.keys.length, 0, 'Edition fixture must not read or write a normal player save.');
+  await setSelect(page, '[aria-label="Target for Chaturanga: The Gambler"]', 'white:b:f1', 'The Gambler target on live White turn');
+  await tapElement(page, `Array.from(document.querySelectorAll('#consumable-hand .hand-card')).find((card) => card.innerText.includes('Chaturanga: The Gambler'))?.querySelector('button:not(:disabled)')`, 'apply The Gambler');
+  await waitFor(page, `document.querySelector('#consumable-hand')?.innerText.includes('Chaturanga: Magnetic') && !document.querySelector('#consumable-hand')?.innerText.includes('The Gambler') && document.querySelector('#board [data-square="f1"]')?.getAttribute('aria-label')?.includes('Glitched')`, 'Glitched assigned to the selected piece');
+  await setSelect(page, '[aria-label="Target for Chaturanga: Magnetic"]', 'white:r:a1', 'Magnetic target on live White turn');
+  await tapElement(page, `Array.from(document.querySelectorAll('#consumable-hand .hand-card')).find((card) => card.innerText.includes('Chaturanga: Magnetic'))?.querySelector('button:not(:disabled)')`, 'apply Magnetic');
+  await waitFor(page, `document.querySelector('#consumable-hand')?.innerText.includes('Consumable hand · 0/2') && document.querySelector('#board [data-square="a1"]')?.getAttribute('aria-label')?.includes('Magnetic')`, 'Magnetic assigned to the selected piece');
+  const after = await evaluate(page, `({ checks: document.querySelector('#run-check-text')?.innerText ?? '', moves: document.querySelector('#run-move-text')?.innerText ?? '', history: document.querySelector('#history')?.innerText ?? '', f1: document.querySelector('#board [data-square="f1"]')?.getAttribute('aria-label') ?? '', a1: document.querySelector('#board [data-square="a1"]')?.getAttribute('aria-label') ?? '', cards: document.querySelectorAll('#consumable-hand .hand-card').length, keys: Object.keys(localStorage) })`);
+  assert.equal(after.checks, before.checks, `Targeted modifier use must not spend a check: ${JSON.stringify({ before, after })}`);
+  assert.equal(after.moves, before.moves, `Targeted modifier use must not spend a move: ${JSON.stringify({ before, after })}`);
+  assert.equal(after.history, before.history, 'Targeted modifier use must not move a chess piece.');
+  assert.equal(after.cards, 0, 'Both successful uses should consume only their held card.');
+  assert.equal(after.keys.length, 0, 'Edition fixture must remain isolated from the normal save.');
+  await verifyVisibleTouch(page);
+  return { before, after };
+}
+
 async function verifyFullHandPackOpen(page, appUrl) {
   await page.call('Page.navigate', { url: `${appUrl}?dev-preview-pack-full-hand` });
   await waitFor(page, `!!document.querySelector('#shop-heading') && document.querySelector('#consumable-hand')?.innerText.includes('2/2')`, 'full-hand pack fixture');
@@ -640,7 +664,7 @@ async function main() {
       const only = process.env.CHECKMATE_BROWSER_SMOKE_ONLY;
       const checks = [
         ['ticketShop', verifyAnteTicketShop], ['bossCashoutStatus', verifyBossCashoutStatus], ['cassiaShop', verifyCassiaShopUse],
-        ['liveTurnConsumables', verifyLiveTurnConsumables], ['fullHandPack', verifyFullHandPackOpen], ['ascension', verifyAscensionAcquisition],
+        ['liveTurnConsumables', verifyLiveTurnConsumables], ['editionConsumables', verifyEditionConsumables], ['fullHandPack', verifyFullHandPackOpen], ['ascension', verifyAscensionAcquisition],
         ['devConsole', verifyFullGameDevConsole], ['liveCycle', verifyLiveCycle], ['mobileInventory', verifyMobileInventory],
       ];
       assert(!only || checks.some(([name]) => name === only), `Unknown browser smoke filter: ${only}`);

@@ -1,5 +1,16 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Latest checkpoint — Gambler and Magnetic applicators / bounded feasibility record
+
+Base: `e4ab93517669c320fb3bd82205bed5487c8d6802` on `restoration/original-vision`.
+
+- Added owner-approved Chaturanga applicators: The Gambler applies the existing Glitched Edition; Magnetic applies the existing Magnetic Edition. Their source index discrepancy is resolved by the Dec 29 semantic-name decision; Edition definitions/IDs were not changed. Both are available through the existing Chaturanga and eligible random-reward pools, with no standalone offer, new odds, or price. Uses target one owned deployed non-King with an empty Edition slot and consume only that exact held ID.
+- Reducer tests cover prep/shop/stable White-turn use, held-ID transaction/replay, unchanged move/check counters, prep save/reload, and King/already-modified rejection. The Field Guide reflects live availability and provenance. Mobile headless Chromium at 390×844 exercised both actual target selectors and Use controls; Glitched was applied to `white:b:f1`, Magnetic to `white:r:a1`, both cards left the hand, 4/4 checks and 100/100 moves remained, storage stayed empty, and there were no console errors.
+- Validation: targeted tests **34/34 across 2 files**; final `npm test -- --reporter=dot` **491/491 across 38 files**; `npm run typecheck`; `npm run build` including production exclusion of developer console/grammar; `git diff --check`. `node scripts/probe-kingofthehill-wasm.mjs` passed its pinned-WASM KOTH center entry, terminal/mate/stalemate, and orthodox reset probes.
+- Deferred, with no guessed behavior: Royalty needs owner decisions on modifier pool, placement, atomicity/capacity, and use timing. Double Trouble needs explicit clone progress/Aura/disabled-state and destruction semantics because the source implementation is contradictory. Four newly confirmed Ticket purpose directions (Move-thusiast, Disabler, Time Machine, Chess Psychic) have proposed values/acceptance questions in the owner contract but remain gated until exact magnitudes/timing are approved.
+- Boss feasibility remains documentation only. Fairy Betza evidence proves movement/perft in native pinned source, not app legality or gameplay. KOTH is present in pinned WASM, but the app remains orthodox and High Ground is inactive. Creator, Stalingrad, Atomizer, Volcano, Medusa, and Boss-emony lack complete integrated rule contracts. Punisher is provisional 3 Black turns on/2 off at the 3200-equivalent request; Taunter's effect is minimum-one level reduction, but whether it applies before or after the current check score still needs a decision. Double Agent remains excluded; ordinary fairy pieces remain unavailable.
+- The production subpath service-worker COI reload gate documented below remains open; this checkpoint did not change or claim to fix it. No public release or visual branch change.
+
 ## Latest checkpoint — dev save reload verification and focused service-worker trace
 
 Base: `072634c98553422663439eb8bec96e2f5e8a5fa2` on `restoration/original-vision`.

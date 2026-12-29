@@ -41,7 +41,9 @@ describe('Field Guide registry parity', () => {
     expect(entries.find((entry) => entry.name === 'Javokhir Sindarov')?.timing).toContain('On a genuine encounter win with a worsened non-Pawn deficit of at least three, records +0.25× for later checks');
     expect(entries.find((entry) => entry.name === 'Cards of Chess: Ascension')).toMatchObject({ status: 'live', risk: expect.stringContaining('Available from Chaturanga Pack / The Cards of Chess') });
     for (const modifier of ['edition-tempered', 'edition-glass', 'edition-plastic', 'edition-ancient', 'edition-magnetic', 'edition-metal', 'edition-gold', 'aura-natural', 'aura-laminated', 'aura-rainbow', 'head-purple', 'head-red', 'head-blue', 'head-gold']) expect(entries.some((entry) => entry.id === modifier)).toBe(true);
-    expect(entries.find((entry) => entry.id === 'edition-magnetic')).toMatchObject({ status: 'prototype', risk: expect.stringContaining('acquisition remains gated') });
+    expect(entries.find((entry) => entry.id === 'edition-magnetic')).toMatchObject({ status: 'live', risk: expect.stringContaining('Chaturanga: Magnetic') });
+    expect(entries.find((entry) => entry.id === 'consumable-Chaturanga: The Gambler')).toMatchObject({ status: 'live', risk: expect.stringContaining('Chaturanga Pack') });
+    expect(entries.find((entry) => entry.id === 'consumable-Chaturanga: Magnetic')).toMatchObject({ status: 'live', risk: expect.stringContaining('Chaturanga Pack') });
     expect(entries.find((entry) => entry.id === 'consumable-Chaturanga: The Wheat and Chessboard Problem')).toMatchObject({ name: 'Chaturanga: The Wheat and Chessboard Problem', risk: expect.stringContaining('Chaturanga Pack') });
   });
   it('describes current market consumables, voucher and pack from their authoritative registries', () => {
@@ -75,7 +77,7 @@ describe('Field Guide registry parity', () => {
     expect(SHOP_OFFERS.some((offer) => offer.kind === 'consumable' && offer.consumable === 'Chaturanga: The Princess')).toBe(true);
     expect(entries.find((entry) => entry.name === 'Cards of Chess: Sacrifice!')).toMatchObject({ status: 'live', effect: expect.stringContaining('Purple Head') });
     expect(entries.find((entry) => entry.name === 'Cards of Chess: Talent')).toMatchObject({ status: 'live', effect: expect.stringContaining('Blue Head') });
-    expect(entries.find((entry) => entry.id === 'edition-glitched')).toMatchObject({ status: 'wired, not offered', effect: expect.stringContaining('independently rolls 1-in-25'), risk: expect.stringContaining('tracked separately from capture income') });
+    expect(entries.find((entry) => entry.id === 'edition-glitched')).toMatchObject({ status: 'live', effect: expect.stringContaining('independently rolls 1-in-25'), risk: expect.stringContaining('Chaturanga: The Gambler') });
     expect(CONSUMABLE_DEFINITIONS['Cards of Chess: Sacrifice!'].effect).toContain('Purple Head');
     expect(CONSUMABLE_DEFINITIONS['Cards of Chess: Deja Vu'].effect).toContain('Red Head');
     expect(entries.find((entry) => entry.name === 'Chaturanga: Laminated Polish')?.effect).toContain('Laminated aura');
