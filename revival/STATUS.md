@@ -1,6 +1,15 @@
 # Restoration gate — owner-approved behavior contracts
 
-## Latest checkpoint — expanded Ticket shop save validation
+## Latest checkpoint — reload assertion and service-worker isolation investigation
+
+Base: `e9916c619e811c31bdba114b13eb51902c34d8a6` on `restoration/original-vision`.
+
+- The live-cycle reload acceptance no longer waits for the transient `Continued saved run` notice. It separately waits for and verifies the rendered saved shop, saved phase, exact cash, inventory IDs, offer identities, purchase IDs, pack state, and isolated engine readiness. The one-time notice remains transient by design; no game state or save behavior was changed for this test.
+- The unmasked production smoke at `/Checkmate-The-Final-Game/` successfully booted the scoped worker and pinned WASM, then played legal `e4` and received a legal engine reply. On ordinary reload, the active app-scoped worker still controlled the page and reported `activated`, but Chromium reported `crossOriginIsolated=false`; the retry key was `1`, the app remained in engine preparation, and its fail-closed gate stopped startup. The initial document lacked isolation headers and the worker-controlled bootstrap response had both COOP and COEP. No HTTP/resource failures or page exceptions were reported. No header injection or retry weakening was added; root cause remains unresolved.
+- The direct-header dev browser smoke still fails in its later live-cycle pack-to-shop reload: after the pack flow, the page remained on the prior playing board rather than rendering the expected saved shop. Ticket-specific browser checks execute earlier in that smoke, but the overall smoke is not green. The failed run’s outer diagnostic did not capture the post-reload localStorage payload, so the precise dev-fixture cause remains unverified. Helium’s production earned-run results in the supplied Phase 5 report remain separate evidence; this local dev-smoke failure is not represented as a production earned-run failure.
+- Validation at this follow-up: `npm test` **486/486 across 38 files**; `npm run typecheck`; `npm run build` including production dev-console exclusion. `npm run test:browser:production` reproduced the service-worker-only reload failure above. `npm run test:browser` no longer fails on the `saveNotice` race, but remains blocked by the later dev live-cycle restoration mismatch.
+
+## Prior checkpoint — expanded Ticket shop save validation
 
 Base: `189aea15f0ba63a87e2b9fd5b437c37bc5afea15` on `restoration/original-vision`.
 

@@ -310,37 +310,44 @@ async function verifyLiveCycle(page, appUrl) {
   const savedBeforeReload = await evaluate(page, `Object.entries(localStorage).flatMap(([key, raw]) => {
     try {
       const value = JSON.parse(raw); const run = value?.run;
-      return run ? [{ key, schema: value.schema, phase: run.phase, encounterIndex: run.encounterIndex, score: run.score, cash: run.cash, consumables: run.consumables, masterCards: run.masterCards?.map((card) => card.cardId), packSlots: run.packSlots?.map((slot) => ({ family: slot.family, status: slot.status })) }] : [];
+      return run ? [{ key, schema: value.schema, phase: run.phase, encounterIndex: run.encounterIndex, score: run.score, cash: run.cash, consumables: run.consumables, heldConsumableIds: run.heldConsumableIds, masterCards: run.masterCards?.map((card) => card.cardId), offers: run.offers?.map((offer) => ({ id: offer.id, kind: offer.kind, cardId: offer.cardId, consumable: offer.consumable })), purchasedThisShop: run.purchasedThisShop, packSlots: run.packSlots?.map((slot) => ({ family: slot.family, status: slot.status })) }] : [];
     } catch { return []; }
   })`);
   assert(savedBeforeReload.some((saved) => saved.phase === 'shop' && saved.masterCards?.includes('captured-spoils') && saved.consumables?.includes('Chaturanga: The Princess')),
     `The ordinary save should contain the committed shop and pack state before reload: ${JSON.stringify(savedBeforeReload)}`);
+  const expectedReload = savedBeforeReload.find((saved) => saved.phase === 'shop' && saved.masterCards?.includes('captured-spoils') && saved.consumables?.includes('Chaturanga: The Princess'));
+  assert(expectedReload, `The saved shop snapshot must be unambiguous before reload: ${JSON.stringify(savedBeforeReload)}`);
+  const { key: _saveKey, schema: _schema, ...expectedReloadState } = expectedReload;
 
   await reloadAndWaitForLoad(page, 'Distributor shop save');
   await waitFor(page, `(() => {
     const screen = document.querySelector('#run-transition-screen');
-    return !!screen && !screen.hidden && !!screen.querySelector('#transition-title')
-      && document.body.innerText.includes('Local Fairy-Stockfish is ready.')
-      && document.body.innerText.includes('Continued saved run');
-  })()`, 'reloaded app hydration, saved shop and isolated engine readiness', 35_000);
+    const heading = document.querySelector('#shop-heading');
+    const saved = Object.values(localStorage).map((raw) => { try { return JSON.parse(raw)?.run ?? null; } catch { return null; } }).find((run) => run?.phase === 'shop');
+    return !!screen && !screen.hidden && !!screen.querySelector('#transition-title') && !!heading
+      && !!saved && saved.phase === 'shop' && saved.consumables?.includes('Chaturanga: The Princess')
+      && saved.masterCards?.some((card) => card.cardId === 'captured-spoils')
+      && document.querySelector('#consumable-hand')?.innerText.includes('The Princess');
+  })()`, 'rendered saved shop, inventory and phase after reload', 35_000);
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'isolated engine readiness after shop restoration', 35_000);
   await instrumentTouches(page);
   const restored = await evaluate(page, `(() => {
     const screen = document.querySelector('#run-transition-screen');
     const heading = document.querySelector('#shop-heading');
+    const saved = Object.values(localStorage).map((raw) => { try { return JSON.parse(raw)?.run ?? null; } catch { return null; } }).find((run) => run?.phase === 'shop');
     return {
-      notice: document.body.innerText.includes('Continued saved run'),
       transitionVisible: !!screen && !screen.hidden,
       transition: screen?.innerText?.slice(0,800) ?? '',
       shop: !!heading && !!screen && !screen.hidden && heading.getBoundingClientRect().width > 0,
-      owned: !!screen && !screen.hidden && (screen.innerText.includes('Captured Spoils')),
+      owned: !!screen && !screen.hidden && screen.innerText.includes('Captured Spoils'),
       hand: document.querySelector('#consumable-hand')?.innerText ?? '',
-      saved: Object.entries(localStorage).flatMap(([key, raw]) => {
-        try { const value = JSON.parse(raw); return value?.run ? [{ key, phase: value.run.phase, encounterIndex: value.run.encounterIndex, score: value.run.score, cash: value.run.cash, consumables: value.run.consumables, masterCards: value.run.masterCards?.map((card) => card.cardId) }] : []; }
-        catch { return []; }
-      }),
+      engineReady: document.body.innerText.includes('Local Fairy-Stockfish is ready.'),
+      saved: saved ? { phase: saved.phase, encounterIndex: saved.encounterIndex, score: saved.score, cash: saved.cash, consumables: saved.consumables, heldConsumableIds: saved.heldConsumableIds, masterCards: saved.masterCards?.map((card) => card.cardId), offers: saved.offers?.map((offer) => ({ id: offer.id, kind: offer.kind, cardId: offer.cardId, consumable: offer.consumable })), purchasedThisShop: saved.purchasedThisShop, packSlots: saved.packSlots?.map((slot) => ({ family: slot.family, status: slot.status })) } : null,
     };
   })()`);
-  assert(restored.shop && restored.owned && restored.hand.includes('The Princess'), `Reload should retain shop purchase and selected pack item: ${JSON.stringify({ savedBeforeReload, restored })}`);
+  assert(restored.shop && restored.owned && restored.hand.includes('The Princess') && restored.engineReady,
+    `Reload should render the saved shop, selected pack item and ready engine: ${JSON.stringify({ expectedReload, restored })}`);
+  assert.deepEqual(restored.saved, expectedReloadState, `Reload should preserve exact saved phase, inventory, cash, offers, purchase identities and pack state.`);
   await assertPhoneLayout(page, 'restored market');
   await tapSelector(page, '#leave-shop', 'leave shop for next encounter');
   await waitFor(page, `document.querySelector('#transition-title')?.innerText.includes('Choose your next encounter')`, 'next encounter selection');
