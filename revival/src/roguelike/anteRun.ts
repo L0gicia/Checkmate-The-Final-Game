@@ -411,6 +411,7 @@ export function buyAnteTicket(run: AnteRun, offerId: string): AnteRun {
   if (!anteTicketOfferAppliesToShop(run) || !offer || run.anteTicketOfferSold || offer.id !== offerId || run.cash < offer.price || run.ticketsOwned.includes(offer.id)) return run;
   if (offer.upgradeOf && !run.ticketsOwned.includes(offer.upgradeOf)) return run;
   return { ...run, cash: run.cash - offer.price, ticketsOwned: [...run.ticketsOwned, offer.id], anteTicketOfferSold: true,
+    purchasedThisShop: [...run.purchasedThisShop, offer.id],
     message: `${offer.name} purchased for $10. Its approved alpha trial effect applies starting with the next encounter.` };
 }
 export const PACK_SIZE_DEFINITIONS: readonly { id: PackSizeId; name: 'Normal' | 'Jumbo' | 'Mega'; offerCount: number; chooseCount: number; price: number }[] = [

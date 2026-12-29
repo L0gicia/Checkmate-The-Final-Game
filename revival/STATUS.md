@@ -1,6 +1,16 @@
 # Restoration gate — owner-approved behavior contracts
 
-## Latest checkpoint — owner-approved Ticket alpha cohort
+## Latest checkpoint — expanded Ticket shop save validation
+
+Base: `189aea15f0ba63a87e2b9fd5b437c37bc5afea15` on `restoration/original-vision`.
+
+- Save schema 41 accepts a current shop’s derived ordinary offer count. Immediately after purchasing Distributor or Manufacturer, it also accepts that same shop’s prior-size batch because the protected Ticket purchase does not regenerate ordinary offers. The Ticket purchase is recorded in `purchasedThisShop`; reroll/new-shop transitions clear it and require the expanded count. Unique offer IDs, purchase references, ownership and Ticket applicability remain validated.
+- Schema 40 migration infers the purchase marker only for a sold, owned capacity Ticket applicable to the current shop with an exactly prior-sized ordinary batch. The schema-40 fallback is retained. Tests cover Distributor 2→3 and Manufacturer 3→4 before purchase, after purchase, after reroll, the next ante shop, tampered counts, duplicate identities and cash/offer preservation.
+- The actual Chromium Ticket fixture purchased Distributor, rerolled to three offers, then reloaded and restored the sold Ticket, offer identities and remaining cash. Ticket browser checks ran at 390×844 and 1280×900. The full browser smoke later reached its separate live-cycle reload fixture and failed there: after a pack flow, the reloaded app restored the prior playing position instead of the saved shop. That unrelated reload gate was not weakened or attributed to this Ticket path. The existing service-worker subpath COI reload gate also remains open; direct-header isolation is not a substitute for it.
+- Post-Boss cash-out no longer shows an active Boss rule or says it is waiting for Stockfish. The isolation-worker link now has brighter text, underline, and a visible focus outline.
+- Validation: `npm test` **486/486 across 38 files**; `npm run typecheck`; `npm run build` including the production dev-console exclusion; `git diff --check`. `npm run test:browser` is not fully green because of the live-cycle reload failure above.
+
+## Prior checkpoint — owner-approved Ticket alpha cohort (historical evidence)
 
 Ticket availability follow-up commit: `02153dd48a5525f04e8fa636688cf8291be2e98a` on `restoration/original-vision`.
 

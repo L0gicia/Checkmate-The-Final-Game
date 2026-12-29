@@ -92,6 +92,19 @@ async function waitFor(cdp, expression, description, timeoutMs = 25_000) {
   throw new Error(`Timed out waiting for ${description}${lastError ? `: ${lastError.message}` : ''}; last=${JSON.stringify(lastValue)}; body=${JSON.stringify(body)}`);
 }
 
+async function reloadAndWaitForLoad(cdp, description, timeoutMs = 35_000) {
+  const before = await cdp.call('Page.getFrameTree');
+  const mainFrame = before.frameTree.frame;
+  const navigated = new Promise((resolveNavigation) => cdp.on('Page.frameNavigated', ({ frame }) => {
+    if (frame.id === mainFrame.id && frame.loaderId && frame.loaderId !== mainFrame.loaderId && frame.url === mainFrame.url) resolveNavigation(frame);
+  }));
+  await cdp.call('Page.reload', { ignoreCache: false });
+  await Promise.race([
+    navigated,
+    pause(timeoutMs).then(() => { throw new Error(`Timed out waiting for browser reload: ${description}`); }),
+  ]);
+}
+
 async function tapElement(cdp, elementExpression, label) {
   const prepared = await evaluate(cdp, `(() => {
     const element = (${elementExpression});
@@ -303,8 +316,13 @@ async function verifyLiveCycle(page, appUrl) {
   assert(savedBeforeReload.some((saved) => saved.phase === 'shop' && saved.masterCards?.includes('captured-spoils') && saved.consumables?.includes('Chaturanga: The Princess')),
     `The ordinary save should contain the committed shop and pack state before reload: ${JSON.stringify(savedBeforeReload)}`);
 
-  await page.call('Page.reload', { ignoreCache: false });
-  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'reloaded app and isolated engine readiness', 35_000);
+  await reloadAndWaitForLoad(page, 'Distributor shop save');
+  await waitFor(page, `(() => {
+    const screen = document.querySelector('#run-transition-screen');
+    return !!screen && !screen.hidden && !!screen.querySelector('#transition-title')
+      && document.body.innerText.includes('Local Fairy-Stockfish is ready.')
+      && document.body.innerText.includes('Continued saved run');
+  })()`, 'reloaded app hydration, saved shop and isolated engine readiness', 35_000);
   await instrumentTouches(page);
   const restored = await evaluate(page, `(() => {
     const screen = document.querySelector('#run-transition-screen');
@@ -361,26 +379,63 @@ async function verifyMobileInventory(page, appUrl) {
 }
 
 async function verifyAnteTicketShop(page, appUrl) {
-  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-ticket-shop` });
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-ticket-shop-save` });
   await waitFor(page, `!!document.querySelector('.ante-ticket [data-ticket-id] button')`, 'protected ante Ticket offer');
   const before = await evaluate(page, `({ card: document.querySelector('.ante-ticket [data-ticket-id]')?.innerText ?? '', id: document.querySelector('.ante-ticket [data-ticket-id]')?.dataset.ticketId ?? '', button: document.querySelector('.ante-ticket button')?.id ?? '', cash: document.querySelector('.market-cash')?.innerText ?? '', ordinaryIds: Array.from(document.querySelectorAll('.market-regular-shelf .market-card')).map((card) => card.innerText), keys: Object.keys(localStorage) })`);
-  assert(before.id === 'distributor' && before.card.includes('Ante 2 Ticket') && before.card.includes('Friend and Enemy shops for Ante 2') && before.card.includes('$10') && before.keys.length === 0, `The generated Ante 2 Ticket should still be an actual clickable protected offer after the Friend shop without touching player saves: ${JSON.stringify(before)}`);
+  assert(before.id === 'distributor' && before.card.includes('Ante 2 Ticket') && before.card.includes('Friend and Enemy shops for Ante 2') && before.card.includes('$10') && before.keys.length === 1, `The generated Ante 2 Ticket should be an actual clickable protected offer in the isolated saved-run fixture: ${JSON.stringify(before)}`);
+  const cashValue = (label) => Number(String(label).replace(/[^0-9.-]/g, ''));
+  const initialSaved = await evaluate(page, `Object.values(localStorage).map((raw) => JSON.parse(raw)).find((value) => value?.run)?.run ?? null`);
+  assert(initialSaved?.phase === 'shop' && initialSaved.offers.length === 2 && initialSaved.cash === cashValue(before.cash),
+    `The first protected shop should be saved with its original offer count and bankroll: ${JSON.stringify(initialSaved)}`);
   await tapSelector(page, `#${before.button}`, 'purchase protected ante Ticket');
   await waitFor(page, `document.querySelector('.ante-ticket button')?.disabled === true`, 'purchased Ticket remains visible and sold');
-  const bought = await evaluate(page, `({ card: document.querySelector('.ante-ticket [data-ticket-id]')?.innerText ?? '', id: document.querySelector('.ante-ticket [data-ticket-id]')?.dataset.ticketId ?? '', cash: document.querySelector('.market-cash')?.innerText ?? '', ordinaryIds: Array.from(document.querySelectorAll('.market-regular-shelf .market-card')).map((card) => card.innerText), vacant: Array.from(document.querySelectorAll('.market-empty-slot')).some((slot) => slot.innerText.includes('New Ticket shop slot')), message: document.querySelector('#shop-heading')?.parentElement?.innerText ?? '' })`);
+  const bought = await evaluate(page, `({ card: document.querySelector('.ante-ticket [data-ticket-id]')?.innerText ?? '', id: document.querySelector('.ante-ticket [data-ticket-id]')?.dataset.ticketId ?? '', cash: document.querySelector('.market-cash')?.innerText ?? '', ordinaryIds: Array.from(document.querySelectorAll('.market-regular-shelf .market-card')).map((card) => card.innerText), vacant: Array.from(document.querySelectorAll('.market-empty-slot')).some((slot) => slot.innerText.includes('New Ticket shop slot')), saved: Object.values(localStorage).map((raw) => JSON.parse(raw)).find((value) => value?.run)?.run ?? null, message: document.querySelector('#shop-heading')?.parentElement?.innerText ?? '' })`);
   assert.equal(bought.id, before.id, 'Ticket identity should remain stable after purchase.');
-  assert(bought.cash.includes('$14') && bought.vacant && JSON.stringify(bought.ordinaryIds) === JSON.stringify(before.ordinaryIds), `Ticket purchase should charge its fixed $10 once and keep the sold offer visible: ${JSON.stringify(bought)}`);
+  assert(cashValue(bought.cash) === cashValue(before.cash) - 10 && bought.vacant && JSON.stringify(bought.ordinaryIds) === JSON.stringify(before.ordinaryIds), `Ticket purchase should charge its fixed $10 once and keep the sold offer visible: ${JSON.stringify({ before, bought })}`);
+  assert(bought.saved?.ticketsOwned.includes('distributor') && bought.saved.offers.length === 2 && bought.saved.cash === cashValue(before.cash) - 10,
+    `The sold Ticket and the existing two-offer shop should be saved together before reroll: ${JSON.stringify(bought.saved)}`);
   await tapSelector(page, '#shop-reroll', 'reroll ordinary offers without rerolling Ticket');
-  const rerolled = await evaluate(page, `({ id: document.querySelector('.ante-ticket [data-ticket-id]')?.dataset.ticketId ?? '', disabled: document.querySelector('.ante-ticket button')?.disabled ?? false, cash: document.querySelector('.market-cash')?.innerText ?? '', slots: document.querySelectorAll('.market-regular-shelf .market-offers > *').length, vacant: Array.from(document.querySelectorAll('.market-empty-slot')).some((slot) => slot.innerText.includes('New Ticket shop slot')) })`);
+  const rerolled = await evaluate(page, `({ id: document.querySelector('.ante-ticket [data-ticket-id]')?.dataset.ticketId ?? '', disabled: document.querySelector('.ante-ticket button')?.disabled ?? false, cash: document.querySelector('.market-cash')?.innerText ?? '', slots: document.querySelectorAll('.market-regular-shelf .market-offers > *').length, vacant: Array.from(document.querySelectorAll('.market-empty-slot')).some((slot) => slot.innerText.includes('New Ticket shop slot')), saved: Object.values(localStorage).map((raw) => JSON.parse(raw)).find((value) => value?.run)?.run ?? null })`);
   assert.equal(rerolled.id, before.id, 'Ordinary reroll must preserve the protected Ticket identity.');
   assert.equal(rerolled.disabled, true, 'A sold Ticket must not become purchasable again after ordinary reroll.');
   assert.equal(rerolled.slots, 3, 'Distributor should add only its new ordinary offer slot on the next reroll.');
   assert.equal(rerolled.vacant, false, 'The ordinary reroll should fill the newly added shop slot.');
-  assert.equal(rerolled.cash, 'Cash: $9', `Ticket purchase and ordinary reroll should use their separate exact prices: ${JSON.stringify(rerolled)}`);
-  return { before, bought, rerolled };
+  assert(cashValue(rerolled.cash) < bought.saved.cash, `The ordinary reroll should apply its own price after the Ticket purchase: ${JSON.stringify({ bought: bought.saved, rerolled })}`);
+  assert.equal(rerolled.saved?.offers.length, 3, `The expanded three-offer state should be serialized after reroll: ${JSON.stringify(rerolled.saved)}`);
+  assert.equal(rerolled.saved?.cash, cashValue(rerolled.cash), `The saved bankroll should include the ticket and reroll transactions: ${JSON.stringify(rerolled.saved)}`);
+
+  await reloadAndWaitForLoad(page, 'expanded Distributor shop reload');
+  await waitFor(page, `document.readyState === 'complete' && document.querySelector('#run-transition-screen') && !document.querySelector('#run-transition-screen').hidden && document.querySelector('#shop-heading') && document.querySelectorAll('.market-regular-shelf .market-offers > *').length === 3 && document.querySelector('#shop-reroll')`, 'expanded Distributor shop restored after browser reload');
+  const restored = await evaluate(page, `(() => { const saved = Object.values(localStorage).map((raw) => JSON.parse(raw)).find((value) => value?.run)?.run; return { transitionVisible: !!document.querySelector('#run-transition-screen') && !document.querySelector('#run-transition-screen').hidden, invalid: document.body.innerText.includes('Save data failed validation'), ticket: document.querySelector('.ante-ticket [data-ticket-id]')?.dataset.ticketId ?? '', disabled: document.querySelector('.ante-ticket button')?.disabled ?? false, offers: Array.from(document.querySelectorAll('.market-regular-shelf .market-card')).map((card) => card.innerText), cash: document.querySelector('.market-cash')?.innerText ?? '', saved: saved ? { phase: saved.phase, offers: saved.offers.length, cash: saved.cash, ticketsOwned: saved.ticketsOwned } : null }; })()`);
+  assert(restored.transitionVisible && !restored.invalid && restored.ticket === 'distributor' && restored.disabled,
+    `The real app reload should restore the sold Ticket without treating the save as invalid: ${JSON.stringify(restored)}`);
+  assert.equal(restored.offers.length, 3, `The rerolled expanded shop should still show three offers after reload: ${JSON.stringify(restored)}`);
+  assert(cashValue(restored.cash) === restored.saved?.cash && restored.saved.ticketsOwned.includes('distributor'),
+    `Reload should preserve Ticket ownership and exact remaining cash: ${JSON.stringify(restored)}`);
+  await assertPhoneLayout(page, 'restored expanded Ticket shop at 390×844');
+  await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  const desktop = await evaluate(page, `({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, slots: document.querySelectorAll('.market-regular-shelf .market-offers > *').length })`);
+  assert.equal(desktop.width, 1280);
+  assert(desktop.scrollWidth <= desktop.width + 1 && desktop.slots === 3, `Desktop restored shop should remain visible without horizontal overflow: ${JSON.stringify(desktop)}`);
+  await page.call('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: true });
+  return { before, bought, rerolled, restored, desktop };
+}
+
+async function verifyBossCashoutStatus(page, appUrl) {
+  await evaluate(page, 'localStorage.clear()');
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-boss-cashout` });
+  await waitFor(page, `document.querySelector('#cashout-continue') && document.querySelector('#run-live-status')`, 'post-Boss cashout status fixture');
+  const result = await evaluate(page, `(() => { const link = document.querySelector('.engine-settings a'); const style = link ? getComputedStyle(link) : null; return { status: document.querySelector('#run-live-status')?.innerText ?? '', link: link?.innerText ?? '', color: style?.color ?? '', underline: style?.textDecorationLine ?? '' }; })()`);
+  const status = result.status;
+  assert(!/special modifiers|The Crusader|The Inquisition/.test(status), `A completed Boss rule should not linger in the shop status: ${status}`);
+  assert(!/waiting for Stockfish/i.test(status), `Cash-out should not say it is waiting for the engine: ${status}`);
+  assert(result.link.includes('Remove this app') && result.color === 'rgb(255, 241, 184)' && result.underline.includes('underline'),
+    `The isolation-worker recovery link should be visibly high-contrast and underlined: ${JSON.stringify(result)}`);
+  return result;
 }
 
 async function verifyCassiaShopUse(page, appUrl) {
+  await evaluate(page, 'localStorage.clear()');
   await page.call('Page.navigate', { url: `${appUrl}?dev-preview-cassia-shop` });
   await waitFor(page, `!!document.querySelector('#shop-heading') && !!document.querySelector('#consumable-hand')`, 'Cassia shop fixture');
   await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for Cassia fixture', 35_000);
@@ -551,6 +606,7 @@ async function main() {
     ({ pageErrors, httpErrors } = await configurePage(page));
     try {
       result.ticketShop = await verifyAnteTicketShop(page, vite.url);
+      result.bossCashoutStatus = await verifyBossCashoutStatus(page, vite.url);
       result.cassiaShop = await verifyCassiaShopUse(page, vite.url);
       result.liveTurnConsumables = await verifyLiveTurnConsumables(page, vite.url);
       result.fullHandPack = await verifyFullHandPackOpen(page, vite.url);

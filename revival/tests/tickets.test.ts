@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createAnteRun, continueCashOut, buyAnteTicket, getAnteTicketOffer, anteTicketOfferAppliesToShop, rerollShop, shopRerollCost, runCheckAllowance, shopOfferBlockReason, purchaseShopOffer, SHOP_OFFERS, shopOfferPrice, packOfferPrice, leaveShop, skipBlind, type AnteRun } from '../src/roguelike/anteRun';
+import { createAnteRun, beginEncounter, continueCashOut, recordEngineOutcome, buyAnteTicket, getAnteTicketOffer, anteTicketOfferAppliesToShop, rerollShop, shopRerollCost, runCheckAllowance, shopOfferBlockReason, purchaseShopOffer, SHOP_OFFERS, shopOfferPrice, packOfferPrice, leaveShop, skipBlind, type AnteRun } from '../src/roguelike/anteRun';
 import { createGame } from '../src/game';
 import { createSave, readSave, serializeSave } from '../src/roguelike/save';
 import { checkAllowanceBonusFor, consumableCapacityFor, eligibleTicketIds, interestCapFor, masterCardCapacityFor, ordinaryShopSlotsFor, rerollBaseCostFor, ticketMerchandisePrice, ticketOfferFor, type TicketId } from '../src/roguelike/tickets';
 import { initialBossState } from '../src/roguelike/bosses';
+import { encounterAt } from '../src/roguelike/progression';
 
 function openedShop(run: AnteRun, match: AnteRun['match'], cash = run.cash): AnteRun {
   return continueCashOut({ ...run, phase: 'cashout', match, cash, cashOut: 0, cashOutCollected: false,
@@ -75,6 +76,68 @@ describe('owner-approved Ticket alpha trial', () => {
     const expandedMaster = { ...expanded, phase: 'shop' as const, cash: 100, ticketsOwned: ['prodigy-from-the-ashes'] as TicketId[], masterCards: fiveCards, offers: [nextMasterOffer] };
     expect(shopOfferBlockReason(expandedMaster, nextMasterOffer.id)).toBeNull();
     expect(purchaseShopOffer(expandedMaster, nextMasterOffer.id).masterCards).toHaveLength(6);
+  });
+
+  it.each([
+    ['distributor', [] as TicketId[], 2, 3],
+    ['manufacturer', ['distributor'] as TicketId[], 3, 4],
+  ] as const)('round-trips %s shop offers before and after purchase, reroll, and next shop', (ticketId, alreadyOwned, priorCapacity, upgradedCapacity) => {
+    const seed = Array.from({ length: 10_000 }, (_, index) => `ticket-save-${ticketId}-${index}`)
+      .find((candidate) => ticketOfferFor(candidate, 2, alreadyOwned) === ticketId);
+    expect(seed, `A deterministic seed should reveal ${ticketId}.`).toBeTruthy();
+    const base = { ...createAnteRun(seed!, 'playing'), encounterIndex: 2, ante: 1, match: 'Boss' as const, goal: encounterAt(2).goal, cash: 80, ticketsOwned: [...alreadyOwned] as TicketId[] };
+    const cleared = recordEngineOutcome({ ...base, phase: 'playing', turn: 'engine', score: base.goal }, 'live', `${seed}:boss-cleared`);
+    const bossShop = continueCashOut(cleared);
+    expect(bossShop.offers).toHaveLength(priorCapacity);
+    expect(getAnteTicketOffer(bossShop)?.id).toBe(ticketId);
+    const roundTrip = (run: AnteRun) => {
+      const saved = createSave(run, createGame(run.encounterStartFen));
+      const restored = readSave(serializeSave(saved));
+      expect(restored.kind, `${ticketId} phase=${run.phase} offers=${run.offers.length}${restored.kind === 'invalid' ? ` · ${restored.reason}` : ''}`).toBe('valid');
+      if (restored.kind !== 'valid') throw new Error(restored.kind === 'invalid' ? restored.reason : 'Save unexpectedly had no data.');
+      expect(restored.value.run.cash).toBe(saved.run.cash);
+      return restored.value.run;
+    };
+
+    expect(roundTrip(bossShop)).toMatchObject({ offers: bossShop.offers, ticketsOwned: alreadyOwned });
+    const bought = buyAnteTicket(bossShop, ticketId);
+    expect(bought.offers).toHaveLength(priorCapacity);
+    const afterPurchase = roundTrip(bought);
+    expect(afterPurchase).toMatchObject({ offers: bought.offers, ticketsOwned: [...alreadyOwned, ticketId], anteTicketOfferSold: true, purchasedThisShop: [ticketId] });
+    expect(afterPurchase.cash).toBe(bought.cash);
+    if (ticketId === 'distributor') {
+      const legacy = JSON.parse(serializeSave(createSave(bought, createGame(bought.encounterStartFen)))) as { schema: number; run: AnteRun };
+      legacy.schema = 40;
+      legacy.run.purchasedThisShop = [];
+      const migrated = readSave(JSON.stringify(legacy));
+      expect(migrated.kind).toBe('valid');
+      if (migrated.kind !== 'valid') throw new Error(migrated.kind === 'invalid' ? migrated.reason : 'Legacy Ticket shop save unexpectedly had no data.');
+      expect(migrated.migrated).toBe(true);
+      expect(migrated.value.schema).toBe(41);
+      expect(migrated.value.run.purchasedThisShop).toContain('distributor');
+      expect(migrated.value.run.offers).toEqual(bought.offers);
+    }
+
+    const rerolled = rerollShop(afterPurchase);
+    expect(rerolled.offers).toHaveLength(upgradedCapacity);
+    const afterReroll = roundTrip(rerolled);
+    expect(afterReroll).toMatchObject({ offers: rerolled.offers, ticketsOwned: [...alreadyOwned, ticketId], anteTicketOfferSold: true });
+    expect(afterReroll.cash).toBe(rerolled.cash);
+
+    const nextAnte = leaveShop(afterReroll);
+    expect(nextAnte).toMatchObject({ phase: 'prep', encounterIndex: 3, ante: 2, ticketsOwned: [...alreadyOwned, ticketId] });
+    const nextStarted = beginEncounter(nextAnte);
+    const nextCleared = recordEngineOutcome({ ...nextStarted, turn: 'engine', score: nextStarted.goal }, 'live', `${seed}:friend-cleared`);
+    const nextShop = continueCashOut(nextCleared);
+    expect(nextShop.offers).toHaveLength(upgradedCapacity);
+    const restoredNextShop = roundTrip(nextShop);
+    expect(restoredNextShop).toMatchObject({ offers: nextShop.offers, ticketsOwned: [...alreadyOwned, ticketId] });
+    expect(restoredNextShop.cash).toBe(nextShop.cash);
+    const tamperedPriorCapacity = { ...nextShop, offers: nextShop.offers.slice(0, priorCapacity) };
+    expect(readSave(serializeSave(createSave(tamperedPriorCapacity, createGame(tamperedPriorCapacity.encounterStartFen)))).kind)
+      .toBe('invalid');
+    const duplicateOffers = { ...nextShop, offers: nextShop.offers.map((offer, index) => index === 1 ? { ...offer, id: nextShop.offers[0].id } : offer) };
+    expect(readSave(serializeSave(createSave(duplicateOffers, createGame(duplicateOffers.encounterStartFen)))).kind).toBe('invalid');
   });
 
   it('applies merchandise discount to actual ordinary and pack price reducers while preserving free prices', () => {

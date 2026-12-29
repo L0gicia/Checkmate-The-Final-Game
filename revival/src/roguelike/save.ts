@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { createGame, pgnSanTokens, replayPgnWithMutations } from '../game';
-import { CONSUMABLE_DEFINITIONS, runCheckAllowance, eligibleMasterPackCards, eligiblePiecePackTypes, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, MOVES_PER_ANTE, seededPackFamily, SECRET_CHESSVOLUTION_CARDS, type AnteRun, type Consumable, type MasterCardPackOffer, type PiecePackOffer, type PiecePackSelection, type ProtectedPackSlot, type ShopOffer, createSkipTagOffers, SKIP_TAG_DEFINITIONS, isSkipTagCategory, isSkipTagId } from './anteRun';
+import { CONSUMABLE_DEFINITIONS, runCheckAllowance, ordinaryShopOfferCapacity, eligibleMasterPackCards, eligiblePiecePackTypes, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, MOVES_PER_ANTE, seededPackFamily, SECRET_CHESSVOLUTION_CARDS, type AnteRun, type Consumable, type MasterCardPackOffer, type PiecePackOffer, type PiecePackSelection, type ProtectedPackSlot, type ShopOffer, createSkipTagOffers, SKIP_TAG_DEFINITIONS, isSkipTagCategory, isSkipTagId } from './anteRun';
 import { encounterAt } from './progression';
 import { activeBoardIds, armyAtEncounterStart, buildEncounterPosition, createInitialArmy, deriveBoardIdsFromHistory, migrateReservePiecesToSetup, validateArmy, applyMoveIdentity, PIECE_BASE_CHIPS } from './army';
 import { BOSS_REGISTRY, bossCheckAllowance, bossForOrdinal, bossForRunOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossPoolForOrdinal, initialBossState, type BossOrderOverride, type BossTactic } from './bosses';
@@ -8,8 +8,9 @@ import { MASTER_CARD_REGISTRY, isMasterCardId } from './scoreEngine';
 import { isValidEncounterClock } from './clock';
 import { TICKET_DEFINITIONS, type TicketId } from './tickets';
 
-export const SAVE_VERSION = 40;
-export const SAVE_KEY = 'checkmate.ante-run.v40';
+export const SAVE_VERSION = 41;
+export const SAVE_KEY = 'checkmate.ante-run.v41';
+export const FORTIETH_SAVE_KEY = 'checkmate.ante-run.v40';
 export const THIRTY_NINTH_SAVE_KEY = 'checkmate.ante-run.v39';
 export const THIRTY_EIGHTH_SAVE_KEY = 'checkmate.ante-run.v38';
 export const THIRTY_SEVENTH_SAVE_KEY = 'checkmate.ante-run.v37';
@@ -31,7 +32,7 @@ export const TWENTY_SECOND_SAVE_KEY = 'checkmate.ante-run.v22';
 export const TWENTY_FIRST_SAVE_KEY = 'checkmate.ante-run.v21';
 export const TWENTIETH_SAVE_KEY = 'checkmate.ante-run.v20';
 export const NINETEENTH_SAVE_KEY = 'checkmate.ante-run.v19';
-export const SAVE_FALLBACK_KEYS = [THIRTY_NINTH_SAVE_KEY, THIRTY_EIGHTH_SAVE_KEY, THIRTY_SEVENTH_SAVE_KEY, THIRTY_SIXTH_SAVE_KEY, THIRTY_FIFTH_SAVE_KEY, THIRTY_FOURTH_SAVE_KEY, THIRTY_THIRD_SAVE_KEY, THIRTY_SECOND_SAVE_KEY, THIRTY_FIRST_SAVE_KEY, THIRTIETH_SAVE_KEY, TWENTY_NINTH_SAVE_KEY, TWENTY_EIGHTH_SAVE_KEY, TWENTY_SEVENTH_SAVE_KEY, TWENTY_SIXTH_SAVE_KEY, TWENTY_FIFTH_SAVE_KEY, TWENTY_FOURTH_SAVE_KEY, TWENTY_THIRD_SAVE_KEY, TWENTY_SECOND_SAVE_KEY, TWENTY_FIRST_SAVE_KEY, TWENTIETH_SAVE_KEY, NINETEENTH_SAVE_KEY, 'checkmate.ante-run.v18', 'checkmate.ante-run.v17', 'checkmate.ante-run.v16', 'checkmate.ante-run.v15', 'checkmate.ante-run.v14', 'checkmate.ante-run.v13', 'checkmate.ante-run.v12', 'checkmate.ante-run.v11', 'checkmate.ante-run.v10', 'checkmate.ante-run.v9', 'checkmate.ante-run.v8', 'checkmate.ante-run.v7', 'checkmate.ante-run.v6', 'checkmate.ante-run.v5', 'checkmate.ante-run.v4', 'checkmate.ante-run.v3', 'checkmate.ante-run.v2', 'checkmate.ante-run.v1'] as const;
+export const SAVE_FALLBACK_KEYS = [FORTIETH_SAVE_KEY, THIRTY_NINTH_SAVE_KEY, THIRTY_EIGHTH_SAVE_KEY, THIRTY_SEVENTH_SAVE_KEY, THIRTY_SIXTH_SAVE_KEY, THIRTY_FIFTH_SAVE_KEY, THIRTY_FOURTH_SAVE_KEY, THIRTY_THIRD_SAVE_KEY, THIRTY_SECOND_SAVE_KEY, THIRTY_FIRST_SAVE_KEY, THIRTIETH_SAVE_KEY, TWENTY_NINTH_SAVE_KEY, TWENTY_EIGHTH_SAVE_KEY, TWENTY_SEVENTH_SAVE_KEY, TWENTY_SIXTH_SAVE_KEY, TWENTY_FIFTH_SAVE_KEY, TWENTY_FOURTH_SAVE_KEY, TWENTY_THIRD_SAVE_KEY, TWENTY_SECOND_SAVE_KEY, TWENTY_FIRST_SAVE_KEY, TWENTIETH_SAVE_KEY, NINETEENTH_SAVE_KEY, 'checkmate.ante-run.v18', 'checkmate.ante-run.v17', 'checkmate.ante-run.v16', 'checkmate.ante-run.v15', 'checkmate.ante-run.v14', 'checkmate.ante-run.v13', 'checkmate.ante-run.v12', 'checkmate.ante-run.v11', 'checkmate.ante-run.v10', 'checkmate.ante-run.v9', 'checkmate.ante-run.v8', 'checkmate.ante-run.v7', 'checkmate.ante-run.v6', 'checkmate.ante-run.v5', 'checkmate.ante-run.v4', 'checkmate.ante-run.v3', 'checkmate.ante-run.v2', 'checkmate.ante-run.v1'] as const;
 export const EIGHTEENTH_SAVE_KEY = 'checkmate.ante-run.v18';
 export const SEVENTEENTH_SAVE_KEY = 'checkmate.ante-run.v17';
 export const SIXTEENTH_SAVE_KEY = 'checkmate.ante-run.v16';
@@ -109,6 +110,23 @@ function validOffer(value: unknown): value is ShopOffer {
   if (offer.kind === 'recruit') return offer.definitionId === 'tempered-rook';
   if (offer.kind === 'master-card') return isMasterCardId(offer.cardId) && (offer.skipTagRewardOfferId === undefined || (typeof offer.skipTagRewardOfferId === 'string' && offer.skipTagRewardOfferId.length > 0)) && (offer.auraId === undefined || offer.auraId === 'natural' || offer.auraId === 'laminated' || offer.auraId === 'rainbow') && (offer.skipTagAuraRewardOfferId === undefined || typeof offer.skipTagAuraRewardOfferId === 'string' && !!offer.skipTagAuraRewardOfferId);
   return offer.kind === 'consumable' && consumableIds.has(offer.consumable as Consumable);
+}
+function validSavedShopOfferCount(run: AnteRun): boolean {
+  const validCounts = new Set([ordinaryShopOfferCapacity(run)]);
+  const ticketBoughtInThisShop = run.anteTicketOfferSold && run.anteTicketOfferId !== null
+    && run.purchasedThisShop.includes(run.anteTicketOfferId)
+    && ((run.match === 'Boss' && run.anteTicketOfferAnte === run.ante + 1)
+      || ((run.match === 'Your Friend' || run.match === 'Your Enemy') && run.anteTicketOfferAnte === run.ante));
+  const purchasedCapacityTicket = ticketBoughtInThisShop
+    && (run.anteTicketOfferId === 'distributor' || run.anteTicketOfferId === 'manufacturer')
+    && run.ticketsOwned.includes(run.anteTicketOfferId);
+  if (purchasedCapacityTicket) {
+    // The protected Ticket is bought without redrawing ordinary offers. Until
+    // the next reroll, the current shop may still contain its prior capacity.
+    const beforeTicketPurchase = { ...run, ticketsOwned: run.ticketsOwned.filter((id) => id !== run.anteTicketOfferId) };
+    validCounts.add(ordinaryShopOfferCapacity(beforeTicketPurchase));
+  }
+  return validCounts.has(run.offers.length);
 }
 function validMasterPackOffer(value: unknown): value is MasterCardPackOffer {
   if (!value || typeof value !== 'object') return false;
@@ -279,6 +297,15 @@ function migrateRunData(input: Record<string, unknown>, pgn = ''): AnteRun {
   run.anteTicketOfferId = typeof run.anteTicketOfferId === 'string' && ticketIds.has(run.anteTicketOfferId) ? run.anteTicketOfferId as AnteRun['anteTicketOfferId'] : null;
   run.anteTicketOfferAnte = Number.isSafeInteger(run.anteTicketOfferAnte) && run.anteTicketOfferAnte! >= 1 && run.anteTicketOfferAnte! <= 8 ? run.anteTicketOfferAnte : null;
   run.anteTicketOfferSold = run.anteTicketOfferId ? run.anteTicketOfferSold === true : false;
+  run.purchasedThisShop = Array.isArray(run.purchasedThisShop) ? [...new Set(run.purchasedThisShop.filter((id): id is string => typeof id === 'string'))] : [];
+  const ticketAppliesToCurrentShop = run.phase === 'shop' && run.anteTicketOfferSold && run.anteTicketOfferId !== null
+    && ((run.match === 'Boss' && run.anteTicketOfferAnte === run.ante + 1)
+      || ((run.match === 'Your Friend' || run.match === 'Your Enemy') && run.anteTicketOfferAnte === run.ante));
+  if (ticketAppliesToCurrentShop && (run.anteTicketOfferId === 'distributor' || run.anteTicketOfferId === 'manufacturer')
+    && run.ticketsOwned.includes(run.anteTicketOfferId)) {
+    const priorCapacity = ordinaryShopOfferCapacity({ ...run, ticketsOwned: run.ticketsOwned.filter((id) => id !== run.anteTicketOfferId) });
+    if (run.offers?.length === priorCapacity && !run.purchasedThisShop.includes(run.anteTicketOfferId)) run.purchasedThisShop.push(run.anteTicketOfferId);
+  }
   run.cashOutCollected = typeof run.cashOutCollected === 'boolean' ? run.cashOutCollected : ['shop', 'pack', 'won'].includes(run.phase);
   run.glassShatterMutations = Array.isArray(run.glassShatterMutations) ? run.glassShatterMutations : [];
   delete (run as unknown as Record<string, unknown>).glassPendingIds;
@@ -652,6 +679,7 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 11) { value = migrateVersionEleven(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 12) { value = migrateVersionTwelve(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 13) { value = migrateVersionThirteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 40) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 31) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 39) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 38 || (value as Record<string, unknown>).schema === 37 || (value as Record<string, unknown>).schema === 36 || (value as Record<string, unknown>).schema === 35 || (value as Record<string, unknown>).schema === 34 || (value as Record<string, unknown>).schema === 33 || (value as Record<string, unknown>).schema === 32) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
@@ -747,7 +775,7 @@ export function readSave(raw: string | null): SaveRead {
       } else if ((run.phase === 'prep' || run.phase === 'playing') && (slot.status !== 'sold' || run.activePackId !== null || run.packOffers.length || run.packMasterOffers.length || run.packPieceOffers.length)) return { kind: 'invalid', reason: 'Saved Skip Tag pack reward completion is incomplete; the saved copy was preserved.' };
       else if (run.phase !== 'prep' && run.phase !== 'playing') return { kind: 'invalid', reason: 'Saved Skip Tag pack reward is in the wrong phase; the saved copy was preserved.' };
     } else if (['cashout', 'shop', 'pack', 'won'].includes(run.phase)) return { kind: 'invalid', reason: 'Saved protected pack slots are missing; the saved copy was preserved.' };
-    if (run.phase === 'shop' && (run.offers.length !== 2 || new Set(run.offers.map((offer) => offer.id)).size !== 2 || run.purchasedThisShop.some((id) => !run.offers.some((offer) => offer.id === id)))) return { kind: 'invalid', reason: 'Saved shop offers or purchase identities are incomplete; the saved copy was preserved.' };
+    if (run.phase === 'shop' && (!validSavedShopOfferCount(run) || new Set(run.offers.map((offer) => offer.id)).size !== run.offers.length || run.purchasedThisShop.some((id) => !run.offers.some((offer) => offer.id === id) && !(run.anteTicketOfferSold && id === run.anteTicketOfferId && run.ticketsOwned.includes(id))))) return { kind: 'invalid', reason: 'Saved shop offers or purchase identities are incomplete; the saved copy was preserved.' };
     if (run.phase === 'cashout' && (!run.cashOutBreakdown || !Number.isFinite(run.cashOutBreakdown.total) || run.cashOutBreakdown.total !== run.cashOut || !Number.isSafeInteger(run.cashOutBreakdown.glitchedEditionCashEarned) || run.cashOutBreakdown.glitchedEditionCashEarned !== run.glitchedCashEarned || run.cashOutBreakdown.glitchedEditionCashEarned < 0 || run.cashOutBreakdown.glitchedEditionCashEarned % 15 !== 0 || run.cashOutBreakdown.base < 0 || run.cashOutBreakdown.unusedMoves < 0 || run.cashOutBreakdown.interest < 0 || ![0, 3].includes(run.cashOutBreakdown.cashoutVoucherBonus) || ![0, 2].includes(run.cashOutBreakdown.pawnBrokerBonus) || ![0, 2].includes(run.cashOutBreakdown.dividendBonus) || ![0, 2].includes(run.cashOutBreakdown.bossBonus) || !Number.isSafeInteger(run.cashOutBreakdown.goldEditionBonus) || run.cashOutBreakdown.goldEditionBonus < 0 || run.cashOutBreakdown.goldEditionBonus > 72 || run.cashOutBreakdown.goldEditionBonus % 3 !== 0 || !Number.isSafeInteger(run.cashOutBreakdown.goldHeadBonus) || run.cashOutBreakdown.goldHeadBonus < 0 || run.cashOutBreakdown.goldHeadBonus > 72 || run.cashOutBreakdown.goldHeadBonus % 3 !== 0 || !Number.isSafeInteger(run.cashOutBreakdown.skipTagBountyBonus) || run.cashOutBreakdown.skipTagBountyBonus < 0 || run.cashOutBreakdown.skipTagBountyBonus > 50 || run.cashOutBreakdown.skipTagBountyBonus % 25 !== 0 || run.cashOutBreakdown.total !== run.cashOutBreakdown.base + run.cashOutBreakdown.unusedMoves + run.cashOutBreakdown.interest + run.cashOutBreakdown.cashoutVoucherBonus + run.cashOutBreakdown.pawnBrokerBonus + run.cashOutBreakdown.dividendBonus + run.cashOutBreakdown.bossBonus + run.cashOutBreakdown.goldEditionBonus + run.cashOutBreakdown.goldHeadBonus + run.cashOutBreakdown.skipTagBountyBonus)) return { kind: 'invalid', reason: 'Saved payout transaction is incomplete; the saved copy was preserved.' };
     return { kind: 'valid', value: value as SavedRun, ...(migrated ? { migrated: true } : {}) };
   } catch { return { kind: 'invalid', reason: 'Save could not be parsed as a legal game; the saved copy was preserved.' }; }

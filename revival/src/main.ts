@@ -63,6 +63,7 @@ let prepHoverTimer: ReturnType<typeof setTimeout> | null = null;
 const startupSearch = new URLSearchParams(location.search);
 const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consumable-bench');
 const devCassiaShopPreview = import.meta.env.DEV && startupSearch.has('dev-preview-cassia-shop');
+const devTicketSavePreview = import.meta.env.DEV && startupSearch.has('dev-preview-ticket-shop-save');
 const devFullHandPackPreview = import.meta.env.DEV && startupSearch.has('dev-preview-pack-full-hand');
 const devAscensionPackPreview = import.meta.env.DEV && startupSearch.has('dev-preview-ascension-pack');
 const devLiveConsumablesPreview = import.meta.env.DEV && startupSearch.has('dev-live-consumables');
@@ -576,9 +577,9 @@ function renderSolo() {
   document.querySelector<HTMLElement>('#run-cash-text')!.textContent = `Cash: $${run.cash}${run.checkTaxEarned ? ` · Check Tax earned: $${run.checkTaxEarned}` : ''}${run.phase === 'cashout' && run.cashOutBreakdown ? ` · +$${run.cashOutBreakdown.total} pending` : ''}`;
   const liveStatus = document.querySelector<HTMLElement>('#run-live-status')!;
   const phaseMessage = run.phase === 'lost' ? 'Run lost. Restart is available.'
-    : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal} points); waiting for Stockfish’s reply.`
+    : run.phase === 'playing' && run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal} points); waiting for Stockfish’s reply.`
     : run.message;
-  const boss = activeBossForMatch(run.match, run.boss?.id, run.encounterIndex);
+  const boss = run.phase === 'playing' ? activeBossForMatch(run.match, run.boss?.id, run.encounterIndex) : null;
   liveStatus.textContent = boss ? run.bossModifiersSuppressed ? `${phaseMessage} ${boss.name} remains the revealed Boss; Magnus Carlsen suppresses its special modifiers for this committed encounter.` : boss.sourceGrounded || boss.ownerApproved ? `${phaseMessage} ${boss.name}: ${boss.description}` : `${phaseMessage} Legacy saved Boss identity · ${boss.name}; its prototype effect is unresolved and not applied.` : phaseMessage;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
     ? `${run.lastScore.primaryCategory} · tags ${run.lastScore.tags.join(', ')} · ${run.lastScore.chips} chips × ${run.lastScore.multiplier} multiplier = ${run.lastScore.points} points. ${run.lastScore.operations.map((op) => `${op.sequence}. ${op.sourceLabel}${op.targetId ? ` [${op.targetId}]` : ''}: ${op.note}`).join(' · ')}`
@@ -1492,15 +1493,22 @@ try {
       nextHeldConsumableSerial: 2,
       offers: SHOP_OFFERS.slice(0, 2),
       message: 'Development-only Cassia shop acceptance fixture; no player save is read or written.' };
-  } else if (import.meta.env.DEV && search.has('dev-preview-ticket-shop')) {
-    devPreviewSeeded = true;
+  } else if (import.meta.env.DEV && (search.has('dev-preview-ticket-shop') || devTicketSavePreview)
+    && (!devTicketSavePreview || ![SAVE_KEY, ...SAVE_FALLBACK_KEYS].some((key) => localStorage.getItem(key) !== null))) {
+    // This dedicated browser fixture exercises normal serialization/reload in
+    // Chromium's temporary profile. The regular preview remains nonpersistent.
+    devPreviewSeeded = !devTicketSavePreview;
     const seed = 'ticket-browser-0';
-    const base = { ...createAnteRun(seed, 'prep'), encounterIndex: 2, ante: 1, cash: 24 };
-    const breakdown = { base: 0, unusedMoves: 0, interest: 0, cashoutVoucherBonus: 0, pawnBrokerBonus: 0, dividendBonus: 0, bossBonus: 0, goldEditionBonus: 0, goldHeadBonus: 0, skipTagBountyBonus: 0, glitchedEditionCashEarned: 0, prePayoutBankroll: 24, captureCashEarned: 0, total: 0 };
-    const preFriend = continueCashOut({ ...base, phase: 'cashout', match: 'Boss', cashOut: 0, cashOutBreakdown: breakdown });
-    const friendPrep = leaveShop(preFriend);
-    const friendShop = continueCashOut({ ...friendPrep, phase: 'cashout', match: 'Your Friend', cash: 24, cashOut: 0, cashOutCollected: false, cashOutBreakdown: breakdown });
-    run = { ...friendShop, message: 'Development-only post-Friend ante Ticket fixture. The saved offer was generated before the ante and retained through the Friend shop; no player save is read or written.' };
+    const base = { ...createAnteRun(seed, 'prep'), encounterIndex: 2, ante: 1, match: 'Boss' as const, goal: encounterAt(2).goal, cash: 24 };
+    const bossStart = beginEncounter(base);
+    const bossCleared = recordEngineOutcome({ ...bossStart, turn: 'engine', score: bossStart.goal }, 'live', `${seed}:boss-clear`);
+    const preFriend = continueCashOut(bossCleared);
+    const friendStart = beginEncounter(leaveShop(preFriend));
+    const friendCleared = recordEngineOutcome({ ...friendStart, turn: 'engine', score: friendStart.goal }, 'live', `${seed}:friend-clear`);
+    const friendShop = continueCashOut(friendCleared);
+    run = { ...friendShop, message: devTicketSavePreview
+      ? 'Development-only Ticket save/reload fixture in this isolated browser profile. The protected offer was generated before the ante and retained through the Friend shop.'
+      : 'Development-only post-Friend ante Ticket fixture. The saved offer was generated before the ante and retained through the Friend shop; no player save is read or written.' };
   } else if (import.meta.env.DEV && search.has('dev-preview-sacrifice')) {
     devPreviewSeeded = true;
     const base = createAnteRun('dev-preview-sacrifice', 'prep');
