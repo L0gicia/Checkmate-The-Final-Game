@@ -51,6 +51,10 @@ export interface BossState {
   readonly disabledMasterCardId: string | null;
 }
 export function bossById(id: string | null | undefined): BossDefinition | null { return BOSS_REGISTRY.find((boss) => boss.id === id) ?? null; }
+/** A saved/revealed Boss remains run state, but its rule is displayed only in a Boss encounter. */
+export function activeBossForMatch(match: string, id: string | null | undefined): BossDefinition | null {
+  return match === 'Boss' ? bossById(id) : null;
+}
 export function bossOpponentPieces(id: string | null | undefined, encounterIndex: number, suppressBossModifiers = false): OpponentSetupPiece[] {
   if (suppressBossModifiers || encounterIndex % 3 !== 2) return [];
   const type = id === 'the-crusader' ? 'n' : id === 'the-inquisition' ? 'b' : null;

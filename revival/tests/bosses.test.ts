@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_REGISTRY, FINAL_BOSS_REGISTRY, REGULAR_BOSS_REGISTRY, advanceBoss, bossForOrdinal, bossGoalForEncounter, bossMoveAllowance, bossReward, initialBossState } from '../src/roguelike/bosses';
 import { beginEncounter, createAnteRun, leaveShop, recordEngineOutcome, recordPlayerMove } from '../src/roguelike/anteRun';
-import { bossOpponentPieces } from '../src/roguelike/bosses';
+import { activeBossForMatch, bossOpponentPieces } from '../src/roguelike/bosses';
 import { buildEncounterPosition, createInitialArmy, recruitTemperedRook } from '../src/roguelike/army';
 import { readSave, createSave, serializeSave } from '../src/roguelike/save';
 import { createGame } from '../src/game';
 import { encounterAt } from '../src/roguelike/progression';
 
 describe('seeded boss registry and tactic counters', () => {
+  it('shows the saved Boss rule only during an actual Boss encounter', () => {
+    expect(activeBossForMatch('Your Friend', 'the-crusader')).toBeNull();
+    expect(activeBossForMatch('Your Enemy', 'the-crusader')).toBeNull();
+    expect(activeBossForMatch('Boss', 'the-crusader')?.name).toBe('The Crusader');
+  });
   it('uses a no-repeat regular Boss pool and the distinct Ante 8 Press pool', () => {
     expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various', 'the-wise', 'the-one-check', 'viva-la-revolution', 'royal-coup', 'the-clock', 'botez-gambit']);
     expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-press', 'the-cheater', 'the-force-of-the-jedi', 'the-ai']);
@@ -194,7 +199,7 @@ describe('seeded boss registry and tactic counters', () => {
       const built = buildEncounterPosition(army, 2, bossOpponentPieces(id, 2));
       expect(built).toHaveProperty('valid', true);
       if ('reason' in built) continue;
-      expect(built.fen).toBe(`${type === 'n' ? 'rnbqkbnr/pppppppp/nn4nn' : 'rnbqkbnr/pppppppp/bb4bb'}/8/8/RRRRRRRR/PPPPPPPP/RNBQKBNR w kqKQ - 0 1`);
+      expect(built.fen).toBe(`${type === 'n' ? 'rnbqkbnr/pppppppp/nn4nn' : 'rnbqkbnr/pppppppp/bb4bb'}/8/8/RRRRRRRR/PPPPPPPP/RNBQKBNR w KQkq - 0 1`);
       expect(built.fen.split('/')[2]).toBe(type === 'n' ? 'nn4nn' : 'bb4bb');
       expect(built.fen.split('/')[5]).toBe('RRRRRRRR');
       for (const square of ['a6', 'b6', 'g6', 'h6'] as const) expect(createGame(built.fen).get(square)).toMatchObject({ type, color: 'b' });

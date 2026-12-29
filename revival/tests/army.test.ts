@@ -20,6 +20,14 @@ describe('persistent individual army and chess identity', () => {
     expect(army.pieces['white:k:e1'].type).toBe('k');
     expect(army.rosterCapacity).toBe(24);
     expect(army.deployCapacity).toBe(24);
+    expect(buildEncounterPosition(army, 0)).toMatchObject({ valid: true, fen: expect.stringMatching(/ w KQkq - 0 1$/) });
+  });
+
+  it('serializes castling rights in canonical KQkq order after setup changes', () => {
+    const army = createInitialArmy();
+    const both = buildEncounterPosition(army, 0);
+    expect(both.valid).toBe(true);
+    if (both.valid) expect(both.fen).toMatch(/ w KQkq - 0 1$/);
   });
 
   it('keeps source modifier value additions in owned-piece value calculations', () => {

@@ -145,11 +145,12 @@ export function buildEncounterPosition(army: Army, encounterIndex: number, oppon
     if (board[piece.square]) return { valid: false, reason: `Boss piece square ${piece.square} is occupied.` };
     board[piece.square] = piece.type; blackSquares.add(piece.square);
   }
-  let rights = 'kq';
+  let whiteRights = '';
   if (army.lineup.e1 && army.pieces[army.lineup.e1]?.type === 'k') {
-    if (army.lineup.h1 && army.pieces[army.lineup.h1]?.type === 'r') rights += 'K';
-    if (army.lineup.a1 && army.pieces[army.lineup.a1]?.type === 'r') rights += 'Q';
+    if (army.lineup.h1 && army.pieces[army.lineup.h1]?.type === 'r') whiteRights += 'K';
+    if (army.lineup.a1 && army.pieces[army.lineup.a1]?.type === 'r') whiteRights += 'Q';
   }
+  const rights = `${whiteRights}kq`;
   const rows: string[] = [];
   for (let rank = 8; rank >= 1; rank--) {
     let row = ''; let empty = 0;

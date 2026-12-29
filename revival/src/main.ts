@@ -7,7 +7,7 @@ import { ensureAppIsolation } from './engine/crossOriginIsolation';
 import { IframeUciTransport } from './engine/iframeUciTransport';
 import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
-import { bossById, bossCheckAllowance, bossOpponentPieces, initialBossState } from './roguelike/bosses';
+import { activeBossForMatch, bossById, bossCheckAllowance, bossOpponentPieces, initialBossState } from './roguelike/bosses';
 import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, CONSUMABLE_HAND_CAPACITY, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CAP, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, createSkipTagOffers, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, packOfferPrice, purchaseShopOffer, shopOfferBlockReason, shopOfferPrice, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
 import { settleEncounterClock } from './roguelike/clock';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
@@ -575,7 +575,7 @@ function renderSolo() {
   const phaseMessage = run.phase === 'lost' ? 'Run lost. Restart is available.'
     : run.score >= run.goal ? `Quota reached (${run.score} of ${run.goal} points); waiting for Stockfish’s reply.`
     : run.message;
-  const boss = run.boss ? bossById(run.boss.id)! : null;
+  const boss = activeBossForMatch(run.match, run.boss?.id);
   liveStatus.textContent = boss ? run.bossModifiersSuppressed ? `${phaseMessage} ${boss.name} remains the revealed Boss; Magnus Carlsen suppresses its special modifiers for this committed encounter.` : boss.sourceGrounded || boss.ownerApproved ? `${phaseMessage} ${boss.name}: ${boss.description}` : `${phaseMessage} Legacy saved Boss identity · ${boss.name}; its prototype effect is unresolved and not applied.` : phaseMessage;
   document.querySelector<HTMLElement>('#run-breakdown')!.textContent = run.lastScore
     ? `${run.lastScore.primaryCategory} · tags ${run.lastScore.tags.join(', ')} · ${run.lastScore.chips} chips × ${run.lastScore.multiplier} multiplier = ${run.lastScore.points} points. ${run.lastScore.operations.map((op) => `${op.sequence}. ${op.sourceLabel}${op.targetId ? ` [${op.targetId}]` : ''}: ${op.note}`).join(' · ')}`
