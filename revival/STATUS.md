@@ -1,5 +1,15 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Latest checkpoint — High Ground feasibility
+
+Base: `2e49f6d49b49dc04f32252e39f2a0a054beff8f6` on `restoration/original-vision`.
+
+- Recorded David's exact High Ground rule: Black King on d4/e4/d5/e5 loses for White; White may occupy center with no hill win and clears only by quota. Ordinary mate/draw and Carlsen suppression remain as before.
+- Added `npm run test:high-ground-native`, which builds the hash-verified pinned Fairy-Stockfish source in a temporary directory and tests a `chess`-rooted Black-only variant configuration, both Kings' legal center entry, asymmetric terminal behavior, ordinary mate/stalemate, and orthodox reset.
+- Native evidence is not browser/gameplay integration. The production artifact remains symmetric-only, the app's browser transport rejects variant selection, app shared legality remains `chess.js`, and `emcc` is unavailable. High Ground and other unfinished fairy/Boss concepts remain gated.
+- No runtime or save behavior changed. `npm run test:high-ground-native` passed the asymmetric engine cases against the exact pinned source archive; `npm run test:kingofthehill-wasm` passed the packaged symmetric-KOTH control; `npm test -- --reporter=dot` passed **516/516 across 38 files**; `npm run typecheck`, `npm run build` (including production dev-console exclusion), and `git diff --check` passed.
+- No live High Ground browser variant was tested because the browser artifact and app integration are not available. No fresh normal-game browser smoke was run; earlier ordinary browser evidence and the unresolved service-worker-only COI reload gate remain recorded in prior checkpoints.
+
 ## Latest checkpoint — effective-difficulty rewind Tickets
 
 Base: `17bd356204881215b93d58b9d6a416e284c2c93e` on `restoration/original-vision`.
