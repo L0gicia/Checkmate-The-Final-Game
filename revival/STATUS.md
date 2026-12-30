@@ -1,5 +1,13 @@
 # Restoration gate — owner-approved behavior contracts
 
+## Latest continuation — Emscripten container storage blocker
+
+Base: `123f14d73a3169569a11a8956eb7f5b80e586307` on `restoration/original-vision`.
+
+- Confirmed the source recipe pins the free official `emscripten/emsdk:2.0.26` image. Docker pull succeeded at digest `sha256:7b0cf19e492e5ea81db8a57b0c70ed2b4e1aec374add832b0104c25a18feafa9`.
+- Container startup failed twice with Docker VFS `no space left on device`; the 7.9 GB overlay filled while the image was present. The pulled image was removed to restore 4.4 GB free. Host `emcc`/`emmake` are absent; `emcc --version` and a browser WASM build could not be verified.
+- High Ground remains gated. The native asymmetric probe and existing symmetric packaged-WASM control from the prior checkpoint remain the available engine evidence; no app transport, runtime, save, or gameplay was changed. The minimal pinned Docker setup and storage requirement are recorded in `docs/high-ground-feasibility.md`.
+
 ## Latest checkpoint — High Ground feasibility
 
 Base: `2e49f6d49b49dc04f32252e39f2a0a054beff8f6` on `restoration/original-vision`.

@@ -28,6 +28,23 @@ The separate packaged-WASM probe in [kingofthehill-wasm-probe.md](kingofthehill-
 
 ## Activation gate
 
-High Ground remains inactive. The browser engine is the checked-in published WASM artifact, not the custom native binary. The app's UCI transport and engine host reject `UCI_Variant`, its shared move/scoring path uses orthodox `chess.js`, and no save field or UI selects a variant. `emcc` is not installed in this environment, so no custom browser WASM was built. Native proof does not establish shared legal moves, outcome precedence, score/cashout integration, Carlsen bypass, persistence/reload, or browser UI. No production or game behavior was changed.
+High Ground remains inactive. The browser engine is the checked-in published WASM artifact, not the custom native binary. The app's UCI transport and engine host reject `UCI_Variant`, its shared move/scoring path uses orthodox `chess.js`, and no save field or UI selects a variant. No production or game behavior was changed.
+
+### Browser toolchain availability attempt
+
+The upstream source archive pins `emscripten/emsdk:2.0.26` in `src/emscripten/docker-compose.yml`; the official image pull succeeded with digest `sha256:7b0cf19e492e5ea81db8a57b0c70ed2b4e1aec374add832b0104c25a18feafa9`. The container could not start on two attempts. Exact daemon error on the first attempt: `mkdir /home/dockerd/.local/share/docker/vfs/dir/a4a9ec3b09d524a5d6ff95b491bda18c7228eef1583937baba05c57187fd26df-init: no space left on device`. The environment overlay is 7.9 GB total. With the image present, it reached 100% and the sandbox could not start; removing only that image restored 4.4 GB free. A second pull then reproduced the same container-start error at a different VFS directory. The image was removed again. `emcc` and `emmake` are absent from the host. Consequently `emcc --version` was not observed, no WASM was built, and no compiler-version claim is made.
+
+Minimal setup for a Checkmate Cloud executor with enough Docker storage is to use the pinned image from the source recipe, verify it, then run the pinned compiler and existing build command:
+
+```sh
+docker pull emscripten/emsdk:2.0.26
+docker image inspect emscripten/emsdk:2.0.26 --format '{{json .RepoDigests}}'
+docker run --rm emscripten/emsdk:2.0.26 emcc --version
+# After extracting the hash-verified source archive to /work/src:
+docker run --rm -u "$(id -u):$(id -g)" -v /work:/work -w /work/src \
+  emscripten/emsdk:2.0.26 make emscripten_build ARCH=wasm embedded_nnue=no
+```
+
+The current Cloud Docker VFS cannot run this image even after pulling it; at least more Docker storage than the measured 4.4 GB available at retry is needed. The command above builds the upstream browser engine only. A High Ground artifact still needs a reviewed, hash-gated source integration for the tested custom variant and browser-transport acceptance; do not ship the symmetric KOTH runtime as a substitute.
 
 Before enabling High Ground, build a reproducible browser UCI artifact from the exact pinned source with only this allowlisted asymmetric variant, then integrate and verify one shared legal-move/terminal/save path for ordinary play, High Ground, and Carlsen suppression. Keep ordinary fairy-piece acquisition and the other proposed Bosses gated until their own legality and scoring contracts pass.
