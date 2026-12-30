@@ -91,11 +91,57 @@ async function tap(cdp, selector, label) {
   await pause(60);
 }
 
+async function probeEngineHostVariants(cdp) {
+  return evaluate(cdp, `new Promise((resolve, reject) => {
+    const frame = document.querySelector('iframe[title="Local Fairy-Stockfish engine context"]');
+    const host = frame?.contentWindow;
+    if (!host) { reject(new Error('Local engine host frame is missing.')); return; }
+    const lines = [];
+    const onMessage = (event) => {
+      if (event.source === host && event.data?.type === 'uci-line') lines.push(String(event.data.line));
+    };
+    const send = (command) => host.postMessage({ type: 'uci-command', command }, location.origin);
+    let stopped = false;
+    const waitForLine = (predicate, startAt = lines.length) => new Promise((resolveLine, rejectLine) => {
+      const existing = lines.slice(startAt).find(predicate);
+      if (existing) { resolveLine(existing); return; }
+      const timeout = setTimeout(() => { window.removeEventListener('message', onMessage); rejectLine(new Error('Timed out waiting for variant-probe UCI output.')); }, 10000);
+      const poll = () => {
+        const found = lines.slice(startAt).find(predicate);
+        if (found) { clearTimeout(timeout); resolveLine(found); return; }
+        if (!stopped) setTimeout(poll, 10);
+      };
+      poll();
+    });
+    const ready = async () => { const startAt = lines.length; send('isready'); await waitForLine((line) => line === 'readyok', startAt); };
+    const search = async (fen) => { const startAt = lines.length; send('position fen ' + fen); send('go movetime 150'); return waitForLine((line) => line.startsWith('bestmove '), startAt); };
+    window.addEventListener('message', onMessage);
+    (async () => {
+      const handshakeStart = lines.length;
+      send('uci');
+      const option = await waitForLine((line) => line.startsWith('option name UCI_Variant '), handshakeStart);
+      if (!option.includes('var chess') || !option.includes('var checkmate-high-ground')) throw new Error('Candidate engine did not advertise both allowlisted variants.');
+      send('setoption name UCI_Variant value checkmate-high-ground');
+      await ready();
+      const blackCenter = await search('8/8/8/3k4/8/8/8/7K w - - 0 1');
+      if (!/^bestmove (?:\\(none\\)|0000)$/.test(blackCenter)) throw new Error('Black center was not terminal in High Ground: ' + blackCenter);
+      const whiteCenter = await search('8/8/8/8/3K4/8/8/7k b - - 0 1');
+      if (/^bestmove (?:\\(none\\)|0000)$/.test(whiteCenter)) throw new Error('White center incorrectly ended High Ground: ' + whiteCenter);
+      send('setoption name UCI_Variant value chess');
+      await ready();
+      const orthodox = await search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1');
+      if (/^bestmove (?:\\(none\\)|0000)$/.test(orthodox)) throw new Error('Orthodox switch did not restore a legal move.');
+      resolve({ advertised: option, blackCenter, whiteCenter, orthodox });
+    })().catch(reject).finally(() => { stopped = true; window.removeEventListener('message', onMessage); });
+  })`);
+}
+
 async function buildProduction() {
   const built = spawnSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit' });
   if (built.status !== 0) throw new Error(`npm run build failed with status ${built.status ?? built.error}.`);
   const host = await readFile(path.join(distDir, 'engine-host.html'), 'utf8');
-  assert(!host.includes('enable-test-only-variants') && !host.includes('UCI_Variant'), 'Production engine host must not expose a test-only variant control.');
+  assert(!host.includes('enable-test-only-variants'), 'Production engine host must not expose a test-only variant control.');
+  assert(host.includes('setoption name UCI_Variant value (?:chess|checkmate-high-ground)'), 'Production engine host should allow only orthodox and High Ground variants.');
   const assets = (await readdir(path.join(distDir, 'assets'))).filter((name) => name.endsWith('.js'));
   const bundled = (await Promise.all(assets.map((name) => readFile(path.join(distDir, 'assets', name), 'utf8')))).join('\n');
   for (const forbidden of ['createForEngineContractProbe', 'enable-test-only-variants', 'dev-live-play', 'dev-full-game-test', 'Developer test controls']) {
@@ -254,10 +300,12 @@ async function main() {
     assert(!documentTextHasDevMarker(isolation.text), 'Production startup must not show a development fixture.');
 
     const staticHost = await (await fetch(new URL('engine-host.html', hosted.url))).text();
-    assert(!staticHost.includes('enable-test-only-variants') && !staticHost.includes('UCI_Variant'), 'Served production host must not expose variant test controls.');
+    assert(!staticHost.includes('enable-test-only-variants'), 'Served production host must not expose a test-only variant control.');
+    assert(staticHost.includes('setoption name UCI_Variant value (?:chess|checkmate-high-ground)'), 'Served engine host should allow only orthodox and High Ground variants.');
     assert(runtimeResponses.some((item) => item.url.endsWith('/engine-host.html') && item.status === 200), 'Engine host should load from the built production app.');
     assert(runtimeResponses.some((item) => item.url.endsWith('/stockfish.js') && item.status === 200), 'Pinned engine JS should load in production.');
     assert(runtimeResponses.some((item) => item.url.endsWith('/stockfish.wasm') && item.status === 200), 'Pinned engine WASM should load in production.');
+    const variantProbe = await probeEngineHostVariants(page);
 
     const startup = await evaluate(page, `({ url: location.href, phase: document.querySelector('#transition-title')?.innerText ?? '', hasDevControls: !!document.querySelector('#dev-full-game-test, #dev-test-console, [aria-label="Developer test controls"]'), body: document.body.innerText })`);
     assert(startup.phase.includes('Choose your next encounter'), `A fresh ordinary run should be at encounter selection: ${startup.phase}`);
@@ -302,7 +350,7 @@ async function main() {
     assert(!restored.variantCommandExposed, 'Normal gameplay must not expose a variant selector or test control.');
     assert.equal(pageErrors.length, 0, `Production browser should have no runtime exceptions: ${pageErrors.join(' | ')}`);
     assert.equal(httpErrors.length, 0, `Production resources should have no HTTP errors: ${JSON.stringify(httpErrors)}`);
-    process.stdout.write(`${JSON.stringify({ ok: true, build: production, viewport, isolationServingMode, mainNavigations, documentRequests, appDocuments, isolation, played, restored, runtimeResponses, pageErrors, httpErrors }, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ ok: true, build: production, viewport, isolationServingMode, mainNavigations, documentRequests, appDocuments, isolation, variantProbe, played, restored, runtimeResponses, pageErrors, httpErrors }, null, 2)}\n`);
   } finally {
     await page?.close();
     await browser?.close();

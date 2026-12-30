@@ -14,7 +14,7 @@ class FakeWorker implements WorkerLike {
     this.commands.push(message);
     queueMicrotask(() => {
       if (message === 'uci') {
-        if (this.autoUci) for (const line of ['id name Test Stockfish', 'option name UCI_Elo type spin default 1320 min 500 max 2850', 'option name Skill Level type spin default 20 min 0 max 20', 'option name Threads type spin default 1 min 1 max 4', 'option name UCI_LimitStrength type check default false', 'uciok']) this.onmessage?.({ data: line });
+        if (this.autoUci) for (const line of ['id name Test Stockfish', 'option name UCI_Elo type spin default 1320 min 500 max 2850', 'option name Skill Level type spin default 20 min 0 max 20', 'option name Threads type spin default 1 min 1 max 4', 'option name UCI_LimitStrength type check default false', 'option name UCI_Variant type combo default chess var chess var checkmate-high-ground', 'uciok']) this.onmessage?.({ data: line });
       } else if (message === 'isready' && this.autoReady) this.onmessage?.({ data: 'readyok' });
       else if (message.startsWith('go ') && this.autoBestMove) this.onmessage?.({ data: `bestmove ${this.bestMove}` });
       else if (message === 'stop') this.onmessage?.({ data: 'bestmove e7e5' });
@@ -180,11 +180,37 @@ describe('local engine ante settings and UCI bridge', () => {
     expect(worker.commands.indexOf('setoption name Threads value 1')).toBeLessThan(worker.commands.indexOf('isready'));
   });
 
-  it('keeps ordinary UciEngine searches on the default orthodox variant', async () => {
+  it('keeps ordinary first searches on orthodox without switching away from the engine default', async () => {
     const worker = new FakeWorker();
     await new UciEngine(worker).search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', 400);
     expect(worker.commands.some((command) => command.startsWith('setoption name UCI_Variant'))).toBe(false);
     expect(worker.commands).toContain('position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1');
+  });
+
+  it('selects only advertised High Ground then explicitly restores orthodox before later play', async () => {
+    const worker = new FakeWorker();
+    const engine = new UciEngine(worker);
+    const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1';
+    expect(await engine.search(fen, 300, 6, 'checkmate-high-ground')).toBe('e7e5');
+    expect(await engine.search(fen, 300, 6, 'chess')).toBe('e7e5');
+    expect(worker.commands.filter((command) => command.startsWith('setoption name UCI_Variant'))).toEqual([
+      'setoption name UCI_Variant value checkmate-high-ground',
+      'setoption name UCI_Variant value chess',
+    ]);
+    expect(worker.commands.indexOf('setoption name UCI_Variant value checkmate-high-ground')).toBeLessThan(worker.commands.indexOf('go movetime 300'));
+  });
+
+  it('fails closed when the engine does not advertise High Ground', async () => {
+    const worker = new FakeWorker();
+    worker.postMessage = (message: string) => {
+      worker.commands.push(message);
+      queueMicrotask(() => {
+        if (message === 'uci') for (const line of ['option name UCI_Elo type spin default 1320 min 500 max 2850', 'option name Skill Level type spin default 20 min 0 max 20', 'option name Threads type spin default 1 min 1 max 4', 'option name UCI_LimitStrength type check default false', 'uciok']) worker.onmessage?.({ data: line });
+        else if (message === 'isready') worker.onmessage?.({ data: 'readyok' });
+      });
+    };
+    await expect(new UciEngine(worker).search('8/8/8/8/8/8/8/8 b - - 0 1', 300, 6, 'checkmate-high-ground')).rejects.toThrow(/does not advertise.*checkmate-high-ground/);
+    expect(worker.commands.some((command) => command.startsWith('go '))).toBe(false);
   });
 
   it('cancels a pending search so a stale ante cannot use its reply', async () => {

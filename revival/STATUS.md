@@ -1,12 +1,20 @@
 # Restoration gate — owner-approved behavior contracts
 
-## Latest continuation — standalone browser-WASM candidate
+## Latest checkpoint — High Ground UCI bridge and real browser probe
+
+Base: `71f2a0084880951e387aa1eff8c6bf4490bc76b5` on `restoration/original-vision`.
+
+- Installed the hash-gated no-NNUE Emscripten candidate in the project engine assets and updated the production artifact hash check. The same-origin host/transport accept only `chess` and `checkmate-high-ground`; `UciEngine` switches only to an advertised variant and returns to orthodox on the next ordinary request. Unsupported KOTH/3check values remain rejected.
+- Direct-header headless Chromium production smoke at 390×844 loaded the actual candidate, verified Black-center terminal / White-center nonterminal through the engine host, switched back to orthodox, then played legal e4 plus a real Black reply and restored that normal saved run on reload. COOP/COEP and WASM MIME were observed; no runtime or HTTP errors. No variant selector or developer controls appeared.
+- High Ground is still not a playable Boss. The game has no variant-aware terminal reducer or saved-variant outcome logic, and has no Carlsen bypass path for this Boss. Thus this checkpoint verifies the candidate engine and transport seam only; it does not claim the requested full Boss integration. Validation: targeted engine/isolation tests passed (24/24); the isolated historical-pack timeout regression passed; full suite passed (518/518 across 38 files); typecheck passed; production build and direct-header Chromium smoke passed at 390×844, including the variant probe and ordinary save/reload. The earlier suite timeout occurred only when Chromium and the suite ran concurrently.
+
+## Previous checkpoint — standalone browser-WASM candidate (before transport integration)
 
 Base: `fdcafc6b41fcca6a6a903c8e2c06eb1106a96068` on the current restoration working branch; remote restoration checkpoint was verified at the same SHA before this work.
 
 - Docker VFS could not start the pinned Emscripten image on two attempts due to `no space left on device`; the image was removed and not pulled again. The alternative standalone official emsdk 2.0.26 install succeeded in `/tmp` (756 MB), with compiler `2.0.26 (5af6a110ee58ca4a6885fbcad830c92207fefea2)`.
 - Added an exact-source patch and `npm run test:high-ground-wasm`. The patched pinned source builds a separate no-NNUE browser-compatible artifact; strict hashes and UCI probes verified Black-only center terminal behavior, both Kings' legal center entries, mate/stalemate, and return to orthodox chess. Details and all source/compiler/artifact hashes are in `docs/high-ground-feasibility.md`.
-- This is not app integration or browser-page evidence. The candidate is not copied to shipped assets; app host/transport still rejects variant commands, and shared legality/scoring, save/UI, terminal precedence, and Carlsen bypass are not integrated. High Ground remains gated. No gameplay code or save behavior changed.
+- At this checkpoint the candidate was not yet installed in the project runtime and no browser-page evidence existed. The next checkpoint below added the narrow UCI bridge and real production browser probe; shared legality/scoring, Boss terminal handling, save/UI, and Carlsen bypass remain unintegrated.
 
 ## Latest checkpoint — High Ground feasibility
 

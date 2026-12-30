@@ -9,6 +9,7 @@
   const validCommand = (command) => typeof command === 'string' && command.length <= 16384
     && !/[\r\n\u0000]/.test(command)
     && (command === 'uci' || command === 'isready' || command === 'stop' || command === 'quit'
+      || /^setoption name UCI_Variant value (?:chess|checkmate-high-ground)$/.test(command)
       || /^setoption name (?:Threads|UCI_Elo) value \d+$/.test(command)
       || /^setoption name Skill Level value -?\d+$/.test(command)
       || /^setoption name UCI_LimitStrength value (?:true|false)$/.test(command)

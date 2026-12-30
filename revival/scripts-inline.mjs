@@ -11,8 +11,8 @@ for (const path of [resolve(root, 'public/engine', wasmName), resolve(dist, 'eng
   if (hash !== expectedWasmSha256) throw new Error(`Stockfish WASM hash mismatch at ${path}: ${hash}`);
 }
 const fairyArtifacts = [
-  ['engine/fairy-stockfish-1.1.12/stockfish.js', '9080a62e3133e50da0c47b88b186d9c29ed37cc5129401bdeed8bffb5b9a4ca9'],
-  ['engine/fairy-stockfish-1.1.12/stockfish.wasm', '7cea742b8ca1a324fbc500f89112f168134cf68eb49475df23be6c42336255c6'],
+  ['engine/fairy-stockfish-1.1.12/stockfish.js', '47d1deae997fad23466c1697dd143146bd72c73f054493e42c6b7785ddf88891'],
+  ['engine/fairy-stockfish-1.1.12/stockfish.wasm', 'ecaee7b0fef2dbe863c7924a3c97edfa2b160ed57fca5f6d754d547e072fbe99'],
   ['engine/fairy-stockfish-1.1.12/stockfish.worker.js', '067be484ac62f728b0dad28496997e5862f3c61f9091f59bb35d9d1b1ed14573'],
   ['engine/FAIRY-STOCKFISH-SOURCE-1.1.12.tar.gz', '6fd0f6cbe78b3a245507c51b0fe99bb44a4ac354ea63ce2d9ae8855629cbee4d'],
   ['coi-serviceworker.js', 'c0b2064b88d6bf84da330ac87ffb2b19b7775e142fe0d6f3e00219708db9c370'],

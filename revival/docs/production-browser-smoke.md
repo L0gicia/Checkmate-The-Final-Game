@@ -16,4 +16,6 @@ Observed in the production build:
 - A browser reload reinitialized the engine and restored the same `e4 d5` history. The page remained isolated and worker-controlled.
 - The built bundle contains no development fixture routes, full-game test console, or `createForEngineContractProbe` string. The served production host contains no `UCI_Variant` or test-only enable message. The browser showed no dev fixture or variant selector.
 
+The High Ground bridge checkpoint extends this smoke with a separate real-browser UCI probe: the candidate advertises the exact built-in variant, Black-center is terminal, White-center is not, and switching back to `chess` restores orthodox legal replies. The probe uses the same-origin engine-host message boundary; it does not select High Ground in the game or verify Boss scoring/save integration.
+
 This is a short ordinary-game production smoke, not a complete match, scoring/cashout/shop test, mobile-device acceptance, or variant gameplay test. High Ground remains inactive.

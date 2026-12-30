@@ -1,8 +1,10 @@
 import type { WorkerLike } from './uciEngine';
+import { isEngineVariant } from './variants';
 
 export function isAllowedUciCommand(command: string): boolean {
   if (command.length > 16_384 || /[\r\n\u0000]/.test(command)) return false;
   return command === 'uci' || command === 'isready' || command === 'stop' || command === 'quit'
+    || /^setoption name UCI_Variant value [a-z-]+$/.test(command) && isEngineVariant(command.slice('setoption name UCI_Variant value '.length))
     || /^setoption name (?:Threads|UCI_Elo) value \d+$/.test(command)
     || /^setoption name Skill Level value -?\d+$/.test(command)
     || /^setoption name UCI_LimitStrength value (?:true|false)$/.test(command)

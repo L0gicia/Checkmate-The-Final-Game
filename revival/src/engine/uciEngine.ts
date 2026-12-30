@@ -1,3 +1,5 @@
+import type { EngineVariant } from './variants';
+
 export interface WorkerMessageEvent { data: unknown }
 export interface WorkerLike {
   onmessage: ((event: WorkerMessageEvent) => void) | null;
@@ -5,7 +7,6 @@ export interface WorkerLike {
   postMessage(message: string): void;
   terminate(): void;
 }
-
 export interface EngineTimeouts { handshakeMs?: number; readyMs?: number; searchGraceMs?: number; cancelMs?: number }
 export interface EngineOptions { threads?: number }
 export type EngineStrengthSetting =
@@ -34,6 +35,7 @@ export class UciEngine {
   private readyWaiters: ReadyWaiter[] = [];
   private searchPending: SearchPending | null = null;
   private cancelSequence = 0;
+  private currentVariant: EngineVariant = 'chess';
   private failure: Error | null = null;
   private readonly timeouts: Required<EngineTimeouts>;
 
@@ -135,7 +137,7 @@ export class UciEngine {
     });
   }
 
-  async search(fen: string, moveTimeMs: number, strength: EngineStrengthSetting | number = 20): Promise<string | null> {
+  async search(fen: string, moveTimeMs: number, strength: EngineStrengthSetting | number = 20, variant: EngineVariant = 'chess'): Promise<string | null> {
     if (this.searchPending) throw new Error('The local chess engine is already searching.');
     const sequence = this.cancelSequence;
     const lines = await this.initialize();
@@ -158,10 +160,17 @@ export class UciEngine {
       if (!skillRange || Number(skillRange[2]) < setting.skillLevel || Number(skillRange[1]) > setting.skillLevel) throw new RangeError(`Configured Skill Level ${setting.skillLevel} is outside the engine's advertised range.`);
     }
     if (!Number.isFinite(moveTimeMs) || moveTimeMs <= 0) throw new RangeError('Engine search time must be a positive finite number.');
+    if (variant !== this.currentVariant) {
+      const variantOption = lines.find((line) => /^option name UCI_Variant\s/.test(line));
+      const advertisedVariants = variantOption?.split(/\bvar\s+/).slice(1).map((item) => item.trim().split(/\s+/)[0]) ?? [];
+      if (!advertisedVariants.includes(variant)) throw new Error(`The bundled engine does not advertise the requested ${variant} variant.`);
+      this.send(`setoption name UCI_Variant value ${variant}`);
+    }
     this.send(`setoption name UCI_LimitStrength value ${setting.mode === 'native-elo' ? 'true' : 'false'}`);
     if (setting.mode === 'native-elo') this.send(`setoption name UCI_Elo value ${setting.targetElo}`);
     else if (setting.mode === 'skill' || setting.mode === 'engine-ceiling') this.send(`setoption name Skill Level value ${setting.skillLevel}`);
     await this.ready();
+    this.currentVariant = variant;
     if (sequence !== this.cancelSequence) return null;
     this.send(`position fen ${fen}`);
     let resolveSearch!: (move: string | null) => void;

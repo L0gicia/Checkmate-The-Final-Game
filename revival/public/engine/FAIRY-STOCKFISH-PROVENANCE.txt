@@ -8,17 +8,29 @@ Package integrity (npm): sha512-E0z5fvgZgIK0NoLmI6krWt5g362G4mZguANy8obTXL7EFPzy
 Upstream license and author attribution: Copying.txt and AUTHORS in this directory.
 Corresponding complete source and build recipes: FAIRY-STOCKFISH-SOURCE-1.1.12.tar.gz.
 
-The exact published npm package contains the UCI JavaScript, worker and WASM
-artifacts; its CI publishes the no-embedded-NNUE build. It contains no NNUE
-network. The binary advertises Skill Level 0–20 and UCI_Elo 500–2850. A 1-thread
-worker retains these controls. No external network, remote runtime or service is
-used. The UCI Elo value is an engine setting, not a measured human rating.
+The exact published npm package originally supplied the UCI JavaScript, worker
+and WASM artifacts; its CI publishes the no-embedded-NNUE build. It contains no
+NNUE network. The private Checkmate High Ground candidate is rebuilt from the
+corresponding source archive and project patch rather than copied unchanged from
+the npm package. Candidate hashes:
+
+- `stockfish.js`: `47d1deae997fad23466c1697dd143146bd72c73f054493e42c6b7785ddf88891`
+- `stockfish.wasm`: `ecaee7b0fef2dbe863c7924a3c97edfa2b160ed57fca5f6d754d547e072fbe99`
+- `stockfish.worker.js`: `067be484ac62f728b0dad28496997e5862f3c61f9091f59bb35d9d1b1ed14573`
+
+Build inputs and the reproducible `npm run test:high-ground-wasm` runner are
+documented in `docs/high-ground-feasibility.md`. The candidate contains no NNUE
+network and retains Skill Level 0–20 and UCI_Elo 500–2850. A 1-thread worker
+retains these controls. No external network, remote runtime or service is used.
+The UCI Elo value is an engine setting, not a measured human rating.
 
 The Checkmate adapter is project-authored. It loads the upstream factory only
 inside a dedicated same-origin engine-host iframe and exchanges bounded UCI
 strings through origin/window-checked messages; it does not import game code
-into that context. This describes the technical boundary and makes no legal
-conclusion about the overall application. The app's isolation service worker
+into that context. The UCI bridge accepts only the explicit `chess` and
+`checkmate-high-ground` variant values; the game UI exposes no variant selector.
+This describes the technical boundary and makes no legal conclusion about the
+overall application. The app's isolation service worker
 is also project-authored rather than a copied coi-serviceworker distribution;
 it only adds COOP/COEP to same-origin responses within the exact Checkmate app
 scope and does not cache or rewrite credentials.
