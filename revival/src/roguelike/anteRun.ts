@@ -441,9 +441,12 @@ export function buyAnteTicket(run: AnteRun, offerId: string): AnteRun {
     const effectiveBefore = runEffectiveAnte(run, targetIndex);
     if (effectiveBefore <= 1 || effectiveBefore - 1 < 1) return run;
   }
+  const isEffectiveDifficultyTicket = offer.id === 'time-machine' || offer.id === 'skynets-time-displacement-equipment';
   return { ...run, cash: run.cash - offer.price, ticketsOwned: [...run.ticketsOwned, offer.id], anteTicketOfferSold: true,
     purchasedThisShop: [...run.purchasedThisShop, offer.id],
-    message: `${offer.name} purchased for $10. Effective difficulty and its permanent allowance penalty apply to future unstarted encounters; physical encounter order is unchanged.` };
+    message: isEffectiveDifficultyTicket
+      ? `${offer.name} purchased for $10. Effective difficulty and its permanent allowance penalty apply to future unstarted encounters; physical encounter order is unchanged.`
+      : `${offer.name} purchased for $10.` };
 }
 export const PACK_SIZE_DEFINITIONS: readonly { id: PackSizeId; name: 'Normal' | 'Jumbo' | 'Mega'; offerCount: number; chooseCount: number; price: number }[] = [
   { id: 'normal', name: 'Normal', offerCount: 3, chooseCount: 1, price: 4 },

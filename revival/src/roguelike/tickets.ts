@@ -34,7 +34,7 @@ export const TICKET_DEFINITIONS: readonly TicketDefinition[] = [
   { id: 'chess-psychic', name: 'Chess Psychic', price: 10, description: 'Evolution Packs guarantee the most-played eligible Chessvolution study.' },
   { id: 'check-theorist', name: 'Check Theorist', upgradeOf: 'chess-psychic', price: 10, description: 'Evolution Packs keep the Chess Psychic guarantee; each held study matching a scored check multiplies Mult by ×1.5.' },
   { id: 'time-machine', name: 'Time Machine', price: 10, description: 'Lower effective difficulty Ante by 1 and permanently reduce future check allowance by 1. Physical encounter order is unchanged.' },
-  { id: 'skynets-time-displacement-equipment', name: 'Skynet’s Time Displacement Equipment', upgradeOf: 'time-machine', price: 10, description: 'Lower effective difficulty Ante by 1 more and permanently reduce future White moves by 10. Retains Time Machine’s check penalty.' },
+  { id: 'skynets-time-displacement-equipment', name: 'Skynet’s Time Displacement Equipment', upgradeOf: 'time-machine', price: 10, description: 'Lower effective difficulty Ante by 1 more and permanently reduce future White moves by 10. Retains Time Machine’s single −1 check allowance penalty; it adds no second check penalty.' },
 ];
 const byId = new Map(TICKET_DEFINITIONS.map((ticket) => [ticket.id, ticket]));
 export function ticketDefinition(id: string | null | undefined): TicketDefinition | null { return id ? byId.get(id as TicketId) ?? null : null; }
@@ -53,7 +53,7 @@ export const ordinaryShopSlotsFor = (owned: readonly TicketId[]) => 2 + Number(o
 export const interestCapFor = (owned: readonly TicketId[]) => owned.includes('stasher') ? 20 : owned.includes('glutton') ? 10 : 5;
 export const checkAllowanceBonusFor = (owned: readonly TicketId[]) => Number(owned.includes('check-thusiast')) + Number(owned.includes('mate-thusiast'));
 export const moveAllowanceBonusFor = (owned: readonly TicketId[]) => 10 * (Number(owned.includes('move-thusiast')) + Number(owned.includes('pawn-thusiast')));
-export const timeMachineCheckPenaltyFor = (owned: readonly TicketId[]) => Number(owned.includes('time-machine')) + Number(owned.includes('skynets-time-displacement-equipment'));
+export const timeMachineCheckPenaltyFor = (owned: readonly TicketId[]) => Number(owned.includes('time-machine'));
 export const skynetMovePenaltyFor = (owned: readonly TicketId[]) => 10 * Number(owned.includes('skynets-time-displacement-equipment'));
 export const effectiveAnteReductionFor = (owned: readonly TicketId[]) => Number(owned.includes('time-machine')) + Number(owned.includes('skynets-time-displacement-equipment'));
 export const rerollBaseCostFor = (owned: readonly TicketId[]) => Math.max(0, 5 - 2 * (Number(owned.includes('backend')) + Number(owned.includes('hacker'))));

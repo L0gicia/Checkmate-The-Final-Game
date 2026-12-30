@@ -66,8 +66,24 @@ describe('owner-approved Ticket alpha trial', () => {
     expect(eligibleTicketIds(['time-machine'])).toContain('skynets-time-displacement-equipment');
     expect(effectiveAnteReductionFor(['time-machine'])).toBe(1);
     expect(effectiveAnteReductionFor(['time-machine', 'skynets-time-displacement-equipment'])).toBe(2);
-    expect(timeMachineCheckPenaltyFor(['time-machine', 'skynets-time-displacement-equipment'])).toBe(2);
+    expect(timeMachineCheckPenaltyFor(['time-machine'])).toBe(1);
+    expect(timeMachineCheckPenaltyFor(['time-machine', 'skynets-time-displacement-equipment'])).toBe(1);
+    expect(timeMachineCheckPenaltyFor(['skynets-time-displacement-equipment'])).toBe(0);
     expect(skynetMovePenaltyFor(['skynets-time-displacement-equipment'])).toBe(10);
+    const ordinary = createAnteRun('time-ticket-check-allowance');
+    expect(runCheckAllowance({ ...ordinary, ticketsOwned: ['time-machine'] })).toBe(3);
+    expect(runCheckAllowance({ ...ordinary, ticketsOwned: ['time-machine', 'skynets-time-displacement-equipment'] })).toBe(3);
+    expect(runCheckAllowance({ ...ordinary, ticketsOwned: ['time-machine', 'skynets-time-displacement-equipment', 'check-thusiast'] })).toBe(4);
+    expect(runMoveAllowance({ ...ordinary, ticketsOwned: ['time-machine', 'skynets-time-displacement-equipment'] }, ordinary.encounterIndex, null)).toBe(90);
+    const skynetSeed = Array.from({ length: 10_000 }, (_, index) => `skynet-effective-message-${index}`)
+      .find((seed) => ticketOfferFor(seed, 3, ['time-machine']) === 'skynets-time-displacement-equipment');
+    expect(skynetSeed).toBeTruthy();
+    const skynetShop = { ...createAnteRun(skynetSeed!, 'prep'), phase: 'shop' as const, match: 'Your Friend' as const, encounterIndex: 6, ante: 3, cash: 30,
+      ticketsOwned: ['time-machine'] as TicketId[], anteTicketOfferId: 'skynets-time-displacement-equipment' as const,
+      anteTicketOfferAnte: 3, anteTicketOfferSold: false };
+    const skynetPurchase = buyAnteTicket(skynetShop, 'skynets-time-displacement-equipment');
+    expect(skynetPurchase.message).toContain('Effective difficulty');
+    expect(skynetPurchase).toMatchObject({ cash: 20, ticketsOwned: ['time-machine', 'skynets-time-displacement-equipment'], anteTicketOfferSold: true });
 
     const base = { ...createAnteRun('time-ticket-floor', 'prep'), phase: 'shop' as const, match: 'Your Friend' as const,
       encounterIndex: 0, ante: 1, cash: 50, anteTicketOfferId: 'time-machine' as const, anteTicketOfferAnte: 1, anteTicketOfferSold: false };
@@ -82,6 +98,7 @@ describe('owner-approved Ticket alpha trial', () => {
       anteTicketOfferAnte: 2, anteTicketOfferSold: false };
     const bought = buyAnteTicket(base, 'time-machine');
     expect(bought).toMatchObject({ cash: 20, ticketsOwned: ['time-machine'], anteTicketOfferSold: true, goal: base.goal, encounterIndex: 3 });
+    expect(bought.message).toContain('Effective difficulty');
     const next = leaveShop(bought);
     expect(next).toMatchObject({ encounterIndex: 4, ante: 2, match: 'Your Enemy', goal: 150, movesLeft: 100, moveAllowance: 100, checksLeft: 3,
       anteTicketOfferId: 'time-machine', anteTicketOfferAnte: 2, anteTicketOfferSold: true });
@@ -101,7 +118,7 @@ describe('owner-approved Ticket alpha trial', () => {
       bossHistory: ids, boss: initialBossState(ids.at(-1)!), goal: 40000, cash: 12 };
     const next = leaveShop(physicalBoss);
     expect(next).toMatchObject({ encounterIndex: 27, ante: 10, match: 'Your Friend', bossOrdinal: 10,
-      checksLeft: 2, movesLeft: 90 });
+      checksLeft: 3, movesLeft: 90 });
     expect(PLAYABLE_BOSS_REGISTRY.find((boss) => boss.id === next.boss?.id)?.pool).toBe('final');
     expect(next.goal).toBe(125000);
     expect(next.bossHistory).toHaveLength(10);
@@ -169,6 +186,7 @@ describe('owner-approved Ticket alpha trial', () => {
     expect(roundTrip(bossShop)).toMatchObject({ offers: bossShop.offers, ticketsOwned: alreadyOwned });
     const bought = buyAnteTicket(bossShop, ticketId);
     expect(bought.offers).toHaveLength(priorCapacity);
+    expect(bought.message).not.toContain('Effective difficulty');
     const afterPurchase = roundTrip(bought);
     expect(afterPurchase).toMatchObject({ offers: bought.offers, ticketsOwned: [...alreadyOwned, ticketId], anteTicketOfferSold: true, purchasedThisShop: [ticketId] });
     expect(afterPurchase.cash).toBe(bought.cash);
@@ -240,6 +258,8 @@ describe('owner-approved Ticket alpha trial', () => {
     const run = { ...base, encounterIndex: 2, boss: initialBossState('the-one-check'), ticketsOwned: ['check-thusiast','mate-thusiast'] as TicketId[] };
     expect(runCheckAllowance(run)).toBe(1);
     expect(runCheckAllowance({ ...run, bossModifiersSuppressed: true })).toBe(6);
+    expect(runCheckAllowance({ ...run, ticketsOwned: ['time-machine'] })).toBe(1);
+    expect(runCheckAllowance({ ...run, ticketsOwned: ['time-machine', 'skynets-time-displacement-equipment'] })).toBe(1);
     const afterTicketAnte = leaveShop({ ...run, phase: 'shop', match: 'Boss', ante: 1, anteTicketOfferId: 'check-thusiast', anteTicketOfferAnte: 2, anteTicketOfferSold: true });
     expect(afterTicketAnte).toMatchObject({ encounterIndex: 3, match: 'Your Friend', checksLeft: 6 });
   });

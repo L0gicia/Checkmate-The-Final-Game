@@ -334,7 +334,7 @@ function renderFieldGuide(tab: FieldGuideTab = 'checks') {
       const detail = document.createElement('span'); detail.textContent = `${ticket.description} ${run.ticketsOwned.includes(ticket.id) ? 'Owned this run.' : ticket.upgradeOf && !run.ticketsOwned.includes(ticket.upgradeOf) ? `Locked until ${TICKET_DEFINITIONS.find((item) => item.id === ticket.upgradeOf)?.name} is purchased.` : 'Eligible for a seeded ante offer.'}`;
       row.append(title, detail); list.append(row);
     }
-    const gated = document.createElement('p'); gated.textContent = 'Still gated: Time Machine / Skynet’s Time Displacement Equipment, Move-thusiast / Pawn-thusiast, Disabler / Crippler, Chess Psychic / Check Theorist, Copier / Emulator, Cryogenics / Ice Age. Legacy Savings Mark and Match Purse remain blocked.';
+    const gated = document.createElement('p'); gated.textContent = 'Still gated: Copier / Emulator and Cryogenics / Ice Age remain unresolved. Legacy Savings Mark and Match Purse are blocked prototypes.';
     host.append(current, intro, list, gated);
   }
 }
