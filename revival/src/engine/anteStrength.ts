@@ -51,11 +51,16 @@ export function getAnteEngineConfig(encounter: number): EncounterEngineConfig {
 export function getEncounterEngineConfig(encounterIndex: number): EncounterEngineConfig;
 export function getEncounterEngineConfig(encounterIndex: number, bossId: string | null | undefined): EncounterEngineConfig;
 export function getEncounterEngineConfig(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers?: boolean): EncounterEngineConfig;
-export function getEncounterEngineConfig(encounterIndex: number, bossId?: string | null, suppressBossModifiers = false): EncounterEngineConfig {
+export function getEncounterEngineConfig(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers: boolean | undefined, punisherCyclePosition: number): EncounterEngineConfig;
+export function getEncounterEngineConfig(encounterIndex: number, bossId?: string | null, suppressBossModifiers = false, punisherCyclePosition = 0): EncounterEngineConfig {
   if (!Number.isInteger(encounterIndex) || encounterIndex < 0) throw new RangeError(`Invalid encounter index ${encounterIndex}`);
+  if (!Number.isInteger(punisherCyclePosition) || punisherCyclePosition < 0 || punisherCyclePosition > 4) throw new RangeError(`Invalid Punisher cycle position ${punisherCyclePosition}`);
   const ordinary = getAnteEngineConfig(encounterIndex + 1);
   if (encounterIndex % 3 !== 2 || !bossId || suppressBossModifiers) return ordinary;
   const boss = bossById(bossId);
+  if (boss?.id === 'the-punisher' && punisherCyclePosition < 3) {
+    return configuredTarget({ encounter: ordinary.encounter, tierName: ordinary.tierName, moveTimeMs: ordinary.moveTimeMs, status: ordinary.status, baseRating: ordinary.baseRating }, 3200);
+  }
   if (boss?.engineMultiplier) {
     // Compose from the un-clamped ordinary requested target, then choose one engine mode.
     const requestedTargetElo = Math.round((ordinary.approximateTargetElo ?? ordinary.baseRating * BLIND_MULTIPLIERS[encounterIndex % 3]) * boss.engineMultiplier);

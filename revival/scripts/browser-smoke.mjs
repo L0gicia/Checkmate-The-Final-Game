@@ -466,6 +466,60 @@ async function verifyBossCashoutStatus(page, appUrl) {
   return result;
 }
 
+async function verifyTaunterPunisher(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-taunter-check` });
+  await waitFor(page, `document.querySelector('#run-live-status')?.innerText.includes('The Taunter') && document.querySelector('#board [data-square="a1"]')`, 'isolated Taunter live-check fixture');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for Taunter fixture', 35_000);
+  await instrumentTouches(page);
+  const initial = await evaluate(page, `({ status: document.querySelector('#run-live-status')?.innerText ?? '', keys: Object.keys(localStorage), check: document.querySelector('#run-check-text')?.innerText ?? '' })`);
+  assert.equal(initial.keys.length, 0, `Taunter fixture must not access a player save: ${JSON.stringify(initial)}`);
+  assert(initial.status.includes('The Taunter') && initial.status.includes('floor of 1'), `Live Boss rule should be visible before play: ${initial.status}`);
+  await tapSelector(page, '#board [data-square="a1"]', 'select Taunter fixture Rook');
+  const targets = await evaluate(page, `Array.from(document.querySelectorAll('#board .square.target')).map((node) => node.dataset.square)`);
+  assert(targets.includes('e1'), `A legal checking Rook move should be available: ${targets}`);
+  await tapSelector(page, '#board [data-square="e1"]', 'play actual Taunter Rook check');
+  await waitFor(page, `document.querySelector('#history')?.innerText.includes('Re1+') && document.querySelector('#run-breakdown')?.innerText.includes('Direct Check') && document.body.innerText.includes('Stockfish replied')`, 'actual Taunter score and engine reply', 25_000);
+  const taunterAfter = await evaluate(page, `({ history: document.querySelector('#history')?.innerText ?? '', breakdown: document.querySelector('#run-breakdown')?.innerText ?? '', checks: document.querySelector('#run-check-text')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+  assert(taunterAfter.history.includes('Re1+') && taunterAfter.checks.includes('3 of 4'), `Taunter should use the actual score path and spend one check: ${JSON.stringify(taunterAfter)}`);
+  assert.equal(taunterAfter.keys.length, 0, 'Taunter fixture must remain nonpersistent');
+
+  await page.call('Page.navigate', { url: `${appUrl}?dev-full-game-test` });
+  await waitFor(page, `!!document.querySelector('#dev-full-test-command')`, 'isolated dev console for Punisher');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for Punisher', 35_000);
+  const command = async (text) => evaluate(page, `(() => { const input = document.querySelector('#dev-full-test-command'); if (!input) return ''; input.value = ${JSON.stringify(text)}; input.closest('form')?.requestSubmit(); return document.querySelector('.dev-full-test-console [role="status"]')?.innerText ?? ''; })()`);
+  const jumped = await command('jump boss the-punisher');
+  assert(jumped.includes('regular Ante 1') && jumped.includes('normal encounter setup'), `Punisher jump should use normal regular-Boss setup: ${jumped}`);
+  await waitFor(page, `document.querySelector('#engine-strength')?.innerText.includes('Requested target 3200') && document.querySelector('#board [data-square="e2"]')`, 'first Punisher strength display');
+  const cycleResults = [];
+  for (let reply = 0; reply < 3; reply++) {
+    if (reply === 0) {
+      await tapSelector(page, '#board [data-square="e2"]', 'select Pawn for Punisher legal move');
+      await tapSelector(page, '#board [data-square="e4"]', 'play e4 against Punisher');
+    } else {
+      const sources = await evaluate(page, `Array.from(document.querySelectorAll('#board .square')).filter((node) => !node.disabled && (node.getAttribute('aria-label') ?? '').includes('White')).map((node) => node.dataset.square)`);
+      let source = '';
+      let destination = '';
+      for (const candidate of sources) {
+        await tapSelector(page, `#board [data-square="${candidate}"]`, `inspect legal White piece ${candidate} before Punisher reply ${reply + 1}`);
+        destination = await evaluate(page, `document.querySelector('#board .square.target')?.dataset.square ?? ''`);
+        if (destination) { source = candidate; break; }
+      }
+      assert(source && destination, `Punisher turn ${reply + 1} must expose at least one legal White move from ${JSON.stringify(sources)}`);
+      await tapSelector(page, `#board [data-square="${destination}"]`, `play legal White move before Punisher reply ${reply + 1}`);
+    }
+    await waitFor(page, `document.body.innerText.includes('Stockfish replied') && document.querySelector('#history')?.innerText.trim().split(/\\s+/).length >= ${(reply + 1) * 2}`, `actual Punisher Black reply ${reply + 1}`, 25_000);
+    const state = await evaluate(page, `({ history: document.querySelector('#history')?.innerText ?? '', strength: document.querySelector('#engine-strength')?.innerText ?? '', status: document.querySelector('#run-live-status')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+    cycleResults.push(state);
+    assert(state.history.trim().split(/\s+/).length >= (reply + 1) * 2, `Each Punisher test cycle step must include real White and Black moves: ${JSON.stringify(state)}`);
+    assert.equal(state.keys.length, 0, `Punisher fixture ${reply + 1} must remain nonpersistent`);
+    assert(state.status.includes('The Punisher'), `Punisher rule should remain visible: ${state.status}`);
+    if (reply < 2) assert(state.strength.includes('Requested target 3200'), `First three Black turns use unrestricted Punisher request: ${JSON.stringify(state)}`);
+  }
+  assert(!cycleResults[2].strength.includes('Requested target 3200') && !cycleResults[2].strength.includes('unrestricted'),
+    `After the third legal Black reply the next turn uses ordinary encounter strength: ${JSON.stringify(cycleResults[2])}`);
+  return { initial, taunterAfter, jumped, cycleResults };
+}
+
 async function verifyCassiaShopUse(page, appUrl) {
   await evaluate(page, 'localStorage.clear()');
   await page.call('Page.navigate', { url: `${appUrl}?dev-preview-cassia-shop` });
@@ -733,7 +787,7 @@ async function main() {
       const checks = [
         ['ticketShop', verifyAnteTicketShop], ['bossCashoutStatus', verifyBossCashoutStatus], ['cassiaShop', verifyCassiaShopUse],
         ['liveTurnConsumables', verifyLiveTurnConsumables], ['editionConsumables', verifyEditionConsumables], ['royaltyDoubleTrouble', verifyRoyaltyDoubleTrouble], ['fullHandPack', verifyFullHandPackOpen], ['ascension', verifyAscensionAcquisition],
-        ['devConsole', verifyFullGameDevConsole], ['ticketMechanics', verifyTicketMechanics], ['liveCycle', verifyLiveCycle], ['mobileInventory', verifyMobileInventory],
+        ['devConsole', verifyFullGameDevConsole], ['ticketMechanics', verifyTicketMechanics], ['liveCycle', verifyLiveCycle], ['mobileInventory', verifyMobileInventory], ['taunterPunisher', verifyTaunterPunisher],
       ];
       assert(!only || checks.some(([name]) => name === only), `Unknown browser smoke filter: ${only}`);
       for (const [name, check] of checks) if (!only || name === only) result[name] = await check(page, vite.url);

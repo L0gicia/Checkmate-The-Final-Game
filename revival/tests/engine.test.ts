@@ -85,6 +85,27 @@ describe('local engine ante settings and UCI bridge', () => {
     expect(opponentSettingLabel(late)).toContain('Requested target 4500 exceeds the bundled UCI_Elo ceiling 2850; unrestricted search at Skill Level 20');
   });
 
+  it('cycles Punisher requests through three unrestricted Black turns and two normal turns', async () => {
+    const ordinary = getEncounterEngineConfig(2);
+    for (const cyclePosition of [0, 1, 2]) {
+      expect(getEncounterEngineConfig(2, 'the-punisher', false, cyclePosition)).toMatchObject({
+        mode: 'engine-ceiling', requestedTargetElo: 3200, ceilingElo: 2850, skillLevel: 20,
+      });
+    }
+    for (const cyclePosition of [3, 4]) {
+      expect(getEncounterEngineConfig(2, 'the-punisher', false, cyclePosition)).toEqual(ordinary);
+    }
+    expect(getEncounterEngineConfig(2, 'the-punisher', true, 0)).toEqual(ordinary);
+    expect(getEncounterEngineConfig(1, 'the-punisher', false, 0)).toEqual(getEncounterEngineConfig(1));
+    const strong = getEncounterEngineConfig(2, 'the-punisher', false, 0);
+    expect(opponentSettingLabel(strong)).toContain('Requested target 3200 exceeds');
+    const worker = new FakeWorker();
+    await new UciEngine(worker).search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1', strong.moveTimeMs, strong);
+    expect(worker.commands).toContain('setoption name UCI_LimitStrength value false');
+    expect(worker.commands).toContain('setoption name Skill Level value 20');
+    expect(worker.commands.some((command) => command.startsWith('setoption name UCI_Elo'))).toBe(false);
+  });
+
   it('configures AI as native full strength with no artificial Elo target', () => {
     const config = getEncounterEngineConfig(23, 'the-ai');
     expect(config.mode).toBe('full-strength');

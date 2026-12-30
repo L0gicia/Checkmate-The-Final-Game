@@ -159,6 +159,10 @@ describe('development-only full-game test controls', () => {
     expect(final.run).toMatchObject({ encounterIndex: 23, ante: 8, match: 'Boss', phase: 'playing', boss: { id: 'the-press' }, goal: 750000, moveAllowance: 100, movesLeft: 100 });
     const fifty = applyDevTestCommand(base, 'jump boss the-fifty-move-rule');
     expect(fifty.run.moveAllowance).toBe(50);
+    const taunter = applyDevTestCommand(base, 'jump boss the-taunter');
+    expect(taunter.run).toMatchObject({ encounterIndex: 2, ante: 1, match: 'Boss', phase: 'playing', boss: { id: 'the-taunter' }, moveAllowance: 100, checksLeft: 4 });
+    const punisher = applyDevTestCommand(base, 'jump boss the-punisher');
+    expect(punisher.run).toMatchObject({ encounterIndex: 2, ante: 1, match: 'Boss', phase: 'playing', boss: { id: 'the-punisher' }, punisherCyclePosition: 0 });
     for (const input of ['jump boss capture-contract', 'jump boss not-a-boss', 'set moves 101']) {
       expect(applyDevTestCommand(base, input).run).toBe(base);
     }

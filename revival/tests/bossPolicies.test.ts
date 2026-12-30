@@ -367,5 +367,83 @@ describe('owner-confirmed scoring Boss policies', () => {
     expect(suppressed.randomCounters['boss-effect']).toBeUndefined();
   });
 
+  it('applies Taunter before scoring and permanently lowers only the committed primary category to a floor of one', () => {
+    const bossId = 'the-taunter' as Parameters<typeof initialBossState>[0];
+    const start: AnteRun = { ...bossRun(bossId), phase: 'playing', turn: 'player', levels: { 'Direct Check': 4 }, goal: 999999 };
+    const preview = scorePlayerCheckForRun(start, directFen, directMove);
+    expect(preview).toMatchObject({ category: 'Direct Check', level: 3 });
+    expect(start.levels['Direct Check']).toBe(4);
+    if (!preview) return;
+
+    const committed = recordPlayerMove(start, preview, 'live', 'taunter:first', null, 0, true);
+    expect(committed.levels['Direct Check']).toBe(3);
+    expect(committed.checksLeft).toBe(3);
+    expect(recordPlayerMove(committed, preview, 'live', 'taunter:first', null, 0, true)).toBe(committed);
+
+    const second = scorePlayerCheckForRun({ ...committed, turn: 'player' }, directFen, directMove);
+    expect(second).toMatchObject({ category: 'Direct Check', level: 2 });
+    if (second) expect(recordPlayerMove({ ...committed, turn: 'player' }, second, 'live', 'taunter:second', null, 0, true).levels['Direct Check']).toBe(2);
+
+    const floor = { ...start, levels: { 'Direct Check': 1 } };
+    const floorScore = scorePlayerCheckForRun(floor, directFen, directMove)!;
+    expect(floorScore.level).toBe(1);
+    expect(recordPlayerMove(floor, floorScore, 'live', 'taunter:floor', null, 0, true).levels['Direct Check']).toBe(1);
+    const quietMove = { from: 'a1' as const, to: 'a2' as const };
+    expect(scorePlayerCheckForRun(start, directFen, quietMove)).toBeNull();
+    expect(recordPlayerMove(start, null, 'live', 'taunter:quiet', null, 0, false).levels['Direct Check']).toBe(4);
+
+    const carlsen = { ...start, bossModifiersSuppressed: true, masterCards: [{ id: 'carlsen:held', cardId: 'magnus-carlsen' as const }] };
+    const bypass = scorePlayerCheckForRun(carlsen, directFen, directMove)!;
+    expect(bypass.level).toBe(4);
+    expect(recordPlayerMove(carlsen, bypass, 'live', 'taunter:carlsen', null, 0, true).levels['Direct Check']).toBe(4);
+  });
+
+  it('persists Punisher cycle position only for committed legal Black outcomes and ignores duplicate events', () => {
+    const bossId = 'the-punisher' as Parameters<typeof initialBossState>[0];
+    let run: AnteRun = { ...bossRun(bossId), phase: 'playing', turn: 'engine', punisherCyclePosition: 0 };
+    for (let index = 0; index < 5; index++) {
+      const next = recordEngineOutcome(run, 'live', `punisher:black:${index}`);
+      expect(next.punisherCyclePosition).toBe((index + 1) % 5);
+      expect(next.turn).toBe('player');
+      expect(recordEngineOutcome(next, 'live', `punisher:black:${index}`)).toBe(next);
+      run = { ...next, turn: 'engine' };
+    }
+    expect(run.punisherCyclePosition).toBe(0);
+    const failed = { ...run, turn: 'engine-error' as const };
+    expect(recordEngineOutcome(failed, 'live', 'punisher:failed-reply').punisherCyclePosition).toBe(0);
+    const suppressed = { ...bossRun(bossId), phase: 'playing' as const, turn: 'engine' as const, bossModifiersSuppressed: true, punisherCyclePosition: 2 };
+    expect(recordEngineOutcome(suppressed, 'live', 'punisher:carlsen-bypass').punisherCyclePosition).toBe(2);
+    const ordinary = { ...suppressed, encounterIndex: 1, match: 'Your Enemy' as const, bossModifiersSuppressed: false };
+    expect(recordEngineOutcome(ordinary, 'live', 'punisher:not-boss').punisherCyclePosition).toBe(2);
+    const prep = { ...createAnteRun('punisher-midgame-save', 'prep'), encounterIndex: 2, ante: 1, match: 'Boss' as const,
+      goal: encounterAt(2).goal, boss: initialBossState(bossId), bossOrdinal: 1 };
+    const live = beginEncounter(prep);
+    const game = createGame(live.encounterStartFen);
+    const firstWhite = commitSoloPlayerMove(live, game, 'e2', 'e4', undefined, 'punisher:save-e4')!;
+    const firstBlack = game.move('e7', 'e5')!;
+    const identifiedFirst = applyRunMoveIdentity({ ...firstWhite.run, turn: 'engine' }, firstBlack);
+    expect(identifiedFirst).not.toBeNull();
+    const afterFirstReply = recordEngineOutcome(identifiedFirst!, 'live', 'punisher:save-e5', undefined, game.fen());
+    expect(afterFirstReply.punisherCyclePosition).toBe(1);
+    const secondWhite = commitSoloPlayerMove(afterFirstReply, game, 'a2', 'a4', undefined, 'punisher:save-a4')!;
+    const activeSaved = readSave(serializeSave(createSave(secondWhite.run, game)));
+    expect(activeSaved.kind, activeSaved.kind === 'invalid' ? activeSaved.reason : '').toBe('valid');
+    if (activeSaved.kind === 'valid') {
+      expect(activeSaved.value.run).toMatchObject({ phase: 'playing', turn: 'engine', punisherCyclePosition: 1, boss: { id: 'the-punisher' } });
+      expect(getEncounterEngineConfig(activeSaved.value.run.encounterIndex, activeSaved.value.run.boss?.id, activeSaved.value.run.bossModifiersSuppressed, activeSaved.value.run.punisherCyclePosition).mode).toBe('engine-ceiling');
+    }
+    const saveRun = { ...createAnteRun('punisher-save', 'prep'), punisherCyclePosition: 4 };
+    const saved = readSave(serializeSave(createSave(saveRun, createGame(saveRun.encounterStartFen))));
+    expect(saved.kind, saved.kind === 'invalid' ? saved.reason : '').toBe('valid');
+    if (saved.kind === 'valid') expect(saved.value.run.punisherCyclePosition).toBe(4);
+
+    const legacy = JSON.parse(serializeSave(createSave(saveRun, createGame(saveRun.encounterStartFen)))) as { schema: number; run: Record<string, unknown> };
+    legacy.schema = 43;
+    delete legacy.run.punisherCyclePosition;
+    const migrated = readSave(JSON.stringify(legacy));
+    expect(migrated.kind).toBe('valid');
+    if (migrated.kind === 'valid') expect(migrated.value.run.punisherCyclePosition).toBe(0);
+  });
+
 
 });

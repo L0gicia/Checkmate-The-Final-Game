@@ -70,6 +70,7 @@ const devAscensionPackPreview = import.meta.env.DEV && startupSearch.has('dev-pr
 const devLiveConsumablesPreview = import.meta.env.DEV && startupSearch.has('dev-live-consumables');
 const devLiveEditionCardsPreview = import.meta.env.DEV && startupSearch.has('dev-live-edition-cards');
 const devRoyaltyDoubleTroublePreview = import.meta.env.DEV && startupSearch.has('dev-live-royalty-double-trouble');
+const devTaunterCheckPreview = import.meta.env.DEV && startupSearch.has('dev-preview-taunter-check');
 const devFullGameTest = import.meta.env.DEV && !devConsumableBench && startupSearch.has('dev-full-game-test');
 const devSkipRoyalFavorPreview = import.meta.env.DEV && startupSearch.has('dev-preview-royal-favor');
 const devSkipFreshMarketPreview = import.meta.env.DEV && startupSearch.has('dev-preview-fresh-market');
@@ -84,7 +85,7 @@ const devSkipEnchantedMasterPreview = import.meta.env.DEV && startupSearch.has('
 const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview || devSkipMasterclassPreview || devSkipReinforcementsPreview || devSkipChaturangaPreview || devSkipEvolutionPreview || devSkipAncientKnowledgePreview || devSkipRisingStarPreview || devSkipGrandmasterPreview || devSkipEnchantedMasterPreview);
 const devSkipOpponentPreview = import.meta.env.DEV && startupSearch.has('dev-preview-change-opponent');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
-const normalSaveMayBeRead = !devCassiaShopPreview && !devFullHandPackPreview && !devLiveConsumablesPreview && !devLiveEditionCardsPreview && !devRoyaltyDoubleTroublePreview && !devTicketMechanicsPreview && shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
+const normalSaveMayBeRead = !devCassiaShopPreview && !devFullHandPackPreview && !devLiveConsumablesPreview && !devLiveEditionCardsPreview && !devRoyaltyDoubleTroublePreview && !devTaunterCheckPreview && !devTicketMechanicsPreview && shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
 
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
@@ -460,7 +461,7 @@ async function requestEngineMove() {
   }
   const token = soloEpoch;
   const beforeFen = soloGame.fen();
-  const config = getEncounterEngineConfig(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined, run.bossModifiersSuppressed);
+  const config = getEncounterEngineConfig(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined, run.bossModifiersSuppressed, run.punisherCyclePosition);
   engineBusy = true;
   engineMessage = `${config.tierName} · ${opponentSettingLabel(config)} · thinking…`;
   update();
@@ -575,7 +576,7 @@ function renderSolo() {
   masterPanel.hidden = transitionVisible;
   leftRail.hidden = false;
   boardTurn.hidden = transitionVisible;
-  const config = getEncounterEngineConfig(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined, run.bossModifiersSuppressed);
+  const config = getEncounterEngineConfig(run.encounterIndex, run.match === 'Boss' ? run.boss?.id : undefined, run.bossModifiersSuppressed, run.punisherCyclePosition);
   const hud = document.querySelector<HTMLElement>('#run-hud')!;
   hud.hidden = false;
   document.querySelector<HTMLElement>('#engine-station-heading')!.textContent = config.tierName;
@@ -740,7 +741,7 @@ function renderEncounterSelection(screen: HTMLElement) {
     const statusText = document.createElement('p'); statusText.className = 'encounter-card-status'; statusText.textContent = status === 'current' ? 'Current encounter' : status === 'completed' ? 'Completed' : 'Locked';
     const title = document.createElement('h3'); title.textContent = encounter.name;
     const isCurrentBoss = encounter.ante === run.ante && encounter.slot === 2;
-    const config = getEncounterEngineConfig(encounter.index, isCurrentBoss ? run.boss?.id : undefined, isCurrentBoss && run.bossModifiersSuppressed);
+    const config = getEncounterEngineConfig(encounter.index, isCurrentBoss ? run.boss?.id : undefined, isCurrentBoss && run.bossModifiersSuppressed, isCurrentBoss ? run.punisherCyclePosition : 0);
     const quota = document.createElement('p'); quota.className = 'encounter-card-quota'; quota.textContent = `${encounter.goal} point quota${savedGoalDiffers ? ' · saved quota' : ''}`;
     const reward = document.createElement('p'); reward.className = 'encounter-card-reward'; reward.textContent = `$${BASE_PAYOUTS[encounter.slot]} current provisional clear amount · rule unresolved`;
     const targetLabel = config.mode === 'full-strength' ? 'Fairy-Stockfish full strength · no Elo target'
@@ -794,7 +795,7 @@ function renderRunTransition(screen: HTMLElement) {
     if (prepView === 'selection') { renderEncounterSelection(screen); return; }
     const next = encounterAt(run.encounterIndex);
     const currentGoal = run.goal;
-    const cfg = getEncounterEngineConfig(next.index, next.slot === 2 ? run.boss?.id : undefined, run.bossModifiersSuppressed);
+    const cfg = getEncounterEngineConfig(next.index, next.slot === 2 ? run.boss?.id : undefined, run.bossModifiersSuppressed, next.index === run.encounterIndex ? run.punisherCyclePosition : 0);
     transitionHeading(screen, `ANTE ${next.ante} · ENCOUNTER ${next.index + 1} OF ${CONFIGURED_ENCOUNTER_COUNT}`, 'Set up your pieces');
     const quotaNote = currentGoal !== next.goal ? 'This in-progress save keeps its previous score quota.' : 'This encounter uses the owner-approved historical point quota.';
     const engineNote = cfg.status === 'configured' ? '' : ' Engine strength remains provisional.';
@@ -1330,6 +1331,17 @@ try {
     const seed = `dev-full-game-test-${crypto.randomUUID()}`;
     run = { ...createAnteRun(seed, 'prep'), message: 'Development-only nonpersistent test state. No normal player save is read or written.' };
     soloGame = createGame(run.encounterStartFen); game = soloGame;
+  } else if (devTaunterCheckPreview) {
+    devLivePlayFixture = true;
+    devBossFixture = true;
+    const fen = '4k3/8/8/8/8/8/8/R6K w - - 0 1';
+    const boardIds = { a1: 'white:r:a1', h1: 'white:k:e1', e8: 'black:2:back:e8' };
+    const base = createAnteRun('dev-preview-taunter-check', 'playing');
+    run = { ...base, encounterIndex: 2, ante: 1, match: MATCHES[2], goal: encounterAt(2).goal, boss: initialBossState('the-taunter'), bossOrdinal: 1,
+      encounterStartFen: fen, currentBoardFen: fen, encounterStartBoardIds: boardIds, boardIds, phase: 'playing', turn: 'player', levels: { 'Direct Check': 4 },
+      moveAllowance: 100, movesLeft: 100, checksLeft: 4, message: 'Development-only live Taunter check fixture. Play the legal Rook check from a1 to e1; this run never reads or writes a normal save.' };
+    soloGame = createGame(fen); game = soloGame;
+    history.replaceState(null, '', `${location.pathname}?dev-preview-taunter-check`);
   } else if (devLiveConsumablesPreview) {
     devLivePlayFixture = true;
     const seed = 'qa-live-consumables-turn';

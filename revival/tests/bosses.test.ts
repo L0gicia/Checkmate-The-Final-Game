@@ -15,13 +15,13 @@ describe('seeded boss registry and tactic counters', () => {
     expect(activeBossForMatch('Boss', 'the-crusader', 2)?.name).toBe('The Crusader');
   });
   it('uses a no-repeat regular Boss pool and the distinct Ante 8 Press pool', () => {
-    expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various', 'the-wise', 'the-one-check', 'viva-la-revolution', 'royal-coup', 'the-clock', 'botez-gambit']);
+    expect(REGULAR_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-crusader', 'the-inquisition', 'the-fifty-move-rule', 'the-stubborn', 'the-various', 'the-wise', 'the-one-check', 'viva-la-revolution', 'royal-coup', 'the-clock', 'botez-gambit', 'the-taunter', 'the-punisher']);
     expect(FINAL_BOSS_REGISTRY.map((boss) => boss.id)).toEqual(['the-press', 'the-cheater', 'the-force-of-the-jedi', 'the-ai']);
     const regular = Array.from({ length: REGULAR_BOSS_REGISTRY.length }, (_, ordinal) => bossForOrdinal('confirmed-boss-pools', ordinal));
     expect(regular.map((boss) => boss.id)).toContain('the-crusader');
     expect(regular.map((boss) => boss.id)).toContain('the-inquisition');
     expect(new Set(regular.map((boss) => boss.id)).size).toBe(REGULAR_BOSS_REGISTRY.length);
-    const regularCycleOrdinals = [...Array.from({ length: 7 }, (_, ordinal) => ordinal), ...Array.from({ length: 4 }, (_, offset) => offset + 8)];
+    const regularCycleOrdinals = [...Array.from({ length: 7 }, (_, ordinal) => ordinal), ...Array.from({ length: REGULAR_BOSS_REGISTRY.length - 7 }, (_, offset) => offset + 8)];
     const fullRegularCycle = regularCycleOrdinals.map((ordinal) => bossForOrdinal('regular-cycle-plus-final-gap', ordinal));
     expect(fullRegularCycle.map((boss) => boss.id)).toHaveLength(REGULAR_BOSS_REGISTRY.length);
     expect(new Set(fullRegularCycle.map((boss) => boss.id)).size).toBe(REGULAR_BOSS_REGISTRY.length);
@@ -75,9 +75,21 @@ describe('seeded boss registry and tactic counters', () => {
     expect(definition?.description).toContain('Promoted Queens');
     expect(definition?.description).toContain('one-time deadline');
     expect(REGULAR_BOSS_REGISTRY).toContain(definition);
-    const cycle = Array.from({ length: REGULAR_BOSS_REGISTRY.length }, (_, ordinal) => bossForOrdinal('botez-regular-cycle', ordinal));
+    const regularOrdinals = [...Array.from({ length: 7 }, (_, ordinal) => ordinal), ...Array.from({ length: REGULAR_BOSS_REGISTRY.length - 7 }, (_, offset) => offset + 8)];
+    const cycle = regularOrdinals.map((ordinal) => bossForOrdinal('botez-regular-cycle', ordinal));
     expect(cycle.map((boss) => boss.id)).toContain('botez-gambit');
     expect(new Set(cycle.map((boss) => boss.id)).size).toBe(REGULAR_BOSS_REGISTRY.length);
+  });
+
+  it('registers Taunter and Punisher as owner-approved regular Bosses with bounded rules', () => {
+    expect(BOSS_REGISTRY.find((boss) => boss.id === 'the-taunter')).toMatchObject({
+      name: 'The Taunter', ownerApproved: true, pool: 'regular',
+    });
+    expect(BOSS_REGISTRY.find((boss) => boss.id === 'the-punisher')).toMatchObject({
+      name: 'The Punisher', ownerApproved: true, pool: 'regular',
+    });
+    expect(BOSS_REGISTRY.find((boss) => boss.id === 'the-taunter')?.description).toContain('floor of 1');
+    expect(BOSS_REGISTRY.find((boss) => boss.id === 'the-punisher')?.description).toContain('three legal turns');
   });
 
   it('starts a newly selected One-Check Boss with its quota and single check', () => {
