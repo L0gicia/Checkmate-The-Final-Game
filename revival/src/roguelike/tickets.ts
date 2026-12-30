@@ -2,7 +2,8 @@ import { seededValue } from './seeded';
 
 export type TicketId = 'check-thusiast' | 'mate-thusiast' | 'collector' | 'commissioner'
   | 'distributor' | 'manufacturer' | 'trader' | 'corporate' | 'glutton' | 'stasher'
-  | 'backend' | 'hacker' | 'empty-score-sheet' | 'prodigy-from-the-ashes';
+  | 'backend' | 'hacker' | 'empty-score-sheet' | 'prodigy-from-the-ashes'
+  | 'move-thusiast' | 'pawn-thusiast' | 'disabler' | 'crippler' | 'chess-psychic' | 'check-theorist';
 export interface TicketDefinition {
   readonly id: TicketId;
   readonly name: string;
@@ -25,6 +26,12 @@ export const TICKET_DEFINITIONS: readonly TicketDefinition[] = [
   { id: 'hacker', name: 'Hacker', upgradeOf: 'backend', price: 10, description: 'Reduces the base shop reroll price by $2 more (floor $0).' },
   { id: 'empty-score-sheet', name: 'Empty Score Sheet', price: 10, description: 'No direct bonus.' },
   { id: 'prodigy-from-the-ashes', name: 'Prodigy from the Ashes', upgradeOf: 'empty-score-sheet', price: 10, description: '+1 permanent Master Card slot.' },
+  { id: 'move-thusiast', name: 'Move-thusiast', price: 10, description: '+10 moves to each future encounter allowance. The Fifty-Move Rule stays capped at 50.' },
+  { id: 'pawn-thusiast', name: 'Pawn-thusiast', upgradeOf: 'move-thusiast', price: 10, description: '+10 more moves to each future encounter allowance. The Fifty-Move Rule stays capped at 50.' },
+  { id: 'disabler', name: 'The Disabler', price: 10, description: 'Before a Boss starts, pay $10 to reroll it once per ante within its tier.' },
+  { id: 'crippler', name: 'The Crippler', upgradeOf: 'disabler', price: 10, description: 'Before a Boss starts, pay $10 per reroll with no per-ante limit within its tier.' },
+  { id: 'chess-psychic', name: 'Chess Psychic', price: 10, description: 'Evolution Packs guarantee the most-played eligible Chessvolution study.' },
+  { id: 'check-theorist', name: 'Check Theorist', upgradeOf: 'chess-psychic', price: 10, description: 'Evolution Packs keep the Chess Psychic guarantee; each held study matching a scored check multiplies Mult by ×1.5.' },
 ];
 const byId = new Map(TICKET_DEFINITIONS.map((ticket) => [ticket.id, ticket]));
 export function ticketDefinition(id: string | null | undefined): TicketDefinition | null { return id ? byId.get(id as TicketId) ?? null : null; }
@@ -42,6 +49,7 @@ export const masterCardCapacityFor = (owned: readonly TicketId[]) => 5 + Number(
 export const ordinaryShopSlotsFor = (owned: readonly TicketId[]) => 2 + Number(owned.includes('distributor')) + Number(owned.includes('manufacturer'));
 export const interestCapFor = (owned: readonly TicketId[]) => owned.includes('stasher') ? 20 : owned.includes('glutton') ? 10 : 5;
 export const checkAllowanceBonusFor = (owned: readonly TicketId[]) => Number(owned.includes('check-thusiast')) + Number(owned.includes('mate-thusiast'));
+export const moveAllowanceBonusFor = (owned: readonly TicketId[]) => 10 * (Number(owned.includes('move-thusiast')) + Number(owned.includes('pawn-thusiast')));
 export const rerollBaseCostFor = (owned: readonly TicketId[]) => Math.max(0, 5 - 2 * (Number(owned.includes('backend')) + Number(owned.includes('hacker'))));
 export function ticketMerchandisePrice(price: number, owned: readonly TicketId[]): number {
   if (price <= 0 || !owned.includes('trader')) return price;

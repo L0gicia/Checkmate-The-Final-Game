@@ -7,6 +7,7 @@ const output = files.map((name) => readFileSync(join(assets, name), 'utf8')).joi
 const forbidden = [
   'dev-full-game-test',
   'dev-live-royalty-double-trouble',
+  'dev-preview-ticket-mechanics',
   'Developer test controls · nonpersistent scratch run',
   'Type help for the validated command grammar',
   'Master Card ID is not source/owner-eligible',

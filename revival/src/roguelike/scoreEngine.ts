@@ -366,6 +366,8 @@ export interface ScoreEngineInput {
   readonly currentPromotionPieceId?: string;
   readonly laskerActivationContext?: { readonly seed: string; readonly transactionKey: string };
   readonly editionActivationContext?: { readonly seed: string; readonly transactionKey: string };
+  /** Number of held studies matching the selected check; supplied only by the committed run path when Check Theorist is owned. */
+  readonly checkTheoristStudyCount?: number;
   readonly priorScoredCheckPieceType?: PieceSymbol | null;
   readonly houYifanSwitchCount?: number | null;
   readonly ordinaryQuietWhiteMoves?: number | null;
@@ -1000,6 +1002,11 @@ export function calculateCheckScore(input: ScoreEngineInput): ScoreEngineResult 
     if (card.auraId === 'rainbow') add('whole-check', 'multiply-multiplier', `master-aura:${card.id}`, 'Rainbow Master Card Aura', target, 0, factor(PIECE_AURAS.rainbow.multiplier, 'Master Card Aura multiplier'), 'One Rainbow Aura after this held card’s ability');
   };
   for (const card of cards) applyWholeCheckCard(card);
+
+  const checkTheoristStudyCount = input.checkTheoristStudyCount ?? 0;
+  if (!Number.isSafeInteger(checkTheoristStudyCount) || checkTheoristStudyCount < 0 || checkTheoristStudyCount > 64) throw new RangeError('Check Theorist study count is outside the safe scoring range');
+  if (checkTheoristStudyCount > 0) add('whole-check', 'multiply-multiplier', 'ticket:check-theorist', 'Check Theorist Ticket', `check:${category.name}`, 0,
+    factor(1.5 ** checkTheoristStudyCount, 'Check Theorist matching-study multiplier'), `${checkTheoristStudyCount} held study/studies match this actual scored check`);
 
   const exactPoints = chips * mult / MULT_SCALE;
   if (!Number.isFinite(exactPoints) || exactPoints > MAX_POINTS) throw new RangeError('Final points exceed safe scoring range');

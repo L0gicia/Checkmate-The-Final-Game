@@ -1,6 +1,17 @@
 # Restoration gate — owner-approved behavior contracts
 
-## Latest checkpoint — Gambler and Magnetic applicators / bounded feasibility record
+## Latest checkpoint — Move, Boss-reroll, and Chess Psychic Tickets
+
+Base: `1302389e701556caadda2a6a85358a90ba0a7c24`; current checkpoint is the implementation and validation summarized here.
+
+- Implemented the owner-approved Move-thusiast/Pawn-thusiast pair, The Disabler/The Crippler pair, and Chess Psychic/Check Theorist pair as $10 Tickets using the existing protected, seeded ante offer and upgrade prerequisites.
+- Move Tickets add +10 future encounter moves per Ticket, reaching 120. They do not rewrite the active encounter; The Fifty-Move Rule stays capped at 50 unless Carlsen suppresses that Boss.
+- Boss Ticket rerolls cost $10, are available only before a Boss begins, and stay within the current tier. The base allows one reroll per ante; Crippler removes that limit until the eligible pool is exhausted. Current, prior actual, and previously rerolled identities stay excluded. A rejected, exhausted, or repeated event does not charge cash or change selection history.
+- Chess Psychic guarantees the most-played eligible unowned study in Evolution Pack reveals without changing pack size. Ties use the established study order. Older saves with incomplete capture-study history fall back to that order. Check Theorist multiplies the selected scored check’s Mult by ×1.5 per held matching study and leaves the studies in inventory.
+- Schema 43 persists Boss reroll history and the scored capture-check count; schema 42 and earlier migrate without fabricated Ticket history. Focused Ticket tests include future allowance/save boundaries, Fifty-Move Rule and Carlsen, reroll limits/idempotence/exhaustion, pack preference/secret visibility, scoring and migration. A mobile-sized development-only browser fixture exercised the paid Boss reroll, new 120-move encounter, guaranteed study choice, actual legal `e2–e7` check, score factor, and retained study. The fixture did not touch localStorage.
+- Validation: Ticket-focused browser fixture passed at 390×844; consolidated `npm test` passed **507/507 across 38 files**; `npm run typecheck`, `npm run build` (including production developer-console exclusion), and `git diff --check` passed. Production service-worker subpath COI reload remains an independent open gate; no public release, visual branch merge, or claim of production browser acceptance is included. Time Machine/Skynet and Taunter/Punisher remain later Ticket cohorts; Copier/Emulator and Cryogenics/Ice Age remain unresolved.
+
+## Prior checkpoint — Gambler and Magnetic applicators / bounded feasibility record
 
 Base: `e4ab93517669c320fb3bd82205bed5487c8d6802` on `restoration/original-vision`.
 

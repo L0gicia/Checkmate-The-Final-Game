@@ -3,7 +3,7 @@ import { CHECK_CATEGORIES, type CheckCategory, type CheckScoreBreakdown } from '
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
 import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS, type MasterCardId, type MasterCardProgress, type PieceAuraId, type PieceEditionId, type PieceHeadId } from './scoreEngine';
 import { consumeSeed, seededValue } from './seeded';
-import { checkAllowanceBonusFor, consumableCapacityFor, interestCapFor, masterCardCapacityFor, ordinaryShopSlotsFor, rerollBaseCostFor, ticketDefinition, ticketMerchandisePrice, ticketOfferFor, type TicketId } from './tickets';
+import { checkAllowanceBonusFor, consumableCapacityFor, interestCapFor, masterCardCapacityFor, moveAllowanceBonusFor, ordinaryShopSlotsFor, rerollBaseCostFor, ticketDefinition, ticketMerchandisePrice, ticketOfferFor, type TicketId } from './tickets';
 import { completeEncounterClockMove, startEncounterClock, stopEncounterClock, settleEncounterClock, type EncounterClock } from './clock';
 import { advanceBoss, bossById, bossCheckAllowance, bossForOrdinal, bossForRunOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossPoolForOrdinal, bossReward, initialBossState, type BossId, type BossOrderOverride, type BossState, type BossTactic } from './bosses';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
@@ -334,6 +334,10 @@ export interface AnteRun {
   /** Counts of committed scored checks by primary category. Legacy saves can mark their earlier history incomplete. */
   categoryPlayCounts: Record<string, number>;
   categoryCountsComplete: boolean;
+  /** Committed checking captures used to rank the Capture Bonus Chessvolution study. */
+  scoredCaptureChecks: number;
+  /** False for older saves that predate the dedicated capture-study counter. */
+  scoredCaptureChecksComplete: boolean;
   /** Secret categories discovered by an actually scored check in this run. */
   discoveredSecretCheckCategories: readonly SecretCheckCategory[];
   permanentPieceChipBonus: { rook: number; knight: number };
@@ -367,6 +371,10 @@ export interface AnteRun {
   boss: BossState | null;
   bossOrdinal: number;
   bossOrderOverrides: BossOrderOverride[];
+  /** Paid Boss rerolls committed in this ante; reset only when the ante advances. */
+  bossRerollsUsedThisAnte: number;
+  /** Boss identities exposed by paid Ticket rerolls in this ante, excluding repeats. */
+  bossRerollSeenThisAnte: BossId[];
   /** Frozen at Start match: current Boss-specific rules are bypassed for this encounter. */
   bossModifiersSuppressed: boolean;
   lastScore: CheckScoreBreakdown | null;
@@ -397,6 +405,11 @@ export const consumableCapacity = (run: Pick<AnteRun, 'ticketsOwned'>) => consum
 export const masterCardCapacity = (run: Pick<AnteRun, 'ticketsOwned'>) => masterCardCapacityFor(run.ticketsOwned ?? []);
 export const ordinaryShopOfferCapacity = (run: Pick<AnteRun, 'ticketsOwned'>) => ordinaryShopSlotsFor(run.ticketsOwned ?? []);
 export const runCheckAllowance = (run: Pick<AnteRun, 'ticketsOwned' | 'encounterIndex' | 'boss' | 'bossModifiersSuppressed'>, index = run.encounterIndex, bossId = run.boss?.id, suppressed = run.bossModifiersSuppressed) => bossCheckAllowance(index, bossId, suppressed, checkAllowanceBonusFor(run.ticketsOwned ?? []));
+export const runMoveAllowance = (run: Pick<AnteRun, 'ticketsOwned'>, index: number, bossId: string | null | undefined, suppressed = false) => {
+  const base = bossMoveAllowance(index, bossId, suppressed);
+  const hardCapped = !suppressed && index % 3 === 2 && bossById(bossId)?.moveLimit === 50;
+  return hardCapped ? FIFTY_MOVE_BOSS_ALLOWANCE : base + moveAllowanceBonusFor(run.ticketsOwned ?? []);
+};
 export function getAnteVoucherOffer(run: Pick<AnteRun, 'anteVoucherOfferId' | 'ante' | 'seed'>) {
   if (!run.anteVoucherOfferId) return null;
   const storedAnte = Number(run.anteVoucherOfferId.match(/:ante:(\d+)$/)?.[1]);
@@ -466,6 +479,25 @@ export function eligiblePackConsumables(family: PackFamily, discoveredSecretChec
   ];
   if (family === 'chaturanga') return ['Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Prodigy', 'Chaturanga: The Wheat and Chessboard Problem', 'Chaturanga: King Shirham', 'Chaturanga: The Turk', 'Chaturanga: The Gambler', 'Chaturanga: Magnetic', 'Chaturanga: The Copier', 'Chaturanga: Spanish Royal Coffers', 'Chaturanga: Swiss Gold Reserves', 'Chaturanga: Sissa the Inventor', 'Chaturanga: Time', 'Cards of Chess: Ascension'];
   return ['Cards of Chess: Cassia the God of Chess', 'Cards of Chess: Gold', 'Cards of Chess: Sacrifice!', 'Cards of Chess: Talent', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse', 'Cards of Chess: Royalty', 'Cards of Chess: Double Trouble', 'Cards of Chess: Ascension'];
+}
+function studyCategory(study: Consumable): string | undefined {
+  if (!study.startsWith('Chessvolution: ')) return undefined;
+  const name = study.slice('Chessvolution: '.length).replace(/ Study$/, '');
+  return [...CHESSVOLUTION_CARDS, ...SECRET_CHESSVOLUTION_CARDS].find((card) => card.name === name)?.category;
+}
+export function mostPlayedEligibleChessvolutionStudy(run: Pick<AnteRun, 'discoveredSecretCheckCategories' | 'consumables' | 'categoryPlayCounts' | 'categoryCountsComplete' | 'scoredCaptureChecks' | 'scoredCaptureChecksComplete'>): Consumable | null {
+  const candidates = eligiblePackConsumables('chessvolution', run.discoveredSecretCheckCategories)
+    .filter((study) => !run.consumables.includes(study));
+  const ordered = [...CHESSVOLUTION_CARDS, ...SECRET_CHESSVOLUTION_CARDS];
+  candidates.sort((a, b) => {
+    const ac = studyCategory(a); const bc = studyCategory(b);
+    const historyComplete = run.categoryCountsComplete && run.scoredCaptureChecksComplete;
+    const ap = !historyComplete ? 0 : ac === 'Capture Bonus' ? run.scoredCaptureChecks : (run.categoryPlayCounts[ac ?? ''] ?? 0);
+    const bp = !historyComplete ? 0 : bc === 'Capture Bonus' ? run.scoredCaptureChecks : (run.categoryPlayCounts[bc ?? ''] ?? 0);
+    if (ap !== bp) return bp - ap;
+    return ordered.findIndex((card) => card.name === a.slice('Chessvolution: '.length).replace(/ Study$/, '')) - ordered.findIndex((card) => card.name === b.slice('Chessvolution: '.length).replace(/ Study$/, ''));
+  });
+  return candidates[0] ?? null;
 }
 /** Random consumable rewards are not pack reveals; Ascension stays exclusive to its special pack-slot roll. */
 export function eligibleRandomConsumableRewards(family: PackFamily, discoveredSecretCheckCategories: readonly SecretCheckCategory[] = []): readonly Consumable[] {
@@ -684,7 +716,7 @@ export type PrimaryCategorySelector = (categories: readonly CheckCategory[]) => 
 export const highestUnupgradedBaseProduct: PrimaryCategorySelector = (categories) => [...categories].sort((a, b) => CHECK_CATEGORIES.indexOf(b) - CHECK_CATEGORIES.indexOf(a))[0];
 export const overlapPolicyDescription = 'Default, configurable policy: overlapping tags select the category with the highest level-1 (unupgraded) base chips × multiplier; only after selection does its purchased level apply. Cross Check is a tag; an en-passant Cross Check keeps both tags and En Passant wins the default product comparison.';
 
-export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean; editionId?: 'glass' | 'ancient' }[], whiteMoveNumber?: number, checkingMoveNumber?: number, preMoveCash?: number, preMoveConsumableCount?: number, previousCheckingWhiteMoveNumber?: number | null, whiteCheckHistoryComplete = false, checksLeft?: number, bossEncounter = false, encounterStartWhitePieceCount?: number, eventState?: { castledEarlier: boolean | null; promotedWhitePieceIds: readonly string[] | null; priorScoredCheckPieceType?: import('chess.js').PieceSymbol | null; houYifanSwitchCount?: number | null; ordinaryQuietWhiteMoves?: number | null; priorWhitePieceLosses?: number | null; undevelopedBlackPieceCount?: number | null; encounterIndex?: number; nonPawnMaterialDeficitWorsenedBy?: number | null }, laskerActivationContext?: { readonly seed: string; readonly transactionKey: string }, editionActivationContext?: { readonly seed: string; readonly transactionKey: string }, suppressedModifierPieceTypes: readonly PieceSymbol[] = []): CheckScoreBreakdown | null {
+export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Square; promotion?: 'q'|'r'|'b'|'n' }, levels: Readonly<Record<string, number>>, rookBonus = 0, knightBonus = 0, army?: Army, boardIds?: Readonly<Record<string, string>>, masterCards: readonly MasterCardInstance[] = [], selectCategory: PrimaryCategorySelector = highestUnupgradedBaseProduct, glassActivations?: readonly { pieceId: string; activationIndex: number; shattered: boolean; cancelledByKingSafety?: boolean; editionId?: 'glass' | 'ancient' }[], whiteMoveNumber?: number, checkingMoveNumber?: number, preMoveCash?: number, preMoveConsumableCount?: number, previousCheckingWhiteMoveNumber?: number | null, whiteCheckHistoryComplete = false, checksLeft?: number, bossEncounter = false, encounterStartWhitePieceCount?: number, eventState?: { castledEarlier: boolean | null; promotedWhitePieceIds: readonly string[] | null; priorScoredCheckPieceType?: import('chess.js').PieceSymbol | null; houYifanSwitchCount?: number | null; ordinaryQuietWhiteMoves?: number | null; priorWhitePieceLosses?: number | null; undevelopedBlackPieceCount?: number | null; encounterIndex?: number; nonPawnMaterialDeficitWorsenedBy?: number | null; ticketsOwned?: readonly TicketId[]; heldStudies?: readonly Consumable[] }, laskerActivationContext?: { readonly seed: string; readonly transactionKey: string }, editionActivationContext?: { readonly seed: string; readonly transactionKey: string }, suppressedModifierPieceTypes: readonly PieceSymbol[] = []): CheckScoreBreakdown | null {
   const classified = classifyCheckMove(beforeFen, move);
   if (classified.status !== 'check') return null;
   const categories = classified.tags.map((tag) => CHECK_CATEGORIES.find((category) => category.name === categoryForTag[tag])).filter((category): category is CheckCategory => !!category);
@@ -694,6 +726,11 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
   if (bishopMate) categories.push(CHECK_CATEGORIES.find((item) => item.name === 'Doubly Disambiguated Bishop Capture Mate')!);
   const category = selectCategory(categories);
   if (!category || !categories.includes(category)) return null;
+  const checkTheoristStudyCount = eventState?.ticketsOwned?.includes('check-theorist')
+    ? (eventState.heldStudies ?? []).filter((study) => {
+      const matched = studyCategory(study);
+      return matched === category.name || (matched === 'Capture Bonus' && classified.tags.includes('capture'));
+    }).length : 0;
   const movingId = boardIds?.[move.from] ?? boardIds?.[move.to];
   let castlingRookId: string | undefined;
   let castlingRookSquare: string | undefined;
@@ -765,7 +802,7 @@ export function scorePlayerCheck(beforeFen: string, move: { from: Square; to: Sq
     promotionMove: classified.move.flags.includes('p'), promotedPieceIds: eventState?.promotedWhitePieceIds ?? null, priorScoredCheckPieceType: eventState?.priorScoredCheckPieceType, houYifanSwitchCount: eventState?.houYifanSwitchCount, ordinaryQuietWhiteMoves: eventState?.ordinaryQuietWhiteMoves, priorWhitePieceLosses: eventState?.priorWhitePieceLosses, undevelopedBlackPieceCount: eventState?.undevelopedBlackPieceCount,
     currentPromotionPieceId: classified.move.flags.includes('p') ? movingId : undefined,
     ...(preMoveCash !== undefined ? { preMoveCash } : {}), ...(preMoveConsumableCount !== undefined ? { preMoveConsumableCount } : {}),
-    ...(glassActivations !== undefined ? { glassActivations } : {}), ...(encounterStartWhitePieceCount !== undefined ? { encounterStartWhitePieceCount } : {}), ...(laskerActivationContext ? { laskerActivationContext } : {}), ...(editionActivationContext ? { editionActivationContext } : {}) });
+    ...(glassActivations !== undefined ? { glassActivations } : {}), ...(encounterStartWhitePieceCount !== undefined ? { encounterStartWhitePieceCount } : {}), ...(laskerActivationContext ? { laskerActivationContext } : {}), ...(editionActivationContext ? { editionActivationContext } : {}), checkTheoristStudyCount });
 }
 
 /** Score a legal check with only the currently revealed Boss's approved policy. */
@@ -818,7 +855,7 @@ export function scorePlayerCheckForRun(run: AnteRun, beforeFen: string, move: { 
   return scorePlayerCheck(beforeFen, move, run.levels, run.permanentPieceChipBonus.rook, run.permanentPieceChipBonus.knight,
     run.army, scoreBoardIds, cards, selectCategory, glassActivations, currentWhiteMoveNumber, currentCheckingMoveNumber, run.cash, run.consumables.length,
     run.lastCheckingWhiteMoveNumber, run.whiteCheckHistoryComplete, run.checksLeft, run.encounterIndex % 3 === 2, encounterStartWhitePieceCount,
-    { castledEarlier: run.castledThisEncounter, promotedWhitePieceIds: run.promotedWhitePieceIds, priorScoredCheckPieceType: run.lastScoredCheckPieceType, houYifanSwitchCount: run.houYifanSwitchCount, ordinaryQuietWhiteMoves: run.ordinaryQuietWhiteMovesThisEncounter, priorWhitePieceLosses: run.whitePieceLossesThisEncounter, undevelopedBlackPieceCount, encounterIndex: run.encounterIndex, nonPawnMaterialDeficitWorsenedBy },
+    { castledEarlier: run.castledThisEncounter, promotedWhitePieceIds: run.promotedWhitePieceIds, priorScoredCheckPieceType: run.lastScoredCheckPieceType, houYifanSwitchCount: run.houYifanSwitchCount, ordinaryQuietWhiteMoves: run.ordinaryQuietWhiteMovesThisEncounter, priorWhitePieceLosses: run.whitePieceLossesThisEncounter, undevelopedBlackPieceCount, encounterIndex: run.encounterIndex, nonPawnMaterialDeficitWorsenedBy, ticketsOwned: run.ticketsOwned, heldStudies: run.consumables },
     { seed: run.seed, transactionKey: `${run.encounterIndex}:${run.movesLeft}:${beforeFen}:${move.from}${move.to}${move.promotion ?? '-'}` },
     transactionKey ? { seed: run.seed, transactionKey: `${run.encounterIndex}:${transactionKey}` } : undefined, suppressedModifierPieceTypes);
 }
@@ -922,9 +959,9 @@ export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 
   if ('reason' in start) throw new Error(start.reason);
   const runSeed = seed ?? globalThis.crypto.randomUUID();
   const created: AnteRun = { ante: 1, seed: runSeed, randomCounters: {}, clock: null, skipTagOfferVersion: 7, skipTagOffers: createSkipTagOffers(runSeed, 7), skipTagReceipts: [], pendingSkipBountyOfferIds: [], pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], pendingSkipMasterCardOfferIds: [], shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [], pendingEnchantedMasterOfferIds: [], consumedEnchantedMasterOfferIds: [], shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, paidRerollsThisShop: 0, packReturnPhase: null, skipPackRewardOfferId: null, skippedEncounters: 0, encounterIndex: 0, encounterStartFen: start.fen, currentBoardFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
-    lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, discoveredSecretCheckCategories: [], permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
+    lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, scoredCaptureChecks: 0, scoredCaptureChecksComplete: true, discoveredSecretCheckCategories: [], permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], lastUsedConsumable: null, heldConsumableIds: [], nextHeldConsumableSerial: 0, ticketsOwned: [], anteTicketOfferId: null, anteTicketOfferAnte: null, anteTicketOfferSold: false, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
-    boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossOrderOverrides: [], bossModifiersSuppressed: false,
+    boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossOrderOverrides: [], bossRerollsUsedThisAnte: 0, bossRerollSeenThisAnte: [], bossModifiersSuppressed: false,
     message: 'Opening Match · Your Friend. Review the quota and opponent tier, then begin.' };
   return refreshCurrentChangeOpponentOffer(created);
 }
@@ -972,12 +1009,31 @@ function replaceCurrentBossInOrder(run: AnteRun, replacementBossId: BossId): Ant
   return { ...run, boss: initialBossState(replacementBossId), bossOrderOverrides: overrides };
 }
 
+/** Paid, pre-start Boss reroll from a held Disabler Ticket. Invalid/exhausted calls are pure no-ops. */
+export function rerollBossWithTicket(run: AnteRun, eventId = `ticket-boss-reroll:${run.ante}:${run.bossRerollsUsedThisAnte}`): AnteRun {
+  if (!eventId || run.processedEventIds.includes(eventId)) return run;
+  if (run.phase !== 'prep' || run.match !== 'Boss' || run.encounterIndex % 3 !== 2 || !run.boss || run.cash < 10 || !run.ticketsOwned.includes('disabler')) return run;
+  if (!run.ticketsOwned.includes('crippler') && run.bossRerollsUsedThisAnte >= 1) return run;
+  const ordinal = run.bossOrdinal - 1;
+  const seen = new Set<BossId>([...run.bossRerollSeenThisAnte, run.boss.id]);
+  const candidates = bossPoolForOrdinal(ordinal).flatMap((candidate) => {
+    if (seen.has(candidate.id)) return [];
+    const replacement = replaceCurrentBossInOrder(run, candidate.id);
+    return replacement ? [{ id: candidate.id, replacement }] : [];
+  });
+  if (!candidates.length) return run;
+  const draw = seededValue(run.seed, 'ticket-boss-reroll', ordinal * 100 + run.bossRerollsUsedThisAnte);
+  const chosen = candidates[Math.min(candidates.length - 1, Math.floor(draw * candidates.length))].replacement;
+  return withEvent({ ...chosen, cash: run.cash - 10, bossRerollsUsedThisAnte: run.bossRerollsUsedThisAnte + 1, bossRerollSeenThisAnte: [...seen, chosen.boss!.id],
+    message: `Boss Ticket reroll: ${bossById(chosen.boss?.id)?.name ?? 'Boss'} selected. Paid $10; prior actual Boss encounters remain excluded.` }, eventId);
+}
+
 export function beginEncounter(run: AnteRun, atMs = Date.now()): AnteRun {
   if (run.phase !== 'prep') return run;
   const bossModifiersSuppressed = run.encounterIndex % 3 === 2 && !!run.boss && run.masterCards.some((card) => card.cardId === 'magnus-carlsen' && card.id !== run.boss?.disabledMasterCardId);
   const position = buildEncounterPosition(run.army, run.encounterIndex, bossOpponentPieces(run.boss?.id, run.encounterIndex, bossModifiersSuppressed));
   if ('reason' in position) return { ...run, message: position.reason };
-  const moveAllowance = bossModifiersSuppressed ? bossMoveAllowance(run.encounterIndex, run.boss?.id, true) : run.moveAllowance;
+  const moveAllowance = bossModifiersSuppressed ? runMoveAllowance(run, run.encounterIndex, run.boss?.id, true) : run.moveAllowance;
   const checksLeft = bossModifiersSuppressed ? runCheckAllowance(run, run.encounterIndex, run.boss?.id, true) : run.checksLeft;
   let started: AnteRun = { ...run, clock: !bossModifiersSuppressed && run.encounterIndex % 3 === 2 && run.boss?.id === 'the-clock' ? startEncounterClock(atMs) : null, bossModifiersSuppressed, goal: bossModifiersSuppressed ? bossGoalForEncounter(run.encounterIndex, run.boss?.id, true) : run.goal, moveAllowance, movesLeft: bossModifiersSuppressed ? moveAllowance : run.movesLeft, checksLeft, encounterStartFen: position.fen, currentBoardFen: position.fen, encounterStartBoardIds: position.boardIds, blackMovedPieceIds: [], boardIds: position.boardIds, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, phase: 'playing', turn: 'player', message: `${run.match} begins. Score checks within ${moveAllowance} White moves.` };
   if (run.encounterIndex % 3 === 2) {
@@ -1100,6 +1156,7 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
     operations: [...score.operations, { sequence: score.operations.length + 1, phase: 'final' as const, kind: 'double-points' as const, sourceId: 'final:checkmate-double', sourceLabel: 'Checkmate', targetId: 'run-points', beforeChips: score.chips, afterChips: score.chips, beforeMultiplier: score.multiplier, afterMultiplier: score.multiplier, note: `Checkmate doubles the fully resolved score from ${score.total} to ${score.total * 2} points.` }] } : score;
   const categoryPlayCounts = { ...(scoringRun.categoryPlayCounts ?? {}) };
   if (score) categoryPlayCounts[score.category] = (categoryPlayCounts[score.category] ?? 0) + 1;
+  const scoredCaptureChecks = scoringRun.scoredCaptureChecks + Number(!!score?.tags.includes('capture'));
   const discoveredSecretCheckCategories = score && SECRET_CHESSVOLUTION_CARDS.some((card) => card.category === score.category)
     ? [...new Set([...scoringRun.discoveredSecretCheckCategories, score.category as SecretCheckCategory])]
     : scoringRun.discoveredSecretCheckCategories;
@@ -1107,7 +1164,7 @@ export function recordPlayerMove(run: AnteRun, score: CheckScoreBreakdown | null
   const captureRebate = capturedBlackPawn && hasActiveMasterCard(scoringRun, 'capture-rebate') && scoringRun.captureRebateEarned < 5 && !scoringRun.captureRebateEventIds.includes(eventId) ? 1 : 0;
   const glitchedCash = score?.operations.reduce((sum, operation) => sum + (operation.kind === 'cash-award' ? operation.cashDelta ?? 0 : 0), 0) ?? 0;
   const glitchedCashEventIds = glitchedCash > 0 ? [...scoringRun.glitchedCashEventIds, eventId].slice(-128) : scoringRun.glitchedCashEventIds;
-  let next = withEvent({ ...scoringRun, currentBoardFen: commit.postMoveFen ?? scoringRun.currentBoardFen, clock: outcome === 'live' ? scoringRun.clock : scoringRun.clock ? stopEncounterClock(scoringRun.clock) : null, boss, randomCounters, categoryPlayCounts, discoveredSecretCheckCategories, castledThisEncounter: tactic === 'castle' ? true : scoringRun.castledThisEncounter, cash: scoringRun.cash + captureValue + checkTax + captureRebate + glitchedCash,
+  let next = withEvent({ ...scoringRun, currentBoardFen: commit.postMoveFen ?? scoringRun.currentBoardFen, clock: outcome === 'live' ? scoringRun.clock : scoringRun.clock ? stopEncounterClock(scoringRun.clock) : null, boss, randomCounters, categoryPlayCounts, scoredCaptureChecks, discoveredSecretCheckCategories, castledThisEncounter: tactic === 'castle' ? true : scoringRun.castledThisEncounter, cash: scoringRun.cash + captureValue + checkTax + captureRebate + glitchedCash,
     glitchedCashEarned: scoringRun.glitchedCashEarned + glitchedCash, glitchedCashEventIds,
     checkTaxEarned: scoringRun.checkTaxEarned + checkTax, checkTaxEventIds: checkTax ? [...scoringRun.checkTaxEventIds, eventId] : scoringRun.checkTaxEventIds,
     captureRebateEarned: scoringRun.captureRebateEarned + captureRebate, captureRebateEventIds: captureRebate ? [...scoringRun.captureRebateEventIds, eventId] : scoringRun.captureRebateEventIds,
@@ -1471,11 +1528,20 @@ export function buyPack(run: AnteRun, offerInstanceId: string): AnteRun {
   } else {
     const cards = eligiblePackConsumables(slot.family, run.discoveredSecretCheckCategories).filter((card) => !run.consumables.includes(card));
     if (!cards.length) return run;
-    const sampled = slot.family === 'cards-of-chess' || slot.family === 'chaturanga'
-      ? sampleConsumablesWithAscension(run.seed, randomCounters, cards, size.offerCount)
-      : sampleWithoutReplacement(run.seed, randomCounters, 'pack', cards, size.offerCount);
-    randomCounters = sampled.randomCounters;
-    reveal = sampled.items;
+    const guaranteedStudy = slot.family === 'chessvolution' && (run.ticketsOwned.includes('chess-psychic') || run.ticketsOwned.includes('check-theorist'))
+      ? mostPlayedEligibleChessvolutionStudy(run) : null;
+    if (guaranteedStudy && cards.includes(guaranteedStudy)) {
+      const remainder = cards.filter((card) => card !== guaranteedStudy);
+      const sampled = sampleWithoutReplacement(run.seed, randomCounters, 'pack', remainder, Math.max(0, size.offerCount - 1));
+      randomCounters = sampled.randomCounters;
+      reveal = [guaranteedStudy, ...sampled.items];
+    } else {
+      const sampled = slot.family === 'cards-of-chess' || slot.family === 'chaturanga'
+        ? sampleConsumablesWithAscension(run.seed, randomCounters, cards, size.offerCount)
+        : sampleWithoutReplacement(run.seed, randomCounters, 'pack', cards, size.offerCount);
+      randomCounters = sampled.randomCounters;
+      reveal = sampled.items;
+    }
   }
   const packSlots = run.packSlots.map((candidate) => candidate.id === slot.id ? { ...candidate, status: 'open' as const, offers: reveal } : candidate);
   return { ...withPackAliases(run, packSlots, slot.id), phase: 'pack', packReturnPhase: run.packReturnPhase ?? 'shop', randomCounters, cash: run.cash - price,
@@ -1986,14 +2052,14 @@ function advanceToNextEncounter(run: AnteRun): AnteRun {
   const bossOrdinal = run.bossOrdinal;
   const boss = startsNextAnte ? initialBossState(bossForRunOrdinal(run.seed, bossOrdinal, run.bossOrderOverrides).id) : run.boss;
   const goal = bossGoalForEncounter(next.index, boss?.id);
-  const moveAllowance = bossMoveAllowance(next.index, boss?.id);
+  const moveAllowance = runMoveAllowance(run, next.index, boss?.id);
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
   const advanced: AnteRun = { ...run, skipTagReceipts, boss, bossModifiersSuppressed: false, clock: null,
     packReturnPhase: null, skipPackRewardOfferId: null,
     shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopSkipMasterCardOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, paidRerollsThisShop: 0,
     pendingSkipBountyOfferIds: startsNextAnte ? [] : run.pendingSkipBountyOfferIds,
-    bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, currentBoardFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id, false, checkAllowanceBonusFor(run.ticketsOwned)), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
+    bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), bossRerollsUsedThisAnte: startsNextAnte ? 0 : run.bossRerollsUsedThisAnte, bossRerollSeenThisAnte: startsNextAnte ? [] : run.bossRerollSeenThisAnte, army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, currentBoardFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id, false, checkAllowanceBonusFor(run.ticketsOwned)), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
     captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
     message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points from the approved point curve · ${moveAllowance} White moves. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
   return refreshCurrentChangeOpponentOffer(advanced);

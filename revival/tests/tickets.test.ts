@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createAnteRun, beginEncounter, continueCashOut, recordEngineOutcome, buyAnteTicket, getAnteTicketOffer, anteTicketOfferAppliesToShop, rerollShop, shopRerollCost, runCheckAllowance, shopOfferBlockReason, purchaseShopOffer, SHOP_OFFERS, shopOfferPrice, packOfferPrice, leaveShop, skipBlind, type AnteRun } from '../src/roguelike/anteRun';
+import { createAnteRun, beginEncounter, continueCashOut, recordEngineOutcome, recordPlayerMove, buyAnteTicket, getAnteTicketOffer, anteTicketOfferAppliesToShop, rerollShop, shopRerollCost, runCheckAllowance, runMoveAllowance, rerollBossWithTicket, mostPlayedEligibleChessvolutionStudy, buyPack, scorePlayerCheck, shopOfferBlockReason, purchaseShopOffer, SHOP_OFFERS, shopOfferPrice, packOfferPrice, leaveShop, skipBlind, type AnteRun } from '../src/roguelike/anteRun';
 import { createGame } from '../src/game';
 import { createSave, readSave, serializeSave } from '../src/roguelike/save';
 import { checkAllowanceBonusFor, consumableCapacityFor, eligibleTicketIds, interestCapFor, masterCardCapacityFor, ordinaryShopSlotsFor, rerollBaseCostFor, ticketMerchandisePrice, ticketOfferFor, type TicketId } from '../src/roguelike/tickets';
@@ -113,7 +113,7 @@ describe('owner-approved Ticket alpha trial', () => {
       expect(migrated.kind).toBe('valid');
       if (migrated.kind !== 'valid') throw new Error(migrated.kind === 'invalid' ? migrated.reason : 'Legacy Ticket shop save unexpectedly had no data.');
       expect(migrated.migrated).toBe(true);
-      expect(migrated.value.schema).toBe(42);
+      expect(migrated.value.schema).toBe(43);
       expect(migrated.value.run.purchasedThisShop).toContain('distributor');
       expect(migrated.value.run.offers).toEqual(bought.offers);
     }
@@ -190,5 +190,107 @@ describe('owner-approved Ticket alpha trial', () => {
     const restored = readSave(serializeSave(saved));
     expect(restored.kind).toBe('valid');
     if (restored.kind === 'valid') expect(restored.value.run).toMatchObject({ ticketsOwned: ['collector'], anteTicketOfferId: 'commissioner', anteTicketOfferAnte: 2, anteTicketOfferSold: true });
+  });
+
+  it('applies Move-thusiast Tickets only to future encounters and preserves the Fifty-Move Rule cap', () => {
+    const base = createAnteRun('ticket-moves', 'prep');
+    const owned: TicketId[] = ['move-thusiast', 'pawn-thusiast'];
+    expect(runMoveAllowance({ ticketsOwned: owned }, 0, null)).toBe(120);
+    expect(runMoveAllowance({ ticketsOwned: owned }, 2, 'the-fifty-move-rule')).toBe(50);
+    expect(runMoveAllowance({ ticketsOwned: owned }, 2, 'the-fifty-move-rule', true)).toBe(120);
+    const active = { ...base, phase: 'playing' as const, turn: 'player' as const, moveAllowance: 100, movesLeft: 73, ticketsOwned: owned };
+    expect(beginEncounter(active)).toMatchObject({ moveAllowance: 100, movesLeft: 73 });
+    const nextFriend = leaveShop({ ...openedShop(base, 'Your Friend'), ticketsOwned: owned });
+    expect(nextFriend).toMatchObject({ encounterIndex: 1, moveAllowance: 120, movesLeft: 120 });
+    const savedFuture = readSave(serializeSave(createSave(nextFriend, createGame(nextFriend.encounterStartFen))));
+    expect(savedFuture.kind).toBe('valid');
+    if (savedFuture.kind === 'valid') expect(savedFuture.value.run).toMatchObject({ moveAllowance: 120, movesLeft: 120, ticketsOwned: owned });
+  });
+
+  it('charges only valid within-tier Boss rerolls, applies base/upgraded limits, and exhausts without repeats', () => {
+    const original = createAnteRun('ticket-boss-reroll', 'prep');
+    let run: AnteRun = { ...original, encounterIndex: 2, ante: 1, match: 'Boss', phase: 'prep', boss: initialBossState('the-crusader'), bossOrdinal: 1,
+      ticketsOwned: ['disabler'], cash: 100, bossRerollsUsedThisAnte: 0, bossRerollSeenThisAnte: [] };
+    const invalidRun = { ...run, cash: 9 };
+    const invalid = rerollBossWithTicket(invalidRun);
+    expect(invalid).toBe(invalidRun);
+    const first = rerollBossWithTicket(run);
+    expect(first.boss?.id).not.toBe(run.boss?.id);
+    expect(first.cash).toBe(90);
+    expect(first.bossRerollsUsedThisAnte).toBe(1);
+    expect(new Set(first.bossRerollSeenThisAnte).size).toBe(2);
+    expect(rerollBossWithTicket(first)).toBe(first);
+    const explicit = rerollBossWithTicket({ ...run, ticketsOwned: ['disabler', 'crippler'] }, 'ticket-reroll-click-1');
+    const idempotent = rerollBossWithTicket(explicit, 'ticket-reroll-click-1');
+    expect(idempotent).toBe(explicit);
+
+    run = { ...run, ticketsOwned: ['disabler', 'crippler'] };
+    const visited = new Set([run.boss!.id]);
+    for (let index = 0; index < 20; index++) {
+      const next = rerollBossWithTicket(run);
+      if (next === run) break;
+      expect(next.cash).toBe(run.cash - 10);
+      expect(next.boss!.id).not.toBe(run.boss!.id);
+      expect(visited.has(next.boss!.id)).toBe(false);
+      visited.add(next.boss!.id);
+      run = next;
+    }
+    const exhausted = rerollBossWithTicket(run);
+    expect(exhausted).toBe(run);
+    expect(exhausted.cash).toBe(run.cash);
+    expect(exhausted.bossRerollsUsedThisAnte).toBe(run.bossRerollsUsedThisAnte);
+  });
+
+  it('guarantees the most-played available Chessvolution study without changing pack size or revealing secrets', () => {
+    const base = createAnteRun('ticket-psychic', 'prep');
+    const run = { ...base, phase: 'shop' as const, cash: 20, ticketsOwned: ['chess-psychic'] as TicketId[],
+      categoryPlayCounts: { 'Double Check': 4, 'Direct Check': 2 }, consumables: [],
+      packSlots: [{ id: 'evolution:psychic', family: 'chessvolution' as const, sizeId: 'normal' as const, price: 4, status: 'sealed' as const, offers: [], choice: null, choices: [] }] };
+    const expected = mostPlayedEligibleChessvolutionStudy(run);
+    expect(expected).toBe('Chessvolution: Courier Chess Study');
+    const opened = buyPack(run, 'evolution:psychic');
+    const slot = opened.packSlots[0];
+    expect(slot.status).toBe('open');
+    expect(slot.offers).toHaveLength(3);
+    expect(slot.offers).toContain(expected);
+    expect(new Set(slot.offers).size).toBe(slot.offers.length);
+    expect(slot.offers.some((card) => ['Chessvolution: Grant Acedrex Study', 'Chessvolution: Short Assize Study', 'Chessvolution: Tamerlane Study'].includes(card))).toBe(false);
+
+    const heldMostPlayed = { ...run, consumables: ['Chessvolution: Courier Chess Study' as const] };
+    expect(mostPlayedEligibleChessvolutionStudy(heldMostPlayed)).not.toBe('Chessvolution: Courier Chess Study');
+  });
+
+  it('applies Check Theorist once as a pure scoring factor for held matching studies', () => {
+    const fen = '4k3/8/8/8/8/8/4R3/7K w - - 0 1';
+    const move = { from: 'e2' as const, to: 'e7' as const };
+    const noTicket = scorePlayerCheck(fen, move, {})!;
+    const matching = scorePlayerCheck(fen, move, {}, 0, 0, undefined, undefined, [], undefined, undefined, undefined, undefined, undefined, undefined, undefined, false, undefined, false, undefined,
+      { castledEarlier: null, promotedWhitePieceIds: null, ticketsOwned: ['check-theorist'], heldStudies: ['Chessvolution: Chaturanji Study'] })!;
+    expect(matching.category).toBe('Direct Check');
+    expect(matching.multiplier).toBe(noTicket.multiplier * 1.5);
+    expect(matching.operations.some((operation) => operation.sourceId === 'ticket:check-theorist')).toBe(true);
+    expect(scorePlayerCheck(fen, move, {}, 0, 0, undefined, undefined, [], undefined, undefined, undefined, undefined, undefined, undefined, undefined, false, undefined, false, undefined,
+      { castledEarlier: null, promotedWhitePieceIds: null, ticketsOwned: ['check-theorist'], heldStudies: ['Chessvolution: Shatranj Study'] })!.multiplier).toBe(noTicket.multiplier);
+    const committed = recordPlayerMove({ ...createAnteRun('ticket-theorist-commit'), phase: 'playing', turn: 'player', ticketsOwned: ['check-theorist'], consumables: ['Chessvolution: Chaturanji Study'] }, matching, 'live', 'ticket-theorist-check');
+    expect(committed.consumables).toEqual(['Chessvolution: Chaturanji Study']);
+    expect(committed.categoryPlayCounts['Direct Check']).toBe(1);
+  });
+
+  it('migrates schema 42 without fabricating new Ticket history and preserves schema 43 reroll history', () => {
+    const base = createAnteRun('ticket-schema-43', 'prep');
+    const old = JSON.parse(serializeSave(createSave(base, createGame(base.encounterStartFen)))) as { schema: number; run: Record<string, unknown> };
+    old.schema = 42;
+    delete old.run.bossRerollsUsedThisAnte;
+    delete old.run.bossRerollSeenThisAnte;
+    delete old.run.scoredCaptureChecks;
+    delete old.run.scoredCaptureChecksComplete;
+    const migrated = readSave(JSON.stringify(old));
+    expect(migrated.kind).toBe('valid');
+    if (migrated.kind === 'valid') expect(migrated.value.run).toMatchObject({ bossRerollsUsedThisAnte: 0, bossRerollSeenThisAnte: [], scoredCaptureChecks: 0, scoredCaptureChecksComplete: false });
+
+    const rerolled: AnteRun = { ...base, bossRerollsUsedThisAnte: 2, bossRerollSeenThisAnte: ['the-crusader', 'the-inquisition'], scoredCaptureChecks: 3, scoredCaptureChecksComplete: true };
+    const restored = readSave(serializeSave(createSave(rerolled, createGame(rerolled.encounterStartFen))));
+    expect(restored.kind).toBe('valid');
+    if (restored.kind === 'valid') expect(restored.value.run).toMatchObject({ bossRerollsUsedThisAnte: 2, bossRerollSeenThisAnte: ['the-crusader', 'the-inquisition'], scoredCaptureChecks: 3, scoredCaptureChecksComplete: true });
   });
 });

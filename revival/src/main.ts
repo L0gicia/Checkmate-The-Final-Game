@@ -9,7 +9,7 @@ import { canBeginEncounter } from './engine/encounterReadiness';
 import { createScoringChallenge } from './roguelike/scoringLab';
 import { activeBossForMatch, bossById, bossOpponentPieces, initialBossState } from './roguelike/bosses';
 import { TICKET_DEFINITIONS, interestCapFor } from './roguelike/tickets';
-import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, consumableCapacity, masterCardCapacity, ordinaryShopOfferCapacity, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, buyAnteTicket, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, createSkipTagOffers, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, packOfferPrice, purchaseShopOffer, shopOfferBlockReason, shopOfferPrice, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, getAnteTicketOffer, anteTicketOfferAppliesToShop, runCheckAllowance, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
+import { BASE_PAYOUTS, CASHOUT_VOUCHER_OFFER, consumableCapacity, masterCardCapacity, ordinaryShopOfferCapacity, catalogStatusFor, CONSUMABLE_DEFINITIONS, eligibleMasterPackCards, eligiblePackConsumables, legalPiecePackSquares, INTEREST_CASH_STEP, MATCHES, MOVES_PER_ANTE, PACK_FAMILY_DEFINITIONS, PACK_SIZE_DEFINITIONS, SHOP_OFFERS, SHOP_RARITY_WEIGHTS, SHOP_TYPE_WEIGHTS, VOUCHER_OFFER, beginEncounter, benchRunPiece, buyPack, buyVoucherOffer, buyAnteTicket, chooseMasterPackCards, choosePackConsumables, choosePiecePackPieces, cloneRunPieceAt, continueCashOut, createSkipTagOffers, destroyRunPiece, deployRunPiece, leaveShop, offerRarity, offerType, packOfferBlockReason, packOfferPrice, purchaseShopOffer, rerollBossWithTicket, shopOfferBlockReason, shopOfferPrice, reorderMasterCard, rerollShop, shopRerollCost, sellMasterCard, sellRunPiece, useConsumable, createAnteRun, getAnteVoucherOffer, getAnteTicketOffer, anteTicketOfferAppliesToShop, runCheckAllowance, recordEngineOutcome, recordWhitePieceLoss, resumeFailedEngineTurn, setEngineTurnFailed, settleRunClock, skipBlind, skipTagOfferFor, skipTagRewardPreview, SKIP_TAG_DEFINITIONS, type AnteRun } from './roguelike/anteRun';
 import { settleEncounterClock } from './roguelike/clock';
 import { applySoloEngineMoveIdentity, commitSoloPlayerMove } from './roguelike/soloMove';
 import { CONFIGURED_ENCOUNTER_COUNT, encounterAt } from './roguelike/progression';
@@ -64,6 +64,7 @@ const startupSearch = new URLSearchParams(location.search);
 const devConsumableBench = import.meta.env.DEV && startupSearch.has('dev-consumable-bench');
 const devCassiaShopPreview = import.meta.env.DEV && startupSearch.has('dev-preview-cassia-shop');
 const devTicketSavePreview = import.meta.env.DEV && startupSearch.has('dev-preview-ticket-shop-save');
+const devTicketMechanicsPreview = import.meta.env.DEV && startupSearch.has('dev-preview-ticket-mechanics');
 const devFullHandPackPreview = import.meta.env.DEV && startupSearch.has('dev-preview-pack-full-hand');
 const devAscensionPackPreview = import.meta.env.DEV && startupSearch.has('dev-preview-ascension-pack');
 const devLiveConsumablesPreview = import.meta.env.DEV && startupSearch.has('dev-live-consumables');
@@ -83,7 +84,7 @@ const devSkipEnchantedMasterPreview = import.meta.env.DEV && startupSearch.has('
 const devSkipTagPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-skip-tags') || startupSearch.has('dev-preview-change-opponent') || devSkipRoyalFavorPreview || devSkipFreshMarketPreview || devSkipMasterclassPreview || devSkipReinforcementsPreview || devSkipChaturangaPreview || devSkipEvolutionPreview || devSkipAncientKnowledgePreview || devSkipRisingStarPreview || devSkipGrandmasterPreview || devSkipEnchantedMasterPreview);
 const devSkipOpponentPreview = import.meta.env.DEV && startupSearch.has('dev-preview-change-opponent');
 const devModifierBossPreview = import.meta.env.DEV && (startupSearch.has('dev-preview-viva-la-revolution-boss') || startupSearch.has('dev-preview-royal-coup-boss') || startupSearch.has('dev-preview-botez-gambit-boss') || startupSearch.has('dev-preview-the-clock-boss'));
-const normalSaveMayBeRead = !devCassiaShopPreview && !devFullHandPackPreview && !devLiveConsumablesPreview && !devLiveEditionCardsPreview && !devRoyaltyDoubleTroublePreview && shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
+const normalSaveMayBeRead = !devCassiaShopPreview && !devFullHandPackPreview && !devLiveConsumablesPreview && !devLiveEditionCardsPreview && !devRoyaltyDoubleTroublePreview && !devTicketMechanicsPreview && shouldReadPlayerSave(devConsumableBench, devFullGameTest || devModifierBossPreview || devSkipTagPreview);
 
 if (!normalSaveMayBeRead) saveAllowed = false;
 if (normalSaveMayBeRead) try {
@@ -803,6 +804,19 @@ function renderRunTransition(screen: HTMLElement) {
     screen.append(readiness);
     if (!engineReady && !engineBusy) screen.append(transitionButton('Retry local engine', 'prep-recover-engine', () => { void recoverLocalEngine(); }, saveInvalid));
     if (run.boss) { const def = bossById(run.boss.id)!; const boss = document.createElement('p'); boss.className = 'boss-preview'; boss.textContent = def.sourceGrounded || def.ownerApproved ? `This ante’s revealed Boss · ${def.name}: ${def.description}` : `Legacy saved Boss identity · ${def.name}. Its prototype effect is unresolved and not applied.`; screen.append(boss); }
+    if (next.slot === 2 && run.ticketsOwned.includes('disabler')) {
+      const ticketRerolls = document.createElement('section'); ticketRerolls.className = 'ticket-boss-reroll'; ticketRerolls.setAttribute('aria-label', 'Boss Ticket reroll');
+      const note = document.createElement('p'); note.textContent = run.ticketsOwned.includes('crippler')
+        ? 'The Crippler: pay $10 to reroll this Boss within its current tier. Repeat until that tier has no eligible Boss left.'
+        : `The Disabler: one $10 Boss reroll this ante · used ${run.bossRerollsUsedThisAnte}/1.`;
+      ticketRerolls.append(note);
+      const reroll = transitionButton('Reroll Boss · $10', 'reroll-boss-ticket', () => {
+        const previous = run; const changed = rerollBossWithTicket(run);
+        run = changed === previous ? { ...run, message: 'No eligible within-tier Boss reroll is available; no cash or Ticket use was committed.' } : changed;
+        update();
+      }, run.cash < 10 || (!run.ticketsOwned.includes('crippler') && run.bossRerollsUsedThisAnte >= 1));
+      ticketRerolls.append(reroll); screen.append(ticketRerolls);
+    }
     if (import.meta.env.DEV && devBossFixture) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development boss fixture: no match was played to reach this preview.'; screen.append(fixture); }
     renderPrepBoard(screen);
     if (devIdentityPreview) { const fixture = document.createElement('p'); fixture.className = 'dev-preview-label'; fixture.textContent = 'Development persistence fixture: the h1 rook starts on the setup board. Owned-piece movement preserves its stable identity.'; screen.append(fixture); }
@@ -1553,6 +1567,29 @@ try {
     run = { ...friendShop, message: devTicketSavePreview
       ? 'Development-only Ticket save/reload fixture in this isolated browser profile. The protected offer was generated before the ante and retained through the Friend shop.'
       : 'Development-only post-Friend ante Ticket fixture. The saved offer was generated before the ante and retained through the Friend shop; no player save is read or written.' };
+  } else if (devTicketMechanicsPreview) {
+    devPreviewSeeded = true;
+    const mode = startupSearch.get('dev-preview-ticket-mechanics');
+    const base = createAnteRun(`dev-ticket-mechanics:${mode}`, 'prep');
+    if (mode === 'boss') {
+      run = { ...base, phase: 'prep', encounterIndex: 2, ante: 1, match: 'Boss', boss: initialBossState('the-crusader'), bossOrdinal: 1,
+        ticketsOwned: ['move-thusiast', 'pawn-thusiast', 'disabler', 'crippler', 'chess-psychic', 'check-theorist'],
+        moveAllowance: 120, movesLeft: 120, cash: 60,
+        message: 'Development-only Ticket mechanics fixture; no player save is read or written.' };
+    } else if (mode === 'pack') {
+      run = { ...base, phase: 'shop', ante: 2, encounterIndex: 3, match: 'Your Friend', cash: 20, ticketsOwned: ['chess-psychic'],
+        categoryPlayCounts: { 'Direct Check': 1, 'Double Check': 4 },
+        packSlots: [{ id: 'dev-ticket:evolution', family: 'chessvolution', sizeId: 'normal', price: 4, status: 'sealed', offers: [], choice: null, choices: [] }],
+        message: 'Development-only Chess Psychic fixture; the Evolution Pack’s guaranteed study is generated by the normal pack reducer.' };
+    } else {
+      const fen = '4k3/8/8/8/8/8/4R3/7K w - - 0 1';
+      run = { ...base, phase: 'playing', turn: 'player', currentBoardFen: fen, encounterStartFen: fen, encounterIndex: 0, ante: 1, match: 'Your Friend',
+        checksLeft: 4, moveAllowance: 100, movesLeft: 20, ticketsOwned: ['chess-psychic', 'check-theorist'],
+        consumables: ['Chessvolution: Chaturanji Study'], heldConsumableIds: ['dev-ticket:direct-study'], nextHeldConsumableSerial: 1,
+        boardIds: { e2: 'white:r:a1', e8: 'black:0:back:e8', h1: 'white:k:e1' },
+        message: 'Development-only Check Theorist scoring fixture; make the legal e2–e7 checking move to test the committed score.' };
+      soloGame = createGame(fen); game = soloGame;
+    }
   } else if (import.meta.env.DEV && search.has('dev-preview-sacrifice')) {
     devPreviewSeeded = true;
     const base = createAnteRun('dev-preview-sacrifice', 'prep');

@@ -575,6 +575,49 @@ async function verifyRoyaltyDoubleTrouble(page, appUrl) {
   return { before, doubled, after };
 }
 
+async function verifyTicketMechanics(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-ticket-mechanics=boss` });
+  await waitFor(page, `!!document.querySelector('#select-encounter')`, 'Boss encounter selection before setup');
+  await tapSelector(page, '#select-encounter', 'open Boss setup');
+  await waitFor(page, `!!document.querySelector('#reroll-boss-ticket')`, 'Disabler Ticket Boss control');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for Ticket Boss fixture', 35_000);
+  const bossBefore = await evaluate(page, `({ text: document.querySelector('.boss-preview')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+  await tapSelector(page, '#reroll-boss-ticket', 'pay to reroll the current Boss');
+  await waitFor(page, `document.querySelector('.boss-preview')?.innerText !== ${JSON.stringify(bossBefore.text)} && document.body.innerText.includes('Paid $10')`, 'paid within-tier Boss reroll');
+  await tapSelector(page, '#begin-encounter', 'begin rerolled Boss encounter');
+  await waitFor(page, `document.querySelector('#run-move-text')?.innerText.includes('120 of 120')`, 'future encounter move allowance from both Move Tickets');
+  const bossAfter = await evaluate(page, `({ moves: document.querySelector('#run-move-text')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+  assert.equal(bossBefore.keys.length, 0, 'Ticket Boss fixture must remain outside player saves.');
+  assert.equal(bossAfter.keys.length, 0, 'Ticket Boss fixture must remain nonpersistent.');
+  assert(bossAfter.moves.includes('120 of 120'), `Both Move Tickets should apply to the new encounter: ${JSON.stringify(bossAfter)}`);
+
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-ticket-mechanics=pack` });
+  await waitFor(page, `document.querySelector('#shop-heading') && document.body.innerText.includes('Evolution')`, 'Chess Psychic Evolution Pack fixture');
+  await tapElement(page, `Array.from(document.querySelectorAll('#run-transition-screen button')).find((button) => button.innerText.trim() === 'Select pack')`, 'select Evolution Pack');
+  await tapElement(page, `Array.from(document.querySelectorAll('#run-transition-screen button')).find((button) => button.innerText.trim() === 'Open pack')`, 'open Evolution Pack');
+  await waitFor(page, `Array.from(document.querySelectorAll('.pack-choice-card h3')).some((item) => item.innerText.includes('Courier Chess Study'))`, 'most-played Double Check study in Evolution reveal');
+  const reveal = await evaluate(page, `Array.from(document.querySelectorAll('.pack-choice-card h3')).map((item) => item.innerText)`);
+  assert.equal(reveal.filter((item) => item.includes('Courier Chess Study')).length, 1, `The study should appear once in the reveal: ${JSON.stringify(reveal)}`);
+  await tapElement(page, `Array.from(document.querySelectorAll('#run-transition-screen button')).find((button) => button.innerText.includes('Select Chessvolution: Courier Chess Study'))`, 'select guaranteed Chessvolution study');
+  await tapSelector(page, '#pack-confirm', 'confirm guaranteed Chessvolution study');
+  await waitFor(page, `document.querySelector('#consumable-hand')?.innerText.includes('Chessvolution: Courier Chess Study')`, 'hold guaranteed study after pack choice');
+  const packAfter = await evaluate(page, `({ hand: document.querySelector('#consumable-hand')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-ticket-mechanics=score` });
+  await waitFor(page, `document.querySelector('#board [data-square="e2"]') && document.querySelector('#consumable-hand')?.innerText.includes('Chaturanji Study')`, 'Check Theorist legal-score fixture');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for Check Theorist move', 35_000);
+  await instrumentTouches(page);
+  await tapSelector(page, '#board [data-square="e2"]', 'select White rook');
+  await tapSelector(page, '#board [data-square="e7"]', 'play actual Direct Check');
+  await waitFor(page, `document.querySelector('#run-breakdown')?.innerText.includes('Check Theorist Ticket')`, 'Check Theorist committed score operation');
+  const scored = await evaluate(page, `({ breakdown: document.querySelector('#run-breakdown')?.innerText ?? '', hand: document.querySelector('#consumable-hand')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+  assert(scored.breakdown.includes('1 held study') && scored.hand.includes('Chaturanji Study'), `The study should multiply the actual check and remain held: ${JSON.stringify(scored)}`);
+  assert.equal(packAfter.keys.length, 0, 'Pack fixture must remain isolated from the player save.');
+  assert.equal(scored.keys.length, 0, 'Scoring fixture must remain isolated from the player save.');
+  await verifyVisibleTouch(page);
+  return { bossBefore, bossAfter, reveal, packAfter, scored };
+}
+
 async function verifyFullHandPackOpen(page, appUrl) {
   await page.call('Page.navigate', { url: `${appUrl}?dev-preview-pack-full-hand` });
   await waitFor(page, `!!document.querySelector('#shop-heading') && document.querySelector('#consumable-hand')?.innerText.includes('2/2')`, 'full-hand pack fixture');
@@ -690,7 +733,7 @@ async function main() {
       const checks = [
         ['ticketShop', verifyAnteTicketShop], ['bossCashoutStatus', verifyBossCashoutStatus], ['cassiaShop', verifyCassiaShopUse],
         ['liveTurnConsumables', verifyLiveTurnConsumables], ['editionConsumables', verifyEditionConsumables], ['royaltyDoubleTrouble', verifyRoyaltyDoubleTrouble], ['fullHandPack', verifyFullHandPackOpen], ['ascension', verifyAscensionAcquisition],
-        ['devConsole', verifyFullGameDevConsole], ['liveCycle', verifyLiveCycle], ['mobileInventory', verifyMobileInventory],
+        ['devConsole', verifyFullGameDevConsole], ['ticketMechanics', verifyTicketMechanics], ['liveCycle', verifyLiveCycle], ['mobileInventory', verifyMobileInventory],
       ];
       assert(!only || checks.some(([name]) => name === only), `Unknown browser smoke filter: ${only}`);
       for (const [name, check] of checks) if (!only || name === only) result[name] = await check(page, vite.url);
