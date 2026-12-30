@@ -11,6 +11,11 @@ Base: `1302389e701556caadda2a6a85358a90ba0a7c24`; current checkpoint is the impl
 - Schema 43 persists Boss reroll history and the scored capture-check count; schema 42 and earlier migrate without fabricated Ticket history. Focused Ticket tests include future allowance/save boundaries, Fifty-Move Rule and Carlsen, reroll limits/idempotence/exhaustion, pack preference/secret visibility, scoring and migration. A mobile-sized development-only browser fixture exercised the paid Boss reroll, new 120-move encounter, guaranteed study choice, actual legal `e2–e7` check, score factor, and retained study. The fixture did not touch localStorage.
 - Validation: Ticket-focused browser fixture passed at 390×844; consolidated `npm test` passed **507/507 across 38 files**; `npm run typecheck`, `npm run build` (including production developer-console exclusion), and `git diff --check` passed. Production service-worker subpath COI reload remains an independent open gate; no public release, visual branch merge, or claim of production browser acceptance is included. Time Machine/Skynet and Taunter/Punisher remain later Ticket cohorts; Copier/Emulator and Cryogenics/Ice Age remain unresolved.
 
+## Rewind Ticket boundary — Dec 30
+
+- Time Machine/Skynet remains gated despite the owner-approved −1 check/−10 future-move penalties. The protected Ticket is bought in a post-Boss shop for the next Ante, while a rewind is a fresh visit to an earlier Ante. The current `encounterIndex` also identifies offers, Skip Tag receipts, packs, and processed transactions; decrementing it would replay prior identities. No rewind code was added.
+- Before this Ticket can be enabled, resolve protected-offer refresh on revisit, whether a new clear can earn another Ante/Boss reward, and how a revisited Boss is seeded while retaining prior actual Boss history. Full rationale is in `docs/owner-approved-contract.md` and `docs/gate3-evidence-matrix.md`.
+
 ## Prior checkpoint — Gambler and Magnetic applicators / bounded feasibility record
 
 Base: `e4ab93517669c320fb3bd82205bed5487c8d6802` on `restoration/original-vision`.
