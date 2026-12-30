@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createAnteRun, beginEncounter, continueCashOut, recordEngineOutcome, recordPlayerMove, buyAnteTicket, getAnteTicketOffer, anteTicketOfferAppliesToShop, rerollShop, shopRerollCost, runCheckAllowance, runMoveAllowance, rerollBossWithTicket, mostPlayedEligibleChessvolutionStudy, buyPack, scorePlayerCheck, shopOfferBlockReason, purchaseShopOffer, SHOP_OFFERS, shopOfferPrice, packOfferPrice, leaveShop, skipBlind, type AnteRun } from '../src/roguelike/anteRun';
+import { createAnteRun, createSkipTagOffers, beginEncounter, continueCashOut, recordEngineOutcome, recordPlayerMove, buyAnteTicket, getAnteTicketOffer, anteTicketOfferAppliesToShop, rerollShop, shopRerollCost, runCheckAllowance, runMoveAllowance, rerollBossWithTicket, mostPlayedEligibleChessvolutionStudy, buyPack, scorePlayerCheck, shopOfferBlockReason, purchaseShopOffer, SHOP_OFFERS, shopOfferPrice, packOfferPrice, leaveShop, skipBlind, type AnteRun } from '../src/roguelike/anteRun';
 import { createGame } from '../src/game';
 import { createSave, readSave, serializeSave } from '../src/roguelike/save';
-import { checkAllowanceBonusFor, consumableCapacityFor, eligibleTicketIds, interestCapFor, masterCardCapacityFor, ordinaryShopSlotsFor, rerollBaseCostFor, ticketMerchandisePrice, ticketOfferFor, type TicketId } from '../src/roguelike/tickets';
-import { initialBossState } from '../src/roguelike/bosses';
-import { encounterAt } from '../src/roguelike/progression';
+import { checkAllowanceBonusFor, consumableCapacityFor, effectiveAnteReductionFor, eligibleTicketIds, interestCapFor, masterCardCapacityFor, ordinaryShopSlotsFor, rerollBaseCostFor, skynetMovePenaltyFor, ticketMerchandisePrice, ticketOfferFor, timeMachineCheckPenaltyFor, type TicketId } from '../src/roguelike/tickets';
+import { bossForEffectiveVisit, bossForOrdinal, initialBossState, PLAYABLE_BOSS_REGISTRY, bossOpponentPieces } from '../src/roguelike/bosses';
+import { buildEncounterPosition } from '../src/roguelike/army';
+import { encounterAt, MAX_PHYSICAL_ENCOUNTER_COUNT } from '../src/roguelike/progression';
 
 function openedShop(run: AnteRun, match: AnteRun['match'], cash = run.cash): AnteRun {
   return continueCashOut({ ...run, phase: 'cashout', match, cash, cashOut: 0, cashOutCollected: false,
@@ -57,6 +58,72 @@ describe('owner-approved Ticket alpha trial', () => {
     expect(eligibleTicketIds(owned)).toContain('mate-thusiast');
     expect(eligibleTicketIds(owned)).not.toContain('check-thusiast');
     expect(eligibleTicketIds(['check-thusiast', 'mate-thusiast'])).not.toContain('mate-thusiast');
+  });
+
+  it('applies Time Machine and Skynet penalties through owned Ticket state and rejects a floor violation atomically', () => {
+    expect(eligibleTicketIds([])).toContain('time-machine');
+    expect(eligibleTicketIds([])).not.toContain('skynets-time-displacement-equipment');
+    expect(eligibleTicketIds(['time-machine'])).toContain('skynets-time-displacement-equipment');
+    expect(effectiveAnteReductionFor(['time-machine'])).toBe(1);
+    expect(effectiveAnteReductionFor(['time-machine', 'skynets-time-displacement-equipment'])).toBe(2);
+    expect(timeMachineCheckPenaltyFor(['time-machine', 'skynets-time-displacement-equipment'])).toBe(2);
+    expect(skynetMovePenaltyFor(['skynets-time-displacement-equipment'])).toBe(10);
+
+    const base = { ...createAnteRun('time-ticket-floor', 'prep'), phase: 'shop' as const, match: 'Your Friend' as const,
+      encounterIndex: 0, ante: 1, cash: 50, anteTicketOfferId: 'time-machine' as const, anteTicketOfferAnte: 1, anteTicketOfferSold: false };
+    expect(anteTicketOfferAppliesToShop(base)).toBe(true);
+    expect(buyAnteTicket(base, 'time-machine')).toBe(base);
+    expect(base).toMatchObject({ cash: 50, ticketsOwned: [], anteTicketOfferSold: false });
+  });
+
+  it('preserves the active encounter and sold offer while a Ticket lowers only later unstarted difficulty', () => {
+    const base = { ...createAnteRun('time-ticket-current-set', 'prep'), phase: 'shop' as const, match: 'Your Friend' as const,
+      encounterIndex: 3, ante: 2, goal: encounterAt(3).goal, cash: 30, anteTicketOfferId: 'time-machine' as const,
+      anteTicketOfferAnte: 2, anteTicketOfferSold: false };
+    const bought = buyAnteTicket(base, 'time-machine');
+    expect(bought).toMatchObject({ cash: 20, ticketsOwned: ['time-machine'], anteTicketOfferSold: true, goal: base.goal, encounterIndex: 3 });
+    const next = leaveShop(bought);
+    expect(next).toMatchObject({ encounterIndex: 4, ante: 2, match: 'Your Enemy', goal: 150, movesLeft: 100, moveAllowance: 100, checksLeft: 3,
+      anteTicketOfferId: 'time-machine', anteTicketOfferAnte: 2, anteTicketOfferSold: true });
+  });
+
+  it('keeps physical visits monotonic, moves final Boss timing to effective Ante 8, and keeps Boss history unique', () => {
+    const collisionSeed = 'rewind-preserves-rerolled-boss-history';
+    const priorReroll = bossForOrdinal(collisionSeed, 1).id;
+    const nextVisit = bossForEffectiveVisit(collisionSeed, 1, 2, [priorReroll]);
+    expect(nextVisit.id).not.toBe(priorReroll);
+    expect(PLAYABLE_BOSS_REGISTRY.find((boss) => boss.id === nextVisit.id)?.pool).toBe('regular');
+
+    const ids = PLAYABLE_BOSS_REGISTRY.filter((boss) => boss.pool !== 'final').slice(0, 9).map((boss) => boss.id);
+    const current = createAnteRun('rewind-delayed-final', 'prep');
+    const physicalBoss = { ...current, encounterIndex: 26, ante: 9, match: 'Boss' as const, phase: 'shop' as const,
+      ticketsOwned: ['time-machine', 'skynets-time-displacement-equipment'] as TicketId[], bossOrdinal: 9,
+      bossHistory: ids, boss: initialBossState(ids.at(-1)!), goal: 40000, cash: 12 };
+    const next = leaveShop(physicalBoss);
+    expect(next).toMatchObject({ encounterIndex: 27, ante: 10, match: 'Your Friend', bossOrdinal: 10,
+      checksLeft: 2, movesLeft: 90 });
+    expect(PLAYABLE_BOSS_REGISTRY.find((boss) => boss.id === next.boss?.id)?.pool).toBe('final');
+    expect(next.goal).toBe(125000);
+    expect(next.bossHistory).toHaveLength(10);
+    expect(new Set(next.bossHistory).size).toBe(10);
+    const latePosition = buildEncounterPosition(next.army, next.encounterIndex, bossOpponentPieces(next.boss?.id, next.encounterIndex));
+    expect('reason' in latePosition).toBe(false);
+    if (!('reason' in latePosition)) {
+      const lateSaved = { ...next, encounterStartFen: latePosition.fen, currentBoardFen: latePosition.fen,
+        encounterStartBoardIds: latePosition.boardIds, boardIds: latePosition.boardIds };
+      const restoredLate = readSave(serializeSave(createSave(lateSaved, createGame(latePosition.fen))));
+      expect(restoredLate.kind, restoredLate.kind === 'invalid' ? restoredLate.reason : '').toBe('valid');
+      if (restoredLate.kind === 'valid') expect(restoredLate.value.run).toMatchObject({ encounterIndex: 27, ante: 10, ticketsOwned: physicalBoss.ticketsOwned, boss: next.boss });
+    }
+
+    const beforeOldPhysicalEnd = { ...physicalBoss, encounterIndex: 23, ante: 8, match: 'Boss' as const, bossOrdinal: 8,
+      bossHistory: ids.slice(0, 8), boss: initialBossState(ids[7]), goal: 30000 };
+    const continued = leaveShop(beforeOldPhysicalEnd);
+    expect(continued).toMatchObject({ phase: 'prep', encounterIndex: 24, ante: 9, match: 'Your Friend' });
+    expect(continued.bossHistory).toHaveLength(9);
+
+    const finalBoss = { ...next, encounterIndex: MAX_PHYSICAL_ENCOUNTER_COUNT - 1, ante: 10, match: 'Boss' as const, phase: 'shop' as const };
+    expect(leaveShop(finalBoss).phase).toBe('won');
   });
 
   it('uses ticket limits in actual market generation and purchase reducers', () => {
@@ -113,7 +180,7 @@ describe('owner-approved Ticket alpha trial', () => {
       expect(migrated.kind).toBe('valid');
       if (migrated.kind !== 'valid') throw new Error(migrated.kind === 'invalid' ? migrated.reason : 'Legacy Ticket shop save unexpectedly had no data.');
       expect(migrated.migrated).toBe(true);
-      expect(migrated.value.schema).toBe(44);
+      expect(migrated.value.schema).toBe(45);
       expect(migrated.value.run.purchasedThisShop).toContain('distributor');
       expect(migrated.value.run.offers).toEqual(bought.offers);
     }
@@ -292,5 +359,21 @@ describe('owner-approved Ticket alpha trial', () => {
     const restored = readSave(serializeSave(createSave(rerolled, createGame(rerolled.encounterStartFen))));
     expect(restored.kind).toBe('valid');
     if (restored.kind === 'valid') expect(restored.value.run).toMatchObject({ bossRerollsUsedThisAnte: 2, bossRerollSeenThisAnte: ['the-crusader', 'the-inquisition'], scoredCaptureChecks: 3, scoredCaptureChecksComplete: true });
+  });
+
+  it('migrates schema 44 without losing Ticket ownership or inventing Boss history', () => {
+    const run = { ...createAnteRun('rewind-schema-44', 'prep'), ticketsOwned: ['time-machine'] as TicketId[] };
+    const legacy = JSON.parse(serializeSave(createSave(run, createGame(run.encounterStartFen)))) as { schema: number; run: AnteRun };
+    legacy.schema = 44;
+    legacy.run.skipTagOfferVersion = 7;
+    legacy.run.skipTagOffers = createSkipTagOffers(run.seed, 7);
+    delete (legacy.run as Partial<AnteRun>).bossHistory;
+    const migrated = readSave(JSON.stringify(legacy));
+    expect(migrated.kind, migrated.kind === 'invalid' ? migrated.reason : '').toBe('valid');
+    if (migrated.kind !== 'valid') return;
+    expect(migrated.value.schema).toBe(45);
+    expect(migrated.value.run.ticketsOwned).toEqual(['time-machine']);
+    expect(migrated.value.run.bossHistory).toEqual([migrated.value.run.boss?.id]);
+    expect(migrated.value.run.skipTagOffers).toHaveLength(16);
   });
 });

@@ -1,5 +1,6 @@
 import type { EngineStrengthSetting } from './uciEngine';
 import { bossById } from '../roguelike/bosses';
+import { MAX_PHYSICAL_ENCOUNTER_COUNT } from '../roguelike/progression';
 
 type ConfigBase = { readonly encounter: number; readonly tierName: string; readonly moveTimeMs: number; readonly status: 'configured' | 'provisional' | 'placeholder'; readonly baseRating: number; readonly approximateTargetElo: number | null };
 export type NativeEncounterEngineConfig = ConfigBase & Extract<EngineStrengthSetting, { readonly mode: 'native-elo' }>;
@@ -52,10 +53,13 @@ export function getEncounterEngineConfig(encounterIndex: number): EncounterEngin
 export function getEncounterEngineConfig(encounterIndex: number, bossId: string | null | undefined): EncounterEngineConfig;
 export function getEncounterEngineConfig(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers?: boolean): EncounterEngineConfig;
 export function getEncounterEngineConfig(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers: boolean | undefined, punisherCyclePosition: number): EncounterEngineConfig;
-export function getEncounterEngineConfig(encounterIndex: number, bossId?: string | null, suppressBossModifiers = false, punisherCyclePosition = 0): EncounterEngineConfig {
-  if (!Number.isInteger(encounterIndex) || encounterIndex < 0) throw new RangeError(`Invalid encounter index ${encounterIndex}`);
+export function getEncounterEngineConfig(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers: boolean | undefined, punisherCyclePosition: number, effectiveAnte: number): EncounterEngineConfig;
+export function getEncounterEngineConfig(encounterIndex: number, bossId?: string | null, suppressBossModifiers = false, punisherCyclePosition = 0, effectiveAnte = Math.floor(encounterIndex / 3) + 1): EncounterEngineConfig {
+  if (!Number.isInteger(encounterIndex) || encounterIndex < 0 || encounterIndex >= MAX_PHYSICAL_ENCOUNTER_COUNT) throw new RangeError(`Invalid encounter index ${encounterIndex}`);
   if (!Number.isInteger(punisherCyclePosition) || punisherCyclePosition < 0 || punisherCyclePosition > 4) throw new RangeError(`Invalid Punisher cycle position ${punisherCyclePosition}`);
-  const ordinary = getAnteEngineConfig(encounterIndex + 1);
+  if (!Number.isInteger(effectiveAnte) || effectiveAnte < 1 || effectiveAnte > STANDARD_ANTE_COUNT) throw new RangeError(`Invalid effective engine Ante ${effectiveAnte}`);
+  const role = encounterIndex % 3;
+  const ordinary = getAnteEngineConfig((effectiveAnte - 1) * 3 + role + 1);
   if (encounterIndex % 3 !== 2 || !bossId || suppressBossModifiers) return ordinary;
   const boss = bossById(bossId);
   if (boss?.id === 'the-punisher' && punisherCyclePosition < 3) {
@@ -66,7 +70,7 @@ export function getEncounterEngineConfig(encounterIndex: number, bossId?: string
     const requestedTargetElo = Math.round((ordinary.approximateTargetElo ?? ordinary.baseRating * BLIND_MULTIPLIERS[encounterIndex % 3]) * boss.engineMultiplier);
     return configuredTarget({ encounter: ordinary.encounter, tierName: ordinary.tierName, moveTimeMs: ordinary.moveTimeMs, status: ordinary.status, baseRating: ordinary.baseRating }, requestedTargetElo);
   }
-  if (encounterIndex === 23 && boss?.fullStrength) {
+  if (effectiveAnte === 8 && boss?.pool === 'final' && boss.fullStrength) {
     return { encounter: ordinary.encounter, tierName: ordinary.tierName, moveTimeMs: ordinary.moveTimeMs, status: ordinary.status,
       baseRating: ordinary.baseRating, mode: 'full-strength', approximateTargetElo: null };
   }

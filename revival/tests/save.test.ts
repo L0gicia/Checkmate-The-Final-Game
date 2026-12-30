@@ -120,7 +120,7 @@ describe('versioned local run persistence', () => {
     };
     const arranged = repositionRunPiece(base, bishopId, 'b3');
     let run: AnteRun = { ...arranged, encounterIndex: 2, ante: 1, match: 'Boss', goal: encounterAt(2).goal, phase: 'prep',
-      boss: initialBossState('the-inquisition'), bossOrdinal: 0, cash: 0,
+      boss: initialBossState('the-inquisition'), bossHistory: ['the-inquisition'], bossOrdinal: 0, cash: 0,
       army: { ...arranged.army, pieces },
     };
     const started = beginEncounter(run);
@@ -198,7 +198,7 @@ describe('versioned local run persistence', () => {
   });
 
   it('persists an active boss counter and award state without changing the board', () => {
-    const playing = { ...beginEncounter(createAnteRun('boss-save', 'prep')), masterCards: [{ id: 'mc:rook', cardId: 'rook-tempering' as const }], randomCounters: { 'boss-effect': 1 }, boss: { ...initialBossState('the-cheater'), counters: { capture: 0, castle: 0, quiet: 2 }, disabledMasterCardId: 'mc:rook' } };
+    const playing = { ...beginEncounter(createAnteRun('boss-save', 'prep')), masterCards: [{ id: 'mc:rook', cardId: 'rook-tempering' as const }], randomCounters: { 'boss-effect': 1 }, boss: { ...initialBossState('the-cheater'), counters: { capture: 0, castle: 0, quiet: 2 }, disabledMasterCardId: 'mc:rook' }, bossHistory: ['the-cheater'] as AnteRun['bossHistory'] };
     const restored = roundTrip(playing);
     expect(restored.run.boss).toEqual(playing.boss);
     expect(restored.run.randomCounters['boss-effect']).toBe(1);

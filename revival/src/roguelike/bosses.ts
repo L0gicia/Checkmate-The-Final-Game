@@ -1,6 +1,6 @@
 import { seededValue } from './seeded';
 import type { OpponentSetupPiece } from './army';
-import { ENCOUNTER_BASE_POINT_TARGETS, encounterAt } from './progression';
+import { ENCOUNTER_BASE_POINT_TARGETS, ENCOUNTER_POINT_MULTIPLIERS, MAX_PHYSICAL_ENCOUNTER_COUNT } from './progression';
 
 export type BossId = 'capture-contract' | 'castle-dividend' | 'quiet-study' | 'the-crusader' | 'the-inquisition' | 'the-fifty-move-rule' | 'the-stubborn' | 'the-various' | 'the-wise' | 'the-one-check' | 'viva-la-revolution' | 'royal-coup' | 'botez-gambit' | 'the-taunter' | 'the-punisher' | 'the-clock' | 'the-press' | 'the-cheater' | 'the-force-of-the-jedi' | 'the-ai';
 export type BossTactic = 'capture' | 'castle' | 'quiet';
@@ -90,6 +90,25 @@ export function bossForRunOrdinal(seed: string, ordinal: number, overrides: read
   const override = overrides.find((entry) => entry.ordinal === ordinal);
   return override ? bossById(override.bossId) ?? bossForOrdinal(seed, ordinal) : bossForOrdinal(seed, ordinal);
 }
+/** Select a Boss by effective tier while keeping each physical Boss visit ordinal monotonic. */
+export function bossForEffectiveVisit(seed: string, visitOrdinal: number, effectiveAnte: number, history: readonly BossId[] = [], overrides: readonly BossOrderOverride[] = []): BossDefinition {
+  if (!Number.isInteger(visitOrdinal) || visitOrdinal < 0 || !Number.isInteger(effectiveAnte) || effectiveAnte < 1 || effectiveAnte > 8) throw new RangeError('Invalid effective Boss visit.');
+  const finalTier = effectiveAnte === 8;
+  const pool = finalTier ? FINAL_BOSS_REGISTRY : REGULAR_BOSS_REGISTRY;
+  const scheduledOrdinal = finalTier ? 7 : visitOrdinal < 7 ? visitOrdinal : visitOrdinal + 1;
+  const override = overrides.find((entry) => entry.ordinal === scheduledOrdinal);
+  const used = new Set(history.filter((id) => pool.some((boss) => boss.id === id)));
+  if (override) {
+    const definition = bossById(override.bossId);
+    if (definition && pool.some((candidate) => candidate.id === definition.id) && !used.has(definition.id)) return definition;
+  }
+  const scheduled = bossForOrdinal(seed, scheduledOrdinal);
+  if (!used.has(scheduled.id)) return scheduled;
+  const candidates = pool.filter((boss) => !used.has(boss.id));
+  if (!candidates.length) throw new Error(`The ${finalTier ? 'final' : 'regular'} Boss pool is exhausted.`);
+  const selected = Math.floor(seededValue(seed, finalTier ? 'boss-effective-final' : 'boss-effective-regular', visitOrdinal) * candidates.length);
+  return candidates[Math.min(candidates.length - 1, selected)];
+}
 export function initialBossState(id: BossId): BossState { return { id, counters: { capture: 0, castle: 0, quiet: 0 }, awarded: false, stubbornCategory: null, scoredCategories: [], disabledMasterCardId: null }; }
 export function advanceBoss(state: BossState | null, tactic: BossTactic | null): BossState | null {
   if (!state || !tactic) return state;
@@ -110,13 +129,18 @@ export function bossCheckAllowance(encounterIndex: number, bossId: string | null
   return (boss?.checkLimit ?? 4) + extraChecks;
 }
 
-export function bossGoalForEncounter(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers = false): number {
-  const encounter = encounterAt(encounterIndex);
-  if (suppressBossModifiers) return encounter.goal;
+export function bossGoalForEncounter(encounterIndex: number, bossId: string | null | undefined, suppressBossModifiers = false, effectiveAnte?: number): number {
+  if (!Number.isInteger(encounterIndex) || encounterIndex < 0 || encounterIndex >= MAX_PHYSICAL_ENCOUNTER_COUNT) throw new RangeError(`Invalid Boss encounter index ${encounterIndex}`);
+  const physicalAnte = Math.floor(encounterIndex / 3) + 1;
+  const slot = encounterIndex % 3;
+  const ante = effectiveAnte ?? physicalAnte;
+  if (!Number.isInteger(ante) || ante < 1 || ante > ENCOUNTER_BASE_POINT_TARGETS.length) throw new RangeError(`Invalid effective Boss Ante ${ante}`);
+  const goal = Math.round(ENCOUNTER_BASE_POINT_TARGETS[ante - 1] * ENCOUNTER_POINT_MULTIPLIERS[slot]);
+  if (suppressBossModifiers) return goal;
   const definition = bossById(bossId);
-  const finalQuotaBoss = encounterIndex === 23 && definition?.pool === 'final' && definition.goalMultiplier !== undefined;
-  const oneCheckBoss = encounterIndex % 3 === 2 && definition?.id === 'the-one-check';
-  if (!definition?.goalMultiplier || (!finalQuotaBoss && !oneCheckBoss)) return encounter.goal;
-  const anteBase = ENCOUNTER_BASE_POINT_TARGETS[Math.floor(encounterIndex / 3)];
+  const finalQuotaBoss = slot === 2 && ante === 8 && definition?.pool === 'final' && definition.goalMultiplier !== undefined;
+  const oneCheckBoss = slot === 2 && definition?.id === 'the-one-check';
+  if (!definition?.goalMultiplier || (!finalQuotaBoss && !oneCheckBoss)) return goal;
+  const anteBase = ENCOUNTER_BASE_POINT_TARGETS[ante - 1];
   return Math.round(anteBase * definition.goalMultiplier);
 }

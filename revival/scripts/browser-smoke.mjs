@@ -672,6 +672,25 @@ async function verifyTicketMechanics(page, appUrl) {
   return { bossBefore, bossAfter, reveal, packAfter, scored };
 }
 
+async function verifyTimeMachineDifficulty(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-preview-ticket-mechanics=rewind` });
+  await waitFor(page, `!!document.querySelector('#buy-ticket-time-machine')`, 'Time Machine protected offer in mobile shop');
+  const before = await evaluate(page, `({ offer: document.querySelector('.ante-ticket')?.innerText ?? '', cash: document.querySelector('.market-cash')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+  assert(before.offer.includes('Time Machine') && before.offer.includes('$10'), `The actual Ticket offer should be visible and priced: ${JSON.stringify(before)}`);
+  await tapSelector(page, '#buy-ticket-time-machine', 'buy Time Machine Ticket');
+  await waitFor(page, `document.querySelector('#buy-ticket-time-machine')?.disabled && document.querySelector('.market-cash')?.innerText.includes('$15')`, 'Ticket purchase and saved sold state');
+  const purchased = await evaluate(page, `({ offer: document.querySelector('.ante-ticket')?.innerText ?? '', cash: document.querySelector('.market-cash')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+  assert(purchased.offer.includes('purchased') && purchased.keys.length === 0, `Ticket purchase must remain a nonpersistent isolated fixture: ${JSON.stringify(purchased)}`);
+  await tapSelector(page, '#leave-shop', 'leave shop for next not-yet-started opponent');
+  await waitFor(page, `document.querySelector('.transition-eyebrow')?.innerText.includes('PHYSICAL SET 2')`, 'lower effective difficulty on the unchanged physical encounter');
+  const next = await evaluate(page, `({ title: document.querySelector('.transition-eyebrow')?.innerText ?? '', cards: Array.from(document.querySelectorAll('.encounter-select-card')).map((card) => card.innerText), checks: document.querySelector('#run-check-text')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+  assert(next.title.includes('ANTE 1') && next.cards.some((card) => card.includes('Your Enemy') && card.includes('150 point quota')),
+    `The physical second set should retain its Enemy role while using effective Ante 1 difficulty: ${JSON.stringify(next)}`);
+  assert(next.checks.includes('3 of 3') && next.keys.length === 0, `Time Machine should apply its future check penalty without touching player saves: ${JSON.stringify(next)}`);
+  await assertPhoneLayout(page, 'Time Machine next encounter at 390×844');
+  return { before, purchased, next };
+}
+
 async function verifyFullHandPackOpen(page, appUrl) {
   await page.call('Page.navigate', { url: `${appUrl}?dev-preview-pack-full-hand` });
   await waitFor(page, `!!document.querySelector('#shop-heading') && document.querySelector('#consumable-hand')?.innerText.includes('2/2')`, 'full-hand pack fixture');
@@ -787,7 +806,7 @@ async function main() {
       const checks = [
         ['ticketShop', verifyAnteTicketShop], ['bossCashoutStatus', verifyBossCashoutStatus], ['cassiaShop', verifyCassiaShopUse],
         ['liveTurnConsumables', verifyLiveTurnConsumables], ['editionConsumables', verifyEditionConsumables], ['royaltyDoubleTrouble', verifyRoyaltyDoubleTrouble], ['fullHandPack', verifyFullHandPackOpen], ['ascension', verifyAscensionAcquisition],
-        ['devConsole', verifyFullGameDevConsole], ['ticketMechanics', verifyTicketMechanics], ['liveCycle', verifyLiveCycle], ['mobileInventory', verifyMobileInventory], ['taunterPunisher', verifyTaunterPunisher],
+        ['devConsole', verifyFullGameDevConsole], ['ticketMechanics', verifyTicketMechanics], ['timeMachineDifficulty', verifyTimeMachineDifficulty], ['liveCycle', verifyLiveCycle], ['mobileInventory', verifyMobileInventory], ['taunterPunisher', verifyTaunterPunisher],
       ];
       assert(!only || checks.some(([name]) => name === only), `Unknown browser smoke filter: ${only}`);
       for (const [name, check] of checks) if (!only || name === only) result[name] = await check(page, vite.url);

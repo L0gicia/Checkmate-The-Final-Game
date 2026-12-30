@@ -1,7 +1,6 @@
 import { CHECK_CATEGORIES } from './checkScore';
 import { SECRET_CHESSVOLUTION_CARDS, type SecretCheckCategory } from './anteRun';
 import { encounterSelectionCards } from './encounterSelection';
-import { encounterAt } from './progression';
 import { BASE_PAYOUTS } from './anteRun';
 
 export interface CheckGuideRow {
@@ -56,8 +55,8 @@ export function projectCaptureBonus(level: number): CaptureBonusGuideRow {
 }
 
 /** Restrict the guide to the current ante; it never draws or names a future Boss. */
-export function projectBlindGuideRows(currentIndex: number, savedCurrentGoal?: number, bossId?: string | null): BlindGuideRow[] {
-  return encounterSelectionCards(currentIndex, savedCurrentGoal, bossId).map(({ encounter, status, savedGoalDiffers }) => ({
+export function projectBlindGuideRows(currentIndex: number, savedCurrentGoal?: number, bossId?: string | null, effectiveAnte = Math.min(8, Math.floor(currentIndex / 3) + 1)): BlindGuideRow[] {
+  return encounterSelectionCards(currentIndex, savedCurrentGoal, bossId, effectiveAnte).map(({ encounter, status, savedGoalDiffers }) => ({
     index: encounter.index,
     ante: encounter.ante,
     name: encounter.name,
@@ -68,6 +67,6 @@ export function projectBlindGuideRows(currentIndex: number, savedCurrentGoal?: n
   }));
 }
 
-export function currentAnteLabel(currentIndex: number): string {
-  return `Ante ${encounterAt(currentIndex).ante}`;
+export function currentAnteLabel(currentIndex: number, effectiveAnte = Math.min(8, Math.floor(currentIndex / 3) + 1)): string {
+  return `Ante ${effectiveAnte}`;
 }

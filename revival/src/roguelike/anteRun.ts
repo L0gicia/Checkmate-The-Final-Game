@@ -3,10 +3,10 @@ import { CHECK_CATEGORIES, type CheckCategory, type CheckScoreBreakdown } from '
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
 import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS, type MasterCardId, type MasterCardProgress, type PieceAuraId, type PieceEditionId, type PieceHeadId } from './scoreEngine';
 import { consumeSeed, seededValue } from './seeded';
-import { checkAllowanceBonusFor, consumableCapacityFor, interestCapFor, masterCardCapacityFor, moveAllowanceBonusFor, ordinaryShopSlotsFor, rerollBaseCostFor, ticketDefinition, ticketMerchandisePrice, ticketOfferFor, type TicketId } from './tickets';
+import { checkAllowanceBonusFor, consumableCapacityFor, effectiveAnteReductionFor, interestCapFor, masterCardCapacityFor, moveAllowanceBonusFor, ordinaryShopSlotsFor, rerollBaseCostFor, skynetMovePenaltyFor, ticketDefinition, ticketMerchandisePrice, ticketOfferFor, timeMachineCheckPenaltyFor, type TicketId } from './tickets';
 import { completeEncounterClockMove, startEncounterClock, stopEncounterClock, settleEncounterClock, type EncounterClock } from './clock';
-import { advanceBoss, bossById, bossCheckAllowance, bossForOrdinal, bossForRunOrdinal, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossPoolForOrdinal, bossReward, initialBossState, type BossId, type BossOrderOverride, type BossState, type BossTactic } from './bosses';
-import { CONFIGURED_ENCOUNTER_COUNT, encounterAt, nextEncounter } from './progression';
+import { advanceBoss, bossById, bossCheckAllowance, bossForOrdinal, bossForRunOrdinal, bossForEffectiveVisit, bossGoalForEncounter, bossMoveAllowance, bossOpponentPieces, bossPoolForOrdinal, bossReward, initialBossState, type BossId, type BossOrderOverride, type BossState, type BossTactic } from './bosses';
+import { CONFIGURED_ANTE_COUNT, CONFIGURED_ENCOUNTER_COUNT, MAX_PHYSICAL_ENCOUNTER_COUNT, encounterAt, encounterAtEffectiveDifficulty, nextEncounter, nextEncounterAtEffectiveDifficulty } from './progression';
 import { addPackPiecesAt, benchPiece, buildEncounterPosition, clonePiece, clonePieceAt, clonePiecesAt, createInitialArmy, currentPurchaseValue, deployPiece, destroyReservePiece, recoverCapturedPieces, recruitTemperedRook, repositionDeployedPiece, rosterCount, sellReservePiece, type Army, type MoveIdentityInput, applyMoveIdentity, PIECE_BASE_CHIPS, TEMPERED_ROOK, validateArmy } from './army';
 
 export const MATCHES = ['Your Friend', 'Your Enemy', 'Boss'] as const;
@@ -132,26 +132,19 @@ export const SKIP_TAG_DEFINITIONS: Readonly<Record<SkipTagId, { readonly name: s
 });
 export function isSkipTagId(value: unknown): value is SkipTagId { return value === 'bounty' || value === 'fast-track' || value === 'treasury' || value === 'check-scholar' || value === 'change-opponent' || value === 'royal-favor' || value === 'fresh-market' || value === 'reinforcements' || value === 'chaturanga-pack' || value === 'evolution-pack' || value === 'masterclass' || value === 'ancient-knowledge' || value === 'rising-star' || value === 'grandmaster' || value === 'enchanted-master'; }
 export function isSkipTagCategory(value: unknown): value is SkipTagCategory { return SKIP_TAG_VISIBLE_CATEGORIES.some((category) => category.name === value); }
-function deterministicSkipOpponent(seed: string, ordinal: number, encounterIndex: number, currentBossId: BossId, overrides: readonly BossOrderOverride[], excluded: ReadonlySet<BossId> = new Set()): BossId | undefined {
-  const pool = bossPoolForOrdinal(ordinal);
-  const candidates: BossId[] = [];
-  if (ordinal === 7) {
-    for (const boss of pool) if (boss.id !== currentBossId && !excluded.has(boss.id)) candidates.push(boss.id);
-  } else {
-    const cycleStart = Math.floor(ordinal / pool.length) * pool.length;
-    const previous = new Set<BossId>();
-    for (let i = cycleStart; i < ordinal; i++) previous.add(bossForRunOrdinal(seed, i, overrides).id);
-    for (const boss of pool) if (boss.id !== currentBossId && !previous.has(boss.id) && !excluded.has(boss.id)) candidates.push(boss.id);
-  }
+function deterministicSkipOpponent(seed: string, ordinal: number, encounterIndex: number, currentBossId: BossId, overrides: readonly BossOrderOverride[], excluded: ReadonlySet<BossId> = new Set(), effectiveAnte = ordinal === 7 ? 8 : Math.min(7, ordinal + 1), history: readonly BossId[] = []): BossId | undefined {
+  const pool = effectiveAnte === 8 ? bossPoolForOrdinal(7) : bossPoolForOrdinal(0);
+  const previous = new Set(history.filter((id) => pool.some((boss) => boss.id === id)));
+  const candidates = pool.filter((boss) => boss.id !== currentBossId && !previous.has(boss.id) && !excluded.has(boss.id)).map((boss) => boss.id);
   if (!candidates.length) return undefined;
   return candidates[Math.min(candidates.length - 1, Math.floor(seededValue(seed, 'skip-opponent', encounterIndex) * candidates.length))];
 }
-export function createSkipTagOffers(seed: string, version: 1 | 2 | 3 | 4 | 5 | 6 | 7 = 1): SkipTagOffer[] {
+export function createSkipTagOffers(seed: string, version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 = 1): SkipTagOffer[] {
   const v5: readonly SkipTagId[] = ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent', 'royal-favor', 'fresh-market', 'reinforcements', 'masterclass', 'chaturanga-pack', 'evolution-pack', 'ancient-knowledge'];
   const v6: readonly SkipTagId[] = [...v5, 'rising-star', 'grandmaster'];
   const tags: readonly SkipTagId[] = version === 1 ? ['bounty', 'fast-track', 'treasury'] : version === 2 ? ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent'] : version === 3 ? ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent', 'royal-favor', 'fresh-market'] : version === 4 ? ['bounty', 'fast-track', 'treasury', 'check-scholar', 'change-opponent', 'royal-favor', 'fresh-market', 'reinforcements', 'masterclass'] : version === 5 ? v5 : version === 6 ? v6 : [...v6, 'enchanted-master'];
-  const base = Array.from({ length: CONFIGURED_ENCOUNTER_COUNT }, (_, encounterIndex) => encounterIndex)
-    .filter((encounterIndex) => encounterAt(encounterIndex).slot !== 2)
+  const base = Array.from({ length: version === 8 ? MAX_PHYSICAL_ENCOUNTER_COUNT : CONFIGURED_ENCOUNTER_COUNT }, (_, encounterIndex) => encounterIndex)
+    .filter((encounterIndex) => encounterIndex % 3 !== 2)
     .map((encounterIndex): SkipTagOffer => {
       const tagId = tags[Math.floor(seededValue(seed, 'skip-tag-offer', encounterIndex) * tags.length)];
       const offer: SkipTagOffer = { id: `skip-tag:${seed}:${encounterIndex}`, encounterIndex, tagId };
@@ -165,12 +158,12 @@ export function createSkipTagOffers(seed: string, version: 1 | 2 | 3 | 4 | 5 | 6
   const assignedByAnte = new Map<number, Set<BossId>>();
   return base.map((offer) => {
     if (offer.tagId !== 'change-opponent') return offer;
-    const ante = encounterAt(offer.encounterIndex).ante;
+    const ante = Math.floor(offer.encounterIndex / 3) + 1;
     const ordinal = ante - 1;
     const current = bossForOrdinal(seed, ordinal).id;
     const assigned = assignedByAnte.get(ante) ?? new Set<BossId>();
     assignedByAnte.set(ante, assigned);
-    const replacementBossId = deterministicSkipOpponent(seed, ordinal, offer.encounterIndex, current, [], assigned);
+    const replacementBossId = deterministicSkipOpponent(seed, ordinal, offer.encounterIndex, current, [], assigned, ante);
     if (replacementBossId) assigned.add(replacementBossId);
     return replacementBossId ? { ...offer, replacementBossId } : offer;
   });
@@ -254,7 +247,7 @@ export function skipTagRewardPreview(run: Pick<AnteRun, 'cash' | 'skippedEncount
 export interface CashOutBreakdown { base: number; unusedMoves: number; interest: number; cashoutVoucherBonus: number; pawnBrokerBonus: number; dividendBonus: number; bossBonus: number; goldEditionBonus: number; goldHeadBonus: number; skipTagBountyBonus: number; glitchedEditionCashEarned: number; prePayoutBankroll: number; captureCashEarned: number | null; total: number }
 export interface AnteRun {
   clock: EncounterClock | null;
-  skipTagOfferVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  skipTagOfferVersion: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   skipTagOffers: SkipTagOffer[];
   skipTagReceipts: SkipTagReceipt[];
   pendingSkipBountyOfferIds: string[];
@@ -371,6 +364,8 @@ export interface AnteRun {
   cashoutVoucherPending: boolean;
   glassShatterMutations: GlassShatterMutation[];
   boss: BossState | null;
+  /** Actual Boss identities encountered in physical visit order, preserved across effective-tier reductions. */
+  bossHistory: BossId[];
   bossOrdinal: number;
   bossOrderOverrides: BossOrderOverride[];
   /** Paid Boss rerolls committed in this ante; reset only when the ante advances. */
@@ -406,11 +401,16 @@ export const CONSUMABLE_HAND_CAPACITY = 2;
 export const consumableCapacity = (run: Pick<AnteRun, 'ticketsOwned'>) => consumableCapacityFor(run.ticketsOwned ?? []);
 export const masterCardCapacity = (run: Pick<AnteRun, 'ticketsOwned'>) => masterCardCapacityFor(run.ticketsOwned ?? []);
 export const ordinaryShopOfferCapacity = (run: Pick<AnteRun, 'ticketsOwned'>) => ordinaryShopSlotsFor(run.ticketsOwned ?? []);
-export const runCheckAllowance = (run: Pick<AnteRun, 'ticketsOwned' | 'encounterIndex' | 'boss' | 'bossModifiersSuppressed'>, index = run.encounterIndex, bossId = run.boss?.id, suppressed = run.bossModifiersSuppressed) => bossCheckAllowance(index, bossId, suppressed, checkAllowanceBonusFor(run.ticketsOwned ?? []));
+export const runEffectiveAnte = (run: Pick<AnteRun, 'ticketsOwned'>, index: number) => encounterAtEffectiveDifficulty(index, effectiveAnteReductionFor(run.ticketsOwned ?? [])).ante;
+export const runEncounterAt = (run: Pick<AnteRun, 'ticketsOwned'>, index: number) => encounterAtEffectiveDifficulty(index, effectiveAnteReductionFor(run.ticketsOwned ?? []));
+export const nextRunEncounter = (run: Pick<AnteRun, 'ticketsOwned'>, index: number) => nextEncounterAtEffectiveDifficulty(index, effectiveAnteReductionFor(run.ticketsOwned ?? []));
+export const runCheckAllowance = (run: Pick<AnteRun, 'ticketsOwned' | 'encounterIndex' | 'boss' | 'bossModifiersSuppressed'>, index = run.encounterIndex, bossId = run.boss?.id, suppressed = run.bossModifiersSuppressed) => Math.max(1, bossCheckAllowance(index, bossId, suppressed, checkAllowanceBonusFor(run.ticketsOwned ?? []) - timeMachineCheckPenaltyFor(run.ticketsOwned ?? [])));
 export const runMoveAllowance = (run: Pick<AnteRun, 'ticketsOwned'>, index: number, bossId: string | null | undefined, suppressed = false) => {
   const base = bossMoveAllowance(index, bossId, suppressed);
   const hardCapped = !suppressed && index % 3 === 2 && bossById(bossId)?.moveLimit === 50;
-  return hardCapped ? FIFTY_MOVE_BOSS_ALLOWANCE : base + moveAllowanceBonusFor(run.ticketsOwned ?? []);
+  if (hardCapped) return FIFTY_MOVE_BOSS_ALLOWANCE;
+  const allowance = base + moveAllowanceBonusFor(run.ticketsOwned ?? []) - skynetMovePenaltyFor(run.ticketsOwned ?? []);
+  return Math.max(1, allowance);
 };
 export function getAnteVoucherOffer(run: Pick<AnteRun, 'anteVoucherOfferId' | 'ante' | 'seed'>) {
   if (!run.anteVoucherOfferId) return null;
@@ -425,19 +425,25 @@ export function getAnteTicketOffer(run: Pick<AnteRun, 'anteTicketOfferId' | 'ant
   return definition && definition.price === 10 ? { ...definition, ante: run.anteTicketOfferAnte } : null;
 }
 export function anteTicketOfferFor(seed: string, ante: number, owned: readonly TicketId[]) { return ticketOfferFor(seed, ante, owned); }
-export function anteTicketOfferAppliesToShop(run: Pick<AnteRun, 'phase' | 'match' | 'ante' | 'anteTicketOfferId' | 'anteTicketOfferAnte'>): boolean {
+export function anteTicketOfferAppliesToShop(run: Pick<AnteRun, 'phase' | 'match' | 'ante' | 'encounterIndex' | 'ticketsOwned' | 'anteTicketOfferId' | 'anteTicketOfferAnte'>): boolean {
   const offer = getAnteTicketOffer(run);
   if (run.phase !== 'shop' || !offer) return false;
-  if (run.match === 'Boss') return offer.ante === run.ante + 1;
+  if (run.match === 'Boss') return !!nextRunEncounter(run, run.encounterIndex) && offer.ante === run.ante + 1;
   return (run.match === 'Your Friend' || run.match === 'Your Enemy') && offer.ante === run.ante;
 }
 export function buyAnteTicket(run: AnteRun, offerId: string): AnteRun {
   const offer = getAnteTicketOffer(run);
   if (!anteTicketOfferAppliesToShop(run) || !offer || run.anteTicketOfferSold || offer.id !== offerId || run.cash < offer.price || run.ticketsOwned.includes(offer.id)) return run;
   if (offer.upgradeOf && !run.ticketsOwned.includes(offer.upgradeOf)) return run;
+  if (offer.id === 'time-machine' || offer.id === 'skynets-time-displacement-equipment') {
+    const targetIndex = run.match === 'Boss' ? run.encounterIndex + 1 : run.encounterIndex;
+    if (targetIndex >= MAX_PHYSICAL_ENCOUNTER_COUNT) return run;
+    const effectiveBefore = runEffectiveAnte(run, targetIndex);
+    if (effectiveBefore <= 1 || effectiveBefore - 1 < 1) return run;
+  }
   return { ...run, cash: run.cash - offer.price, ticketsOwned: [...run.ticketsOwned, offer.id], anteTicketOfferSold: true,
     purchasedThisShop: [...run.purchasedThisShop, offer.id],
-    message: `${offer.name} purchased for $10. Its approved alpha trial effect applies starting with the next encounter.` };
+    message: `${offer.name} purchased for $10. Effective difficulty and its permanent allowance penalty apply to future unstarted encounters; physical encounter order is unchanged.` };
 }
 export const PACK_SIZE_DEFINITIONS: readonly { id: PackSizeId; name: 'Normal' | 'Jumbo' | 'Mega'; offerCount: number; chooseCount: number; price: number }[] = [
   { id: 'normal', name: 'Normal', offerCount: 3, chooseCount: 1, price: 4 },
@@ -966,20 +972,19 @@ export function createAnteRun(seed?: string, initialPhase: 'playing' | 'prep' = 
   const start = buildEncounterPosition(army, 0);
   if ('reason' in start) throw new Error(start.reason);
   const runSeed = seed ?? globalThis.crypto.randomUUID();
-  const created: AnteRun = { ante: 1, seed: runSeed, randomCounters: {}, clock: null, skipTagOfferVersion: 7, skipTagOffers: createSkipTagOffers(runSeed, 7), skipTagReceipts: [], pendingSkipBountyOfferIds: [], pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], pendingSkipMasterCardOfferIds: [], shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [], pendingEnchantedMasterOfferIds: [], consumedEnchantedMasterOfferIds: [], shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, paidRerollsThisShop: 0, packReturnPhase: null, skipPackRewardOfferId: null, skippedEncounters: 0, encounterIndex: 0, punisherCyclePosition: 0, encounterStartFen: start.fen, currentBoardFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
+  const created: AnteRun = { ante: 1, seed: runSeed, randomCounters: {}, clock: null, skipTagOfferVersion: 8, skipTagOffers: createSkipTagOffers(runSeed, 8), skipTagReceipts: [], pendingSkipBountyOfferIds: [], pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], pendingSkipMasterCardOfferIds: [], shopSkipMasterCardOfferIds: [], consumedSkipMasterCardOfferIds: [], pendingEnchantedMasterOfferIds: [], consumedEnchantedMasterOfferIds: [], shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, paidRerollsThisShop: 0, packReturnPhase: null, skipPackRewardOfferId: null, skippedEncounters: 0, encounterIndex: 0, punisherCyclePosition: 0, encounterStartFen: start.fen, currentBoardFen: start.fen, encounterStartBoardIds: start.boardIds, blackMovedPieceIds: [], army, boardIds: start.boardIds, match: MATCHES[0], phase: initialPhase, turn: initialPhase === 'playing' ? 'player' : 'done', processedEventIds: [], score: 0, checksLeft: 4, goal: encounter.goal, movesLeft: MOVES_PER_ANTE, moveAllowance: MOVES_PER_ANTE,
     lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, promotedWhitePieceIds: [], shatterInsurancePaidEncounterIndex: null, cash: 0, captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], checkTaxEarned: 0, checkTaxEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, levels: {}, categoryPlayCounts: {}, categoryCountsComplete: true, scoredCaptureChecks: 0, scoredCaptureChecksComplete: true, discoveredSecretCheckCategories: [], permanentPieceChipBonus: { rook: 0, knight: 0 }, voucherRedeemed: false, anteVoucherOfferId: '', anteVoucherSold: false, cashoutVoucherRedeemed: false, cashoutVoucherPending: false, glassShatterMutations: [],
     masterCards: [], consumables: [], lastUsedConsumable: null, heldConsumableIds: [], nextHeldConsumableSerial: 0, ticketsOwned: [], anteTicketOfferId: null, anteTicketOfferAnte: null, anteTicketOfferSold: false, purchasedThisShop: [], offers: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: 'pack:0', packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
-    boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossOrdinal: 1, bossOrderOverrides: [], bossRerollsUsedThisAnte: 0, bossRerollSeenThisAnte: [], bossModifiersSuppressed: false,
+    boss: initialBossState(bossForOrdinal(runSeed, 0).id), bossHistory: [bossForOrdinal(runSeed, 0).id], bossOrdinal: 1, bossOrderOverrides: [], bossRerollsUsedThisAnte: 0, bossRerollSeenThisAnte: [], bossModifiersSuppressed: false,
     message: 'Opening Match · Your Friend. Review the quota and opponent tier, then begin.' };
   return refreshCurrentChangeOpponentOffer(created);
 }
 
 function refreshCurrentChangeOpponentOffer(run: AnteRun): AnteRun {
-  if (run.skipTagOfferVersion !== 2) return run;
   const offerIndex = run.skipTagOffers.findIndex((offer) => offer.encounterIndex === run.encounterIndex && offer.tagId === 'change-opponent');
   if (offerIndex < 0 || !run.boss) return run;
   const ordinal = run.bossOrdinal - 1;
-  const replacementBossId = deterministicSkipOpponent(run.seed, ordinal, run.encounterIndex, run.boss.id, run.bossOrderOverrides);
+  const replacementBossId = deterministicSkipOpponent(run.seed, ordinal, run.encounterIndex, run.boss.id, run.bossOrderOverrides, new Set(), runEffectiveAnte(run, run.encounterIndex), run.bossHistory.slice(0, -1));
   if (!replacementBossId) return run;
   const skipTagOffers = [...run.skipTagOffers];
   skipTagOffers[offerIndex] = { ...skipTagOffers[offerIndex], replacementBossId };
@@ -989,32 +994,23 @@ function refreshCurrentChangeOpponentOffer(run: AnteRun): AnteRun {
 function replaceCurrentBossInOrder(run: AnteRun, replacementBossId: BossId): AnteRun | null {
   const ordinal = run.bossOrdinal - 1;
   const currentBossId = run.boss?.id;
-  if (!currentBossId || currentBossId === replacementBossId || !bossPoolForOrdinal(ordinal).some((boss) => boss.id === replacementBossId)) return null;
+  const currentPool = runEffectiveAnte(run, run.encounterIndex) === 8 ? bossPoolForOrdinal(7) : bossPoolForOrdinal(0);
+  if (!currentBossId || currentBossId === replacementBossId || !currentPool.some((boss) => boss.id === replacementBossId) || run.bossHistory.slice(0, -1).includes(replacementBossId)) return null;
   const overrides = [...run.bossOrderOverrides];
   const put = (targetOrdinal: number, bossId: BossId) => {
     const existing = overrides.findIndex((entry) => entry.ordinal === targetOrdinal);
     if (existing < 0) overrides.push({ ordinal: targetOrdinal, bossId });
     else overrides[existing] = { ordinal: targetOrdinal, bossId };
   };
-  if (ordinal !== 7 && ordinal < 6) {
-    const cycleStart = Math.floor(ordinal / bossPoolForOrdinal(ordinal).length) * bossPoolForOrdinal(ordinal).length;
-    const prior = new Set<BossId>();
-    for (let i = cycleStart; i < ordinal; i++) prior.add(bossForRunOrdinal(run.seed, i, overrides).id);
-    if (prior.has(replacementBossId)) return null;
-    const futureOrdinal = Array.from({ length: 6 - ordinal }, (_, offset) => ordinal + offset + 1)
+  if (ordinal < 7 && currentPool === bossPoolForOrdinal(0)) {
+    const futureOrdinal = Array.from({ length: 7 - ordinal }, (_, offset) => ordinal + offset + 1)
       .find((candidateOrdinal) => bossForRunOrdinal(run.seed, candidateOrdinal, overrides).id === replacementBossId);
     put(ordinal, replacementBossId);
     if (futureOrdinal !== undefined) put(futureOrdinal, currentBossId);
-  } else {
-    if (ordinal !== 7) {
-      const cycleStart = Math.floor(ordinal / bossPoolForOrdinal(ordinal).length) * bossPoolForOrdinal(ordinal).length;
-      const prior = new Set<BossId>();
-      for (let i = cycleStart; i < ordinal; i++) prior.add(bossForRunOrdinal(run.seed, i, overrides).id);
-      if (prior.has(replacementBossId)) return null;
-    }
-    put(ordinal, replacementBossId);
-  }
-  return { ...run, boss: initialBossState(replacementBossId), bossOrderOverrides: overrides };
+  } else put(ordinal, replacementBossId);
+  const bossHistory = [...run.bossHistory];
+  if (bossHistory.length) bossHistory[bossHistory.length - 1] = replacementBossId;
+  return { ...run, boss: initialBossState(replacementBossId), bossHistory, bossOrderOverrides: overrides };
 }
 
 /** Paid, pre-start Boss reroll from a held Disabler Ticket. Invalid/exhausted calls are pure no-ops. */
@@ -1024,7 +1020,7 @@ export function rerollBossWithTicket(run: AnteRun, eventId = `ticket-boss-reroll
   if (!run.ticketsOwned.includes('crippler') && run.bossRerollsUsedThisAnte >= 1) return run;
   const ordinal = run.bossOrdinal - 1;
   const seen = new Set<BossId>([...run.bossRerollSeenThisAnte, run.boss.id]);
-  const candidates = bossPoolForOrdinal(ordinal).flatMap((candidate) => {
+  const candidates = (runEffectiveAnte(run, run.encounterIndex) === 8 ? bossPoolForOrdinal(7) : bossPoolForOrdinal(0)).flatMap((candidate) => {
     if (seen.has(candidate.id)) return [];
     const replacement = replaceCurrentBossInOrder(run, candidate.id);
     return replacement ? [{ id: candidate.id, replacement }] : [];
@@ -1043,7 +1039,10 @@ export function beginEncounter(run: AnteRun, atMs = Date.now()): AnteRun {
   if ('reason' in position) return { ...run, message: position.reason };
   const moveAllowance = bossModifiersSuppressed ? runMoveAllowance(run, run.encounterIndex, run.boss?.id, true) : run.moveAllowance;
   const checksLeft = bossModifiersSuppressed ? runCheckAllowance(run, run.encounterIndex, run.boss?.id, true) : run.checksLeft;
-  let started: AnteRun = { ...run, punisherCyclePosition: 0, clock: !bossModifiersSuppressed && run.encounterIndex % 3 === 2 && run.boss?.id === 'the-clock' ? startEncounterClock(atMs) : null, bossModifiersSuppressed, goal: bossModifiersSuppressed ? bossGoalForEncounter(run.encounterIndex, run.boss?.id, true) : run.goal, moveAllowance, movesLeft: bossModifiersSuppressed ? moveAllowance : run.movesLeft, checksLeft, encounterStartFen: position.fen, currentBoardFen: position.fen, encounterStartBoardIds: position.boardIds, blackMovedPieceIds: [], boardIds: position.boardIds, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, phase: 'playing', turn: 'player', message: `${run.match} begins. Score checks within ${moveAllowance} White moves.` };
+  const bossHistory = run.encounterIndex % 3 === 2 && run.boss
+    ? [...run.bossHistory.slice(0, -1), run.boss.id]
+    : run.bossHistory;
+  let started: AnteRun = { ...run, bossHistory, punisherCyclePosition: 0, clock: !bossModifiersSuppressed && run.encounterIndex % 3 === 2 && run.boss?.id === 'the-clock' ? startEncounterClock(atMs) : null, bossModifiersSuppressed, goal: bossModifiersSuppressed ? bossGoalForEncounter(run.encounterIndex, run.boss?.id, true, runEffectiveAnte(run, run.encounterIndex)) : run.goal, moveAllowance, movesLeft: bossModifiersSuppressed ? moveAllowance : run.movesLeft, checksLeft, encounterStartFen: position.fen, currentBoardFen: position.fen, encounterStartBoardIds: position.boardIds, blackMovedPieceIds: [], boardIds: position.boardIds, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true, lastScoredCheckPieceType: null, houYifanSwitchCount: 0, ordinaryQuietWhiteMovesThisEncounter: 0, whitePieceLossesThisEncounter: 0, whitePieceLossEventIds: [], castledThisEncounter: false, phase: 'playing', turn: 'player', message: `${run.match} begins. Score checks within ${moveAllowance} White moves.` };
   if (run.encounterIndex % 3 === 2) {
     const daggerIndex = started.masterCards.findIndex((card) => card.cardId === 'dagger-of-greater-good' && card.id !== started.boss?.disabledMasterCardId);
     const neighbor = daggerIndex >= 0 ? started.masterCards[daggerIndex + 1] : undefined;
@@ -1382,11 +1381,12 @@ export function continueCashOut(run: AnteRun): AnteRun {
   const enchanted = bindEnchantedMasterOffer(run, generatedWithMasterRewards);
   const offers = enchanted.offers;
   const royalFavorActive = royalFavorIds.length > 0;
-  const nextTicketAnte = run.match === 'Boss' && run.ante < 8 ? run.ante + 1 : run.anteTicketOfferAnte;
+  const nextExists = run.match === 'Boss' && !!nextRunEncounter(run, run.encounterIndex);
+  const nextTicketAnte = run.match === 'Boss' ? (nextExists ? run.ante + 1 : null) : run.anteTicketOfferAnte;
   const ticketId = nextTicketAnte !== null && nextTicketAnte !== run.anteTicketOfferAnte
     ? anteTicketOfferFor(run.seed, nextTicketAnte, run.ticketsOwned) : run.anteTicketOfferId;
   return { ...run, phase: 'shop', cash, cashOutCollected: true, offers, randomCounters: generated.randomCounters, rerolls: 0,
-    anteTicketOfferId: ticketId, anteTicketOfferAnte: ticketId ? nextTicketAnte : null, anteTicketOfferSold: ticketId && nextTicketAnte !== run.anteTicketOfferAnte ? false : run.anteTicketOfferSold,
+    anteTicketOfferId: ticketId, anteTicketOfferAnte: ticketId ? nextTicketAnte : null, anteTicketOfferSold: run.match === 'Boss' && !nextExists ? false : ticketId && nextTicketAnte !== run.anteTicketOfferAnte ? false : run.anteTicketOfferSold,
     pendingRoyalFavorOfferIds: [], pendingFreshMarketOfferIds: [], shopRoyalFavorOfferIds: royalFavorIds, shopFreshMarketOfferIds: freshMarketIds,
     shopSkipMasterCardOfferIds: masterRewardIds, skipTagReceipts: enchanted.receipts, shopInitialOfferIds: royalFavorActive ? offers.map((offer) => offer.id) : [],
     shopFreePackSlotIds: royalFavorActive ? run.packSlots.filter((slot) => slot.status === 'sealed').map((slot) => slot.id) : [],
@@ -1628,10 +1628,10 @@ export function chooseMasterPackCards(run: AnteRun, offerInstanceId: string, sel
 }
 function piecePackOpponentAdditions(run: AnteRun) {
   if (run.packReturnPhase === 'prep') return bossOpponentPieces(run.boss?.id, run.encounterIndex);
-  const next = nextEncounter(run.encounterIndex);
+  const next = nextRunEncounter(run, run.encounterIndex);
   if (!next) return [];
-  const startsNextAnte = next.ante !== run.ante;
-  const boss = startsNextAnte ? bossForRunOrdinal(run.seed, run.bossOrdinal, run.bossOrderOverrides) : run.boss;
+  const startsNextAnte = next.physicalAnte !== run.ante;
+  const boss = startsNextAnte ? bossForEffectiveVisit(run.seed, run.bossOrdinal, next.ante, run.bossHistory, run.bossOrderOverrides) : run.boss;
   return bossOpponentPieces(boss?.id, next.index);
 }
 export function legalPiecePackSquares(run: AnteRun, pieceType: PackPieceType, otherPlacements: readonly { pieceType: PackPieceType; square: Square }[] = []): Square[] {
@@ -1663,7 +1663,7 @@ export function choosePiecePackPieces(run: AnteRun, offerInstanceId: string, sel
   const opponentAdditions = piecePackOpponentAdditions(run);
   const added = addPackPiecesAt(run.army, selected.map(({ offer, square }) => ({ type: offer.pieceType, square })), opponentAdditions);
   if ('error' in added) return reject(added.error);
-  const next = nextEncounter(run.encounterIndex);
+  const next = nextRunEncounter(run, run.encounterIndex);
   const position = buildEncounterPosition(added.army, run.packReturnPhase === 'prep' ? run.encounterIndex : next?.index ?? run.encounterIndex, opponentAdditions);
   if ('reason' in position) return reject(position.reason);
   const packSlots = run.packSlots.map((candidate) => candidate.id === offerInstanceId ? { ...candidate, status: 'sold' as const, pieceChoice: selected[0] ?? null, pieceChoices: [...selected] } : candidate);
@@ -2054,24 +2054,25 @@ export function purchaseShopOffer(run: AnteRun, offerId: string, targetSquare?: 
 }
 
 function advanceToNextEncounter(run: AnteRun): AnteRun {
-  const next = nextEncounter(run.encounterIndex);
+  const next = nextRunEncounter(run, run.encounterIndex);
   const skipTagReceipts = run.skipTagReceipts.map((receipt) => run.pendingEnchantedMasterOfferIds.includes(receipt.offerId) ? { ...receipt, assignedShopOfferId: undefined } : receipt);
-  if (!next) return { ...run, skipTagReceipts, phase: 'won', shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, message: `Run complete! Final cash: $${run.cash}. You cleared all ${CONFIGURED_ENCOUNTER_COUNT} encounters.` };
+  if (!next) return { ...run, skipTagReceipts, phase: 'won', shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, anteTicketOfferId: null, anteTicketOfferAnte: null, anteTicketOfferSold: false, message: `Run complete! Final cash: $${run.cash}. You cleared the effective Ante ${CONFIGURED_ANTE_COUNT} Boss.` };
   const recovery = recoverCapturedPieces(run.army);
-  const startsNextAnte = next.ante !== run.ante;
+  const startsNextAnte = next.physicalAnte !== run.ante;
   const bossOrdinal = run.bossOrdinal;
-  const boss = startsNextAnte ? initialBossState(bossForRunOrdinal(run.seed, bossOrdinal, run.bossOrderOverrides).id) : run.boss;
-  const goal = bossGoalForEncounter(next.index, boss?.id);
+  const selectedBoss = startsNextAnte ? bossForEffectiveVisit(run.seed, bossOrdinal, next.ante, run.bossHistory, run.bossOrderOverrides) : null;
+  const boss = selectedBoss ? initialBossState(selectedBoss.id) : run.boss;
+  const goal = next.slot === 2 ? bossGoalForEncounter(next.index, boss?.id, false, next.ante) : next.goal;
   const moveAllowance = runMoveAllowance(run, next.index, boss?.id);
   const position = buildEncounterPosition(recovery.army, next.index, bossOpponentPieces(boss?.id, next.index));
   if ('reason' in position) return { ...run, message: `Army needs rearranging before the next encounter: ${position.reason}` };
-  const advanced: AnteRun = { ...run, skipTagReceipts, boss, bossModifiersSuppressed: false, clock: null, punisherCyclePosition: 0,
+  const advanced: AnteRun = { ...run, skipTagReceipts, boss, bossHistory: selectedBoss ? [...run.bossHistory, selectedBoss.id] : run.bossHistory, bossModifiersSuppressed: false, clock: null, punisherCyclePosition: 0,
     packReturnPhase: null, skipPackRewardOfferId: null,
     shopRoyalFavorOfferIds: [], shopFreshMarketOfferIds: [], shopSkipMasterCardOfferIds: [], shopInitialOfferIds: [], shopFreePackSlotIds: [], shopRoyalFavorApplicationCount: 0, freshMarketRerollAvailable: false, paidRerollsThisShop: 0,
     pendingSkipBountyOfferIds: startsNextAnte ? [] : run.pendingSkipBountyOfferIds,
-    bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), bossRerollsUsedThisAnte: startsNextAnte ? 0 : run.bossRerollsUsedThisAnte, bossRerollSeenThisAnte: startsNextAnte ? [] : run.bossRerollSeenThisAnte, army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, currentBoardFen: position.fen, encounterIndex: next.index, ante: next.ante, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: bossCheckAllowance(next.index, boss?.id, false, checkAllowanceBonusFor(run.ticketsOwned)), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
+    bossOrdinal: run.bossOrdinal + (startsNextAnte ? 1 : 0), bossRerollsUsedThisAnte: startsNextAnte ? 0 : run.bossRerollsUsedThisAnte, bossRerollSeenThisAnte: startsNextAnte ? [] : run.bossRerollSeenThisAnte, army: recovery.army, boardIds: position.boardIds, encounterStartFen: position.fen, currentBoardFen: position.fen, encounterIndex: next.index, ante: next.physicalAnte, match: MATCHES[next.slot], phase: 'prep', turn: 'done', score: 0, checksLeft: runCheckAllowance({ ...run, encounterIndex: next.index, boss, bossModifiersSuppressed: false }, next.index, boss?.id, false), goal, movesLeft: moveAllowance, moveAllowance, lastCheckingWhiteMoveNumber: null, whiteCheckHistoryComplete: true,
     captureCashEarned: 0, glitchedCashEarned: 0, glitchedCashEventIds: [], captureRebateEarned: 0, captureRebateEventIds: [], cashOut: 0, cashOutBreakdown: null, cashOutCollected: false, glassShatterMutations: [], offers: [], purchasedThisShop: [], rerolls: 0, packOffers: [], packMasterOffers: [], packPieceOffers: [], packOfferId: `${run.seed}:pack:${next.index}`, packOfferSold: false, packSlots: [], activePackId: null, lastScore: null,
-    message: `Ante ${next.ante} · ${MATCHES[next.slot]} preview. Quota ${goal} points from the approved point curve · ${moveAllowance} White moves. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
+    message: `Ante ${next.ante}${next.ante !== next.physicalAnte ? ` (physical set ${next.physicalAnte})` : ''} · ${MATCHES[next.slot]} preview. Quota ${goal} points from the approved point curve · ${moveAllowance} White moves. ${recovery.recoveredIds.length ? `${recovery.recoveredIds.length} captured piece(s) recovered automatically.` : ''} Begin when ready.` };
   return refreshCurrentChangeOpponentOffer(advanced);
 }
 
@@ -2083,7 +2084,7 @@ export function leaveShop(run: AnteRun): AnteRun {
 export function skipBlind(run: AnteRun, eventId = ''): AnteRun {
   if (run.phase !== 'prep') return run;
   const offer = skipTagOfferFor(run, run.encounterIndex);
-  if (run.match === 'Boss' || encounterAt(run.encounterIndex).slot === 2) return { ...run, message: 'Boss encounters cannot be skipped.' };
+  if (run.match === 'Boss' || run.encounterIndex % 3 === 2) return { ...run, message: 'Boss encounters cannot be skipped.' };
   if (!offer) return { ...run, message: 'This ordinary encounter has no valid saved Skip Tag offer; no state changed.' };
   if (run.skipTagReceipts.some((receipt) => receipt.offerId === offer.id)) return run;
   const transactionId = eventId || `skip:${offer.id}`;
