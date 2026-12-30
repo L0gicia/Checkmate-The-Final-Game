@@ -8,8 +8,9 @@ import { MASTER_CARD_REGISTRY, isMasterCardId } from './scoreEngine';
 import { isValidEncounterClock } from './clock';
 import { TICKET_DEFINITIONS, type TicketId } from './tickets';
 
-export const SAVE_VERSION = 41;
-export const SAVE_KEY = 'checkmate.ante-run.v41';
+export const SAVE_VERSION = 42;
+export const SAVE_KEY = 'checkmate.ante-run.v42';
+export const FORTY_FIRST_SAVE_KEY = 'checkmate.ante-run.v41';
 export const FORTIETH_SAVE_KEY = 'checkmate.ante-run.v40';
 export const THIRTY_NINTH_SAVE_KEY = 'checkmate.ante-run.v39';
 export const THIRTY_EIGHTH_SAVE_KEY = 'checkmate.ante-run.v38';
@@ -32,7 +33,7 @@ export const TWENTY_SECOND_SAVE_KEY = 'checkmate.ante-run.v22';
 export const TWENTY_FIRST_SAVE_KEY = 'checkmate.ante-run.v21';
 export const TWENTIETH_SAVE_KEY = 'checkmate.ante-run.v20';
 export const NINETEENTH_SAVE_KEY = 'checkmate.ante-run.v19';
-export const SAVE_FALLBACK_KEYS = [FORTIETH_SAVE_KEY, THIRTY_NINTH_SAVE_KEY, THIRTY_EIGHTH_SAVE_KEY, THIRTY_SEVENTH_SAVE_KEY, THIRTY_SIXTH_SAVE_KEY, THIRTY_FIFTH_SAVE_KEY, THIRTY_FOURTH_SAVE_KEY, THIRTY_THIRD_SAVE_KEY, THIRTY_SECOND_SAVE_KEY, THIRTY_FIRST_SAVE_KEY, THIRTIETH_SAVE_KEY, TWENTY_NINTH_SAVE_KEY, TWENTY_EIGHTH_SAVE_KEY, TWENTY_SEVENTH_SAVE_KEY, TWENTY_SIXTH_SAVE_KEY, TWENTY_FIFTH_SAVE_KEY, TWENTY_FOURTH_SAVE_KEY, TWENTY_THIRD_SAVE_KEY, TWENTY_SECOND_SAVE_KEY, TWENTY_FIRST_SAVE_KEY, TWENTIETH_SAVE_KEY, NINETEENTH_SAVE_KEY, 'checkmate.ante-run.v18', 'checkmate.ante-run.v17', 'checkmate.ante-run.v16', 'checkmate.ante-run.v15', 'checkmate.ante-run.v14', 'checkmate.ante-run.v13', 'checkmate.ante-run.v12', 'checkmate.ante-run.v11', 'checkmate.ante-run.v10', 'checkmate.ante-run.v9', 'checkmate.ante-run.v8', 'checkmate.ante-run.v7', 'checkmate.ante-run.v6', 'checkmate.ante-run.v5', 'checkmate.ante-run.v4', 'checkmate.ante-run.v3', 'checkmate.ante-run.v2', 'checkmate.ante-run.v1'] as const;
+export const SAVE_FALLBACK_KEYS = [FORTY_FIRST_SAVE_KEY, FORTIETH_SAVE_KEY, THIRTY_NINTH_SAVE_KEY, THIRTY_EIGHTH_SAVE_KEY, THIRTY_SEVENTH_SAVE_KEY, THIRTY_SIXTH_SAVE_KEY, THIRTY_FIFTH_SAVE_KEY, THIRTY_FOURTH_SAVE_KEY, THIRTY_THIRD_SAVE_KEY, THIRTY_SECOND_SAVE_KEY, THIRTY_FIRST_SAVE_KEY, THIRTIETH_SAVE_KEY, TWENTY_NINTH_SAVE_KEY, TWENTY_EIGHTH_SAVE_KEY, TWENTY_SEVENTH_SAVE_KEY, TWENTY_SIXTH_SAVE_KEY, TWENTY_FIFTH_SAVE_KEY, TWENTY_FOURTH_SAVE_KEY, TWENTY_THIRD_SAVE_KEY, TWENTY_SECOND_SAVE_KEY, TWENTY_FIRST_SAVE_KEY, TWENTIETH_SAVE_KEY, NINETEENTH_SAVE_KEY, 'checkmate.ante-run.v18', 'checkmate.ante-run.v17', 'checkmate.ante-run.v16', 'checkmate.ante-run.v15', 'checkmate.ante-run.v14', 'checkmate.ante-run.v13', 'checkmate.ante-run.v12', 'checkmate.ante-run.v11', 'checkmate.ante-run.v10', 'checkmate.ante-run.v9', 'checkmate.ante-run.v8', 'checkmate.ante-run.v7', 'checkmate.ante-run.v6', 'checkmate.ante-run.v5', 'checkmate.ante-run.v4', 'checkmate.ante-run.v3', 'checkmate.ante-run.v2', 'checkmate.ante-run.v1'] as const;
 export const EIGHTEENTH_SAVE_KEY = 'checkmate.ante-run.v18';
 export const SEVENTEENTH_SAVE_KEY = 'checkmate.ante-run.v17';
 export const SIXTEENTH_SAVE_KEY = 'checkmate.ante-run.v16';
@@ -679,7 +680,7 @@ export function readSave(raw: string | null): SaveRead {
     else if ((value as Record<string, unknown>).schema === 11) { value = migrateVersionEleven(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 12) { value = migrateVersionTwelve(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 13) { value = migrateVersionThirteen(value as Record<string, unknown>) as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
-    else if ((value as Record<string, unknown>).schema === 40) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
+    else if ((value as Record<string, unknown>).schema === 41 || (value as Record<string, unknown>).schema === 40) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 31) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 39) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }
     else if ((value as Record<string, unknown>).schema === 38 || (value as Record<string, unknown>).schema === 37 || (value as Record<string, unknown>).schema === 36 || (value as Record<string, unknown>).schema === 35 || (value as Record<string, unknown>).schema === 34 || (value as Record<string, unknown>).schema === 33 || (value as Record<string, unknown>).schema === 32) { const prior = value.run as unknown as Record<string, unknown>; value = { ...value, schema: SAVE_VERSION, run: migrateRunData(prior, typeof value.pgn === 'string' ? value.pgn : '') } as Partial<SavedRun> & Record<string, unknown>; migrated = true; }

@@ -323,7 +323,7 @@ David authorized the seven straightforward Balatro-equivalent pairs as reversibl
 | Backend → Hacker | Reduces base per-shop reroll price by $2 per Ticket | Floor base at $0; keep existing per-reroll escalation, Fresh Market, and Bargain Hunter rules. |
 | Empty Score Sheet → Prodigy from the Ashes | Base has no direct bonus; upgrade adds one permanent Master Card slot | Master Card capacity becomes 5 → 6. |
 
-**Dec 29 owner clarification:** Time Machine / Skynet’s Time Displacement Equipment, Move-thusiast / Pawn-thusiast, The Disabler / The Crippler, and Chess Psychic / Check Theorist have owner-approved purpose directions (ante rewind; extra White moves; Boss reroll/manipulation; preferred check study and matching held-study scoring). They remain gated pending effect magnitude, price, upgrade timing/prerequisites, and interaction boundaries. The historical source still supplies names/pairs only. The following concrete proposals are for a later owner decision, not current rules:
+**Historical proposal status — superseded Dec 29 at 5:38 PM Central:** Time Machine / Skynet’s Time Displacement Equipment, Move-thusiast / Pawn-thusiast, The Disabler / The Crippler, and Chess Psychic / Check Theorist initially had purpose directions only. The earlier proposals below are retained as history and are not current rules. David later approved exact reversible trial defaults in the superseding section that follows; implementation status is tracked in `gate3-evidence-matrix.md` and `STATUS.md`.
 
 | Pair | Proposed Checkmate trial | Decisions still needed |
 | --- | --- | --- |
@@ -333,5 +333,27 @@ David authorized the seven straightforward Balatro-equivalent pairs as reversibl
 | Chess Psychic → Check Theorist | Base selects one visible eligible category and grants its matching study at +1 category level; upgrade adds +1 multiplier per held matching study on each scored check | Category weighting/ties, whether the base level applies once or persists, matching-study counting/ownership, and discovered-secret eligibility. |
 
 Copier → Emulator and Cryogenics → Ice Age remain unresolved. No Ticket rarity, external unlock requirement, or additional effect is inferred. No Ticket offer or effect is enabled by these mappings or proposals.
+
+### Superseding Dec 29 owner-approved Ticket and Boss rules
+
+David approved these exact trial defaults at 5:38 PM Central on Dec 29, 2026. They supersede the proposal-only status/table immediately above; they remain reversible alpha rules, not historical effects. Existing Ticket lifecycle remains unchanged: $10 each, one offer per ante, base-before-upgrade prerequisites, no sold/repeated identity, and no duplicate Ticket purchases.
+
+| Pair | Approved trial rule | Acceptance boundary |
+| --- | --- | --- |
+| Move-thusiast → Pawn-thusiast | +10 White moves per Ticket; ordinary allowance 100→110→120. | Applies only to new encounter allowance. Does not rewrite saved active moves. The Fifty-Move Rule remains capped at 50. |
+| The Disabler → The Crippler | $10 per Boss replacement; base permits one and upgrade unlimited replacements. | Only before Boss start and within current tier. Preserve seeded no-repeat and prior actual encounters. No free/invalid charge or RNG advance; exhaustion fails closed. |
+| Chess Psychic → Check Theorist | Evolution Pack guarantees the most-played eligible Chessvolution study; upgrade applies ×1.5 Mult per held matching study on actual scored check. | No consumption/extra level. Respect discoveries and held exclusions; deterministic tie by established category order; do not change offer count; safe fallback if no eligible study. |
+| Time Machine → Skynet’s Time Displacement Equipment | Each rewinds one Ante; each permanent rewind adds −1 check, then −10 moves. | Sequential base/upgrade prerequisite; never rewind below Ante 1. Keep earned holdings/cash and do not restore a snapshot or duplicate rewards/purchases. Ante progression/Boss history/Ticket state still needs a concrete consistency test before implementation. |
+
+### Royalty and Double Trouble — approved Dec 29, 5:38 PM Central
+
+- **Royalty:** In prep/shop only, deterministically sacrifice one random eligible owned non-King piece; create one Queen and one Rook, each with exactly one independently selected modifier from supported implemented Editions, Auras, and Heads. The player chooses distinct legal setup squares. Do not add a duplicate-piece-type ban. Validate both placements and post-sacrifice roster/board capacity atomically. Cancel, invalid squares, insufficient capacity, no eligible sacrifice, or replay must preserve the held card, army, counters and random state. No sale proceeds. No prototype modifier is in the draw pool.
+- **Double Trouble:** In prep/shop only, select one held Master Card instance deterministically at random, keep it, create one fresh-ID duplicate with a deep independent copy of current progress and the same Aura, and destroy all other held Master Cards without sale proceeds. Copying a held Legendary is allowed as the explicit duplicate-ownership exception; it does not create a previously unowned Legendary, so Ascension remains the only new-Legendary source. Empty hand, insufficient Master Card capacity, invalid/replayed use are no-ops with no random-state advance. Subsequent growth stays independent. Preserve transient Boss references only when they point to a retained instance; do not copy transient Cheater disabled state onto the fresh duplicate.
+
+### Dec 29 Boss rule clarifications
+
+- **Taunter:** before scoring, lower the selected primary check category by one level, minimum level 1, once per actual checking move. Use the same category in preview and commit; no fallback category, duplicate mutation, or effect while Carlsen suppresses the Boss. This supersedes the earlier before/after timing question.
+- **Punisher:** repeat 3 legal Black turns at unrestricted requested 3200-equivalent strength, then 2 legal Black turns at normal strength. Persist the counter across reload and engine retry; change it only on committed legal Black turns, and obey Carlsen suppression. Do not alter ordinary requested Elo or fabricate a 3200 UCI_Elo.
+- No other Boss/fairy behavior was approved by these clarifications. Ordinary fairy pieces remain unavailable; Double Agent remains excluded. The previously recorded seven Boss feasibility directions remain documentation-only until actual shared engine, legality, scoring, save/replay and UI support is established.
 
 Expanded shop-save acceptance: ordinary shop offer count is validated against the run’s current derived slot capacity. In the same shop that sold a Distributor or Manufacturer, the unchanged offer batch may also validate against the immediately preceding capacity, because buying the protected Ticket does not redraw existing offers. The current-shop Ticket purchase is recorded in the shop purchase list; reroll and next shop generation clear that marker and must use expanded capacity. Schema 41 migrates schema-40 saves by inferring this marker only for a sold, owned capacity Ticket in its applicable current shop whose existing batch is exactly the preceding capacity. Offer schema, unique identities, saved purchase references, and all other save checks remain enforced; unrelated phases and old saved offers are unchanged.

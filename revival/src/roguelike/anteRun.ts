@@ -1,7 +1,7 @@
 import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import { CHECK_CATEGORIES, type CheckCategory, type CheckScoreBreakdown } from './checkScore';
 import { classifyCheckMove, type CheckTag } from './classifyCheck';
-import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, PIECE_EDITIONS, type MasterCardId, type MasterCardProgress, type PieceAuraId } from './scoreEngine';
+import { calculateCheckScore, MASTER_CARD_DEFINITIONS, MASTER_CARD_IDS, MASTER_CARD_REGISTRY, PIECE_AURAS, PIECE_EDITIONS, PIECE_HEADS, type MasterCardId, type MasterCardProgress, type PieceAuraId, type PieceEditionId, type PieceHeadId } from './scoreEngine';
 import { consumeSeed, seededValue } from './seeded';
 import { checkAllowanceBonusFor, consumableCapacityFor, interestCapFor, masterCardCapacityFor, ordinaryShopSlotsFor, rerollBaseCostFor, ticketDefinition, ticketMerchandisePrice, ticketOfferFor, type TicketId } from './tickets';
 import { completeEncounterClockMove, startEncounterClock, stopEncounterClock, settleEncounterClock, type EncounterClock } from './clock';
@@ -28,7 +28,13 @@ export type SecretCheckCategory = typeof SECRET_CHESSVOLUTION_CARDS[number]['cat
 type ChessvolutionStudy = `Chessvolution: ${typeof CHESSVOLUTION_CARDS[number]['name']} Study` | `Chessvolution: ${typeof SECRET_CHESSVOLUTION_CARDS[number]['name']} Study`;
 type LegacyChessvolutionStudy = `Chessvolution: ${CheckCategory['name']} Study`;
 export type PackFamily = 'recruitment' | 'strategy' | 'chessvolution' | 'chaturanga' | 'cards-of-chess' | 'master-cards' | 'piece-pack';
-export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Pollution' | 'Chaturanga: The Prodigy' | 'Chaturanga: The Wheat and Chessboard Problem' | 'Chaturanga: King Shirham' | 'Chaturanga: The Turk' | 'Chaturanga: The Gambler' | 'Chaturanga: Magnetic' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Chaturanga: The Copier' | 'Chaturanga: Spanish Royal Coffers' | 'Chaturanga: Swiss Gold Reserves' | 'Chaturanga: Sissa the Inventor' | 'Chaturanga: Time' | 'Cards of Chess: Ascension' | 'Cards of Chess: Cassia the God of Chess' | 'Cards of Chess: Gold' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Talent' | 'Cards of Chess: Deja Vu' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
+export type Consumable = 'Chessvolution: Chaturanga' | 'Chaturanga: Pollution' | 'Chaturanga: The Prodigy' | 'Chaturanga: The Wheat and Chessboard Problem' | 'Chaturanga: King Shirham' | 'Chaturanga: The Turk' | 'Chaturanga: The Gambler' | 'Chaturanga: Magnetic' | 'Chaturanga: Direct Study' | 'Chaturanga: Capture Study' | 'Chaturanga: Knight Drill' | 'Chaturanga: Tempered Training' | 'Chaturanga: Laminated Polish' | 'Chaturanga: The Princess' | 'Chaturanga: The Copier' | 'Chaturanga: Spanish Royal Coffers' | 'Chaturanga: Swiss Gold Reserves' | 'Chaturanga: Sissa the Inventor' | 'Chaturanga: Time' | 'Cards of Chess: Royalty' | 'Cards of Chess: Double Trouble' | 'Cards of Chess: Ascension' | 'Cards of Chess: Cassia the God of Chess' | 'Cards of Chess: Gold' | 'Cards of Chess: Sacrifice!' | 'Cards of Chess: Talent' | 'Cards of Chess: Deja Vu' | 'Cards of Chess: Greed' | 'Cards of Chess: Sacrifice Pair' | 'Cards of Chess: Sacrifice Trio' | 'Cards of Chess: Apocalypse' | 'Recruitment: Tempered Rook' | 'Recruitment: Reserve Knight' | 'Strategy: Rook Tempering' | 'Strategy: Knight Drill' | 'Strategy: File Scholar' | 'Strategy: Capture Focus' | ChessvolutionStudy | LegacyChessvolutionStudy;
+export type RoyaltyModifier = { readonly slot: 'edition'; readonly id: PieceEditionId } | { readonly slot: 'aura'; readonly id: PieceAuraId } | { readonly slot: 'head'; readonly id: PieceHeadId };
+export const ROYALTY_MODIFIER_POOL: readonly RoyaltyModifier[] = [
+  ...Object.keys(PIECE_EDITIONS).map((id) => ({ slot: 'edition' as const, id: id as PieceEditionId })),
+  ...Object.keys(PIECE_AURAS).map((id) => ({ slot: 'aura' as const, id: id as PieceAuraId })),
+  ...Object.keys(PIECE_HEADS).map((id) => ({ slot: 'head' as const, id: id as PieceHeadId })),
+];
 export type PackSizeId = 'normal' | 'jumbo' | 'mega' | 'legacy';
 export interface MasterCardPackOffer { id: string; cardId: MasterCardId }
 export type PackPieceType = Exclude<PieceSymbol, 'k'>;
@@ -63,6 +69,8 @@ export const CONSUMABLE_DEFINITIONS: Readonly<Record<Consumable, { readonly effe
   'Chaturanga: Swiss Gold Reserves': { effect: 'Adds up to $15, limited by the cash currently held.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Current bankroll.', risk: 'Does not set the bankroll to $15.' },
   'Chaturanga: Sissa the Inventor': { effect: 'Consumes itself, then creates up to two distinct eligible Chaturanga cards as held capacity permits.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Eligible Chaturanga rewards, excluding pack-only Ascension and other held cards.', risk: 'Uses only available eligible cards and remaining hand space after Sissa is consumed.' },
   'Chaturanga: Time': { effect: 'Consumes itself, then creates up to two distinct eligible visible Chessvolution cards as held capacity permits.', timing: 'Use in prep, shop, or a valid player turn.', target: 'Current Chessvolution family pack pool, excluding other held cards.', risk: 'Uses only available eligible cards and remaining hand space after Time is consumed.' },
+  'Cards of Chess: Royalty': { effect: 'Sacrifices one random owned non-King piece and adds a Queen and a Rook, each with one independently random supported Edition, Aura, or Head.', timing: 'Use during prep or in the market after selecting two setup squares and confirming.', target: 'Two distinct vacant legal setup squares on ranks 1–3.', risk: 'Atomic transaction. Cancel, invalid squares, insufficient capacity, or invalid resulting position preserves the card, army, and random state.' },
+  'Cards of Chess: Double Trouble': { effect: 'Keeps one random held Master Card, creates a fresh independent instance with the same Aura and current progress, and destroys the other held cards.', timing: 'Use during prep or in the market.', target: 'At least one held Master Card and one open Master Card slot.', risk: 'No sale proceeds. The chosen effect may be duplicated, including a Legendary already owned; this does not create a previously unowned Legendary.' },
   'Cards of Chess: Cassia the God of Chess': { effect: 'Raises all ten check-category levels and the independent Capture Bonus level by one.', timing: 'Use in prep, shop, or on a stable White turn.', target: 'All defined category levels plus Capture Bonus.', risk: 'Does not change hidden-category offer policy or count as a Chessvolution use.' },
   'Cards of Chess: Ascension': { effect: 'Creates one random eligible unowned Legendary Master Card.', timing: 'Use in prep, shop, or on a stable White turn.', target: 'An unowned Legendary Master Card and an open Master Card slot.', risk: 'If no eligible unowned Legendary or Master Card capacity is unavailable, the card, inventory, cash, and random state are preserved.' },
   'Cards of Chess: Sacrifice!': { effect: 'Applies the Purple Head to one eligible non-king piece; on that piece’s actual capture by Black, creates one random eligible Chaturanga card, excluding pack-only Ascension.', timing: 'Use in prep or shop; reward is committed with the actual Black capture event.', target: 'One owned non-king piece with an empty Head slot.', risk: 'Non-pack Chaturanga reward pool only; full consumable capacity skips the reward without advancing its random stream.' },
@@ -457,7 +465,7 @@ export function eligiblePackConsumables(family: PackFamily, discoveredSecretChec
     ...SECRET_CHESSVOLUTION_CARDS.filter((card) => discoveredSecretCheckCategories.includes(card.category)).map(({ name }) => `Chessvolution: ${name} Study` as Consumable),
   ];
   if (family === 'chaturanga') return ['Chaturanga: The Princess', 'Chaturanga: Pollution', 'Chaturanga: The Prodigy', 'Chaturanga: The Wheat and Chessboard Problem', 'Chaturanga: King Shirham', 'Chaturanga: The Turk', 'Chaturanga: The Gambler', 'Chaturanga: Magnetic', 'Chaturanga: The Copier', 'Chaturanga: Spanish Royal Coffers', 'Chaturanga: Swiss Gold Reserves', 'Chaturanga: Sissa the Inventor', 'Chaturanga: Time', 'Cards of Chess: Ascension'];
-  return ['Cards of Chess: Cassia the God of Chess', 'Cards of Chess: Gold', 'Cards of Chess: Sacrifice!', 'Cards of Chess: Talent', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse', 'Cards of Chess: Ascension'];
+  return ['Cards of Chess: Cassia the God of Chess', 'Cards of Chess: Gold', 'Cards of Chess: Sacrifice!', 'Cards of Chess: Talent', 'Cards of Chess: Deja Vu', 'Cards of Chess: Greed', 'Cards of Chess: Apocalypse', 'Cards of Chess: Royalty', 'Cards of Chess: Double Trouble', 'Cards of Chess: Ascension'];
 }
 /** Random consumable rewards are not pack reveals; Ascension stays exclusive to its special pack-slot roll. */
 export function eligibleRandomConsumableRewards(family: PackFamily, discoveredSecretCheckCategories: readonly SecretCheckCategory[] = []): readonly Consumable[] {
@@ -551,6 +559,8 @@ export const CATALOG_PROVENANCE: Readonly<Record<string, CatalogProvenanceStatus
   'Cards of Chess: Apocalypse': catalogStatus('source-supported', 'eligible', 'Consumables.cs:68,85–89 (source spelling “Apcoalypse”; approved name “Apocalypse”)', null, 'unknown', null, 'unknown', 'source'),
   'Chessvolution: Chaturanga': catalogStatus('legacy-only', 'held-only', 'Consumables.cs:204–227', null, 'unknown', null, 'unknown', 'unknown'),
   'Cards of Chess: Cassia the God of Chess': catalogStatus('source-supported', 'eligible', 'Consumables.cs:54–89', null, 'unknown', null, 'unknown', 'source'),
+  'Cards of Chess: Royalty': catalogStatus('owner-approved', 'eligible', 'Owner-approved consumable rule, Dec 29, 2026 17:38 Central', 'Random non-King sacrifice; add a Queen and Rook, each with one independently random supported modifier and player-selected legal setup square.', 'unknown', null, 'unknown', 'owner'),
+  'Cards of Chess: Double Trouble': catalogStatus('owner-approved', 'eligible', 'Owner-approved consumable rule, Dec 29, 2026 17:38 Central', 'Keep one random held instance, clone its Aura and current progress into a fresh ID, destroy the others; this permits an already-owned Legendary duplicate.', 'unknown', null, 'unknown', 'owner'),
   'Cards of Chess: Ascension': catalogStatus('owner-approved', 'eligible', 'Consumables.cs:114–116; owner-approved Ascension decision', 'Exclusive Legendary acquisition: 0.3% per Cards of Chess and Chaturanga pack reveal slot; use creates one random eligible unowned Legendary if room.', 'unknown', null, 'unknown', 'owner'),
   'Chaturanga: The Copier': catalogStatus('source-supported', 'eligible', 'Consumables.cs:54–89', null, 'unknown', null, 'unknown', 'source'),
   'Chaturanga: Pollution': catalogStatus('source-supported', 'eligible', 'Consumables.cs:178–179', 'Applies the already-supported Plastic edition; pack acquisition only.', 'unknown', null, 'unknown', 'source'),
@@ -1612,6 +1622,48 @@ export function useConsumable(run: AnteRun, indexOrHeldId: number | string, targ
     const instance: MasterCardInstance = { id: `${run.seed}:ascension:${run.encounterIndex}:${transactionId}:${cardId}`, cardId };
     return finish({ ...run, masterCards: [...run.masterCards, instance], randomCounters: draw.counters, message: `Ascension created ${MASTER_CARD_REGISTRY[cardId].name} as a fresh Legendary Master Card.` });
   }
+  if (consumable === 'Cards of Chess: Royalty') {
+    if (!confirmed || !Array.isArray(targetPieceId) || targetPieceId.length !== 2) return run;
+    const [queenSquare, rookSquare] = targetPieceId;
+    if (!queenSquare || !rookSquare || queenSquare === rookSquare || !/^[a-h][123]$/.test(queenSquare) || !/^[a-h][123]$/.test(rookSquare) || run.army.lineup[queenSquare as Square] || run.army.lineup[rookSquare as Square]) return run;
+    const candidates = Object.values(run.army.pieces).filter((piece) => piece.type !== 'k' && !['destroyed', 'sold'].includes(piece.status)).sort((a, b) => a.id.localeCompare(b.id));
+    if (!candidates.length || rosterCount(run.army) + 1 > run.army.rosterCapacity) return run;
+    let randomCounters = run.randomCounters;
+    const sacrificeDraw = consumeSeed(run.seed, randomCounters, 'effects'); randomCounters = sacrificeDraw.counters;
+    const sacrificed = candidates[Math.min(candidates.length - 1, Math.floor(sacrificeDraw.value * candidates.length))];
+    const queenDraw = consumeSeed(run.seed, randomCounters, 'effects'); randomCounters = queenDraw.counters;
+    const queenModifier = ROYALTY_MODIFIER_POOL[Math.min(ROYALTY_MODIFIER_POOL.length - 1, Math.floor(queenDraw.value * ROYALTY_MODIFIER_POOL.length))];
+    const rookDraw = consumeSeed(run.seed, randomCounters, 'effects'); randomCounters = rookDraw.counters;
+    const rookModifier = ROYALTY_MODIFIER_POOL[Math.min(ROYALTY_MODIFIER_POOL.length - 1, Math.floor(rookDraw.value * ROYALTY_MODIFIER_POOL.length))];
+    const pieces = { ...run.army.pieces, [sacrificed.id]: { ...sacrificed, status: 'destroyed' as const } };
+    const sacrificedArmy: Army = { ...run.army, pieces, lineup: Object.fromEntries(Object.entries(run.army.lineup).filter(([, id]) => id !== sacrificed.id)), reserveIds: run.army.reserveIds.filter((id) => id !== sacrificed.id), capturedIds: run.army.capturedIds.filter((id) => id !== sacrificed.id), destroyedIds: [...new Set([...run.army.destroyedIds, sacrificed.id])] };
+    const added = addPackPiecesAt(sacrificedArmy, [{ type: 'q', square: queenSquare as Square }, { type: 'r', square: rookSquare as Square }], bossOpponentPieces(run.boss?.id, run.encounterIndex));
+    if ('error' in added || !validateArmy(added.army).valid) return run;
+    const applyModifier = (piece: typeof added.pieces[number], modifier: RoyaltyModifier) => modifier.slot === 'edition'
+      ? { ...piece, editionId: modifier.id }
+      : modifier.slot === 'aura' ? { ...piece, auraId: modifier.id } : { ...piece, headId: modifier.id };
+    const modifiedArmy: Army = { ...added.army, pieces: { ...added.army.pieces,
+      [added.pieces[0].id]: { ...applyModifier(added.pieces[0], queenModifier), provenance: 'consumable' },
+      [added.pieces[1].id]: { ...applyModifier(added.pieces[1], rookModifier), provenance: 'consumable' },
+    } };
+    if (!validateArmy(modifiedArmy).valid) return run;
+    const prepared = preparedArmyUpdate({ ...run, randomCounters }, modifiedArmy, `Royalty sacrificed ${sacrificed.id}; a Queen (${queenModifier.slot} · ${queenModifier.id}) and Rook (${rookModifier.slot} · ${rookModifier.id}) were added at ${queenSquare} and ${rookSquare}.`);
+    if (prepared.army !== modifiedArmy) return run;
+    return finish(recordPermanentWhitePieceDestructions(prepared, [sacrificed.id]));
+  }
+  if (consumable === 'Cards of Chess: Double Trouble') {
+    if (!run.masterCards.length || run.masterCards.length >= masterCardCapacity(run)) return run;
+    const draw = consumeSeed(run.seed, run.randomCounters, 'effects');
+    const selected = run.masterCards[Math.min(run.masterCards.length - 1, Math.floor(draw.value * run.masterCards.length))];
+    let copyId = `${run.seed}:double-trouble:${run.encounterIndex}:${transactionId}:${selected.id}:copy`;
+    let copySerial = 1;
+    while (run.masterCards.some((card) => card.id === copyId)) copyId = `${run.seed}:double-trouble:${run.encounterIndex}:${transactionId}:${selected.id}:copy:${copySerial++}`;
+    const clone: MasterCardInstance = { id: copyId, cardId: selected.cardId, ...(selected.auraId ? { auraId: selected.auraId } : {}), ...(selected.progress ? { progress: structuredClone(selected.progress) } : {}) };
+    const masterCards = [selected, clone];
+    const disabledMasterCardId = run.boss?.disabledMasterCardId && masterCards.some((card) => card.id === run.boss!.disabledMasterCardId) ? run.boss.disabledMasterCardId : null;
+    const boss = run.boss ? { ...run.boss, disabledMasterCardId } : run.boss;
+    return finish({ ...run, masterCards, boss, randomCounters: draw.counters, message: `Double Trouble kept ${MASTER_CARD_REGISTRY[selected.cardId].name}, created an independent copy, and destroyed the other held Master Cards.` });
+  }
   if (consumable === 'Cards of Chess: Cassia the God of Chess') {
     const levels = { ...run.levels };
     for (const category of CHECK_CATEGORIES) levels[category.name] = (levels[category.name] ?? 1) + 1;
@@ -1814,7 +1866,7 @@ export function consumableUseReason(run: AnteRun, consumable: Consumable): strin
   if (run.phase === 'prep' || run.phase === 'shop') return null;
   if (run.phase === 'playing') {
     if (run.turn !== 'player') return 'Wait for a safe White turn before using this item.';
-    if (consumable.startsWith('Recruitment:') || ['Cards of Chess: Greed', 'Cards of Chess: Apocalypse', 'Cards of Chess: Sacrifice Pair', 'Cards of Chess: Sacrifice Trio'].includes(consumable)) return 'This item changes the roster or destroys pieces; use it during prep or in the market.';
+    if (consumable.startsWith('Recruitment:') || ['Cards of Chess: Greed', 'Cards of Chess: Apocalypse', 'Cards of Chess: Royalty', 'Cards of Chess: Double Trouble', 'Cards of Chess: Sacrifice Pair', 'Cards of Chess: Sacrifice Trio'].includes(consumable)) return 'This item changes the roster or held Master Card inventory; use it during prep or in the market.';
     return null;
   }
   return `Consumables are unavailable during the ${run.phase} screen.`;

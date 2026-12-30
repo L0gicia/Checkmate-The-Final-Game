@@ -550,6 +550,31 @@ async function verifyEditionConsumables(page, appUrl) {
   return { before, after };
 }
 
+async function verifyRoyaltyDoubleTrouble(page, appUrl) {
+  await page.call('Page.navigate', { url: `${appUrl}?dev-live-royalty-double-trouble` });
+  await waitFor(page, `document.querySelector('#consumable-hand')?.innerText.includes('Cards of Chess: Royalty') && document.querySelector('#consumable-hand')?.innerText.includes('Cards of Chess: Double Trouble')`, 'Royalty and Double Trouble held-card fixture');
+  await waitFor(page, `document.body.innerText.includes('Local Fairy-Stockfish is ready.')`, 'engine readiness for Royalty/Double Trouble fixture', 35_000);
+  await instrumentTouches(page);
+  const before = await evaluate(page, `({ cards: Array.from(document.querySelectorAll('.market-owned-card')).map((card) => card.innerText), hand: document.querySelector('#consumable-hand')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+  assert.equal(before.cards.length, 1, `The fixture begins with one Aura/growth-bearing Master Card: ${JSON.stringify(before)}`);
+  assert.equal(before.keys.length, 0, 'The fixture must not read or write a normal player save.');
+  await tapElement(page, `Array.from(document.querySelectorAll('#consumable-hand .hand-card')).find((card) => card.innerText.includes('Double Trouble'))?.querySelector('button:not(:disabled)')`, 'use Double Trouble');
+  await waitFor(page, `document.querySelectorAll('.market-owned-card').length === 2 && document.querySelector('#consumable-hand')?.innerText.includes('Royalty')`, 'Double Trouble created a held copy and kept Royalty');
+  const doubled = await evaluate(page, `Array.from(document.querySelectorAll('.market-owned-card')).map((card) => card.innerText)`);
+  const instanceIds = doubled.map((card) => card.match(/instance ([^\s]+)/)?.[1] ?? '');
+  assert(doubled.every((card) => card.includes('Opening Book')) && new Set(instanceIds).size === 2 && instanceIds.includes(before.cards[0].match(/instance ([^\s]+)/)?.[1] ?? ''), `The visible shop should show the retained effect and a distinct fresh instance ID: ${JSON.stringify({ before, doubled, instanceIds })}`);
+  await setSelect(page, '[aria-label="Queen setup square"]', 'b3', 'Royalty Queen setup square');
+  await setSelect(page, '[aria-label="Rook setup square"]', 'c3', 'Royalty Rook setup square');
+  await tapElement(page, `document.querySelector('[aria-label="Confirm Royalty sacrifice and new pieces"]')`, 'confirm Royalty sacrifice');
+  await tapElement(page, `Array.from(document.querySelectorAll('#consumable-hand .hand-card')).find((card) => card.innerText.includes('Royalty'))?.querySelector('button:not(:disabled)')`, 'use Royalty');
+  await waitFor(page, `!document.querySelector('#consumable-hand')?.innerText.includes('Royalty') && document.querySelector('#board [data-square="b3"]')?.getAttribute('aria-label')?.includes('White q') && document.querySelector('#board [data-square="c3"]')?.getAttribute('aria-label')?.includes('White r')`, 'Royalty places its Queen and Rook through the visible hand controls');
+  const after = await evaluate(page, `({ queen: document.querySelector('#board [data-square="b3"]')?.getAttribute('aria-label') ?? '', rook: document.querySelector('#board [data-square="c3"]')?.getAttribute('aria-label') ?? '', cards: document.querySelectorAll('.market-owned-card').length, hand: document.querySelector('#consumable-hand')?.innerText ?? '', keys: Object.keys(localStorage) })`);
+  assert.equal(after.cards, 2, 'Royalty must not remove either independently held Master Card copy.');
+  assert.equal(after.keys.length, 0, 'The nonpersistent browser fixture must leave player storage untouched.');
+  await verifyVisibleTouch(page);
+  return { before, doubled, after };
+}
+
 async function verifyFullHandPackOpen(page, appUrl) {
   await page.call('Page.navigate', { url: `${appUrl}?dev-preview-pack-full-hand` });
   await waitFor(page, `!!document.querySelector('#shop-heading') && document.querySelector('#consumable-hand')?.innerText.includes('2/2')`, 'full-hand pack fixture');
@@ -664,7 +689,7 @@ async function main() {
       const only = process.env.CHECKMATE_BROWSER_SMOKE_ONLY;
       const checks = [
         ['ticketShop', verifyAnteTicketShop], ['bossCashoutStatus', verifyBossCashoutStatus], ['cassiaShop', verifyCassiaShopUse],
-        ['liveTurnConsumables', verifyLiveTurnConsumables], ['editionConsumables', verifyEditionConsumables], ['fullHandPack', verifyFullHandPackOpen], ['ascension', verifyAscensionAcquisition],
+        ['liveTurnConsumables', verifyLiveTurnConsumables], ['editionConsumables', verifyEditionConsumables], ['royaltyDoubleTrouble', verifyRoyaltyDoubleTrouble], ['fullHandPack', verifyFullHandPackOpen], ['ascension', verifyAscensionAcquisition],
         ['devConsole', verifyFullGameDevConsole], ['liveCycle', verifyLiveCycle], ['mobileInventory', verifyMobileInventory],
       ];
       assert(!only || checks.some(([name]) => name === only), `Unknown browser smoke filter: ${only}`);

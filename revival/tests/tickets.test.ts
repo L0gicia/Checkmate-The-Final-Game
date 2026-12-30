@@ -113,7 +113,7 @@ describe('owner-approved Ticket alpha trial', () => {
       expect(migrated.kind).toBe('valid');
       if (migrated.kind !== 'valid') throw new Error(migrated.kind === 'invalid' ? migrated.reason : 'Legacy Ticket shop save unexpectedly had no data.');
       expect(migrated.migrated).toBe(true);
-      expect(migrated.value.schema).toBe(41);
+      expect(migrated.value.schema).toBe(42);
       expect(migrated.value.run.purchasedThisShop).toContain('distributor');
       expect(migrated.value.run.offers).toEqual(bought.offers);
     }

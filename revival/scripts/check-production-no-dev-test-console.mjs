@@ -6,6 +6,7 @@ const files = readdirSync(assets).filter((name) => name.endsWith('.js'));
 const output = files.map((name) => readFileSync(join(assets, name), 'utf8')).join('\n');
 const forbidden = [
   'dev-full-game-test',
+  'dev-live-royalty-double-trouble',
   'Developer test controls · nonpersistent scratch run',
   'Type help for the validated command grammar',
   'Master Card ID is not source/owner-eligible',
