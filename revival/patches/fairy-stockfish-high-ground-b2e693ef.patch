@@ -1,0 +1,27 @@
+--- a/src/variant.cpp
++++ b/src/variant.cpp
+@@ -348,6 +348,16 @@
+         v->flagMove = false;
+         return v;
+     }
++    // High Ground: only Black's king has a center-region objective.
++    Variant* checkmate_high_ground_variant() {
++        Variant* v = chess_variant_base()->init();
++        v->flagPiece[WHITE] = ALL_PIECES;
++        v->flagRegion[WHITE] = {};
++        v->flagPiece[BLACK] = KING;
++        v->flagRegion[BLACK] = (Rank4BB | Rank5BB) & (FileDBB | FileEBB);
++        v->flagMove = false;
++        return v;
++    }
+     // Racing Kings
+     // https://lichess.org/variant/racingKings
+     Variant* racingkings_variant() {
+@@ -1872,6 +1882,7 @@
+     add("hoppelpoppel", hoppelpoppel_variant());
+     add("newzealand", newzealand_variant());
+     add("kingofthehill", kingofthehill_variant());
++    add("checkmate-high-ground", checkmate_high_ground_variant());
+     add("racingkings", racingkings_variant());
+     add("knightmate", knightmate_variant());
+     add("misere", misere_variant());

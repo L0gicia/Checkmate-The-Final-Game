@@ -1,12 +1,12 @@
 # Restoration gate — owner-approved behavior contracts
 
-## Latest continuation — Emscripten container storage blocker
+## Latest continuation — standalone browser-WASM candidate
 
-Base: `123f14d73a3169569a11a8956eb7f5b80e586307` on `restoration/original-vision`.
+Base: `fdcafc6b41fcca6a6a903c8e2c06eb1106a96068` on the current restoration working branch; remote restoration checkpoint was verified at the same SHA before this work.
 
-- Confirmed the source recipe pins the free official `emscripten/emsdk:2.0.26` image. Docker pull succeeded at digest `sha256:7b0cf19e492e5ea81db8a57b0c70ed2b4e1aec374add832b0104c25a18feafa9`.
-- Container startup failed twice with Docker VFS `no space left on device`; the 7.9 GB overlay filled while the image was present. The pulled image was removed to restore 4.4 GB free. Host `emcc`/`emmake` are absent; `emcc --version` and a browser WASM build could not be verified.
-- High Ground remains gated. The native asymmetric probe and existing symmetric packaged-WASM control from the prior checkpoint remain the available engine evidence; no app transport, runtime, save, or gameplay was changed. The minimal pinned Docker setup and storage requirement are recorded in `docs/high-ground-feasibility.md`.
+- Docker VFS could not start the pinned Emscripten image on two attempts due to `no space left on device`; the image was removed and not pulled again. The alternative standalone official emsdk 2.0.26 install succeeded in `/tmp` (756 MB), with compiler `2.0.26 (5af6a110ee58ca4a6885fbcad830c92207fefea2)`.
+- Added an exact-source patch and `npm run test:high-ground-wasm`. The patched pinned source builds a separate no-NNUE browser-compatible artifact; strict hashes and UCI probes verified Black-only center terminal behavior, both Kings' legal center entries, mate/stalemate, and return to orthodox chess. Details and all source/compiler/artifact hashes are in `docs/high-ground-feasibility.md`.
+- This is not app integration or browser-page evidence. The candidate is not copied to shipped assets; app host/transport still rejects variant commands, and shared legality/scoring, save/UI, terminal precedence, and Carlsen bypass are not integrated. High Ground remains gated. No gameplay code or save behavior changed.
 
 ## Latest checkpoint — High Ground feasibility
 

@@ -13,6 +13,7 @@
     "test:browser:production": "node scripts/browser-production-smoke.mjs",
     "test:asymmetric-package": "node scripts/test-asymmetric-check-package.mjs",
     "test:high-ground-native": "node scripts/test-high-ground-native.mjs",
+    "test:high-ground-wasm": "node scripts/test-high-ground-wasm.mjs",
     "test:kingofthehill-wasm": "node scripts/probe-kingofthehill-wasm.mjs",
     "test:fairy-piece-capabilities": "node scripts/test-fairy-piece-capabilities.mjs",
     "typecheck": "tsc --noEmit"

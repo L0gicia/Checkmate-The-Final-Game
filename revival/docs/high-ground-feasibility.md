@@ -26,25 +26,21 @@ This configuration is rooted at `chess`, so it does not inherit KOTH's White fla
 
 The separate packaged-WASM probe in [kingofthehill-wasm-probe.md](kingofthehill-wasm-probe.md) covers only the built-in symmetric KOTH. That variant ends the game for either King in the center and must not be used for this rule.
 
-## Activation gate
+## Reproducible browser-WASM candidate
 
-High Ground remains inactive. The browser engine is the checked-in published WASM artifact, not the custom native binary. The app's UCI transport and engine host reject `UCI_Variant`, its shared move/scoring path uses orthodox `chess.js`, and no save field or UI selects a variant. No production or game behavior was changed.
+The Docker VFS could not start the pinned image twice because its 7.9 GB overlay ran out of space. That blocker was avoided with a standalone installation of the official `emsdk` 2.0.26 release in `/tmp` (no system-wide activation): Emscripten package hash `823d37b15d1ab61bc9ac0665ceef6951d3703842`, SDK repository tag commit `a3d65c80d32c3e584b7aab41d516a0043b2a5e84`, and `emcc 2.0.26 (5af6a110ee58ca4a6885fbcad830c92207fefea2)`. The install used 756 MB. The release archive was 178,006,251 bytes compressed; Node 14.15.5 was 21,391,232 bytes.
 
-### Browser toolchain availability attempt
-
-The upstream source archive pins `emscripten/emsdk:2.0.26` in `src/emscripten/docker-compose.yml`; the official image pull succeeded with digest `sha256:7b0cf19e492e5ea81db8a57b0c70ed2b4e1aec374add832b0104c25a18feafa9`. The container could not start on two attempts. Exact daemon error on the first attempt: `mkdir /home/dockerd/.local/share/docker/vfs/dir/a4a9ec3b09d524a5d6ff95b491bda18c7228eef1583937baba05c57187fd26df-init: no space left on device`. The environment overlay is 7.9 GB total. With the image present, it reached 100% and the sandbox could not start; removing only that image restored 4.4 GB free. A second pull then reproduced the same container-start error at a different VFS directory. The image was removed again. `emcc` and `emmake` are absent from the host. Consequently `emcc --version` was not observed, no WASM was built, and no compiler-version claim is made.
-
-Minimal setup for a Checkmate Cloud executor with enough Docker storage is to use the pinned image from the source recipe, verify it, then run the pinned compiler and existing build command:
+`revival/patches/fairy-stockfish-high-ground-b2e693ef.patch` adds only the already-tested Black-only variant to the exact pinned source; source archive SHA-256 is `6fd0f6cbe78b3a245507c51b0fe99bb44a4ac354ea63ce2d9ae8855629cbee4d`, patch SHA-256 is `658f9ad1b09b46da0fb7a8770d1e39805c3c3ca346a20bc2e91328857e0229e2`. With that SDK activated in the shell, run:
 
 ```sh
-docker pull emscripten/emsdk:2.0.26
-docker image inspect emscripten/emsdk:2.0.26 --format '{{json .RepoDigests}}'
-docker run --rm emscripten/emsdk:2.0.26 emcc --version
-# After extracting the hash-verified source archive to /work/src:
-docker run --rm -u "$(id -u):$(id -g)" -v /work:/work -w /work/src \
-  emscripten/emsdk:2.0.26 make emscripten_build ARCH=wasm embedded_nnue=no
+# Save a modern Node path before emsdk prepends its Node 14 tool to PATH.
+export CHECKMATE_NODE_BINARY="$(command -v node)"
+source /path/to/emsdk/emsdk_env.sh
+npm run test:high-ground-wasm
 ```
 
-The current Cloud Docker VFS cannot run this image even after pulling it; at least more Docker storage than the measured 4.4 GB available at retry is needed. The command above builds the upstream browser engine only. A High Ground artifact still needs a reviewed, hash-gated source integration for the tested custom variant and browser-transport acceptance; do not ship the symmetric KOTH runtime as a substitute.
+The runner rechecks compiler, source, and patch hashes, extracts/builds in a temporary directory with the upstream no-NNUE Emscripten recipe, verifies expected output hashes, and runs the built artifact's UCI probe. `CHECKMATE_NODE_BINARY` should point to the executor's normal modern Node before activating emsdk; emsdk's Node 14 is used for compilation, but its generated worker failed the runtime probe with `bad memory` here. Verified candidate hashes: `stockfish.js` `47d1deae997fad23466c1697dd143146bd72c73f054493e42c6b7785ddf88891`; `stockfish.wasm` `ecaee7b0fef2dbe863c7924a3c97edfa2b160ed57fca5f6d754d547e072fbe99`; `stockfish.worker.js` `067be484ac62f728b0dad28496997e5862f3c61f9091f59bb35d9d1b1ed14573`. The probe verified the variant is advertised alongside orthodox chess, legal center entry for either color, White-center nonterminal, Black-center terminal, ordinary mate/stalemate, and switching back to orthodox. This verifies the generated browser-compatible engine artifact through its UCI API, not a browser page or app transport.
 
-Before enabling High Ground, build a reproducible browser UCI artifact from the exact pinned source with only this allowlisted asymmetric variant, then integrate and verify one shared legal-move/terminal/save path for ordinary play, High Ground, and Carlsen suppression. Keep ordinary fairy-piece acquisition and the other proposed Bosses gated until their own legality and scoring contracts pass.
+## Activation gate
+
+High Ground remains inactive and the verified candidate is not copied into the shipped runtime. The app's UCI transport and engine host reject `UCI_Variant`; shared legality/scoring still uses orthodox `chess.js`; no save field, UI, terminal outcome, Carlsen bypass, or browser request path selects the custom variant. The app has not been changed. Before activation, integrate and verify one shared legality/terminal/save/scoring/UI path for ordinary play, High Ground, and Carlsen suppression, including actual browser transport acceptance. Do not use symmetric built-in KOTH as a substitute. Keep ordinary fairy-piece acquisition and the other proposed Bosses gated until their own legality and scoring contracts pass.
